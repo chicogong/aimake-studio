@@ -109,7 +109,7 @@ export const CALM_STUDIO_MARKUP = `
         <h2 id="workspace-empty-title">从哪里开始？</h2>
         <div class="empty-workspace-actions">
           <button type="button" class="btn btn-primary" id="btn-empty-intake">添加链接或粘贴想法</button>
-          <button type="button" class="btn" id="btn-empty-samples">用样稿试做</button>
+          <button type="button" class="btn" id="btn-empty-samples">用两条示例来源试做</button>
         </div>
       </section>
       <div class="stage-viewport">
@@ -321,6 +321,22 @@ export const CALM_STUDIO_MARKUP = `
               <div id="humanize-result" style="margin-top:10px;font-size:12px;color:var(--ink-secondary);line-height:1.55;"></div>
             </div>
           </div>
+
+          <form id="polish-panel-example" class="section-block" style="display:none">
+            <label class="field-label" for="example-draft-title">作品标题</label>
+            <input class="search-input" id="example-draft-title" value="一颗红点，怎么称出黑洞的质量？" required maxlength="120" />
+            <article class="section-block" data-example-source>
+              <h4>先找出红点</h4>
+              <p>Euclid 的近红外图像中，这个遥远的类星体显现为一个小红点。天文学家随后用韦布望远镜取得光谱。</p>
+              <a href="https://www.esa.int/media/about-us/directorates/science/euclid/euclid-s-image-of-farthest-quasar" target="_blank" rel="noopener noreferrer">ESA 观测图与说明</a>
+            </article>
+            <article class="section-block" data-example-source>
+              <h4>再从谱线估算质量</h4>
+              <p>研究者用氢的 Hβ 宽发射线和连续谱光度估算，黑洞质量约为太阳的 3.6 亿倍。经验标定也会带来误差。</p>
+              <a href="https://arxiv.org/html/2611.31385v1#S4.E2" target="_blank" rel="noopener noreferrer">Wolf 等研究论文 · 公式 2</a>
+            </article>
+            <button class="btn btn-primary" id="btn-example-draft" type="submit">用这两条来源生成草稿</button>
+          </form>
 
           <div id="polish-panel-intake" style="display:none;">
             <div class="section-block">

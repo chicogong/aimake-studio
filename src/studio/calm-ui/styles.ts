@@ -1943,6 +1943,17 @@ export const CALM_STUDIO_CSS = `
     color: var(--ink-secondary);
     line-height: 1.5;
   }
+  #polish-panel-example { max-width: 700px; background: var(--surface); }
+  #polish-panel-example article {
+    padding: 16px 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+    margin: 0 0 12px;
+  }
+  #polish-panel-example :is(article p, article a, h4) { font-size: 14px; }
+  #polish-panel-example article a { color: var(--ink); text-underline-offset: 3px; }
   .export-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

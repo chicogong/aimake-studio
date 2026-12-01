@@ -355,6 +355,7 @@ export const CALM_STUDIO_SCRIPT = `
         clearAiHandoff();
         state.aiWorkspaceGoal = false;
         state.selectedRecipeId = '';
+        $('polish-panel-example').reset();
         $('intake-title').value = '';
         $('intake-source-url').value = '';
         $('intake-content').value = '';
@@ -474,7 +475,10 @@ export const CALM_STUDIO_SCRIPT = `
     $('btn-open-ai').setAttribute('aria-expanded', 'false');
   }
 
+  let drawerTrigger;
   function closeAllDrawers(restoreFocus = true) {
+    const trigger = drawerTrigger;
+    drawerTrigger = undefined;
     const pluginsWereOpen = $('drawer-plugins').classList.contains('open');
     $('btn-open-skills').removeAttribute('aria-current');
     const contextWasOpen = $('context-drawer').classList.contains('open');
@@ -506,14 +510,19 @@ export const CALM_STUDIO_SCRIPT = `
       const trigger = $('btn-toggle-context-drawer');
       trigger.setAttribute('aria-expanded', 'false');
       if (restoreFocus !== false) trigger.focus();
+    } else if (!pluginsWereOpen && !radarWasOpen && restoreFocus !== false && trigger?.isConnected) {
+      const returnTo = trigger.closest('[inert]') ? $('btn-toggle-sidebar') : trigger;
+      if (returnTo.getClientRects().length && !returnTo.disabled) returnTo.focus();
     }
   }
 
-  function openDrawer(drawerId, loopStep) {
+  function openDrawer(drawerId, loopStep, trigger = document.activeElement, initialFocus) {
     const target = $(drawerId);
     if (!target) return;
+    const returnTo = trigger?.closest('.drawer.open') ? drawerTrigger : trigger;
     closeAllPopovers();
     closeAllDrawers(false);
+    drawerTrigger = returnTo;
     target.classList.add('open');
     if (target.classList.contains('workspace-view')) {
       document.querySelector('.stage-wrap').classList.add('has-workspace-view');
@@ -528,6 +537,8 @@ export const CALM_STUDIO_SCRIPT = `
       $('btn-close-context-drawer').focus();
     }
     if (drawerId === 'drawer-export') checkCapCutStatus();
+    if (initialFocus) initialFocus.focus();
+    else if (!target.contains(document.activeElement)) target.querySelector('[data-close-drawer]')?.focus();
   }
 
   function closeAllModals() {
@@ -1405,20 +1416,19 @@ export const CALM_STUDIO_SCRIPT = `
     if (!state.workspaceDir || workspaceTransition) return;
     if (!state.deck) { $('btn-new-deck').click(); return; }
     openPolishTab('source');
-    openDrawer('drawer-polish', 'author');
-    markdownEditor.focus();
+    openDrawer('drawer-polish', 'author', document.activeElement, markdownEditor);
   }
 
   function openPolishTab(tab) {
     document.querySelectorAll('[data-polish-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-polish-tab') === tab);
     });
-    ['humanize', 'intake', 'source', 'wiki', 'images'].forEach((name) => {
+    ['humanize', 'intake', 'source', 'wiki', 'images', 'example'].forEach((name) => {
       const panel = $('polish-panel-' + name);
       if (panel) panel.style.display = name === tab ? 'block' : 'none';
     });
     if (tab === 'images') renderWorkspaceImage();
-    const titles = { images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
+    const titles = { example: '两条示例来源', images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
     $('polish-drawer-title').textContent = titles[tab];
     if (tab === 'wiki' && !state.previewSourceRel && state.workspace?.wikiPages?.length) {
       showSourcePreview('wiki/index.md');
@@ -3181,13 +3191,13 @@ export const CALM_STUDIO_SCRIPT = `
   }
   $('btn-create-journal').addEventListener('click', () => createNewWorkspace('tech-journal'));
   $('btn-confirm-new-workspace').addEventListener('click', () => createNewWorkspace('blank'));
-  $('btn-empty-intake').addEventListener('click', () => {
-    $('btn-add-source').click();
-    $('intake-content').focus();
+  $('btn-empty-intake').addEventListener('click', (event) => {
+    openPolishTab('intake');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('intake-content'));
   });
-  $('btn-empty-samples').addEventListener('click', () => {
-    openSampleGallery();
-    document.querySelector('[data-gallery-tab="samples"]').focus();
+  $('btn-empty-samples').addEventListener('click', (event) => {
+    openPolishTab('example');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('example-draft-title'));
   });
 
   $('btn-confirm-open-workspace').addEventListener('click', () => {
@@ -3594,57 +3604,74 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
-  const btnIntakeToDeck = $('btn-intake-to-deck');
-  if (btnIntakeToDeck) {
-    btnIntakeToDeck.addEventListener('click', async () => {
-      const title = ($('intake-title').value || '').trim();
-      const sourceUrl = ($('intake-source-url').value || '').trim();
-      const content = ($('intake-content').value || '').trim();
-      if (!title && !content && !sourceUrl) {
-        showToast('请先输入素材标题或正文内容');
-        return;
-      }
-      const workspace = state.workspaceDir;
-      const epoch = workspaceEpoch;
-      try {
-        btnIntakeToDeck.disabled = true;
-        btnIntakeToDeck.textContent = '正在生成草稿…';
-        let cite = '';
-        if (sourceUrl) {
-          let link;
-          try { link = new URL(sourceUrl); } catch { throw new Error('请填写有效的网页链接'); }
-          if (!['http:', 'https:'].includes(link.protocol)) throw new Error('来源链接需要以 http 或 https 开头');
-          cite = ' | cite-label: 原始来源 | cite: ' + link.href.replace(/\\|/g, '%7C');
-        }
-        const draftTitle = (title || content.split(/\\r?\\n/)[0].slice(0, 48) || new URL(sourceUrl).hostname).replace(/\\s+/g, ' ');
-        const template = state.deck?.frontmatter?.template || 'xhs-warm-magazine';
-        const aspect = state.deck?.frontmatter?.aspect || '3:4';
-        const markdown = ['---', 'title: ' + JSON.stringify(draftTitle), 'template: ' + JSON.stringify(template),
-          'aspect: ' + JSON.stringify(aspect), 'locale: zh-CN', '---', '',
-          '<!-- scene: cover | layout: cover' + cite + ' -->', '# ' + draftTitle];
-        if (content) markdown.push('', '---', '', '<!-- scene: material | layout: bullets' + cite + ' -->', '# 素材摘录', '', content);
-        if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
-        const result = await apiJson('/api/workspace/deck/import', {
-          method: 'POST', body: JSON.stringify({ workspaceDir: workspace, markdown: markdown.join('\\n') }),
-        });
-        if (workspaceEpoch !== epoch || workspace !== state.workspaceDir) return;
-        if (result.neededPhotos) throw new Error('这份素材含本地配图，请用「导入原稿」选择原稿和配图文件夹。');
-        if (!result.active) return;
-        state.activeSlideIndex = 0;
-        await refreshState(true);
-        await refreshWorkspaceAndEcosystem();
-        if (workspaceEpoch !== epoch) return;
-        closeAllDrawers(false);
-        setActiveLoopStep('stage');
-        showToast('已根据素材生成草稿：' + result.title);
-      } catch (err) {
-        showToast('生成草稿失败：' + err.message);
-      } finally {
-        btnIntakeToDeck.disabled = false;
-        btnIntakeToDeck.textContent = '生成作品草稿';
-      }
-    });
+  function draftCitation(source) {
+    if (!source.url) return '';
+    let link;
+    try { link = new URL(source.url); } catch { throw new Error('请填写有效的网页链接'); }
+    if (!['http:', 'https:'].includes(link.protocol)) throw new Error('来源链接需要以 http 或 https 开头');
+    return ' | cite-label: ' + source.label + ' | cite: ' + link.href.replace(/\\|/g, '%7C');
   }
+
+  async function createIntakeDraft(button, title, sources) {
+    if (button.disabled) return;
+    const workspace = state.workspaceDir;
+    const epoch = workspaceEpoch;
+    const idleLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = '正在生成草稿…';
+    try {
+      const citations = sources.map(draftCitation);
+      const first = sources[0];
+      const draftTitle = (title || first.content.split(/\\r?\\n/)[0].slice(0, 48) || new URL(first.url).hostname).replace(/\\s+/g, ' ');
+      const template = state.deck?.frontmatter?.template || 'xhs-warm-magazine';
+      const aspect = state.deck?.frontmatter?.aspect || '3:4';
+      const coverCite = sources.length === 1 ? citations[0] : '';
+      const markdown = ['---', 'title: ' + JSON.stringify(draftTitle), 'template: ' + JSON.stringify(template),
+        'aspect: ' + JSON.stringify(aspect), 'locale: zh-CN', '---', '',
+        '<!-- scene: cover | layout: cover' + coverCite + ' -->', '# ' + draftTitle];
+      sources.forEach((source, index) => {
+        if (source.content) markdown.push('', '---', '',
+          '<!-- scene: material-' + (index + 1) + ' | layout: bullets' + citations[index] + ' -->',
+          '# ' + source.heading, '', source.content);
+      });
+      if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
+      const result = await apiJson('/api/workspace/deck/import', {
+        method: 'POST', body: JSON.stringify({ workspaceDir: workspace, markdown: markdown.join('\\n') }),
+      });
+      if (workspaceEpoch !== epoch || workspace !== state.workspaceDir) return;
+      if (result.neededPhotos) throw new Error('这份素材含本地配图，请用「导入原稿」选择原稿和配图文件夹。');
+      if (!result.active) return;
+      state.activeSlideIndex = 0;
+      await refreshState(true);
+      await refreshWorkspaceAndEcosystem();
+      if (workspaceEpoch !== epoch) return;
+      closeAllDrawers(false);
+      setActiveLoopStep('stage');
+      showToast('已根据素材生成草稿：' + result.title);
+    } catch (err) {
+      showToast('生成草稿失败：' + err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = idleLabel;
+    }
+  }
+
+  $('btn-intake-to-deck').addEventListener('click', (event) => {
+    const title = $('intake-title').value.trim();
+    const url = $('intake-source-url').value.trim();
+    const content = $('intake-content').value.trim();
+    if (!title && !content && !url) { showToast('请先输入素材标题或正文内容'); return; }
+    createIntakeDraft(event.currentTarget, title, [{url, content, heading: '素材摘录', label: '原始来源'}]);
+  });
+  $('polish-panel-example').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sources = Array.from(event.currentTarget.querySelectorAll('[data-example-source]'), item => {
+      const link = item.querySelector('a');
+      return {heading: item.querySelector('h4').textContent, content: item.querySelector('p').textContent,
+        url: link.href, label: link.textContent};
+    });
+    createIntakeDraft($('btn-example-draft'), $('example-draft-title').value.trim(), sources);
+  });
 
   const saveSourceButton = $('btn-save-source');
   saveSourceButton.addEventListener('click', () => saveEditorSource(true));
