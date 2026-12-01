@@ -467,6 +467,12 @@ export const CALM_STUDIO_CSS = `
     overflow: hidden;
   }
 
+  .video-intake summary { cursor: pointer; font-weight: 650; }
+  .video-intake input[type="file"] { max-width: 100%; }
+  .video-intake #btn-video-cut { margin-top: 12px; }
+  .video-intake video { display: block; width: 100%; max-height: 260px; margin: 8px 0; background: #141519; }
+  .video-cut-files { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .video-cut-files a { color: var(--ink); text-decoration: underline; }
   .sidebar-scrim { display: none; }
   .sidebar {
     width: var(--workspace-sidebar-width);

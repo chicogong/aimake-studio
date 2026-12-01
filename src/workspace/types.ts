@@ -244,6 +244,7 @@ export interface AgentConfigureResult {
 }
 
 export interface LaunchAgentOptions {
+  scope?: 'creative' | 'workspace';
   terminal?: TerminalAppId;
   recipeId?: string;
   goal?: string;

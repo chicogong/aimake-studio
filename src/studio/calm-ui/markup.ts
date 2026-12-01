@@ -108,7 +108,8 @@ export const CALM_STUDIO_MARKUP = `
       <section id="workspace-empty" aria-labelledby="workspace-empty-title" hidden>
         <h2 id="workspace-empty-title">从哪里开始？</h2>
         <div class="empty-workspace-actions">
-          <button type="button" class="btn btn-primary" id="btn-empty-intake">添加链接或粘贴想法</button>
+          <button type="button" class="btn btn-primary" id="btn-empty-create" data-open-ai>自由创作</button>
+          <button type="button" class="btn" id="btn-empty-intake">添加文字、链接或视频</button>
           <button type="button" class="btn" id="btn-empty-samples">用两条示例来源试做</button>
         </div>
       </section>
@@ -214,11 +215,13 @@ export const CALM_STUDIO_MARKUP = `
             </section>
 
             <section class="delivery-section" aria-labelledby="export-video-title">
-              <h4 id="export-video-title">视频</h4>
+              <h4 id="export-video-title">视频与配音</h4>
               <div class="export-grid">
                 <button class="btn" id="btn-export-mp4">静音 MP4</button>
-                <button class="btn" id="btn-export-mp4-narrated">MP4 · 配音与字幕</button>
+                <button class="btn" id="btn-export-mp4-narrated" aria-describedby="system-voice-status" disabled>MP4 · 配音与字幕</button>
+                <button class="btn" id="btn-export-wav" aria-describedby="system-voice-status" disabled>配音 WAV 与字幕</button>
               </div>
+              <p class="delivery-note" id="system-voice-status" role="status">检查系统声音…</p>
               <details class="delivery-options">
                 <summary>视频参数</summary>
                 <div class="export-grid">
@@ -353,6 +356,22 @@ export const CALM_STUDIO_MARKUP = `
                 <button class="btn btn-primary" id="btn-submit-intake">保存素材</button>
               </div>
             </div>
+            <details class="section-block video-intake">
+              <summary>导入视频并粗剪</summary>
+              <p>选一段原片，或粘贴可下载的视频直链。已有字幕可直接使用，无字幕时调用本地语音识别。</p>
+              <label class="field-label" for="video-source-file">视频文件</label>
+              <input type="file" id="video-source-file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi">
+              <label class="field-label" for="video-source-url">或输入视频直链</label>
+              <input class="search-input" type="url" id="video-source-url" placeholder="https://…/video.mp4">
+              <label class="field-label" for="video-subtitle-file">外挂字幕（可选）</label>
+              <input type="file" id="video-subtitle-file" accept=".srt,.vtt">
+              <div><button type="button" class="btn" id="btn-video-cut">生成粗剪</button></div>
+              <p id="video-cut-status" role="status" aria-live="polite"></p>
+              <div id="video-cut-results" hidden>
+                <video controls playsinline preload="metadata" id="video-cut-player" aria-label="粗剪预览"></video>
+                <div class="video-cut-files"><a id="video-cut-download" download>下载粗剪</a><a id="video-cut-captions" download>成片字幕</a><a id="video-cut-transcript" download>原片转录</a><a id="video-cut-edit-list" download>可编辑剪辑表</a></div>
+              </div>
+            </details>
           </div>
 
           <div id="polish-panel-source" style="display:none;">
@@ -711,10 +730,10 @@ export const CALM_STUDIO_MARKUP = `
   </div>
 
   <div class="popover ai-popover" id="popover-ai" role="region" aria-label="AI 协作">
-    <div class="ai-launch-heading"><strong>AI 协作</strong><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div>
+    <div class="ai-launch-heading"><strong id="ai-launch-heading">AI 协作</strong><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div>
+    <label class="ai-launch-field"><span id="ai-goal-label">任务说明</span><textarea class="search-input" id="ai-custom-goal" rows="3" placeholder="告诉 AI 你想完成什么"></textarea></label>
     <label class="ai-launch-field">本地 AI 工具<select class="search-input" id="ai-host"></select></label>
     <label class="ai-launch-field">创作任务<select class="search-input" id="ai-recipe"></select></label>
-    <label class="ai-launch-field">任务说明<textarea class="search-input" id="ai-custom-goal" rows="3" placeholder="告诉 AI 你想完成什么"></textarea></label>
     <div class="ai-launch-actions">
       <button class="btn btn-primary" id="btn-launch-agent">打开工具</button>
       <button class="btn btn-sm" id="btn-copy-ready-cmd">复制终端命令</button>
@@ -817,6 +836,7 @@ export const CALM_STUDIO_MARKUP = `
         <p>选择下载的 <code>.deck.md</code> 文件。导入后，在当前工作区继续编辑或请 AI 改稿。</p>
         <input type="file" id="import-deck-file" accept=".md,.markdown" hidden>
         <button type="button" class="btn btn-primary" id="btn-choose-import-deck">选择 Markdown 原稿</button>
+        <button type="button" class="btn" id="btn-import-video-instead">导入视频并粗剪</button>
         <input type="file" id="import-deck-folder" webkitdirectory multiple hidden>
         <button type="button" class="btn" id="btn-import-deck-folder" hidden>选择原稿所在文件夹</button>
         <p id="import-deck-status" role="status"></p>

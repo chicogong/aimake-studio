@@ -10,6 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
+import { prepareVideoRoughCut, renderVideoEditList } from './media/rough-cut.js';
 import { registerChannelCommands } from './publisher/channel-cli.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
@@ -72,6 +73,8 @@ import {
   createTencentTccliSpeechProvider,
   extractFactsFromReleaseOrMarkdown,
   offlineFixtureSpeechProvider,
+  SystemSpeechProvider,
+  sha256Hex,
   synthesizeDeckSpeech,
 } from './speech/index.js';
 import { detectOpenCodeStatus } from './desktop/opencode-bridge.js';
@@ -1106,7 +1109,7 @@ program
   .option('--editor-note <text>', 'Editorial decision or follow-up to save with --vault')
   .option('--fps <n>', 'Frames per second for mp4 export')
   .option('--seconds-per-slide <n>', 'Seconds per slide for mp4 export')
-  .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: offline-fixture | tencent-tccli')
+  .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: system (macOS) | tencent-tccli | offline-fixture (test tones)')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
   .option('--json', 'Emit machine-readable JSON')
@@ -1122,7 +1125,7 @@ program
         editorNote?: string;
         fps?: string;
         secondsPerSlide?: string;
-        narrate?: 'offline-fixture' | 'tencent-tccli';
+        narrate?: 'system' | 'offline-fixture' | 'tencent-tccli';
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
         json?: boolean;
@@ -1139,9 +1142,9 @@ program
       if (!fsSync.existsSync(absDeck)) {
         throw new CliError(`Deck file not found: ${absDeck}`, EXIT_CODES.NOT_FOUND);
       }
-      if (opts.narrate && !['offline-fixture', 'tencent-tccli'].includes(opts.narrate)) {
+      if (opts.narrate && !['system', 'offline-fixture', 'tencent-tccli'].includes(opts.narrate)) {
         throw new CliError(
-          `Invalid narrate provider "${opts.narrate}". Supported: offline-fixture, tencent-tccli`,
+          `Invalid narrate provider "${opts.narrate}". Supported: system, tencent-tccli, offline-fixture`,
           EXIT_CODES.INVALID_ARGUMENTS
         );
       }
@@ -1168,11 +1171,13 @@ program
       const shouldNarrate = opts.narrate || ((opts.format === 'mp4' || opts.format === 'capcut') && hasSpeech);
 
       if ((opts.format === 'mp4' || opts.format === 'capcut') && shouldNarrate) {
-        const speechRunDir = path.join(path.dirname(outAbs), `${path.basename(outAbs, path.extname(outAbs))}-speech`);
-        const provider =
-          opts.narrate === 'tencent-tccli'
-            ? createTencentTccliSpeechProvider()
-            : offlineFixtureSpeechProvider();
+        const provider = opts.narrate === 'offline-fixture' ? offlineFixtureSpeechProvider()
+          : opts.narrate === 'tencent-tccli' ? createTencentTccliSpeechProvider()
+          : await SystemSpeechProvider.forLocale(doc.frontmatter.locale);
+        const basename = path.basename(outAbs, path.extname(outAbs));
+        const runSuffix = provider instanceof SystemSpeechProvider
+          ? '-' + sha256Hex(provider.providerId + doc.frontmatter.locale + raw).slice(0, 16) : '';
+        const speechRunDir = path.join(path.dirname(outAbs), basename + '-speech' + runSuffix);
         const speech = await synthesizeDeckSpeech(doc, speechRunDir, { provider });
         audioTrackPath = speech.audioPath;
         subtitlesSrtPath = speech.srtPath;
@@ -1475,6 +1480,27 @@ program
       );
     }
   );
+
+const video = program.command('video').description('Import footage, transcribe dialogue, and rough-cut a new video');
+video.command('rough-cut <input>')
+  .description('按字幕或本地识别的对白粗剪视频，保留原片和可编辑时间码')
+  .option('--out <directory>', '新工程的父目录', 'exports')
+  .option('--subtitles <file>', '外挂 SRT 或 VTT，优先于内嵌字幕和语音识别')
+  .option('--model <file>', '本地 whisper.cpp 模型，也可设置 AIMAKE_WHISPER_MODEL')
+  .option('--language <code>', '音频语言，例如 zh、en 或 auto', 'auto')
+  .action(async (input, opts) => {
+    const result = await prepareVideoRoughCut(input, {
+      outputDir: opts.out, subtitles: opts.subtitles, model: opts.model, language: opts.language,
+    });
+    printResult(result, undefined, '粗剪已完成：' + result.cutPath + '\n剪辑表：' + result.editListPath);
+  });
+video.command('render <edit-list>')
+  .description('按编辑后的片段顺序和原片时间码，另存成片和字幕')
+  .option('--out <directory>', '成片的父目录', 'exports')
+  .action(async (list, opts) => {
+    const result = await renderVideoEditList(list, opts.out);
+    printResult(result, undefined, '粗剪已保存：' + result.cutPath);
+  });
 
 registerChannelCommands(program);
 

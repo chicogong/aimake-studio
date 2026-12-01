@@ -748,12 +748,7 @@ function formatTerminalLaunchHint(
 export function buildAgentLaunchInfo(
   workspaceDir: string,
   host: AgentHostId,
-  options?: {
-    activeDeckRel?: string;
-    goal?: string;
-    recipeId?: string;
-    terminal?: TerminalAppId;
-  }
+  options?: LaunchAgentOptions
 ): AgentLaunchInfo {
   const absWorkspace = path.resolve(workspaceDir);
   const spec = AGENT_SPECS[host];
@@ -789,11 +784,25 @@ export function buildAgentLaunchInfo(
   let starterPromptZh = `我已进入 Aimake 工作区（${path.basename(absWorkspace)}）。${deckRefZh}。请读取工作区预设 Skill（.agents/skills/）与 AGENTS.md：${goalZh}`;
   if (workspaceTask) starterPromptZh = `工作区：${absWorkspace}。阅读 AGENTS.md，使用本工作区的 Aimake 工具完成以下任务：\n${customGoal}`;
   if (recipe) starterPromptZh = `我已进入 Aimake 创作工作区（${path.basename(absWorkspace)}）。${deckRefZh}。任务目标（${recipe.titleZh}）：${goalZh}`;
-  const starterPromptEn = workspaceTask
+  let starterPromptEn = workspaceTask
     ? `Read AGENTS.md and use Aimake in workspace ${absWorkspace} for this task:\n${goalEn}`
     : `I am inside the Aimake workspace (${path.basename(absWorkspace)}). ${deckRefEn}. Follow AGENTS.md and the workspace preset skills: ${goalEn}`;
 
-  const richPromptContext = workspaceTask ? starterPromptZh : [
+  if (options?.scope === 'creative' && customGoal) {
+    starterPromptZh = [
+      `工作区：${absWorkspace}`,
+      '阅读 AGENTS.md，查看 sources/ 和 wiki/，从 assets/ 或现有作品的 assets/ 目录取用图片、音视频素材。按创作意图选择作品形式，使用当前可用的工具。保留可编辑原件；交回成品路径与用到的来源。',
+      '创作者的想法：',
+      customGoal,
+    ].join('\n');
+    starterPromptEn = [
+      `Workspace: ${absWorkspace}`,
+      'Read AGENTS.md. Check sources/ and wiki/. Look for images, audio and video in assets/ or an existing work’s assets/ folder. Choose the form and tools that suit the idea. Preserve editable originals and return the output paths and sources.',
+      'Creator’s idea:',
+      customGoal,
+    ].join('\n');
+  }
+  const richPromptContext = workspaceTask || options?.scope === 'creative' ? starterPromptZh : [
     `【工作区】${path.basename(absWorkspace)} (${absWorkspace})`,
     deckRefZh,
     `【任务目标】${recipe ? `${recipe.titleZh} (${recipe.recommendedTemplate})` : 'AI 协同创作'}`,
@@ -1029,6 +1038,7 @@ export async function launchAgentInWorkspace(
     goal: options?.goal,
     recipeId: options?.recipeId,
     terminal: resolvedTerminal?.terminalId,
+    scope: options?.scope,
   });
 
   if (options?.dryRun) {

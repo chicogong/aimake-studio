@@ -14,6 +14,7 @@ import {
   offlineFixtureSpeechProvider,
   parsePcmWav,
   readDeckSpeechManifest,
+  selectSystemVoice,
   sha256Hex,
   splitTtsText,
   synthesizeDeckSpeech,
@@ -118,6 +119,19 @@ function createCountingPaidProvider(): {
 }
 
 describe('splitTtsText', () => {
+  it('matches installed localized voices to the manuscript language', () => {
+    const installed = [
+      'Albert              en_US    # Hello.',
+      'Samantha (English US)  en_US  # Hello.',
+      'Meijia (中文（台湾）)   zh_TW  # 你好。',
+      'Kyoko               ja_JP    # こんにちは。',
+    ].join('\n');
+    expect(selectSystemVoice(installed, 'en')).toBe('Samantha (English US)');
+    expect(selectSystemVoice(installed, 'zh-TW')).toBe('Meijia (中文（台湾）)');
+    expect(selectSystemVoice(installed, 'zh-CN')).toBeUndefined();
+    expect(selectSystemVoice(installed, 'es')).toBeUndefined();
+  });
+
   it('splits long CJK and Latin narration cleanly at punctuation boundaries within code-point limits', () => {
     const cjkText =
       '这是第一句非常清晰的本地语音旁白测试，用来验证标点切分是否自然。第二句继续介绍确定性哈希校验与字幕同步机制，确保每一段都不超过腾讯云语音接口的字符上限！第三句展示增量复用能力，避免重复调用付费接口。';

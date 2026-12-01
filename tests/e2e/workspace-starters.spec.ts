@@ -74,7 +74,7 @@ test('a new journal is a self-contained archive, and a blank workspace starts wi
     expect((await getState()).deck).toBeNull();
     expect(await openStudioWorkspace(blank)).toBe(blank);
     expect(await fs.readdir(path.join(blank, 'decks'))).toEqual([]);
-    const fromIdea = page.getByRole('button', { name: '添加链接或粘贴想法' });
+    const fromIdea = page.getByRole('button', { name: '添加文字、链接或视频' });
     await fromIdea.focus();
     await fromIdea.press('Enter');
     await expect(page.getByLabel('素材正文')).toBeFocused();
@@ -121,7 +121,7 @@ test('a new journal is a self-contained archive, and a blank workspace starts wi
     await page.locator('#new-ws-name').fill('本地素材');
     await page.locator('#new-ws-dir').fill(path.join(tmp, 'notes'));
     await page.getByRole('button', { name: '创建空白工作区' }).click();
-    await page.getByRole('button', { name: '添加链接或粘贴想法' }).click();
+    await page.getByRole('button', { name: '添加文字、链接或视频' }).click();
     await expect(page.getByLabel('素材正文')).toBeFocused();
     await page.getByLabel('素材正文').fill('细看一束光\n三棱镜把入射光分为不同波长。');
     await page.getByRole('button', { name: '生成作品草稿' }).click();

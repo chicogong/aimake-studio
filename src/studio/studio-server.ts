@@ -1,4 +1,6 @@
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
+import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload } from './video-intake.js';
+import { prepareVideoRoughCut } from '../media/rough-cut.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
 import crypto from 'node:crypto';
@@ -60,6 +62,8 @@ import {
 } from '../marketplace/index.js';
 import {
   offlineFixtureSpeechProvider,
+  SystemSpeechProvider,
+  systemVoiceAvailability,
   synthesizeDeckSpeech,
 } from '../speech/index.js';
 import {
@@ -123,6 +127,7 @@ import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
 import { buildStudioShellHtml } from './studio-ui.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
+const CREATIVE_BRIEF_DRAFT_KEY = '\0creative-brief';
 const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -173,7 +178,7 @@ interface MediaItem {
   rel: string;
   name: string;
   absPath: string;
-  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'html' | 'wechat.html' | 'srt' | 'wav';
+  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'html' | 'wechat.html' | 'srt' | 'wav' | 'edit-list';
   size: number;
   mtime: string;
   url: string;
@@ -491,6 +496,22 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
       return;
     }
 
+    const relativeDir = toRelPosix(realRoot, dirPath);
+    const isCut = /^video-cuts\/video-[0-9a-f-]+$/.test(relativeDir);
+    let sourceName = '';
+    if (isCut) {
+      try {
+        const list = await resolveContainedExistingFile(realRoot, relativeDir + '/edit-list.json');
+        if ((await fs.stat(list)).size < 1024 * 1024) {
+          const metadata = JSON.parse(await fs.readFile(list, 'utf8'));
+          if (typeof metadata.sourceName === 'string') sourceName = metadata.sourceName;
+        }
+      } catch { /* Older or edited projects still expose their media files. */ }
+    }
+    const titles: Record<string, string> = {
+      'rough-cut.mp4': '粗剪视频', 'rough-cut.srt': '成片字幕',
+      'transcript.srt': '原片转录', 'edit-list.json': '剪辑表',
+    };
     for (const entry of entries) {
       const full = path.join(dirPath, entry.name);
       let realEntry: string;
@@ -513,12 +534,13 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
       if (stat.isDirectory()) {
         await walk(realEntry);
       } else if (stat.isFile()) {
-        const format = classifyMediaFormat(entry.name);
-        if (!format) continue;
         const rel = path.relative(realRoot, realEntry).split(path.sep).join('/');
+        const format = rel.startsWith('video-cuts/') && entry.name === 'edit-list.json'
+          ? 'edit-list' : classifyMediaFormat(entry.name);
+        if (!format) continue;
         items.push({
           rel,
-          name: entry.name,
+          name: isCut && titles[entry.name] ? (sourceName || '视频') + ' · ' + titles[entry.name] : entry.name,
           absPath: realEntry,
           format,
           size: stat.size,
@@ -530,6 +552,15 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
   }
 
   await walk(realRoot);
+  const cutNames = new Map<string, number>();
+  for (const item of items) {
+    if (item.rel.startsWith('video-cuts/')) cutNames.set(item.name, (cutNames.get(item.name) || 0) + 1);
+  }
+  for (const item of items) {
+    if (item.rel.startsWith('video-cuts/') && (cutNames.get(item.name) || 0) > 1) {
+      item.name += ' · ' + item.rel.split('/')[1].slice(-6);
+    }
+  }
   items.sort((a, b) => b.mtime.localeCompare(a.mtime) || a.rel.localeCompare(b.rel));
   return items;
 }
@@ -1951,7 +1982,12 @@ export async function startStudioServer(
       }
 
       if (req.method === 'POST' && url.pathname === '/api/workspace/agents/launch') {
+        const launchWorkspace = workspaceDir;
+        const launchDeck = absDeckPath;
         const body = await readJsonBody(req);
+        if (workspaceDir !== launchWorkspace || (body.workspaceDir !== undefined && body.workspaceDir !== launchWorkspace)) {
+          throw new HttpError(409, '工作区已切换，请从目标工作区打开 AI 工具。');
+        }
         const host = String(body.host || 'opencode') as AgentHostId;
         const validHosts: AgentHostId[] = [
           'opencode',
@@ -1982,10 +2018,12 @@ export async function startStudioServer(
         const recipeId = body.recipeId ? String(body.recipeId).trim() : undefined;
         const goal = body.goal ? String(body.goal).trim() : undefined;
 
-        const activeDeckRel = body.scope === 'workspace' ? undefined : toRelPosix(workspaceDir, absDeckPath);
+        const scope = body.scope === 'creative' || body.scope === 'workspace' ? body.scope : undefined;
+        if (scope === 'creative' && !goal) throw new HttpError(400, '请先写下你的创作想法。');
+        const activeDeckRel = scope ? undefined : toRelPosix(launchWorkspace, launchDeck);
         if (body.dryRun) {
-          const info = buildAgentLaunchInfo(workspaceDir, host, {
-            activeDeckRel,
+          const info = buildAgentLaunchInfo(launchWorkspace, host, {
+            scope, activeDeckRel,
             terminal,
             recipeId,
             goal,
@@ -2005,11 +2043,11 @@ export async function startStudioServer(
           });
           return;
         }
-        const registered = await configureWorkspaceAgents(workspaceDir, {
+        const registered = await configureWorkspaceAgents(launchWorkspace, {
           cliPath: resolveCliPath(), hosts: host === 'claude-desktop' ? [] : [host],
         });
-        const launched = await launchAgentInWorkspace(workspaceDir, host, {
-          activeDeckRel,
+        const launched = await launchAgentInWorkspace(launchWorkspace, host, {
+          scope, activeDeckRel,
           terminal,
           recipeId,
           goal,
@@ -2017,7 +2055,7 @@ export async function startStudioServer(
         sendJson(res, 200, {
           ok: true,
           launched: launched.launched,
-          workspaceConfig: await inspectWorkspaceHost(workspaceDir, host, resolveCliPath()),
+          workspaceConfig: await inspectWorkspaceHost(launchWorkspace, host, resolveCliPath()),
           launchMode: launched.launchMode,
           terminalUsed: launched.terminalUsed,
           copiedPrompt: launched.copiedPrompt,
@@ -2053,9 +2091,10 @@ export async function startStudioServer(
         const stateWorkspace = workspaceDir;
         const stateDeck = absDeckPath;
         const activeDeckRel = toRelPosix(stateWorkspace, stateDeck);
+        const creativeDraft = await readMarkdownDraft(stateWorkspace, CREATIVE_BRIEF_DRAFT_KEY).catch(() => null);
         if (!activeDeckRel) {
           sendJson(res, 200, {
-            rawMarkdown: '', rawMarkdownHash: sha256Text(''), editorDraft: null, deck: null, activeManifest: null,
+            rawMarkdown: '', rawMarkdownHash: sha256Text(''), editorDraft: null, creativeDraft, deck: null, activeManifest: null,
             templates: await listTemplates(), workspaceDir: stateWorkspace, activeDeckRel: '', vaultDir, exportBaseDir: exportBase,
             workspace: await buildNormalizedWorkspacePayload(stateWorkspace, stateDeck),
           });
@@ -2075,7 +2114,7 @@ export async function startStudioServer(
         sendJson(res, 200, {
           rawMarkdown,
           rawMarkdownHash,
-          editorDraft,
+          editorDraft, creativeDraft,
           deck,
           templates,
           activeManifest: manifest,
@@ -2191,8 +2230,8 @@ export async function startStudioServer(
         const targetWs = requireOpenedWorkspace(body.workspaceDir);
         const deckRel = typeof body.deckRel === 'string' ? body.deckRel : '';
         await withWorkspaceWrite(async () => {
-          const target = await resolveContainedExistingFile(targetWs, deckRel);
-          const canonicalRel = toRelPosix(await fs.realpath(targetWs), target);
+          const canonicalRel = body.scope === 'creative' ? CREATIVE_BRIEF_DRAFT_KEY :
+            toRelPosix(await fs.realpath(targetWs), await resolveContainedExistingFile(targetWs, deckRel));
           const version = typeof body.version === 'string' ? body.version : null;
           const draft = typeof body.value === 'string' && typeof body.baseHash === 'string'
             ? { value: body.value, baseHash: body.baseHash }
@@ -2261,18 +2300,82 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/video/upload') {
+        const workspace = workspaceDir;
+        if (url.searchParams.get('workspace') !== workspace) throw new HttpError(409, '请回到导入视频的工作区');
+        const filename = url.searchParams.get('filename') || '';
+        if (!isIntakeVideoName(filename)) throw new HttpError(400, '请选择 MP4、MOV、M4V、WebM、MKV 或 AVI 视频');
+        if (Number(req.headers['content-length']) > MAX_VIDEO_UPLOAD) throw new HttpError(413, '视频文件超过 300 MiB');
+        const parent = path.dirname(await resolveContainedWriteTarget(workspace, 'raw/video/.upload'));
+        try {
+          const saved = await storeVideoUpload(req, parent, filename);
+          sendJson(res, 201, { sourceRel: toRelPosix(workspace, saved) });
+        } catch (error) {
+          if (error instanceof RangeError) throw new HttpError(413, error.message);
+          throw error;
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/video/rough-cut') {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = await readJsonBody(req, 3 * 1024 * 1024);
+        if (body.workspaceDir !== workspace || workspace !== workspaceDir) throw new HttpError(409, '请回到导入视频的工作区');
+        const sourceRel = typeof body.sourceRel === 'string' ? body.sourceRel : '';
+        const sourceUrl = typeof body.sourceUrl === 'string' ? body.sourceUrl.trim() : '';
+        if (Boolean(sourceRel) === Boolean(sourceUrl)) throw new HttpError(400, '请选择一份工作区视频或输入一个视频直链');
+        if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) throw new HttpError(400, '请输入公开 HTTP 或 HTTPS 视频直链');
+        const input = sourceRel ? await resolveContainedExistingFile(workspace, sourceRel) : sourceUrl;
+        if (sourceRel && (!sourceRel.startsWith('raw/video/') || !isIntakeVideoName(path.basename(input)))) throw new HttpError(400, '请选择已导入的视频');
+        const ext = body.subtitleExt;
+        const subtitles = body.subtitles;
+        if (subtitles !== undefined && (typeof subtitles !== 'string' || !subtitles.trim() || (ext !== 'srt' && ext !== 'vtt'))) {
+          throw new HttpError(400, '字幕需要使用 SRT 或 VTT 文件');
+        }
+        const outputDir = path.dirname(await resolveContainedWriteTarget(base, 'video-cuts/.project'));
+        const temp = subtitles ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-video-subs-')) : undefined;
+        try {
+          const sidecar = temp ? path.join(temp, 'captions.' + ext) : undefined;
+          if (sidecar) await fs.writeFile(sidecar, subtitles as string, { mode: 0o600 });
+          const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language: 'auto' });
+          const fileUrl = (file: string) => '/api/media/file?' + new URLSearchParams({
+            rel: toRelPosix(base, file), workspace: sha256Text(workspace),
+          }).toString();
+          sendJson(res, 200, {
+            video: fileUrl(result.cutPath), captions: fileUrl(result.subtitlesPath),
+            transcript: fileUrl(result.transcriptPath), editList: fileUrl(result.editListPath),
+            sourceDurationMs: result.sourceDurationMs, cutDurationMs: result.cutDurationMs,
+            clipCount: result.clipCount, transcriptSource: result.transcriptSource,
+          });
+        } catch (error) {
+          throw new HttpError(422, error instanceof Error ? error.message : '视频粗剪失败，请检查素材和字幕');
+        } finally {
+          if (temp) await fs.rm(temp, { recursive: true, force: true });
+        }
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/export/doctor') {
         const localPaths = detectLocalDraftDirectories();
         const hasJianying = Boolean(localPaths.jianying && fsSync.existsSync(localPaths.jianying));
         const hasCapcut = Boolean(localPaths.capcut && fsSync.existsSync(localPaths.capcut));
 
-        const [browser, ffmpeg] = await Promise.all([
+        const currentDeck = absDeckPath;
+        const voiceStatus = toRelPosix(workspaceDir, currentDeck)
+          ? fs.readFile(currentDeck, 'utf8')
+              .then(raw => systemVoiceAvailability(parseDeckMarkdown(raw, currentDeck).frontmatter.locale))
+              .catch(() => ({ ready: false, hint: '请先检查作品的语言与原稿。' }))
+          : { ready: false, hint: '选择作品后可生成配音。' };
+        const [browser, ffmpeg, systemVoice] = await Promise.all([
           exportBrowserProbe ??= checkExportBrowser().finally(() => { exportBrowserProbe = undefined; }),
           resolveWorkingFfmpegBinary().catch(() => null),
+          voiceStatus,
         ]);
 
         sendJson(res, 200, {
           ok: true,
+          systemVoice,
           wechat: { ready: true, zeroDependency: true },
           pptx: { ready: true, zeroDependency: true },
           browser: {
@@ -2305,6 +2408,7 @@ export async function startStudioServer(
           | 'pdf'
           | 'pptx'
           | 'mp4'
+          | 'wav'
           | 'wechat'
           | 'html'
           | 'capcut';
@@ -2363,37 +2467,58 @@ export async function startStudioServer(
           return;
         }
 
-        if (format === 'mp4' && body.narrate === 'offline-fixture') {
-          const speechRunDir = path.join(outputDir, 'speech', `${deckSlug}-${Date.now()}`);
-          const speechRes = await synthesizeDeckSpeech(deck, speechRunDir, {
-            provider: offlineFixtureSpeechProvider(),
-          });
-          const fallbackMs = Math.round(
-            (secondsPerSlide ?? deck.frontmatter.secondsPerSlide ?? 2) * 1000
-          );
-          const slideDurationsMs = deck.slides.map(
-            (slide) => speechRes.slideDurationsMs[slide.id] ?? fallbackMs
-          );
-          const target = path.join(outputDir, `${deckSlug}-narrated.mp4`);
-          const artifacts = await exportDeckBundle(deck, 'mp4', target, {
-            fps,
-            secondsPerSlide,
-            audioTrackPath: speechRes.audioPath,
-            subtitlesSrtPath: speechRes.srtPath,
-            slideDurationsMs,
-          });
-          rememberExport([...artifacts, speechRes.audioPath, speechRes.srtPath]);
-          sendJson(res, 200, {
-            ok: true,
-            narrated: true,
-            fileUrl: exportedFileUrl(artifacts[0]),
-            artifacts: [...artifacts, speechRes.audioPath, speechRes.srtPath],
-            mp4Path: artifacts[0],
-            audioPath: speechRes.audioPath,
-            srtPath: speechRes.srtPath,
-            slideDurationsMs,
-            totalDurationMs: speechRes.totalDurationMs,
-          });
+        if ((format === 'mp4' && body.narrate) || format === 'wav') {
+          const mode = body.narrate ?? 'system';
+          if (mode !== 'system' && mode !== 'offline-fixture') {
+            throw new HttpError(400, '请选择可用的配音方式。');
+          }
+          const provider = mode === 'system'
+            ? await SystemSpeechProvider.forLocale(deck.frontmatter.locale)
+            : offlineFixtureSpeechProvider();
+          const system = mode === 'system';
+          const speechRunId = crypto.randomUUID();
+          const runDir = system ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-speech-'))
+            : path.dirname(await resolveContainedWriteTarget(base,
+                path.join(relativeDir, draftFolder, 'speech', speechRunId, 'narration.wav')));
+          try {
+            const speech = await synthesizeDeckSpeech(deck, runDir, { provider });
+            const fallbackMs = Math.round((secondsPerSlide ?? deck.frontmatter.secondsPerSlide ?? 2) * 1000);
+            const slideDurationsMs = deck.slides.map(slide => speech.slideDurationsMs[slide.id] ?? fallbackMs);
+            let audioPath = speech.audioPath;
+            let srtPath = speech.srtPath;
+            let mp4Path: string | undefined;
+            if (format === 'mp4') {
+              mp4Path = path.join(system ? runDir : outputDir, deckSlug + '-narrated.mp4');
+              await exportDeckBundle(deck, 'mp4', mp4Path, {
+                fps, secondsPerSlide, audioTrackPath: audioPath, subtitlesSrtPath: srtPath, slideDurationsMs,
+              });
+            }
+            if (system) {
+              // Each export publishes a complete take. Internal speech chunks stay out of the media library.
+              const take = path.join(outputDir, deckSlug + '-voice-' + speechRunId);
+              const staging = await fs.mkdtemp(path.join(outputDir, '.voice-delivery-'));
+              try {
+                await fs.copyFile(audioPath, path.join(staging, deckSlug + '.wav'));
+                await fs.copyFile(srtPath, path.join(staging, deckSlug + '.srt'));
+                if (mp4Path) await fs.copyFile(mp4Path, path.join(staging, path.basename(mp4Path)));
+                await fs.rename(staging, take);
+              } finally {
+                await fs.rm(staging, { recursive: true, force: true });
+              }
+              audioPath = path.join(take, deckSlug + '.wav');
+              srtPath = path.join(take, deckSlug + '.srt');
+              if (mp4Path) mp4Path = path.join(take, path.basename(mp4Path));
+            }
+            const artifacts = mp4Path ? [mp4Path, audioPath, srtPath] : [audioPath, srtPath];
+            rememberExport(artifacts);
+            sendJson(res, 200, {
+              ok: true, format, narrated: true, fileUrl: exportedFileUrl(artifacts[0]), artifacts, mp4Path,
+              audioUrl: exportedFileUrl(audioPath), srtUrl: exportedFileUrl(srtPath), audioPath, srtPath,
+              totalDurationMs: speech.totalDurationMs, slideDurationsMs, voice: provider.provenance,
+            });
+          } finally {
+            if (system) await fs.rm(runDir, { recursive: true, force: true });
+          }
           return;
         }
 
