@@ -1058,7 +1058,7 @@ export const CALM_STUDIO_SCRIPT = `
             '<p class="tpl-card-desc">' + esc(sample.summary) + '</p>' +
             '<div class="tpl-card-actions">' +
             '<button type="button" class="btn btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="import">打开样稿</button>' +
-            '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' +
+            (state.deck ? '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' : '') +
             '</div></div></article>'
           )).join('')
         : '<div class="nav-empty">近 30 天暂无已核验的新闻样稿。</div>';
@@ -2945,7 +2945,13 @@ export const CALM_STUDIO_SCRIPT = `
     });
   });
 
-  $('btn-confirm-new-deck').addEventListener('click', async () => {
+  const createDeckButton = $('btn-confirm-new-deck');
+  $('new-deck-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (createDeckButton.disabled) return;
+    const readyLabel = createDeckButton.textContent;
+    createDeckButton.disabled = true;
+    createDeckButton.textContent = '正在创建…';
     const chosenTitle = ($('new-deck-title').value || '').trim();
     const title = chosenTitle || '新创作分镜';
     try {
@@ -2960,6 +2966,9 @@ export const CALM_STUDIO_SCRIPT = `
       showToast('已新建作品「' + title + '」');
     } catch (err) {
       showToast('新建作品失败：' + err.message);
+    } finally {
+      createDeckButton.disabled = false;
+      createDeckButton.textContent = readyLabel;
     }
   });
 
@@ -3172,12 +3181,14 @@ export const CALM_STUDIO_SCRIPT = `
   }
   $('btn-create-journal').addEventListener('click', () => createNewWorkspace('tech-journal'));
   $('btn-confirm-new-workspace').addEventListener('click', () => createNewWorkspace('blank'));
-  $('btn-empty-create-note').addEventListener('click', () => {
-    openPolishTab('wiki');
-    openDrawer('drawer-polish', 'intake');
-    toggleNoteForm(true);
+  $('btn-empty-intake').addEventListener('click', () => {
+    $('btn-add-source').click();
+    $('intake-content').focus();
   });
-  $('btn-empty-create-deck').addEventListener('click', () => $('btn-new-deck').click());
+  $('btn-empty-samples').addEventListener('click', () => {
+    openSampleGallery();
+    document.querySelector('[data-gallery-tab="samples"]').focus();
+  });
 
   $('btn-confirm-open-workspace').addEventListener('click', () => {
     const dir = $('open-ws-dir').value.trim();
@@ -3593,29 +3604,39 @@ export const CALM_STUDIO_SCRIPT = `
         showToast('请先输入素材标题或正文内容');
         return;
       }
+      const workspace = state.workspaceDir;
+      const epoch = workspaceEpoch;
       try {
         btnIntakeToDeck.disabled = true;
-        btnIntakeToDeck.textContent = '正在生成草稿...';
-        const res = await apiJson('/api/radar/make', {
-          method: 'POST',
-          body: JSON.stringify({
-            title: title || '基于素材的分镜草稿',
-            item: {
-              title: title || '未命名素材',
-              url: sourceUrl || undefined,
-              summary: content || undefined,
-              content: content || undefined,
-              category: 'ai-tech',
-              source: '本地采集素材',
-            },
-            template: state.templateId || 'apple-bento-launch',
-          }),
-        });
-        if (res && res.deckPath) {
-          showToast('已根据素材生成幻灯片草稿：' + (res.title || title));
-          await refreshWorkspaceAndEcosystem();
-          closeAllDrawers();
+        btnIntakeToDeck.textContent = '正在生成草稿…';
+        let cite = '';
+        if (sourceUrl) {
+          let link;
+          try { link = new URL(sourceUrl); } catch { throw new Error('请填写有效的网页链接'); }
+          if (!['http:', 'https:'].includes(link.protocol)) throw new Error('来源链接需要以 http 或 https 开头');
+          cite = ' | cite-label: 原始来源 | cite: ' + link.href.replace(/\\|/g, '%7C');
         }
+        const draftTitle = (title || content.split(/\\r?\\n/)[0].slice(0, 48) || new URL(sourceUrl).hostname).replace(/\\s+/g, ' ');
+        const template = state.deck?.frontmatter?.template || 'xhs-warm-magazine';
+        const aspect = state.deck?.frontmatter?.aspect || '3:4';
+        const markdown = ['---', 'title: ' + JSON.stringify(draftTitle), 'template: ' + JSON.stringify(template),
+          'aspect: ' + JSON.stringify(aspect), 'locale: zh-CN', '---', '',
+          '<!-- scene: cover | layout: cover' + cite + ' -->', '# ' + draftTitle];
+        if (content) markdown.push('', '---', '', '<!-- scene: material | layout: bullets' + cite + ' -->', '# 素材摘录', '', content);
+        if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
+        const result = await apiJson('/api/workspace/deck/import', {
+          method: 'POST', body: JSON.stringify({ workspaceDir: workspace, markdown: markdown.join('\\n') }),
+        });
+        if (workspaceEpoch !== epoch || workspace !== state.workspaceDir) return;
+        if (result.neededPhotos) throw new Error('这份素材含本地配图，请用「导入原稿」选择原稿和配图文件夹。');
+        if (!result.active) return;
+        state.activeSlideIndex = 0;
+        await refreshState(true);
+        await refreshWorkspaceAndEcosystem();
+        if (workspaceEpoch !== epoch) return;
+        closeAllDrawers(false);
+        setActiveLoopStep('stage');
+        showToast('已根据素材生成草稿：' + result.title);
       } catch (err) {
         showToast('生成草稿失败：' + err.message);
       } finally {

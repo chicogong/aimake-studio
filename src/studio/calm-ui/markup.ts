@@ -108,8 +108,8 @@ export const CALM_STUDIO_MARKUP = `
       <section id="workspace-empty" aria-labelledby="workspace-empty-title" hidden>
         <h2 id="workspace-empty-title">从哪里开始？</h2>
         <div class="empty-workspace-actions">
-          <button class="btn btn-primary" id="btn-empty-create-deck">新建作品</button>
-          <button class="btn" id="btn-empty-create-note">从模板建笔记</button>
+          <button type="button" class="btn btn-primary" id="btn-empty-intake">添加链接或粘贴想法</button>
+          <button type="button" class="btn" id="btn-empty-samples">用样稿试做</button>
         </div>
       </section>
       <div class="stage-viewport">
@@ -810,13 +810,13 @@ export const CALM_STUDIO_MARKUP = `
 
   <!-- Modal 2: Custom New Deck Modal (Zero window.prompt!) -->
   <div class="modal-backdrop" id="modal-new-deck" role="dialog" aria-modal="true" aria-labelledby="title-new-deck">
-    <div class="dialog-box">
+    <form class="dialog-box" id="new-deck-form">
       <div class="drawer-head">
         <div>
           <h3 class="drawer-title" id="title-new-deck">新建创作作品</h3>
           <p class="drawer-sub">选一个顺手的起步风格，马上在舞台上直接微调与大纲推演</p>
         </div>
-        <button class="icon-btn" data-close-modal aria-label="关闭">
+        <button type="button" class="icon-btn" data-close-modal aria-label="关闭">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
         </button>
       </div>
@@ -853,11 +853,11 @@ export const CALM_STUDIO_MARKUP = `
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
-          <button class="btn" data-close-modal>取消</button>
-          <button class="btn btn-primary" id="btn-confirm-new-deck">立即创建并打开舞台</button>
+          <button type="button" class="btn" data-close-modal>取消</button>
+          <button type="submit" class="btn btn-primary" id="btn-confirm-new-deck">立即创建并打开舞台</button>
         </div>
       </div>
-    </div>
+    </form>
   </div>
 
   <!-- Modal 3: Create Workspace Dialog -->

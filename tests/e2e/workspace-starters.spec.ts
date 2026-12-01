@@ -74,14 +74,63 @@ test('a new journal is a self-contained archive, and a blank workspace starts wi
     expect((await getState()).deck).toBeNull();
     expect(await openStudioWorkspace(blank)).toBe(blank);
     expect(await fs.readdir(path.join(blank, 'decks'))).toEqual([]);
-    await page.getByRole('button', { name: '从模板建笔记' }).click();
-    await expect(page.getByLabel('笔记标题')).toBeFocused();
+    await page.getByRole('button', { name: '用样稿试做' }).click();
+    await expect(page.getByRole('button', { name: '打开样稿' }).first()).toBeVisible();
+    expect((await getState()).workspace.decks).toHaveLength(0);
     await page.keyboard.press('Escape');
-    await page.locator('#btn-empty-create-deck').click();
+    await page.locator('#btn-new-deck').click();
+    await page.getByRole('button', { name: '取消', exact: true }).filter({ visible: true }).click();
+    expect((await getState()).workspace.decks).toHaveLength(0);
+    await page.locator('#btn-new-deck').click();
     await page.locator('#new-deck-title').fill('自己的第一期');
-    await page.locator('#btn-confirm-new-deck').click();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let createRequests = 0;
+    await page.route('**/api/workspace/deck/create', async route => {
+      createRequests++;
+      await pending;
+      await route.continue();
+    });
+    try {
+      await page.locator('#new-deck-title').press('Enter');
+      await expect(page.locator('#btn-confirm-new-deck')).toBeDisabled();
+      await page.locator('#new-deck-title').press('Enter');
+    } finally {
+      release();
+    }
     await expect(page.locator('#status-deck-name')).toContainText('自己的第一期');
     await expect(page.locator('#workspace-empty')).toBeHidden();
+    expect(createRequests).toBe(1);
+    expect((await getState()).workspace.decks).toHaveLength(1);
+    await newWorkspace();
+    await page.locator('#new-ws-name').fill('本地素材');
+    await page.locator('#new-ws-dir').fill(path.join(tmp, 'notes'));
+    await page.getByRole('button', { name: '创建空白工作区' }).click();
+    await page.getByRole('button', { name: '添加链接或粘贴想法' }).click();
+    await expect(page.getByLabel('素材正文')).toBeFocused();
+    await page.getByLabel('素材正文').fill('细看一束光\n三棱镜把入射光分为不同波长。');
+    await page.getByRole('button', { name: '生成作品草稿' }).click();
+    await expect(page.locator('#status-deck-name')).toContainText('细看一束光');
+    await expect(page.locator('#drawer-polish')).not.toHaveClass(/open/);
+    const personal = await getState();
+    expect(personal.workspace.decks).toHaveLength(1);
+    expect(personal.rawMarkdown).toContain('三棱镜把入射光分为不同波长。');
+    expect(personal.rawMarkdown).not.toContain('cite:');
+    await page.locator('#btn-add-source').click();
+    await page.getByLabel('素材正文').fill('');
+    await page.getByLabel('来源链接').fill('https://example.org/original');
+    await page.getByRole('button', { name: '生成作品草稿' }).click();
+    await expect(page.locator('#status-deck-name')).toContainText('example.org');
+    expect((await getState()).rawMarkdown).toContain('cite: https://example.org/original');
+    await newWorkspace();
+    await page.locator('#new-ws-name').fill('样稿试做');
+    await page.locator('#new-ws-dir').fill(path.join(tmp, 'samples'));
+    await page.getByRole('button', { name: '创建空白工作区' }).click();
+    await page.getByRole('button', { name: '用样稿试做' }).click();
+    await expect(page.getByRole('button', { name: '套用风格' })).toHaveCount(0);
+    await page.getByRole('button', { name: '打开样稿' }).first().click();
+    await expect(page.locator('#workspace-empty')).toBeHidden();
+    expect((await getState()).workspace.decks).toHaveLength(1);
     expect(errors).toEqual([]);
   } finally {
     await offline.close();
