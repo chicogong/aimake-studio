@@ -12,6 +12,7 @@ export interface FeaturedWork {
   pages: number;
   coverUrl: string;
   secondaryCoverUrl?: string;
+  coverTitles?: Record<SampleLocale, string>;
   thumbnailUrl: string;
   photoUrls: string[];
   notes?: { url: string; markdown: string };
@@ -81,6 +82,7 @@ export async function buildFeaturedWorks(packageRoot: string, outDir: string): P
       aspect: doc.frontmatter.aspect,
       pages: doc.slides.length,
       coverUrl,
+      coverTitles: work.coverTitles,
       secondaryCoverUrl: work.secondaryCover ? '/brand/' + work.secondaryCover : undefined,
       thumbnailUrl: work.photo ? photoUrls[0]! : coverUrl,
       photoUrls,

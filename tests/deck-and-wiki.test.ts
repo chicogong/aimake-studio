@@ -444,7 +444,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).toContain('尽管想象，自由创作');
       expect(rootHtml).toContain('从构思到交付，在一个工坊完成。');
       expect(rootHtml).toContain('用这个样例试做');
-      expect(rootHtml).toContain('sample=bonsai_27b&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
+      expect(rootHtml).toContain('sample=anthropic_six_weeks&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
       expect(rootHtml).toContain('https://github.com/chicogong/aimake-creator/releases/latest');
       expect(rootHtml).not.toContain('hero-stage-frame');
       expect(rootHtml).not.toContain('台灯位置自查');
@@ -452,7 +452,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).not.toContain('每周一 08:00 自动更新');
       const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
       expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual([
-        '2026-11-29', '2026-11-24', '2026-11-18', '2026-11-17',
+        '2026-11-30', '2026-11-29', '2026-11-24', '2026-11-24', '2026-11-18', '2026-11-17',
       ]);
       expect(radar.items.every((item: { url: string; discussionUrl: string }) =>
         item.url.startsWith('https://') && item.discussionUrl.startsWith('https://')

@@ -119,11 +119,8 @@ interface LangCopy {
   cliCopyButton: string;
   cliCopyFallback: string;
   heroSample: {
-    title: string;
-    details: string;
+    details: (pages: number, aspect: string) => string;
     action: string;
-    coverAlt: string;
-    checklistAlt: string;
   };
   flywheelHeading: string;
   flywheelSub: string;
@@ -196,11 +193,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '没有找到匹配的模板。试试其他关键词或分类。',
     cliCopyNotice: '已复制终端命令至剪贴板',
     heroSample: {
-      title: '27B 只占 5.9 GB？',
-      details: '4 张 3:4 社交卡片',
+      details: (pages, aspect) => `${pages} 页 · ${aspect}`,
       action: '用这个样例试做',
-      coverAlt: '科技图文封面，钴蓝色叠层玻璃表现模型压缩，标题为「27B 只占 5.9 GB？」',
-      checklistAlt: '评测卡，以发布方 SWE-bench Verified 结果比较三种模型',
     },
     flywheelHeading: '极简创作飞轮 · 四步完成知识沉淀与全域直出',
     flywheelSub:
@@ -384,11 +378,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: 'No matching templates. Try another keyword or category.',
     cliCopyNotice: 'Command copied to clipboard',
     heroSample: {
-      title: 'Can a 27B model fit in 5.9 GB?',
-      details: 'Four 3:4 social cards',
+      details: (pages, aspect) => `${pages} pages · ${aspect}`,
       action: 'Try this sample',
-      coverAlt: 'Chinese-language cover with blue layered glass illustrating model compression',
-      checklistAlt: 'Chinese-language benchmark card comparing three models',
     },
     flywheelHeading: 'From source material to a publishing bundle',
     flywheelSub:
@@ -572,11 +563,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '該当するテンプレートがありません。検索語またはカテゴリーを変更してください。',
     cliCopyNotice: 'コマンドをクリップボードにコピーしました',
     heroSample: {
-      title: '27Bモデルが5.9 GBに収まる？',
-      details: '3:4のSNSカード4枚',
+      details: (pages, aspect) => `${pages}ページ · ${aspect}`,
       action: 'このサンプルで試す',
-      coverAlt: '青い積層ガラスでモデル圧縮を表現した中国語の表紙',
-      checklistAlt: '3モデルのベンチマークを比較する中国語カード',
     },
     flywheelHeading: '素材の収集から公開用原稿までの4ステップ',
     flywheelSub:
@@ -752,11 +740,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '일치하는 템플릿이 없습니다. 검색어나 카테고리를 바꿔 보세요.',
     cliCopyNotice: '명령어가 클립보드에 복사되었습니다',
     heroSample: {
-      title: '27B 모델이 5.9 GB에 들어갈까?',
-      details: '3:4 소셜 카드 4장',
+      details: (pages, aspect) => `${pages}쪽 · ${aspect}`,
       action: '이 예제로 시작하기',
-      coverAlt: '파란 적층 유리로 모델 압축을 표현한 중국어 표지',
-      checklistAlt: '세 모델의 벤치마크를 비교하는 중국어 카드',
     },
     flywheelHeading: '자료 수집부터 게시용 원고 준비까지 네 단계',
     flywheelSub:
@@ -2901,12 +2886,12 @@ function renderLandingHtml(
       </div>
       ${heroWork ? `
       <figure class="hero-sample"${featuredWorks.length ? '' : ' id="works"'}>
-        <a class="hero-sample-art" href="${esc(featuredWorkPagePath(heroWork))}" aria-label="${esc(heroWork.title)}">
-          <img class="hero-sample-cover" src="${esc(heroWork.coverUrl)}" width="768" height="1024" fetchpriority="high" alt="${esc(copy.heroSample.coverAlt)}">
-          <img class="hero-sample-checklist" src="${esc(heroWork.secondaryCoverUrl || '')}" width="690" height="920" alt="${esc(copy.heroSample.checklistAlt)}">
+        <a class="hero-sample-art" href="${esc(featuredWorkPagePath(heroWork))}" aria-label="${esc(heroWork.coverTitles?.[lang] ?? heroWork.title)}">
+          <img class="hero-sample-cover" src="${esc(heroWork.coverUrl)}" width="768" height="1024" fetchpriority="high" alt="">
+          <img class="hero-sample-checklist" src="${esc(heroWork.secondaryCoverUrl || '')}" width="690" height="920" alt="">
         </a>
         <figcaption>
-          <span class="hero-sample-details"><strong>${esc(copy.heroSample.title)}</strong> ${esc(copy.heroSample.details)} · <time datetime="${esc(heroWork.news.publishedAt)}">${esc(heroWork.news.publishedAt)}</time></span>
+          <span class="hero-sample-details"><strong>${esc(heroWork.coverTitles?.[lang] ?? heroWork.title)}</strong> ${esc(copy.heroSample.details(heroWork.pages, heroWork.aspect))} · <time datetime="${esc(heroWork.news.publishedAt)}">${esc(heroWork.news.publishedAt)}</time></span>
           <a class="hero-sample-link" href="${esc(featuredWorkUrl(heroWork))}">${esc(copy.heroSample.action)} <span aria-hidden="true">↗</span></a>
         </figcaption>
       </figure>` : ''}
@@ -3233,8 +3218,9 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
   const [featuredWorks] = await Promise.all([buildFeaturedWorks(PACKAGE_ROOT, outDir), writeJournalDownload(outDir)]);
   const currentWorks = recentNews(featuredWorks, asOf);
   // The showcase is a dated example. Only the radar and the recent-work shelf expire.
-  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'bonsai_27b'
-    && Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOf.toISOString().slice(0, 10));
+  const heroWork = featuredWorks.filter((work): work is FeaturedNewsWork =>
+    Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOf.toISOString().slice(0, 10)
+  ).sort((a, b) => b.news.publishedAt.localeCompare(a.news.publishedAt))[0];
 
   const urls: string[] = [
     'https://aimake.cc/',

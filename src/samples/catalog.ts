@@ -14,6 +14,7 @@ export interface CuratedTechSample {
   deck: string;
   cover: string;
   secondaryCover?: string;
+  coverTitles?: Record<SampleLocale, string>;
   photo?: string;
   extraPhotos?: string[];
   notes?: string;
@@ -51,6 +52,10 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     deck: 'xiaohongshu.deck.md',
     cover: 'showcase/bonsai-27b.webp',
     secondaryCover: 'showcase/bonsai-benchmarks.webp',
+    coverTitles: {
+      zh: '27B 只占 5.9 GB？', en: 'Can a 27B model fit in 5.9 GB?',
+      ja: '27Bモデルが5.9 GBに収まる？', ko: '27B 모델이 5.9GB에 들어갈까?',
+    },
     photo: 'compression.jpg',
     notes: 'fact-check.md',
     news: {
@@ -65,6 +70,53 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
       en: 'The weights fit in about 5.9 GB. What does one short run on an 8 GB GPU tell us about longer tasks?',
       ja: '重みは約5.9 GB。8 GB GPUの短い実測から、長時間の運用をどこまで判断できる？',
       ko: '가중치는 약 5.9 GB. 8 GB GPU의 짧은 실행으로 장시간 작업을 얼마나 판단할 수 있을까?',
+    },
+  },
+  {
+    key: 'anthropic_six_weeks',
+    folder: 'news-anthropic-six-weeks',
+    deck: 'issue.deck.md',
+    cover: 'showcase/anthropic-six-weeks.webp',
+    secondaryCover: 'showcase/anthropic-two-clocks.webp',
+    coverTitles: {
+      zh: 'Anthropic 为何多等至少六周？', en: 'Why wait at least six weeks?',
+      ja: 'なぜ少なくとも6週間待つのか', ko: '왜 최소 6주를 더 기다릴까?',
+    },
+    photo: 'compute-interval.jpg',
+    extraPhotos: ['datacentre-calendar.jpg'],
+    notes: 'fact-check.md',
+    format: 'cards',
+    news: {
+      publishedAt: '2026-11-30', publisher: 'Dario Amodei',
+      sourceUrl: 'https://darioamodei.com/post/we-must-pace-the-frontier-part-2',
+      discussionUrl: 'https://news.ycombinator.com/item?id=50699609',
+    },
+    description: {
+      zh: '六周与十四天，两只时钟分别从哪一步开始？一张读懂模型延期新闻的核对卡。',
+      en: 'Six weeks and fourteen days measure different decisions. A checklist for reading model-delay headlines.',
+      ja: '6週間と14日。それぞれの起点を確かめる、モデル延期報道のチェックリスト。',
+      ko: '6주와 14일은 언제부터 세는 걸까? AI 모델 일정 기사를 읽는 확인표.',
+    },
+  },
+  {
+    key: 'euclid_first_quasar',
+    folder: 'news-euclid-first-quasar',
+    deck: 'issue.deck.md',
+    cover: 'showcase/euclid-first-quasar.webp',
+    photo: 'euclid-j1504.jpg',
+    extraPhotos: ['accretion-concept.jpg'],
+    notes: 'fact-check.md',
+    format: 'cards',
+    news: {
+      publishedAt: '2026-11-24', publisher: 'Euclid Collaboration',
+      sourceUrl: 'https://arxiv.org/abs/2611.31385',
+      discussionUrl: 'https://news.ycombinator.com/item?id=50672748',
+    },
+    description: {
+      zh: '从 Euclid 看到的小红点，到约 3.6 亿个太阳质量的黑洞，读懂三个观测数字。',
+      en: 'From a red dot to a black hole of roughly 360 million solar masses: follow the evidence in three numbers.',
+      ja: '赤い点から太陽約3億6000万個分の質量へ。観測を読み解く三つの数字。',
+      ko: '작은 붉은 점에서 태양 약 3억 6천만 개 질량까지. 세 숫자로 보는 관측의 근거.',
     },
   },
   {

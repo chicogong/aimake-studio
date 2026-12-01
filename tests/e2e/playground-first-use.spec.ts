@@ -106,23 +106,24 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   await expect(page.locator('header.hero h1')).toHaveText(/尽管想象，\s*自由创作/);
   await expect(page.locator('header.hero').getByRole('link', { name: '开始创作', exact: true })).toHaveAttribute('href', '/playground/');
   await expect(page.locator('#works .featured-work')).toHaveCount(recentNews(CURATED_TECH_SAMPLES, asOf).length);
-  const remix = page.locator('a[href*="sample=bonsai_27b"]').first();
+  const remix = page.locator('.hero-sample-link');
+  await expect(remix).toHaveAttribute('href', /sample=anthropic_six_weeks/);
   await expect(remix).toBeVisible();
   for (const selector of ['.hero-sample-cover', '.hero-sample-checklist']) {
     await expect.poll(() => page.locator(selector).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
   await remix.click();
   const frame = page.frameLocator('#preview-frame');
-  await expect(frame.getByRole('heading', { name: '27B 只占 5.9 GB？' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Anthropic 为何多等六周？' })).toBeVisible();
   await expect(page.locator('.pg-brand .brand-token')).toBeVisible();
   await expect(page.locator('#template-select')).toHaveValue('xhs-warm-magazine');
   await expect(page.locator('#aspect-select')).toHaveValue('3:4');
-  const image = frame.getByRole('img', { name: '层叠玻璃表现模型权重压缩，概念图' });
+  const image = frame.getByRole('img', { name: '芯片与时间刻度，AI 创作示意' });
   await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
   await page.locator('#tab-mode-card').click();
-  await page.locator('#card-title').fill('本地模型怎么试跑');
-  await expect(frame.getByRole('heading', { name: '本地模型怎么试跑' })).toBeVisible();
+  await page.locator('#card-title').fill('读懂预训练的两只时钟');
+  await expect(frame.getByRole('heading', { name: '读懂预训练的两只时钟' })).toBeVisible();
   await expect(image).toBeVisible();
 
   const [markdownDownload] = await Promise.all([
@@ -131,7 +132,7 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   ]);
   const portable = await fs.readFile((await markdownDownload.path())!, 'utf8');
   const deck = parseDeckMarkdown(portable);
-  expect(portable).not.toContain('/samples/news-bonsai-27b/compression.jpg');
+  expect(portable).not.toContain('/samples/news-anthropic-six-weeks/compute-interval.jpg');
   expect(await readCoverImage(deck, deck.slides[0])).toMatch(/^data:image\/jpeg;base64,/);
 
   await page.locator('[data-sample-key="genie_4_weather"]').click();

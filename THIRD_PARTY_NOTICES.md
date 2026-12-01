@@ -220,3 +220,7 @@ The Aimake Wiki Synth skill includes the Obsidian Properties (Frontmatter) Refer
 ## Node.js runtime in the macOS installer
 
 The macOS DMG and ZIP include the official Node.js binary for their target architecture. The distribution’s complete license and third-party notices ship in `Aimake.app/Contents/Resources/Node-LICENSE.txt`. [Node.js release files](https://nodejs.org/dist/v22.23.5/)
+
+## Euclid quasar image
+
+The Euclid image, including its display in the quasar sample cover, is credited to ESA/Euclid/Euclid Consortium/NASA, Wolf et al. 2026. The local JPEG is re-encoded and the illustrated cover crops the field. The photograph and adaptations of it are licensed under [CC BY-SA 3.0 IGO](https://creativecommons.org/licenses/by-sa/3.0/igo/). [Original image and credit](https://www.esa.int/media/about-us/directorates/science/euclid/euclid-s-image-of-farthest-quasar).
