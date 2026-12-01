@@ -45,7 +45,8 @@ export function writeVideoCaptions(cues: VideoCaption[]): string {
     .map((cue, index) => {
       const start = formatSrtTimestamp(cue.sourceStartMs);
       const end = formatSrtTimestamp(cue.sourceEndMs);
-      return `${index + 1}\n${start} --> ${end}\n${cue.text}\n`;
+      const text = cue.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      return `${index + 1}\n${start} --> ${end}\n${text}\n`;
     })
     .join('\n');
 }

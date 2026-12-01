@@ -1,3 +1,4 @@
+import { VIDEO_EDITOR_MARKUP } from './video-editor.js';
 import { MARKET_RESOURCES_MARKUP } from './market-resources.js';
 import { WORKSPACE_IMAGES_MARKUP } from './workspace-images.js';
 import { lucideIcon } from './icons.js';
@@ -270,6 +271,8 @@ export const CALM_STUDIO_MARKUP = `
         </div>
       </section>
 
+      ${VIDEO_EDITOR_MARKUP}
+
       <!-- In-window library, intake, and source editing -->
       <section class="drawer workspace-view" id="drawer-plugins" role="region" aria-labelledby="plugins-title">
         <div class="drawer-head">
@@ -359,16 +362,22 @@ export const CALM_STUDIO_MARKUP = `
             <details class="section-block video-intake">
               <summary>导入视频并粗剪</summary>
               <p>选一段原片，或粘贴可下载的视频直链。已有字幕可直接使用，无字幕时调用本地语音识别。</p>
+              <div id="video-existing-field" hidden>
+                <label class="field-label" for="video-existing-source">工作区已导入原片</label>
+                <select class="search-input" id="video-existing-source"><option value="">选择原片…</option></select>
+              </div>
               <label class="field-label" for="video-source-file">视频文件</label>
               <input type="file" id="video-source-file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi">
               <label class="field-label" for="video-source-url">或输入视频直链</label>
               <input class="search-input" type="url" id="video-source-url" placeholder="https://…/video.mp4">
               <label class="field-label" for="video-subtitle-file">外挂字幕（可选）</label>
               <input type="file" id="video-subtitle-file" accept=".srt,.vtt">
-              <div><button type="button" class="btn" id="btn-video-cut">生成粗剪</button></div>
+              <div><button type="button" class="btn" id="btn-video-cut">生成粗剪</button> <button type="button" class="btn btn-ghost" id="btn-video-cancel" hidden>取消处理</button></div>
+              <details class="delivery-options" id="video-tools"><summary>检查本机视频工具</summary><p class="delivery-note" id="video-tools-status" role="status"></p></details>
               <p id="video-cut-status" role="status" aria-live="polite"></p>
               <div id="video-cut-results" hidden>
                 <video controls playsinline preload="metadata" id="video-cut-player" aria-label="粗剪预览"></video>
+                <button type="button" class="btn btn-primary" id="video-cut-open-editor">编辑字幕与片段</button>
                 <div class="video-cut-files"><a id="video-cut-download" download>下载粗剪</a><a id="video-cut-captions" download>成片字幕</a><a id="video-cut-transcript" download>原片转录</a><a id="video-cut-edit-list" download>可编辑剪辑表</a></div>
               </div>
             </details>

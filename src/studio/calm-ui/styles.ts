@@ -1,3 +1,4 @@
+import { VIDEO_EDITOR_STYLE } from './video-editor.js';
 import { MARKET_RESOURCES_CSS } from './market-resources.js';
 import { WORKSPACE_IMAGES_CSS } from './workspace-images.js';
 import { WORKSPACE_INTERACTION_CSS, WORKSPACE_THEME_CSS } from './theme.js';
@@ -467,6 +468,7 @@ export const CALM_STUDIO_CSS = `
     overflow: hidden;
   }
 
+  ${VIDEO_EDITOR_STYLE}
   .video-intake summary { cursor: pointer; font-weight: 650; }
   .video-intake input[type="file"] { max-width: 100%; }
   .video-intake #btn-video-cut { margin-top: 12px; }

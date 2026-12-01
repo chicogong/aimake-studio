@@ -1,6 +1,11 @@
+import { inspectVideoTools } from './video-tools.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
-import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload } from './video-intake.js';
-import { prepareVideoRoughCut } from '../media/rough-cut.js';
+import { StudioVideoJobs, VideoJobError } from './video-jobs.js';
+import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload, sourceVideoContentType, listImportedVideos } from './video-intake.js';
+import {
+  prepareVideoRoughCut, readVideoEditProject, saveVideoEditVersion, VideoEditConflictError,
+  type VideoRoughCutResult,
+} from '../media/rough-cut.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
 import crypto from 'node:crypto';
@@ -444,6 +449,42 @@ async function storeDeckRaster(deckFile: string, bytes: Buffer): Promise<string>
   return './' + rel;
 }
 
+function sha256Text(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function videoProjectId(value: unknown): string {
+  if (typeof value !== 'string' || !/^video-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) {
+    throw new HttpError(400, '请选择工作区中已生成的粗剪工程');
+  }
+  return value;
+}
+
+async function existingVideoProject(base: string, project: string): Promise<string> {
+  const rel = path.join('video-cuts', project, 'edit-list.json');
+  const list = await resolveContainedExistingFile(base, rel);
+  if (list !== path.join(await fs.realpath(base), rel)) throw new HttpError(403, '请选择原始工作区中的粗剪工程');
+  return path.dirname(list);
+}
+
+function videoFileUrl(base: string, workspace: string, file: string): string {
+  return '/api/media/file?' + new URLSearchParams({
+    rel: toRelPosix(base, file), workspace: sha256Text(workspace),
+  }).toString();
+}
+
+function videoResultLinks(base: string, workspace: string, result: VideoRoughCutResult) {
+  return {
+    project: path.basename(result.projectDir),
+    video: videoFileUrl(base, workspace, result.cutPath),
+    captions: videoFileUrl(base, workspace, result.subtitlesPath),
+    transcript: videoFileUrl(base, workspace, result.transcriptPath),
+    editList: videoFileUrl(base, workspace, result.editListPath),
+    sourceDurationMs: result.sourceDurationMs, cutDurationMs: result.cutDurationMs,
+    clipCount: result.clipCount, transcriptSource: result.transcriptSource,
+  };
+}
+
 function classifyMediaFormat(fileName: string): MediaItem['format'] | null {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.wechat.html')) return 'wechat.html';
@@ -487,8 +528,11 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
   }
 
   const items: MediaItem[] = [];
+  const visitedDirectories = new Set<string>();
 
   async function walk(dirPath: string): Promise<void> {
+    if (visitedDirectories.has(dirPath)) return;
+    visitedDirectories.add(dirPath);
     let entries: fsSync.Dirent[];
     try {
       entries = await fs.readdir(dirPath, { withFileTypes: true });
@@ -513,6 +557,7 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
       'transcript.srt': '原片转录', 'edit-list.json': '剪辑表',
     };
     for (const entry of entries) {
+      if (entry.name.startsWith('.aimake-video-')) continue;
       const full = path.join(dirPath, entry.name);
       let realEntry: string;
       try {
@@ -851,6 +896,7 @@ export async function startStudioServer(
     return path.resolve(value);
   }
 
+  const videoJobs = new StudioVideoJobs();
   let exportBase = resolveSafeExportBase(workspaceDir, options.exportBaseDir);
   try {
     fsSync.mkdirSync(exportBase, { recursive: true });
@@ -870,9 +916,7 @@ export async function startStudioServer(
   const watchedChanges = new Set<string>();
   let lastSelfWriteHash = '';
 
-  function sha256Text(text: string): string {
-    return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
-  }
+
 
   async function writeDeckFileInternally(content: string): Promise<void> {
     const target = absDeckPath;
@@ -2018,7 +2062,7 @@ export async function startStudioServer(
         const recipeId = body.recipeId ? String(body.recipeId).trim() : undefined;
         const goal = body.goal ? String(body.goal).trim() : undefined;
 
-        const scope = body.scope === 'creative' || body.scope === 'workspace' ? body.scope : undefined;
+        const scope = body.scope === 'creative' || body.scope === 'workspace' || body.scope === 'video' ? body.scope : undefined;
         if (scope === 'creative' && !goal) throw new HttpError(400, '请先写下你的创作想法。');
         const activeDeckRel = scope ? undefined : toRelPosix(launchWorkspace, launchDeck);
         if (body.dryRun) {
@@ -2230,8 +2274,16 @@ export async function startStudioServer(
         const targetWs = requireOpenedWorkspace(body.workspaceDir);
         const deckRel = typeof body.deckRel === 'string' ? body.deckRel : '';
         await withWorkspaceWrite(async () => {
-          const canonicalRel = body.scope === 'creative' ? CREATIVE_BRIEF_DRAFT_KEY :
-            toRelPosix(await fs.realpath(targetWs), await resolveContainedExistingFile(targetWs, deckRel));
+          let canonicalRel: string;
+          if (body.scope === 'video') {
+            const id = videoProjectId(body.project);
+            const base = targetWs === workspaceDir ? exportBase : resolveSafeExportBase(targetWs);
+            await existingVideoProject(base, id);
+            canonicalRel = '\0video:' + id;
+          } else {
+            canonicalRel = body.scope === 'creative' ? CREATIVE_BRIEF_DRAFT_KEY :
+              toRelPosix(await fs.realpath(targetWs), await resolveContainedExistingFile(targetWs, deckRel));
+          }
           const version = typeof body.version === 'string' ? body.version : null;
           const draft = typeof body.value === 'string' && typeof body.baseHash === 'string'
             ? { value: body.value, baseHash: body.baseHash }
@@ -2300,6 +2352,18 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/video/sources') {
+        const workspace = workspaceDir;
+        if (url.searchParams.get('workspace') !== workspace) throw new HttpError(409, '请选择当前工作区的原片');
+        sendJson(res, 200, { sources: await listImportedVideos(workspace) });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/video/capabilities') {
+        sendJson(res, 200, await inspectVideoTools());
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/video/upload') {
         const workspace = workspaceDir;
         if (url.searchParams.get('workspace') !== workspace) throw new HttpError(409, '请回到导入视频的工作区');
@@ -2317,41 +2381,100 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/video/jobs') {
+        if (url.searchParams.get('workspace') !== workspaceDir) throw new HttpError(409, '请回到运行此任务的工作区');
+        sendJson(res, 200, videoJobs.get(workspaceDir, url.searchParams.get('id')));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/video/jobs/cancel') {
+        const workspace = workspaceDir;
+        const body = await readJsonBody(req);
+        if (body.workspaceDir !== workspace || workspaceDir !== workspace) throw new HttpError(409, '请回到运行此任务的工作区');
+        sendJson(res, 200, videoJobs.cancel(workspace, body.id));
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/video/rough-cut') {
         const workspace = workspaceDir;
         const base = exportBase;
         const body = await readJsonBody(req, 3 * 1024 * 1024);
         if (body.workspaceDir !== workspace || workspace !== workspaceDir) throw new HttpError(409, '请回到导入视频的工作区');
-        const sourceRel = typeof body.sourceRel === 'string' ? body.sourceRel : '';
-        const sourceUrl = typeof body.sourceUrl === 'string' ? body.sourceUrl.trim() : '';
-        if (Boolean(sourceRel) === Boolean(sourceUrl)) throw new HttpError(400, '请选择一份工作区视频或输入一个视频直链');
-        if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) throw new HttpError(400, '请输入公开 HTTP 或 HTTPS 视频直链');
-        const input = sourceRel ? await resolveContainedExistingFile(workspace, sourceRel) : sourceUrl;
-        if (sourceRel && (!sourceRel.startsWith('raw/video/') || !isIntakeVideoName(path.basename(input)))) throw new HttpError(400, '请选择已导入的视频');
-        const ext = body.subtitleExt;
-        const subtitles = body.subtitles;
-        if (subtitles !== undefined && (typeof subtitles !== 'string' || !subtitles.trim() || (ext !== 'srt' && ext !== 'vtt'))) {
-          throw new HttpError(400, '字幕需要使用 SRT 或 VTT 文件');
+        const payload = await videoJobs.run(workspace, body.jobId, 'rough-cut', body, async control => {
+          const sourceRel = typeof body.sourceRel === 'string' ? body.sourceRel : '';
+          const sourceUrl = typeof body.sourceUrl === 'string' ? body.sourceUrl.trim() : '';
+          if (Boolean(sourceRel) === Boolean(sourceUrl)) throw new HttpError(400, '请选择一份工作区视频或输入一个视频直链');
+          if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) throw new HttpError(400, '请输入公开 HTTP 或 HTTPS 视频直链');
+          const input = sourceRel ? await resolveContainedExistingFile(workspace, sourceRel) : sourceUrl;
+          if (sourceRel && (!sourceRel.startsWith('raw/video/') || !isIntakeVideoName(path.basename(input)))) throw new HttpError(400, '请选择已导入的视频');
+          const ext = body.subtitleExt;
+          const subtitles = body.subtitles;
+          if (subtitles !== undefined && (typeof subtitles !== 'string' || !subtitles.trim() || (ext !== 'srt' && ext !== 'vtt'))) {
+            throw new HttpError(400, '字幕需要使用 SRT 或 VTT 文件');
+          }
+          const outputDir = path.dirname(await resolveContainedWriteTarget(base, 'video-cuts/.project'));
+          const temp = subtitles ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-video-subs-')) : undefined;
+          try {
+            const sidecar = temp ? path.join(temp, 'captions.' + ext) : undefined;
+            if (sidecar) await fs.writeFile(sidecar, subtitles as string, { mode: 0o600 });
+            const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language: 'auto', ...control });
+            return videoResultLinks(base, workspace, result);
+          } catch (error) {
+            throw new HttpError(422, error instanceof Error ? error.message : '视频粗剪失败，请检查素材和字幕');
+          } finally {
+            if (temp) await fs.rm(temp, { recursive: true, force: true });
+          }
+        });
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (url.pathname === '/api/video/edit-project' && (req.method === 'GET' || req.method === 'POST')) {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = req.method === 'POST' ? await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES) : null;
+        if ((body ? body.workspaceDir : url.searchParams.get('workspace')) !== workspace || workspaceDir !== workspace) {
+          throw new HttpError(409, '请返回这份粗剪所在的工作区');
         }
-        const outputDir = path.dirname(await resolveContainedWriteTarget(base, 'video-cuts/.project'));
-        const temp = subtitles ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-video-subs-')) : undefined;
+        const project = videoProjectId(body ? body.project : url.searchParams.get('project'));
         try {
-          const sidecar = temp ? path.join(temp, 'captions.' + ext) : undefined;
-          if (sidecar) await fs.writeFile(sidecar, subtitles as string, { mode: 0o600 });
-          const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language: 'auto' });
-          const fileUrl = (file: string) => '/api/media/file?' + new URLSearchParams({
-            rel: toRelPosix(base, file), workspace: sha256Text(workspace),
-          }).toString();
-          sendJson(res, 200, {
-            video: fileUrl(result.cutPath), captions: fileUrl(result.subtitlesPath),
-            transcript: fileUrl(result.transcriptPath), editList: fileUrl(result.editListPath),
-            sourceDurationMs: result.sourceDurationMs, cutDurationMs: result.cutDurationMs,
-            clipCount: result.clipCount, transcriptSource: result.transcriptSource,
-          });
+          if (!body) {
+            const folder = await existingVideoProject(base, project);
+            const [model, draft] = await Promise.all([
+              readVideoEditProject(folder),
+              readMarkdownDraft(workspace, '\0video:' + project),
+            ]);
+            const handoffPath = (file: string) => {
+              const full = path.join(folder, file);
+              const rel = toRelPosix(workspace, full);
+              return rel.startsWith('../') || path.isAbsolute(rel) ? full : rel;
+            };
+            sendJson(res, 200, {
+              ...model, project, draft, video: videoFileUrl(base, workspace, path.join(folder, 'rough-cut.mp4')),
+              sourceVideo: videoFileUrl(base, workspace, path.join(folder, 'source.media')),
+              sourceType: await sourceVideoContentType(path.join(folder, 'source.media')),
+              workspaceFiles: { editList: handoffPath('edit-list.json'), transcript: handoffPath('transcript.srt'), video: handoffPath('rough-cut.mp4') },
+            });
+          } else {
+            if (typeof body.revision !== 'string' || !Array.isArray(body.clips) || !Array.isArray(body.captions) ||
+                (body.audioMode !== 'original' && body.audioMode !== 'muted' && body.audioMode !== 'narration')) {
+              throw new HttpError(400, '请检查工程版本、片段、字幕和音轨');
+            }
+            const changes = {
+              revision: body.revision, clips: body.clips, captions: body.captions, audioMode: body.audioMode,
+            } as const;
+            const payload = await videoJobs.run(workspace, body.jobId, 'edit-project', body, async control => {
+              const folder = await existingVideoProject(base, project);
+              const result = await saveVideoEditVersion(folder, changes, path.dirname(folder), control);
+              if (workspaceDir === workspace) broadcastSse({ type: 'video-version', workspace });
+              return videoResultLinks(base, workspace, result);
+            });
+            sendJson(res, 201, payload);
+          }
         } catch (error) {
-          throw new HttpError(422, error instanceof Error ? error.message : '视频粗剪失败，请检查素材和字幕');
-        } finally {
-          if (temp) await fs.rm(temp, { recursive: true, force: true });
+          if (error instanceof HttpError || error instanceof VideoJobError) throw error;
+          if (error instanceof VideoEditConflictError) throw new HttpError(409, error.message);
+          throw new HttpError(422, error instanceof Error ? error.message : '无法读取或保存该粗剪工程');
         }
         return;
       }
@@ -2887,7 +3010,8 @@ export async function startStudioServer(
         const realFilePath = await resolveContainedExistingFile(base, rel);
         const stat = await fs.stat(realFilePath);
         const fileSize = stat.size;
-        const mimeType = mimeTypeForFile(realFilePath);
+        const mimeType = /^video-cuts\/video-[0-9a-f-]+\/source\.media$/i.test(rel)
+          ? await sourceVideoContentType(realFilePath) : mimeTypeForFile(realFilePath);
         const downloadName = await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
         const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
         res.setHeader('Content-Disposition', mediaContentDisposition(downloadName, disposition));
@@ -3017,7 +3141,7 @@ export async function startStudioServer(
 
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
-      if (err instanceof HttpError || err instanceof MarketResourceError) {
+      if (err instanceof HttpError || err instanceof MarketResourceError || err instanceof VideoJobError) {
         sendJson(res, err.statusCode, { error: err.message });
         return;
       }
@@ -3042,6 +3166,7 @@ export async function startStudioServer(
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
     close: async () => {
+      await videoJobs.close();
       await feedPolling?.stop();
       closeWatchers();
       for (const client of sseClients) {

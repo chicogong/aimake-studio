@@ -1,3 +1,5 @@
+import { VIDEO_JOBS_SCRIPT } from './video-jobs.js';
+import { VIDEO_EDITOR_SCRIPT } from './video-editor.js';
 import { VIDEO_INTAKE_SCRIPT } from './video-intake.js';
 import { MARKET_RESOURCES_SCRIPT } from './market-resources.js';
 import { WORKSPACE_IMAGES_SCRIPT } from './workspace-images.js';
@@ -140,10 +142,19 @@ export const CALM_STUDIO_SCRIPT = `
     } catch (_) {}
   }
 
-  function restoreLocalDraft(saved, deckRel, baseHash, scope) {
-    const key = scope === 'creative' ? 'aimake-creative-draft:' + state.workspaceDir : draftStorageKey(state.workspaceDir, deckRel);
+  function restoreLocalDraft(saved, deckRel, baseHash, scope, project) {
+    const key = scope === 'video' ? 'aimake-video-draft:' + JSON.stringify([state.workspaceDir, project, baseHash])
+      : scope === 'creative' ? 'aimake-creative-draft:' + state.workspaceDir : draftStorageKey(state.workspaceDir, deckRel);
     const stored = markdownDrafts.get(key);
-    if (stored) return stored;
+    if (stored) {
+      if (scope === 'video' && !stored.pending && stored.value === stored.diskValue && (saved?.version ?? null) !== stored.version) {
+        stored.version = saved?.version ?? null;
+        stored.value = stored.diskValue = saved?.value ?? null;
+        stored.baseHash = saved?.baseHash || baseHash;
+        mirrorMarkdownDraft(stored);
+      }
+      return stored;
+    }
 
     let sessionDraft;
     try { sessionDraft = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
@@ -151,7 +162,7 @@ export const CALM_STUDIO_SCRIPT = `
     const record = {
       key,
       workspaceDir: state.workspaceDir,
-      deckRel, scope,
+      deckRel, scope, project,
       version: saved?.value === candidate?.value ? saved?.version ?? null : candidate?.version ?? null,
       value: candidate?.value ?? null,
       baseHash: candidate?.baseHash || baseHash,
@@ -168,7 +179,7 @@ export const CALM_STUDIO_SCRIPT = `
     const value = record.value;
     const body = JSON.stringify({
       workspaceDir: record.workspaceDir,
-      deckRel: record.deckRel, scope: record.scope,
+      deckRel: record.deckRel, scope: record.scope, project: record.project,
       version: record.version,
       baseHash: record.baseHash,
       value,
@@ -182,17 +193,20 @@ export const CALM_STUDIO_SCRIPT = `
     }).then(async (response) => {
       const result = await response.json();
       if (!response.ok) {
+        if (record.scope === 'video') notifyVideoDraft(record, result.message || result.error || '草稿保留在此窗口');
         if (state.editorDraft === record) markdownDraftStatus.textContent = result.message || result.error || '草稿保留在此浏览会话';
         if (state.creativeDraft === record && state.aiTaskScope === 'creative') $('ai-handoff-status').textContent = result.message || result.error || '创作想法保留在此窗口';
         return;
       }
       record.version = result.version;
       record.diskValue = value;
+      if (record.scope === 'video' && value === record.value) notifyVideoDraft(record, value === null ? '' : '草稿已保存在工作区。预览显示已保存的版本。');
       mirrorMarkdownDraft(record);
       if (state.editorDraft === record && value === record.value) {
         markdownDraftStatus.textContent = value === null ? '' : '草稿已保存在此工作区';
       }
     }).catch(() => {
+      if (record.scope === 'video') notifyVideoDraft(record, '草稿暂存于此窗口。');
       if (state.editorDraft === record) markdownDraftStatus.textContent = '草稿保留在此浏览会话';
       if (state.creativeDraft === record && state.aiTaskScope === 'creative') $('ai-handoff-status').textContent = '创作想法保留在此窗口';
     }).finally(() => { record.pending = null; });
@@ -311,6 +325,7 @@ export const CALM_STUDIO_SCRIPT = `
     tab.source = state.previewSourceRel;
     tab.step = document.querySelector('.loop-step.active')?.dataset.loopStep || 'stage';
     tab.view = document.querySelector('.stage-wrap > .workspace-view.open')?.id;
+    tab.videoProject = tab.view === 'drawer-video-editor' ? videoEditor?.project : undefined;
     tab.polish = document.querySelector('[data-polish-tab].active')?.dataset.polishTab;
     tab.chat = !$('chat-panel').classList.contains('collapsed');
     tab.messages = $('chat-messages-list').innerHTML;
@@ -339,6 +354,7 @@ export const CALM_STUDIO_SCRIPT = `
     try {
       if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
       if (state.creativeDraft) await flushMarkdownDraft(state.creativeDraft);
+      if (videoEditor?.draft) await flushMarkdownDraft(videoEditor.draft);
       await apiJson(endpoint, { method: 'POST', body: JSON.stringify(payload) });
       closeAllPopovers();
       closeAllModals();
@@ -369,6 +385,7 @@ export const CALM_STUDIO_SCRIPT = `
       if (resume?.view === 'drawer-radar') openRadar();
       else if (resume?.view === 'drawer-plugins') openPlugins();
       else if (resume?.view === 'drawer-export') openDrawer('drawer-export', 'deliver');
+      else if (resume?.view === 'drawer-video-editor' && resume.videoProject) await openVideoEditor(resume.videoProject);
       else if (resume?.view === 'drawer-polish') {
         openPolishTab(resume.polish || 'wiki');
         openDrawer('drawer-polish', resume.step || 'intake');
@@ -483,6 +500,7 @@ export const CALM_STUDIO_SCRIPT = `
   function closeAllDrawers(restoreFocus = true) {
     const trigger = drawerTrigger;
     drawerTrigger = undefined;
+    if ($('drawer-video-editor').classList.contains('open')) $('video-editor-preview').pause();
     const pluginsWereOpen = $('drawer-plugins').classList.contains('open');
     $('btn-open-skills').removeAttribute('aria-current');
     const contextWasOpen = $('context-drawer').classList.contains('open');
@@ -1188,7 +1206,9 @@ export const CALM_STUDIO_SCRIPT = `
       document.querySelectorAll('.chat-preset-pill.active').forEach((pill) => pill.classList.remove('active'));
     }
     if (state.workspaceDir !== data.workspaceDir || state.activeDeckRel !== data.activeDeckRel) $('creative-memory-note').value = '';
+    const changedVideoWorkspace = state.workspaceDir !== (data.workspaceDir || '');
     state.workspaceDir = data.workspaceDir || '';
+    if (changedVideoWorkspace && state.workspaceDir) void restoreIntakeVideoJob(state.workspaceDir);
     state.activeDeckRel = data.activeDeckRel || '';
     state.creativeDraft = restoreLocalDraft(data.creativeDraft, '', '', 'creative');
     const sameEditorTarget = state.editorWorkspaceDir === state.workspaceDir && state.editorDeckRel === state.activeDeckRel;
@@ -1329,6 +1349,13 @@ export const CALM_STUDIO_SCRIPT = `
           }
           await refreshWorkspaceAndEcosystem();
           showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步');
+        } else if (msg.type === 'video-version' && msg.workspace === state.workspaceDir) {
+          const epoch = workspaceEpoch;
+          const media = await apiJson('/api/media');
+          if (epoch === workspaceEpoch && msg.workspace === state.workspaceDir) {
+            state.media = media.items || [];
+            renderSidebar();
+          }
         } else if (msg.type === 'workspace-changed') {
           await refreshWorkspaceAndEcosystem();
           if (!editingNote && state.previewSourceRel && msg.files?.includes(state.previewSourceRel)) {
@@ -1469,6 +1496,7 @@ export const CALM_STUDIO_SCRIPT = `
     } else if (format === 'png') {
       media = '<img src="' + url + '" alt="' + esc(fileName) + '" />';
     }
+    const project = mediaProjectId(rel);
     const inline = ['html', 'wechat', 'wechat.html', 'pdf'].includes(format);
     const actionUrl = inline ? url : url + '&amp;download=1';
     stage.innerHTML = '<div class="export-preview-card">' +
@@ -1478,8 +1506,10 @@ export const CALM_STUDIO_SCRIPT = `
       '<a href="' + actionUrl + '" target="_blank" rel="noopener" class="btn btn-sm">' +
       (inline ? '打开文件' : format === 'wav' ? '下载配音 WAV' : '下载文件') + '</a>' +
       (format === 'mp4' && sidecars?.audioUrl ? '<a class="btn btn-sm" download href="' + esc(sidecars.audioUrl) + '&amp;download=1">下载配音 WAV</a>' : '') +
+      (project ? '<button type="button" class="btn btn-sm btn-primary" data-edit-video>编辑字幕与片段</button>' : '') +
       (editList ? '<a class="btn btn-sm" download href="' + esc(editList.url) + '&amp;download=1">可编辑剪辑表</a>' : '') +
       (sidecars?.srtUrl ? '<a class="btn btn-sm" download href="' + esc(sidecars.srtUrl) + '&amp;download=1">下载字幕 SRT</a>' : '') + '</div>';
+    stage.querySelector('[data-edit-video]')?.addEventListener('click', event => openVideoEditor(project, event.currentTarget));
     stage.querySelector('img, video, audio')?.addEventListener('error', (event) => {
       const message = document.createElement('p');
       message.className = 'delivery-note';
@@ -1716,7 +1746,7 @@ export const CALM_STUDIO_SCRIPT = `
     closeAllPopovers();
     clearAiHandoff();
     state.selectedRecipeId = recipeId || '';
-    state.aiTaskScope = goal && !recipeId ? 'workspace' : scope;
+    state.aiTaskScope = scope || (goal && !recipeId ? 'workspace' : undefined);
     if (!goal && !recipeId && !state.activeDeckRel) state.aiTaskScope = 'creative';
     $('ai-custom-goal').value = state.aiTaskScope === 'creative' ? state.creativeDraft?.value || '' : goal || '';
     renderAgentsPopover();
@@ -3575,6 +3605,10 @@ export const CALM_STUDIO_SCRIPT = `
       showToast('精修失败：' + err.message);
     }
   });
+
+  ${VIDEO_JOBS_SCRIPT}
+
+  ${VIDEO_EDITOR_SCRIPT}
 
   ${VIDEO_INTAKE_SCRIPT}
 

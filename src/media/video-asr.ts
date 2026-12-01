@@ -1,13 +1,14 @@
+import { setImmediate as yieldToEvents } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createPcmWavHeader, parsePcmWav } from '../speech/wav.js';
 import { readVideoCaptions, type VideoCaption, type VideoRange } from './video-timeline.js';
 
-import { locateWhisperModel, runMediaTool, videoTool } from './runtime.js';
+import { locateWhisperModel, reportVideoProgress, runMediaTool, videoTool, type VideoTaskControl } from './runtime.js';
 
 const hz = 16000;
 
-function activeAudioRegions(pcm: Buffer): VideoRange[] {
+async function activeAudioRegions(pcm: Buffer, signal?: AbortSignal): Promise<VideoRange[]> {
   // A 20 ms energy gate separates conspicuous pauses before recognition. Reject
   // stationary signals such as a calibration tone or continuous white noise.
   const frameSamples = hz / 50;
@@ -39,6 +40,9 @@ function activeAudioRegions(pcm: Buffer): VideoRange[] {
     offset + frameSamples * 2 <= pcm.length;
     offset += frameSamples * 2, frame++
   ) {
+    if (frame % 500 === 0 && signal) {
+      await yieldToEvents(undefined, { signal });
+    }
     let energy = 0;
     for (let n = 0; n < frameSamples; n++) energy += pcm.readInt16LE(offset + n * 2) ** 2;
     const rms = Math.sqrt(energy / frameSamples);
@@ -59,8 +63,11 @@ export async function transcribeVideo(
   source: string,
   tempDir: string,
   model: string | undefined,
-  language: string
+  language: string,
+  control: VideoTaskControl = {}
 ): Promise<VideoCaption[]> {
+  const { signal } = control;
+  reportVideoProgress(control, '提取原声音频');
   const modelPath = await locateWhisperModel(model);
   if (!/^(?:auto|[a-z]{2,3})$/i.test(language))
     throw new Error('请选择 auto 或有效语言代码，例如 zh 或 en。');
@@ -87,24 +94,25 @@ export async function transcribeVideo(
       'pcm_s16le',
       wav,
     ],
-    { timeout: 180_000 }
+    { timeout: 180_000, signal }
   );
-  const { pcmData } = parsePcmWav(await readFile(wav));
-  const regions = activeAudioRegions(pcmData);
+  const { pcmData } = parsePcmWav(await readFile(wav, { signal }));
+  const regions = await activeAudioRegions(pcmData, signal);
   if (!regions.length) return [];
   if (regions.length > 600) throw new Error('检测到过多语音片段，请先按章节拆分视频。');
   const files: string[] = [];
   for (const [i, range] of regions.entries()) {
     const clip = pcmData.subarray(range.sourceStartMs * 32, range.sourceEndMs * 32);
     const name = path.join(tempDir, 'speech-' + i + '.wav');
-    await writeFile(name, Buffer.concat([createPcmWavHeader(clip.length, hz), clip]));
+    await writeFile(name, Buffer.concat([createPcmWavHeader(clip.length, hz), clip]), { signal });
     files.push(name);
   }
+  reportVideoProgress(control, '识别人声');
   try {
     await runMediaTool(
       await videoTool('whisper-cli'),
       ['-ng', '-m', modelPath, '-l', language, '-sns', '-np', '-osrt', ...files],
-      { timeout: 900_000, maxBuffer: 8 * 1024 * 1024 }
+      { timeout: 900_000, maxBuffer: 8 * 1024 * 1024, signal }
     );
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT')
@@ -114,7 +122,7 @@ export async function transcribeVideo(
   const result: VideoCaption[] = [];
   for (const [i, file] of files.entries()) {
     const { sourceStartMs, sourceEndMs } = regions[i];
-    const cues = readVideoCaptions(await readFile(file + '.srt', 'utf8'), sourceEndMs - sourceStartMs);
+    const cues = readVideoCaptions(await readFile(file + '.srt', { encoding: 'utf8', signal }), sourceEndMs - sourceStartMs);
     for (const c of cues) {
       if (/^\s*(?:\[[^\]]*\]|\([^)]*\)|[♪♫\s]*)\s*$/.test(c.text)) continue;
       result.push({

@@ -1,14 +1,12 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import type { SupportedLocale } from '../schema/types.js';
+import { runMediaTool } from '../media/runtime.js';
 import { AimakeError, sha256Hex } from './foundation.js';
 import type { SpeechProvider, SpeechRequest, SpeechResult } from './providers.js';
 import { parsePcmWav } from './wav.js';
 
-const run = promisify(execFile);
 const say = '/usr/bin/say';
 const languageVoices: Record<SupportedLocale, [string, string]> = {
   'zh-CN': ['zh_CN', 'Tingting'],
@@ -33,13 +31,14 @@ export function selectSystemVoice(list: string, locale: SupportedLocale): string
 
 type Availability = { ready: true; voice: string } | { ready: false; hint: string };
 
-export async function systemVoiceAvailability(locale: SupportedLocale): Promise<Availability> {
+export async function systemVoiceAvailability(locale: SupportedLocale, signal?: AbortSignal): Promise<Availability> {
   if (process.platform !== 'darwin') return { ready: false, hint: '系统配音目前支持 macOS。' };
   try {
-    const { stdout } = await run(say, ['-v', '?'], { timeout: 8000 });
+    const { stdout } = await runMediaTool(say, ['-v', '?'], { timeout: 8000, signal });
     const voice = selectSystemVoice(stdout, locale);
     return voice ? { ready: true, voice } : { ready: false, hint: '请在 macOS 系统设置的辅助功能中添加 ' + locale + ' 朗读声音。' };
   } catch {
+    signal?.throwIfAborted();
     return { ready: false, hint: '系统语音服务暂时不可用，请检查 macOS 的朗读声音。' };
   }
 }
@@ -53,13 +52,14 @@ export class SystemSpeechProvider implements SpeechProvider {
     this.provenance = { kind: 'system-voice' as const, generator: 'macos-say' as const, voice, locale };
   }
 
-  static async forLocale(locale: SupportedLocale): Promise<SystemSpeechProvider> {
-    const availability = await systemVoiceAvailability(locale);
+  static async forLocale(locale: SupportedLocale, signal?: AbortSignal): Promise<SystemSpeechProvider> {
+    const availability = await systemVoiceAvailability(locale, signal);
     if (!availability.ready) throw new AimakeError('SYSTEM_VOICE_UNAVAILABLE', availability.hint);
     return new SystemSpeechProvider(availability.voice, locale);
   }
 
-  async synthesize(request: SpeechRequest): Promise<SpeechResult> {
+  async synthesize(request: SpeechRequest, signal?: AbortSignal): Promise<SpeechResult> {
+    signal?.throwIfAborted();
     if (request.codec !== 'wav') throw new AimakeError('SPEECH_CODEC_UNSUPPORTED', '系统配音支持 WAV 格式。');
     const directory = await mkdtemp(join(tmpdir(), 'aimake-voice-'));
     const input = join(directory, 'narration.txt');
@@ -70,9 +70,10 @@ export class SystemSpeechProvider implements SpeechProvider {
       const text = request.text.replaceAll('[[', '［［').replaceAll(']]', '］］');
       await writeFile(input, text, { mode: 0o600 });
       try {
-        await run(say, ['-v', this.voice, '--file-format=WAVE', '--data-format=LEI16@' + request.sampleRate,
-          '-o', output, '-f', input], { timeout: 60_000 });
+        await runMediaTool(say, ['-v', this.voice, '--file-format=WAVE', '--data-format=LEI16@' + request.sampleRate,
+          '-o', output, '-f', input], { timeout: 60_000, signal });
       } catch {
+        signal?.throwIfAborted();
         throw new AimakeError('SYSTEM_VOICE_FAILED', '系统声音合成失败，请在 macOS 设置中试听并检查所选声音。');
       }
       const audio = await readFile(output);

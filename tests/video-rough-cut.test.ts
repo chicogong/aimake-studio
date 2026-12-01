@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { prepareVideoRoughCut, renderVideoEditList } from '../src/media/rough-cut.js';
+import { prepareVideoRoughCut, readVideoEditProject, renderVideoEditList } from '../src/media/rough-cut.js';
 import { proposeVideoRanges, readVideoCaptions, rebaseVideoCaptions } from '../src/media/video-timeline.js';
 
 const run = promisify(execFile);
@@ -90,6 +90,9 @@ describe('editable dialogue cuts', () => {
         list.clips.reverse();
         await writeFile(auto.editListPath, JSON.stringify(list));
         const rerender = await renderVideoEditList(auto.editListPath, outputDir);
+        const reopened = await readVideoEditProject(path.dirname(rerender.cutPath));
+        expect(reopened.clips).toEqual(list.clips);
+        expect(reopened.transcriptSource).toBe('embedded');
         expect((await readFile(rerender.subtitlesPath, 'utf8')).indexOf('Red')).toBeLessThan(
           (await readFile(rerender.subtitlesPath, 'utf8')).indexOf('Blue')
         );

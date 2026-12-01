@@ -426,6 +426,10 @@ describe('chat-engine ("1+1" Real AI + Honest Offline Tools)', () => {
     expect(codexInfo.readyToRunCommand).toContain('codex exec --skip-git-repo-check');
     expect(codexInfo.richPromptContext).toContain('金句卡片');
 
+    const video = buildAgentLaunchInfo(wsDir, 'codex', { scope: 'video', goal: '检查当前剪辑' });
+    expect(video.readyToRunCommand).toContain("&& codex '");
+    expect(video.readyToRunCommand).toContain('检查当前剪辑');
+
     // 3. Google Antigravity (AGY)
     const agyInfo = buildAgentLaunchInfo(wsDir, 'agy', {
       activeDeckRel: 'decks/demo.deck.md',

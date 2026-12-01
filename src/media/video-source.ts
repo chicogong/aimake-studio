@@ -77,10 +77,12 @@ async function openVideoUrl(url: URL, signal: AbortSignal, redirects = 0): Promi
   return response;
 }
 
-export async function importVideoFile(input: string, target: string): Promise<void> {
+export async function importVideoFile(input: string, target: string, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   let stream: Readable;
   if (/^https?:\/\//i.test(input)) {
-    stream = await openVideoUrl(new URL(input), AbortSignal.timeout(120_000));
+    const timeout = AbortSignal.timeout(120_000);
+    stream = await openVideoUrl(new URL(input), signal ? AbortSignal.any([signal, timeout]) : timeout);
   } else {
     const source = await stat(input);
     if (!source.isFile() || source.size > maxVideoBytes) throw new Error('请选择 300 MiB 以内的视频文件。');
@@ -93,5 +95,5 @@ export async function importVideoFile(input: string, target: string): Promise<vo
       next(bytes > maxVideoBytes ? new Error('视频超过 300 MiB。') : null, chunk);
     },
   });
-  await pipeline(stream, limit, createWriteStream(target, { flags: 'wx', mode: 0o600 }));
+  await pipeline(stream, limit, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal });
 }

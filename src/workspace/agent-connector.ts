@@ -791,13 +791,13 @@ export function buildAgentLaunchInfo(
   if (options?.scope === 'creative' && customGoal) {
     starterPromptZh = [
       `工作区：${absWorkspace}`,
-      '阅读 AGENTS.md，查看 sources/ 和 wiki/，从 assets/ 或现有作品的 assets/ 目录取用图片、音视频素材。按创作意图选择作品形式，使用当前可用的工具。保留可编辑原件；交回成品路径与用到的来源。',
+      '阅读 AGENTS.md，查看 sources/ 和 wiki/，从 assets/ 或作品的 assets/ 取用配图，从 raw/video/ 找导入的视频，已生成的粗剪在 exports/video-cuts/。按创作意图选择作品形式，使用当前可用的工具。保留可编辑原件；交回成品路径与用到的来源。',
       '创作者的想法：',
       customGoal,
     ].join('\n');
     starterPromptEn = [
       `Workspace: ${absWorkspace}`,
-      'Read AGENTS.md. Check sources/ and wiki/. Look for images, audio and video in assets/ or an existing work’s assets/ folder. Choose the form and tools that suit the idea. Preserve editable originals and return the output paths and sources.',
+      'Read AGENTS.md. Check sources/ and wiki/. Find artwork in assets/ or an existing work’s assets/ folder, imported video in raw/video/, and rough cuts in exports/video-cuts/. Choose the form and tools that suit the idea. Preserve editable originals and return the output paths and sources.',
       'Creator’s idea:',
       customGoal,
     ].join('\n');
@@ -817,7 +817,9 @@ export function buildAgentLaunchInfo(
       readyToRunCommand = `cd ${quotedDir} && claude -p ${escapedPrompt}`;
       break;
     case 'codex':
-      readyToRunCommand = `cd ${quotedDir} && codex exec --skip-git-repo-check ${escapedPrompt}`;
+      readyToRunCommand = options?.scope === 'video'
+        ? `cd ${quotedDir} && codex ${escapedPrompt}`
+        : `cd ${quotedDir} && codex exec --skip-git-repo-check ${escapedPrompt}`;
       break;
     case 'agy':
       readyToRunCommand = `cd ${quotedDir} && agy -p ${escapedPrompt}`;

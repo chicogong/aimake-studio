@@ -14,7 +14,8 @@ export async function storeVideoUpload(request: IncomingMessage, parent: string,
   const folder = await fs.mkdtemp(path.join(parent, 'upload-'));
   const target = path.join(folder, filename);
   try {
-    const output = await fs.open(target, 'wx', 0o600);
+    const pending = path.join(folder, '.uploading');
+    const output = await fs.open(pending, 'wx', 0o600);
     try {
       let size = 0;
       for await (const chunk of request) {
@@ -26,9 +27,51 @@ export async function storeVideoUpload(request: IncomingMessage, parent: string,
     } finally {
       await output.close();
     }
+    await fs.rename(pending, target);
     return target;
   } catch (error) {
     await fs.rm(folder, { recursive: true, force: true });
     throw error;
   }
+}
+
+/** Rough-cut projects keep their original bytes under a stable, extensionless name. */
+export async function sourceVideoContentType(file: string): Promise<string> {
+  const handle = await fs.open(file, 'r');
+  try {
+    const header = Buffer.alloc(4096);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    const data = header.subarray(0, bytesRead);
+    if (data.toString('ascii', 4, 8) === 'ftyp') {
+      return data.toString('ascii', 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+    }
+    if (data.length >= 4 && data.readUInt32BE(0) === 0x1a45dfa3) {
+      return data.includes(Buffer.from('webm')) ? 'video/webm' : 'video/x-matroska';
+    }
+    if (data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'AVI ') return 'video/x-msvideo';
+    return 'application/octet-stream';
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function listImportedVideos(workspace: string) {
+  const base = path.join(await fs.realpath(workspace), 'raw', 'video');
+  const sources: { rel: string; name: string; modifiedAt: string; bytes: number }[] = [];
+  if (await fs.realpath(base).catch(() => null) !== base) return sources;
+  async function scan(dir: string) {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (dir === base && entry.isDirectory() && entry.name.startsWith('upload-')) {
+        await scan(file);
+      } else if (entry.isFile() && isIntakeVideoName(entry.name)) {
+        const stat = await fs.lstat(file).catch(() => undefined);
+        if (stat?.isFile()) sources.push({ name: entry.name, rel: 'raw/video/' + path.relative(base, file).split(path.sep).join('/'),
+          modifiedAt: stat.mtime.toISOString(), bytes: stat.size });
+      }
+    }
+  }
+  await scan(base);
+  return sources.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.rel.localeCompare(b.rel));
 }

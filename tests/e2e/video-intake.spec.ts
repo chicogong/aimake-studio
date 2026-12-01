@@ -22,7 +22,7 @@ test('imports a video and its captions in a blank studio and previews the rough 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(studio.url);
     await page.locator('#btn-empty-intake').click();
-    await page.locator('.video-intake summary').click();
+    await page.locator('.video-intake > summary').click();
     await page.locator('#video-source-file').setInputFiles(source);
     await page.locator('#video-subtitle-file').setInputFiles({ name: '旁白.srt', mimeType: 'text/plain',
       buffer: Buffer.from('1\n00:00:00,500 --> 00:00:01,500\n第一句话。\n\n2\n00:00:04,000 --> 00:00:05,000\n第二句话。\n') });
@@ -47,6 +47,19 @@ test('imports a video and its captions in a blank studio and previews the rough 
     const folders = await fs.readdir(path.join(workspace, 'raw/video'));
     expect(folders).toHaveLength(1);
     expect(await fs.readFile(path.join(workspace, 'raw/video', folders[0]!, '访谈.mp4'))).toEqual(original);
+    await page.reload();
+    await page.locator('#btn-empty-intake').click();
+    await page.locator('.video-intake > summary').click();
+    await expect(page.locator('#video-existing-source')).toContainText('访谈.mp4');
+    await page.locator('#video-existing-source').selectOption({ index: 1 });
+    await page.locator('#video-subtitle-file').setInputFiles({ name: '新版.srt', mimeType: 'text/plain',
+      buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\n新版。\n') });
+    const processing = page.waitForRequest(req => req.url().endsWith('/api/video/rough-cut') && req.method() === 'POST');
+    await page.getByRole('button', { name: '生成粗剪' }).click();
+    expect((await processing).postDataJSON().sourceRel).toMatch(/^raw\/video\/upload-/);
+    await expect(page.locator('#video-cut-status')).toContainText('共 1 段');
+    expect(await fs.readdir(path.join(workspace, 'raw/video'))).toEqual(folders);
+
   } finally {
     await studio.close();
     await fs.rm(root, { recursive: true, force: true });

@@ -40,6 +40,14 @@ export interface JsonRpcRequest {
 const MCP_APP_PREVIEW_URI = 'ui://aimake/preview';
 const MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app';
 
+const videoProjectProperties = {
+  workspaceDir: { type: 'string', description: 'Path of the active local Aimake Studio workspace' },
+  project: { type: 'string', description: 'video-UUID of an existing rough-cut version in this workspace' },
+};
+const videoRangeProperties = {
+  sourceStartMs: { type: 'integer', minimum: 0 }, sourceEndMs: { type: 'integer', minimum: 1 },
+};
+
 const MCP_TOOLS = [
   {
     name: 'aimake_list_templates',
@@ -223,6 +231,27 @@ const MCP_TOOLS = [
       required: ['workspaceDir'],
       properties: {
         workspaceDir: { type: 'string', description: 'Path to local Aimake workspace directory' },
+      },
+    },
+  },
+  {
+    name: 'aimake_video_project',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    description: 'Read the saved source-time clips, captions, audio mode and revision of a video project in a running local Aimake Studio. Returns the editable file references.',
+    inputSchema: { type: 'object', required: ['workspaceDir', 'project'], properties: videoProjectProperties },
+  },
+  {
+    name: 'aimake_video_save_version',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Render a separate editable candidate from an existing project and its revision. Pass the complete ordered list of source-time clips and captions. The original project and any editor draft are preserved.',
+    inputSchema: {
+      type: 'object', required: ['workspaceDir', 'project', 'revision', 'clips', 'captions', 'audioMode'],
+      properties: {
+        ...videoProjectProperties,
+        revision: { type: 'string', description: 'Revision returned by aimake_video_project' },
+        clips: { type: 'array', minItems: 1, items: { type: 'object', required: ['sourceStartMs','sourceEndMs'], properties: videoRangeProperties } },
+        captions: { type: 'array', items: { type: 'object', required: ['sourceStartMs','sourceEndMs','text'], properties: { ...videoRangeProperties, text: { type: 'string' } } } },
+        audioMode: { type: 'string', enum: ['original','muted','narration'] },
       },
     },
   },
@@ -815,6 +844,10 @@ async function inspectWorkspaceStatus(rawWorkspaceDir: string): Promise<Record<s
     name: typeof workspaceMeta?.name === 'string' ? workspaceMeta.name : path.basename(workspaceDir),
     preset: typeof workspaceMeta?.preset === 'string' ? workspaceMeta.preset : undefined,
     currentStage,
+    videoProjects: exportsList.flatMap(file => {
+      const match = /^video-cuts\/(video-[0-9a-f-]+)\/edit-list\.json$/i.exec(file);
+      return match ? [{ project: match[1], editList: 'exports/' + file }] : [];
+    }),
     studioConnected: studioUrl !== null,
     studioUrl: studioUrl ?? undefined,
     counts: {
@@ -1165,6 +1198,36 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
       if (toolName === 'aimake_sanitize_pr') {
         const report = sanitizeContentForPR(String(args.content || ''));
         return okTool(req.id, report);
+      }
+
+      if (toolName === 'aimake_video_project' || toolName === 'aimake_video_save_version') {
+        if (typeof args.workspaceDir !== 'string' || !args.workspaceDir.trim() || typeof args.project !== 'string') {
+          throw new Error('workspaceDir and project are required');
+        }
+        const workspaceDir = path.resolve(args.workspaceDir);
+        const studio = await readLoopbackStudioUrl(workspaceDir);
+        if (!studio) throw new Error('Open this workspace in Aimake Studio before editing its video projects.');
+        const project = args.project;
+        const url = new URL('/api/video/edit-project', studio);
+        const save = toolName === 'aimake_video_save_version';
+        if (!save) url.search = new URLSearchParams({ project, workspace: workspaceDir }).toString();
+        const response = await fetch(url, {
+          redirect: 'error',
+          method: save ? 'POST' : 'GET',
+          ...(save ? {
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ workspaceDir, project, revision: args.revision, clips: args.clips,
+              captions: args.captions, audioMode: args.audioMode }),
+          } : {}),
+        });
+        const result = await response.json() as Record<string, unknown>;
+        if (!response.ok) throw new Error(String(result.error || 'Unable to access the selected video version.'));
+        if (save) return okTool(req.id, { project: result.project, sourceProject: project,
+          clipCount: result.clipCount, cutDurationMs: result.cutDurationMs });
+        return okTool(req.id, {
+          project, revision: result.revision, sourceName: result.sourceName, sourceDurationMs: result.sourceDurationMs,
+          clips: result.clips, captions: result.captions, audioMode: result.audioMode, workspaceFiles: result.workspaceFiles,
+        });
       }
 
       if (toolName === 'aimake_workspace_status') {

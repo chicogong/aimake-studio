@@ -4,13 +4,51 @@ import { access, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { resolveWorkingFfmpegBinary } from '../renderer/exporter-media.js';
 
-export const runMediaTool = promisify(execFile);
+export interface VideoTaskControl {
+  signal?: AbortSignal;
+  onProgress?: (step: string, completed?: number, total?: number) => void;
+}
+
+export function reportVideoProgress(control: VideoTaskControl, step: string, completed?: number, total?: number): void {
+  control.signal?.throwIfAborted();
+  control.onProgress?.(step, completed, total);
+  control.signal?.throwIfAborted();
+}
+
+const execute = promisify(execFile);
+
+export async function runMediaTool(
+  binary: string,
+  args: string[],
+  options: { timeout: number; maxBuffer?: number; signal?: AbortSignal }
+) {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  const task = execute(binary, args, { ...options, encoding: 'utf8' });
+  const closed = new Promise<void>(resolve => task.child.once('close', () => resolve()));
+  try {
+    return await task;
+  } catch (error) {
+    if (signal?.aborted) {
+      // Wait for the encoder to release its output before deleting the staging directory.
+      const kill = setTimeout(() => task.child.kill('SIGKILL'), 1000);
+      kill.unref();
+      try {
+        await closed;
+      } finally {
+        clearTimeout(kill);
+      }
+      signal.throwIfAborted();
+    }
+    throw error;
+  }
+}
 
 export async function videoTool(name: 'ffmpeg' | 'ffprobe' | 'whisper-cli'): Promise<string> {
   if (name === 'ffmpeg') {
     try {
+      const { resolveWorkingFfmpegBinary } = await import('../renderer/exporter-media.js');
       return await resolveWorkingFfmpegBinary();
     } catch (error) {
       if (process.platform !== 'darwin') throw error;
