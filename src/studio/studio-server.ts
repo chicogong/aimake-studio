@@ -1210,7 +1210,7 @@ export async function startStudioServer(
         const key = url.pathname.slice('/api/samples/cover/'.length);
         const sample = CURATED_TECH_SAMPLES.find((item) => item.key === key);
         if (!sample) throw new HttpError(404, '未知的科技范例');
-        const cover = await resolveContainedExistingFile(path.join(PACKAGE_ROOT, 'assets', 'brand'), sample.cover);
+        const cover = await resolveContainedExistingFile(path.join(PACKAGE_ROOT, 'assets', 'brand'), sample.cardArt ?? sample.cover);
         const bytes = await fs.readFile(cover);
         res.writeHead(200, {
           'Content-Type': 'image/webp',

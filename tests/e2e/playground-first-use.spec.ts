@@ -1041,3 +1041,50 @@ test('private workspace citations show the label in the Playground and its offli
   await expect(reader.locator('.footer-bar > span').first()).toHaveText('本地实验记录');
   await expect(reader.locator('.footer-bar a')).toHaveCount(0);
 });
+
+test('a row in the Clipstral fact check keeps its rank columns and source-line links on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl + '/works/clipstral-image-search/');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '下载可编辑工程' }).click(),
+  ]);
+  const zip = await JSZip.loadAsync(await fs.readFile((await download.path())!));
+  const example = path.resolve('examples/news-clipstral-image-search');
+  for (const relative of ['issue.deck.md', 'sources/fact-check.md', 'assets/archive.jpg', 'assets/nasa-miss.jpg', 'assets/rank-comparison.jpg', 'assets/prism-index.jpg']) {
+    expect(await zip.file(relative)?.async('nodebuffer')).toEqual(await fs.readFile(path.join(example, relative)));
+  }
+  await page.getByRole('link', { name: '编辑核验稿 · L5–12', exact: true }).click();
+  const table = page.getByRole('table', { name: '核验稿第 5 行的表格' });
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
+  const row = table.locator('#L8');
+  await expect(row.getByRole('cell')).toHaveText(['8', /真实任务画面/, 'I27', '货运飞船', '1', '3']);
+  await expect(row).toHaveCSS('background-color', 'rgb(217, 233, 217)');
+  await row.getByRole('link', { name: '第 8 行', exact: true }).click();
+  await expect(page.locator(':target')).toHaveAttribute('id', 'L8');
+  await expect(row).toHaveCSS('background-color', 'rgb(217, 233, 217)');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const raw = await page.request.get(new URL('fact-check.md', page.url()).href);
+  expect(await raw.text()).toBe(await fs.readFile('examples/news-clipstral-image-search/sources/fact-check.md', 'utf8'));
+});
+
+test('square and vertical photo covers keep the same editorial style in Playground and the offline reader', async ({ page, browser }) => {
+  await page.goto(baseUrl + '/playground/?sample=anthropic_six_weeks');
+  await page.locator('#tab-mode-source').click();
+  const editor = page.locator('#md-input');
+  const original = await editor.inputValue();
+  const offline = await browser.newPage();
+  try {
+    for (const aspect of ['1:1', '9:16']) {
+      const markdown = original.replace(/^aspect:.*$/m, 'aspect: "' + aspect + '"');
+      await editor.fill(markdown);
+      const preview = page.frameLocator('#preview-frame').locator('.aimake-slide').first();
+      await expect(preview).toHaveAttribute('data-essay-aspect', aspect);
+      const { html } = await compileDeckToHtml(parseDeckMarkdown(markdown.replace(/^!\[.*$/gm, '')), { standaloneReader: true });
+      await offline.setContent(html);
+      await expect(offline.locator('.aimake-slide').first()).toHaveAttribute('data-essay-aspect', aspect);
+    }
+  } finally {
+    await offline.close();
+  }
+});

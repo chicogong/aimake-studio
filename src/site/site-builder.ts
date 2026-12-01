@@ -2839,7 +2839,7 @@ function renderLandingHtml(
   }[lang];
   const featuredWorksHtml = featuredWorks.map((work) => `
     <a class="featured-work" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
-      <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
+      <img src="${esc(work.cardArtUrl ?? work.coverUrl)}" alt="" loading="lazy" decoding="async">
       <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
       <h3>${esc(work.title)}</h3>
       <p>${esc(work.description[lang])}</p>

@@ -355,6 +355,7 @@ export const CALM_STUDIO_SCRIPT = `
         clearAiHandoff();
         state.aiWorkspaceGoal = false;
         state.selectedRecipeId = '';
+        $('polish-panel-example').reset();
         $('intake-title').value = '';
         $('intake-source-url').value = '';
         $('intake-content').value = '';
@@ -474,7 +475,10 @@ export const CALM_STUDIO_SCRIPT = `
     $('btn-open-ai').setAttribute('aria-expanded', 'false');
   }
 
+  let drawerTrigger;
   function closeAllDrawers(restoreFocus = true) {
+    const trigger = drawerTrigger;
+    drawerTrigger = undefined;
     const pluginsWereOpen = $('drawer-plugins').classList.contains('open');
     $('btn-open-skills').removeAttribute('aria-current');
     const contextWasOpen = $('context-drawer').classList.contains('open');
@@ -506,14 +510,19 @@ export const CALM_STUDIO_SCRIPT = `
       const trigger = $('btn-toggle-context-drawer');
       trigger.setAttribute('aria-expanded', 'false');
       if (restoreFocus !== false) trigger.focus();
+    } else if (!pluginsWereOpen && !radarWasOpen && restoreFocus !== false && trigger?.isConnected) {
+      const returnTo = trigger.closest('[inert]') ? $('btn-toggle-sidebar') : trigger;
+      if (returnTo.getClientRects().length && !returnTo.disabled) returnTo.focus();
     }
   }
 
-  function openDrawer(drawerId, loopStep) {
+  function openDrawer(drawerId, loopStep, trigger = document.activeElement, initialFocus) {
     const target = $(drawerId);
     if (!target) return;
+    const returnTo = trigger?.closest('.drawer.open') ? drawerTrigger : trigger;
     closeAllPopovers();
     closeAllDrawers(false);
+    drawerTrigger = returnTo;
     target.classList.add('open');
     if (target.classList.contains('workspace-view')) {
       document.querySelector('.stage-wrap').classList.add('has-workspace-view');
@@ -528,6 +537,8 @@ export const CALM_STUDIO_SCRIPT = `
       $('btn-close-context-drawer').focus();
     }
     if (drawerId === 'drawer-export') checkCapCutStatus();
+    if (initialFocus) initialFocus.focus();
+    else if (!target.contains(document.activeElement)) target.querySelector('[data-close-drawer]')?.focus();
   }
 
   function closeAllModals() {
@@ -567,17 +578,20 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
+  let slideSelectionVersion = 0;
+
   function reloadPreviewFrame() {
     const frame = $('preview-frame');
     if (!frame) return;
     frame.onload = () => {
-      focusSlideInFrame(state.activeSlideIndex);
+      focusSlideInFrame(state.activeSlideIndex, false);
       frame.contentWindow?.postMessage({ type: 'aimake:zoom', mode: state.zoomMode }, window.location.origin);
     };
     frame.src = '/api/preview?t=' + Date.now();
   }
 
-  function focusSlideInFrame(slideIndex) {
+  function focusSlideInFrame(slideIndex, newSelection = true) {
+    if (newSelection) slideSelectionVersion++;
     const slides = (state.deck && state.deck.slides) || [];
     if (slides.length > 0) {
       slideIndex = Math.max(0, Math.min(slides.length - 1, slideIndex));
@@ -1058,7 +1072,7 @@ export const CALM_STUDIO_SCRIPT = `
             '<p class="tpl-card-desc">' + esc(sample.summary) + '</p>' +
             '<div class="tpl-card-actions">' +
             '<button type="button" class="btn btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="import">打开样稿</button>' +
-            '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' +
+            (state.deck ? '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' : '') +
             '</div></div></article>'
           )).join('')
         : '<div class="nav-empty">近 30 天暂无已核验的新闻样稿。</div>';
@@ -1297,11 +1311,13 @@ export const CALM_STUDIO_SCRIPT = `
         }
         if (workspaceTransition) return;
         if (['deck-changed', 'stage-focus', 'chat_apply', 'chat_rollback'].includes(msg.type)) {
+          const selectionAtStart = slideSelectionVersion;
+          const workspaceAtStart = workspaceEpoch;
           await refreshState(true);
-          await refreshWorkspaceAndEcosystem();
-          if (typeof msg.slideIndex === 'number') {
-            setTimeout(() => focusSlideInFrame(msg.slideIndex), 280);
+          if (typeof msg.slideIndex === 'number' && selectionAtStart === slideSelectionVersion && workspaceAtStart === workspaceEpoch) {
+            focusSlideInFrame(msg.slideIndex);
           }
+          await refreshWorkspaceAndEcosystem();
           showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步');
         } else if (msg.type === 'workspace-changed') {
           await refreshWorkspaceAndEcosystem();
@@ -1405,20 +1421,19 @@ export const CALM_STUDIO_SCRIPT = `
     if (!state.workspaceDir || workspaceTransition) return;
     if (!state.deck) { $('btn-new-deck').click(); return; }
     openPolishTab('source');
-    openDrawer('drawer-polish', 'author');
-    markdownEditor.focus();
+    openDrawer('drawer-polish', 'author', document.activeElement, markdownEditor);
   }
 
   function openPolishTab(tab) {
     document.querySelectorAll('[data-polish-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-polish-tab') === tab);
     });
-    ['humanize', 'intake', 'source', 'wiki', 'images'].forEach((name) => {
+    ['humanize', 'intake', 'source', 'wiki', 'images', 'example'].forEach((name) => {
       const panel = $('polish-panel-' + name);
       if (panel) panel.style.display = name === tab ? 'block' : 'none';
     });
     if (tab === 'images') renderWorkspaceImage();
-    const titles = { images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
+    const titles = { example: '两条示例来源', images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
     $('polish-drawer-title').textContent = titles[tab];
     if (tab === 'wiki' && !state.previewSourceRel && state.workspace?.wikiPages?.length) {
       showSourcePreview('wiki/index.md');
@@ -2945,7 +2960,13 @@ export const CALM_STUDIO_SCRIPT = `
     });
   });
 
-  $('btn-confirm-new-deck').addEventListener('click', async () => {
+  const createDeckButton = $('btn-confirm-new-deck');
+  $('new-deck-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (createDeckButton.disabled) return;
+    const readyLabel = createDeckButton.textContent;
+    createDeckButton.disabled = true;
+    createDeckButton.textContent = '正在创建…';
     const chosenTitle = ($('new-deck-title').value || '').trim();
     const title = chosenTitle || '新创作分镜';
     try {
@@ -2960,6 +2981,9 @@ export const CALM_STUDIO_SCRIPT = `
       showToast('已新建作品「' + title + '」');
     } catch (err) {
       showToast('新建作品失败：' + err.message);
+    } finally {
+      createDeckButton.disabled = false;
+      createDeckButton.textContent = readyLabel;
     }
   });
 
@@ -3172,12 +3196,14 @@ export const CALM_STUDIO_SCRIPT = `
   }
   $('btn-create-journal').addEventListener('click', () => createNewWorkspace('tech-journal'));
   $('btn-confirm-new-workspace').addEventListener('click', () => createNewWorkspace('blank'));
-  $('btn-empty-create-note').addEventListener('click', () => {
-    openPolishTab('wiki');
-    openDrawer('drawer-polish', 'intake');
-    toggleNoteForm(true);
+  $('btn-empty-intake').addEventListener('click', (event) => {
+    openPolishTab('intake');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('intake-content'));
   });
-  $('btn-empty-create-deck').addEventListener('click', () => $('btn-new-deck').click());
+  $('btn-empty-samples').addEventListener('click', (event) => {
+    openPolishTab('example');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('example-draft-title'));
+  });
 
   $('btn-confirm-open-workspace').addEventListener('click', () => {
     const dir = $('open-ws-dir').value.trim();
@@ -3583,47 +3609,74 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
-  const btnIntakeToDeck = $('btn-intake-to-deck');
-  if (btnIntakeToDeck) {
-    btnIntakeToDeck.addEventListener('click', async () => {
-      const title = ($('intake-title').value || '').trim();
-      const sourceUrl = ($('intake-source-url').value || '').trim();
-      const content = ($('intake-content').value || '').trim();
-      if (!title && !content && !sourceUrl) {
-        showToast('请先输入素材标题或正文内容');
-        return;
-      }
-      try {
-        btnIntakeToDeck.disabled = true;
-        btnIntakeToDeck.textContent = '正在生成草稿...';
-        const res = await apiJson('/api/radar/make', {
-          method: 'POST',
-          body: JSON.stringify({
-            title: title || '基于素材的分镜草稿',
-            item: {
-              title: title || '未命名素材',
-              url: sourceUrl || undefined,
-              summary: content || undefined,
-              content: content || undefined,
-              category: 'ai-tech',
-              source: '本地采集素材',
-            },
-            template: state.templateId || 'apple-bento-launch',
-          }),
-        });
-        if (res && res.deckPath) {
-          showToast('已根据素材生成幻灯片草稿：' + (res.title || title));
-          await refreshWorkspaceAndEcosystem();
-          closeAllDrawers();
-        }
-      } catch (err) {
-        showToast('生成草稿失败：' + err.message);
-      } finally {
-        btnIntakeToDeck.disabled = false;
-        btnIntakeToDeck.textContent = '生成作品草稿';
-      }
-    });
+  function draftCitation(source) {
+    if (!source.url) return '';
+    let link;
+    try { link = new URL(source.url); } catch { throw new Error('请填写有效的网页链接'); }
+    if (!['http:', 'https:'].includes(link.protocol)) throw new Error('来源链接需要以 http 或 https 开头');
+    return ' | cite-label: ' + source.label + ' | cite: ' + link.href.replace(/\\|/g, '%7C');
   }
+
+  async function createIntakeDraft(button, title, sources) {
+    if (button.disabled) return;
+    const workspace = state.workspaceDir;
+    const epoch = workspaceEpoch;
+    const idleLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = '正在生成草稿…';
+    try {
+      const citations = sources.map(draftCitation);
+      const first = sources[0];
+      const draftTitle = (title || first.content.split(/\\r?\\n/)[0].slice(0, 48) || new URL(first.url).hostname).replace(/\\s+/g, ' ');
+      const template = state.deck?.frontmatter?.template || 'xhs-warm-magazine';
+      const aspect = state.deck?.frontmatter?.aspect || '3:4';
+      const coverCite = sources.length === 1 ? citations[0] : '';
+      const markdown = ['---', 'title: ' + JSON.stringify(draftTitle), 'template: ' + JSON.stringify(template),
+        'aspect: ' + JSON.stringify(aspect), 'locale: zh-CN', '---', '',
+        '<!-- scene: cover | layout: cover' + coverCite + ' -->', '# ' + draftTitle];
+      sources.forEach((source, index) => {
+        if (source.content) markdown.push('', '---', '',
+          '<!-- scene: material-' + (index + 1) + ' | layout: bullets' + citations[index] + ' -->',
+          '# ' + source.heading, '', source.content);
+      });
+      if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
+      const result = await apiJson('/api/workspace/deck/import', {
+        method: 'POST', body: JSON.stringify({ workspaceDir: workspace, markdown: markdown.join('\\n') }),
+      });
+      if (workspaceEpoch !== epoch || workspace !== state.workspaceDir) return;
+      if (result.neededPhotos) throw new Error('这份素材含本地配图，请用「导入原稿」选择原稿和配图文件夹。');
+      if (!result.active) return;
+      state.activeSlideIndex = 0;
+      await refreshState(true);
+      await refreshWorkspaceAndEcosystem();
+      if (workspaceEpoch !== epoch) return;
+      closeAllDrawers(false);
+      setActiveLoopStep('stage');
+      showToast('已根据素材生成草稿：' + result.title);
+    } catch (err) {
+      showToast('生成草稿失败：' + err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = idleLabel;
+    }
+  }
+
+  $('btn-intake-to-deck').addEventListener('click', (event) => {
+    const title = $('intake-title').value.trim();
+    const url = $('intake-source-url').value.trim();
+    const content = $('intake-content').value.trim();
+    if (!title && !content && !url) { showToast('请先输入素材标题或正文内容'); return; }
+    createIntakeDraft(event.currentTarget, title, [{url, content, heading: '素材摘录', label: '原始来源'}]);
+  });
+  $('polish-panel-example').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sources = Array.from(event.currentTarget.querySelectorAll('[data-example-source]'), item => {
+      const link = item.querySelector('a');
+      return {heading: item.querySelector('h4').textContent, content: item.querySelector('p').textContent,
+        url: link.href, label: link.textContent};
+    });
+    createIntakeDraft($('btn-example-draft'), $('example-draft-title').value.trim(), sources);
+  });
 
   const saveSourceButton = $('btn-save-source');
   saveSourceButton.addEventListener('click', () => saveEditorSource(true));

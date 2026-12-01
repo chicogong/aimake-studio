@@ -560,7 +560,7 @@ export async function compileDeckToHtml(
       const reference = enh.citations[targetIdx];
       if (source && reference) source.replaceChildren(readerCitationElement(reference));
       ${photoEssay ? `
-      composePhotoEssayPage(slideEl, enh.figureImages[targetIdx], slide.imagePrompt, slide.imagePlacement);
+      composePhotoEssayPage(slideEl, enh.figureImages[targetIdx], slide.imagePrompt, slide.imagePlacement, window.__AIMAKE_PAYLOAD__.deck.frontmatter.aspect);
       ` : `
       if (enh.figureImages[targetIdx]) {
         const figure = document.createElement('figure');

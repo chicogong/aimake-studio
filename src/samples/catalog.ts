@@ -14,6 +14,7 @@ export interface CuratedTechSample {
   deck: string;
   cover: string;
   secondaryCover?: string;
+  cardArt?: string;
   coverTitles?: Record<SampleLocale, string>;
   photo?: string;
   extraPhotos?: string[];
@@ -96,6 +97,55 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
       en: 'Six weeks and fourteen days measure different decisions. A checklist for reading model-delay headlines.',
       ja: '6週間と14日。それぞれの起点を確かめる、モデル延期報道のチェックリスト。',
       ko: '6주와 14일은 언제부터 세는 걸까? AI 모델 일정 기사를 읽는 확인표.',
+    },
+  },
+  {
+    key: 'cygnus_capture',
+    folder: 'news-cygnus-capture',
+    deck: 'issue.deck.md',
+    cover: 'showcase/cygnus-capture.webp',
+    cardArt: 'showcase/cygnus-capture-card.webp',
+    secondaryCover: 'showcase/cygnus-capture-clocks.webp',
+    coverTitles: {
+      zh: '抓住货船，就能开舱吗？', en: 'When can the cargo hatch open?',
+      ja: '宇宙船をつかめば、ハッチは開く？', ko: '화물선을 잡으면 바로 해치를 열까?',
+    },
+    photo: 'arm-paper.jpg',
+    extraPhotos: ['nasa-capture.jpg', 'port-sequence.jpg'],
+    notes: 'fact-check.md',
+    format: 'cards',
+    news: {
+      publishedAt: '2026-12-01', publisher: 'NASA',
+      sourceUrl: 'https://www.nasa.gov/blogs/spacestation/2026/12/01/cygnus-xl-installed-on-station-for-cargo-operations/',
+      discussionUrl: 'https://www.reddit.com/r/spacex/comments/1y4gqu1/rspacex_cygnus_crs2_ng25_official_launch/',
+    },
+    description: {
+      zh: '从机械臂抓取到安装，实际相隔 2 小时 43 分钟。跟着 NASA 现场照片，辨认直播中的三道工序。',
+      en: 'Capture came 2 hours 43 minutes before installation. Read the three steps behind the NASA image.',
+      ja: '捕獲から取り付けまでは2時間43分。NASAの実写から、ハッチを開けるまでの手順を読み解く。',
+      ko: '로봇팔 포획에서 설치까지 2시간 43분. NASA 사진으로 해치를 열기까지의 과정을 살펴본다.',
+    },
+  },
+  {
+    key: 'clipstral_image_search',
+    folder: 'news-clipstral-image-search',
+    deck: 'issue.deck.md',
+    cover: 'showcase/clipstral-image-search.webp',
+    cardArt: 'showcase/clipstral-card.webp',
+    photo: 'archive.jpg',
+    extraPhotos: ['nasa-miss.jpg', 'rank-comparison.jpg', 'prism-index.jpg'],
+    notes: 'fact-check.md',
+    format: 'cards',
+    news: {
+      publishedAt: '2026-11-30', publisher: 'Mistral AI',
+      sourceUrl: 'https://mistral.ai/news/mistral-multimodal-embed/',
+      discussionUrl: 'https://news.ycombinator.com/item?id=50699993',
+    },
+    description: {
+      zh: '用六句中文搜 30 张图。找飞船实拍时，首位却是纸雕。逐题对比主题词和详细描述的结果。',
+      en: 'Six queries, 30 images. For a real cargo-ship photo, a paper model came first. Compare short and detailed searches.',
+      ja: '中国語の6問で30枚を検索。貨物船の実写を探すと紙細工が首位に。短い語と詳しい文を比べた。',
+      ko: '중국어 질의 6개로 이미지 30장을 검색했다. 화물선 실사진 대신 종이 모형이 1위가 된 사례를 살펴본다.',
     },
   },
   {
