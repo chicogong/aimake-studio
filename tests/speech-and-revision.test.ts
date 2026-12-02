@@ -14,12 +14,15 @@ import {
   offlineFixtureSpeechProvider,
   parsePcmWav,
   readDeckSpeechManifest,
+  selectSystemVoice,
+  SystemVoiceCache,
   sha256Hex,
   splitTtsText,
   synthesizeDeckSpeech,
   TencentTccliSpeechProvider,
   verifyDeckFactCitations,
   wavDurationMs,
+  wrapSubtitleLines,
   type SpeechProvider,
   type SpeechRequest,
   type SpeechResult,
@@ -118,6 +121,43 @@ function createCountingPaidProvider(): {
 }
 
 describe('splitTtsText', () => {
+  it('matches installed localized voices to the manuscript language', () => {
+    const installed = [
+      'Albert              en_US    # Hello.',
+      'Samantha (English US)  en_US  # Hello.',
+      'Meijia (中文（台湾）)   zh_TW  # 你好。',
+      'Kyoko               ja_JP    # こんにちは。',
+    ].join('\n');
+    expect(selectSystemVoice(installed, 'en')).toBe('Samantha (English US)');
+    expect(selectSystemVoice(installed, 'zh-TW')).toBe('Meijia (中文（台湾）)');
+    expect(selectSystemVoice(installed, 'zh-CN')).toBeUndefined();
+    expect(selectSystemVoice(installed, 'es')).toBeUndefined();
+  });
+
+  it('keeps Chinese punctuation with its phrase in the rendered captions', () => {
+    for (const script of ['你今年的听歌时间，连起来有几天？', '这趟路上，有人问：“你今年的听歌时间，连起来有几天？”']) {
+      const lines = wrapSubtitleLines(script);
+      expect(lines.join('')).toBe(script);
+      expect(lines.every(line => !/^[，。！？：”]/.test(line) && [...line].length <= 14)).toBe(true);
+    }
+  });
+
+  it('keeps the most recently used system audio within a byte budget and protects it from mutation', () => {
+    const cache = new SystemVoiceCache(4);
+    const audio = Buffer.from('ab');
+    cache.store('a', audio);
+    audio.fill(0);
+    cache.store('b', Buffer.from('cd'));
+    const saved = cache.get('a')!;
+    expect(saved.toString()).toBe('ab');
+    saved.fill(0);
+    cache.store('c', Buffer.from('ef'));
+    expect(cache.get('b')).toBeUndefined();
+    cache.store('oversize', Buffer.alloc(5));
+    expect(cache.get('oversize')).toBeUndefined();
+    expect(cache.get('a')?.toString()).toBe('ab');
+  });
+
   it('splits long CJK and Latin narration cleanly at punctuation boundaries within code-point limits', () => {
     const cjkText =
       '这是第一句非常清晰的本地语音旁白测试，用来验证标点切分是否自然。第二句继续介绍确定性哈希校验与字幕同步机制，确保每一段都不超过腾讯云语音接口的字符上限！第三句展示增量复用能力，避免重复调用付费接口。';

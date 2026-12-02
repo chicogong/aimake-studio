@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { marked } from 'marked';
+import { marked, type Tokens } from 'marked';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import { compileDeckToHtml } from '../renderer/html-compiler.js';
 import { renderWeChatInlineHtml } from '../renderer/wechat-inliner.js';
@@ -84,6 +84,7 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
     <a class="remix" href="${escapeHtml(featuredWorkUrl(work))}">做同款 <span aria-hidden="true">↗</span></a>
   </nav>`;
   const readingNotes = `<footer class="work-notes">
+    ${work.projectUrl ? '<a href="' + escapeHtml(work.projectUrl) + '" download>下载可编辑工程</a>' : ''}
     <time datetime="${work.news.publishedAt}">${work.news.publishedAt}</time>
     <a href="${escapeHtml(work.news.sourceUrl)}">${escapeHtml(work.news.publisher)} · 发布原文</a>
     <a href="${escapeHtml(work.news.discussionUrl)}">讨论原帖</a>
@@ -123,24 +124,66 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
   if (work.notes) await writeSourceNotes(outDir, work, work.notes, sourceRefs.map(ref => ref.fragment));
 }
 
+/** Locate GFM tables without treating examples inside fenced code as data. */
+function sourceTables(markdown: string): Map<number, Tokens.Table> {
+  const tables = new Map<number, Tokens.Table>();
+  let offset = 0;
+  let line = 1;
+  for (const token of marked.lexer(markdown)) {
+    const start = markdown.indexOf(token.raw, offset);
+    if (start < 0) continue;
+    line += markdown.slice(offset, start).split('\n').length - 1;
+    if (token.type === 'table') tables.set(line, token as Tokens.Table);
+    line += token.raw.split('\n').length - 1;
+    offset = start + token.raw.length;
+  }
+  return tables;
+}
+
 async function writeSourceNotes(
   outDir: string, work: FeaturedNewsWork, notes: NonNullable<FeaturedWork['notes']>, fragments: string[]
 ) {
-  const ranges = new Set(fragments.filter(fragment => /^L\d+-L\d+$/.test(fragment)));
-  const highlightRanges = [...ranges].map(range => {
-    const [first, last] = range.substring(1).split('-L');
-    return `main:has(#${range}:target) .line:nth-child(n+${first}):nth-child(-n+${last})`;
+  const ranges = [...new Set(fragments.filter(fragment => /^L\d+-L\d+$/.test(fragment)))].map(id => {
+    const [first, last] = id.substring(1).split('-L').map(Number);
+    return { id, first: first!, last: last! };
   });
-  const lines = notes.markdown.trimEnd().split(/\r?\n/).map((text, i) => {
-    const line = 'L' + (i + 1);
-    const aliases = [...ranges].filter(range => range.startsWith(line + '-'))
-      .map(range => '<span class="range" id="' + range + '"></span>').join('');
+  const highlightRanges = ranges.map(({ id }) => `main:has(#${id}:target) [data-ranges~="${id}"]`);
+  const aliases = (line: number) => ranges.filter(range => range.first === line)
+    .map(range => '<span class="range" id="' + range.id + '"></span>').join('');
+  function lineAttrs(line: number) {
+    const groups = ranges.filter(range => range.first <= line && line <= range.last).map(range => range.id);
+    return `id="L${line}" data-ranges="${groups.join(' ')}"`;
+  }
+  const numberLink = (line: number) =>
+    `${aliases(line)}<a class="number" href="#L${line}" aria-label="第 ${line} 行">${line}</a>`;
+  const rawLines = notes.markdown.trimEnd().split(/\r?\n/);
+  const tables = sourceTables(rawLines.join('\n'));
+  const blocks: string[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const text = rawLines[i]!;
+    const line = i + 1;
+    const table = tables.get(line);
+    if (table) {
+      const alignment = (column: number) => table.align[column] ? ' style="text-align:' + table.align[column] + '"' : '';
+      const separator = `<span class="range" id="L${line + 1}"></span>` + aliases(line + 1);
+      const headers = table.header.map((cell, col) => '<th scope="col"' + alignment(col) + '>' + marked.parseInline(cell.text) + '</th>');
+      const rows = table.rows.map((cells, index) => {
+        const row = line + index + 2;
+        const content = cells.map((cell, col) => '<td' + alignment(col) + '>' + marked.parseInline(cell.text) + '</td>');
+        return `<tr ${lineAttrs(row)}><td>${numberLink(row)}</td>${content.join('')}</tr>`;
+      });
+      blocks.push(`<div class="source-table"><table aria-label="核验稿第 ${line} 行的表格">
+        <thead><tr ${lineAttrs(line)}><th scope="col" aria-label="原稿行号">${separator}${numberLink(line)}</th>${headers.join('')}</tr></thead>
+        <tbody>${rows.join('')}</tbody></table></div>`);
+      i += table.rows.length + 1;
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.+)$/.exec(text);
     const tag = heading ? 'h' + heading[1]!.length : 'p';
     const body = heading ? heading[2]! : text.replace(/^- /, '• ');
-    const content = marked.parseInline(body, { async: false });
-    return `<div class="line" id="${line}">${aliases}<a class="number" href="#${line}" aria-label="第 ${i + 1} 行">${i + 1}</a><${tag}>${content}</${tag}></div>`;
-  }).join('\n');
+    blocks.push(`<div class="line" ${lineAttrs(line)}>${numberLink(line)}<${tag}>${marked.parseInline(body)}</${tag}></div>`);
+  }
+  const lines = blocks.join('\n');
   const route = featuredWorkPagePath(work);
   const title = escapeHtml(work.title) + ' · 编辑核验稿';
   const html = `<!doctype html>
@@ -154,7 +197,18 @@ async function writeSourceNotes(
   a { color: #205544; text-underline-offset: .2em; }
   nav a { color: inherit; }
   .line { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; padding: .2rem .4rem; position: relative; overflow-wrap: anywhere; }
-  ${['.line:target', ...highlightRanges].join(', ')} { background: #d9e9d9; }
+  .source-table { max-width: 100%; overflow-x: auto; margin-block: .8rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+  th, td { text-align: start; padding: .4rem; border-bottom: 1px solid #c9c9c1; vertical-align: top; }
+  thead { background: #e7e8de; }
+  tbody tr:nth-child(even) { background: #efefe7; }
+  ${['.line:target', 'thead tr:target', 'tbody tr:target', ...highlightRanges].join(', ')} { background: #d9e9d9; }
+  tr, th:first-child, td:first-child { position: relative; }
+  tr > :first-child { width: 2.4rem; }
+  @media (max-width: 480px) {
+    th, td { padding: .3rem .2rem; }
+    table { font-size: .85rem; }
+  }
   .number { color: #657264; font: 12px/2.3 ui-monospace, monospace; text-decoration: none; text-align: right; }
   .number:hover, .number:focus { text-decoration: underline; }
   .range { position: absolute; inset: 0 auto auto 0; }

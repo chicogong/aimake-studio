@@ -512,7 +512,10 @@ export async function exportDeckToMp4(
     }
 
     if (audioInputIdx !== null) {
-      ffArgs.push('-af', 'loudnorm=I=-14:TP=-1.0:LRA=11', '-c:a', 'aac', '-shortest');
+      ffArgs.push('-af', 'loudnorm=I=-14:TP=-1.0:LRA=11', '-c:a', 'aac');
+      // Narration supplies three finite tracks on the same timeline. FFmpeg's
+      // -shortest can discard the last sparse subtitle while flushing the audio.
+      if (subtitleInputIdx === null || !options?.slideDurationsMs?.length) ffArgs.push('-shortest');
     }
     if (subtitleInputIdx !== null) {
       ffArgs.push('-c:s', 'mov_text');
@@ -718,6 +721,7 @@ export async function exportDeckBundle(
     await fs.mkdir(path.dirname(outTarget), { recursive: true });
     const { html } = await compileDeckToHtml(doc, {
       standaloneReader: true,
+      requireLocalImages: true,
       customTemplatesDir: options?.customTemplatesDir,
     });
     await fs.writeFile(outTarget, html, 'utf8');

@@ -2,7 +2,7 @@ export const WORKSPACE_IMAGES_MARKUP = `
   <section id="polish-panel-images" style="display:none" aria-label="图片素材">
     <label class="field-label" for="workspace-image-picker">工作区图片</label>
     <select class="search-input" id="workspace-image-picker"></select>
-    <p id="workspace-images-empty" class="nav-empty" hidden>暂无图片。把 JPEG 或 PNG 放进工作区的 assets 或 sources 文件夹，即可在这里选用。</p>
+    <p id="workspace-images-empty" class="nav-empty" hidden>暂无图片。在原稿中引用 JPEG、PNG 或 WebP，或把图片放进工作区的 assets 或 sources 文件夹。</p>
     <div id="workspace-image-detail" hidden>
       <figure class="workspace-image-figure"><img id="workspace-image-preview" alt="" />
         <figcaption><strong id="workspace-image-title"></strong><span id="workspace-image-credit"></span></figcaption>
@@ -35,13 +35,15 @@ export const WORKSPACE_IMAGES_CSS = `
 
 export const WORKSPACE_IMAGES_SCRIPT = `
   let selectedImageRel = '';
-  function workspaceImageUrl(rel) {
-    return '/api/workspace/image?' + new URLSearchParams({ workspace: state.workspaceDir, rel });
+  function workspaceImageUrl(image) {
+    const params = new URLSearchParams({ workspace: state.workspaceDir, rel: image.rel });
+    if (image.referencedBy?.length) params.set('owner', image.referencedBy[0].rel);
+    return '/api/workspace/image?' + params;
   }
   function imageSidebarRows(images) {
     return images.map(image =>
       '<button class="nav-item" data-workspace-image="' + esc(image.rel) + '" title="' + esc(image.rel) + '">' +
-      '<img class="workspace-image-thumb" loading="lazy" alt="" src="' + esc(workspaceImageUrl(image.rel)) + '">' +
+      '<img class="workspace-image-thumb" loading="lazy" alt="" src="' + esc(workspaceImageUrl(image)) + '">' +
       '<span class="nav-item-main"><span class="nav-item-title">' + esc(image.title) + '</span>' +
       '<span class="nav-item-sub">' + esc(image.credit ? image.kind + ' · ' + image.credit : image.rel) + '</span></span></button>'
     ).join('');
@@ -62,9 +64,10 @@ export const WORKSPACE_IMAGES_SCRIPT = `
     $('workspace-image-status').textContent = '';
     if (!selected) return;
     $('workspace-image-preview').alt = selected.title;
-    $('workspace-image-preview').src = workspaceImageUrl(selected.rel);
+    $('workspace-image-preview').src = workspaceImageUrl(selected);
     $('workspace-image-title').textContent = selected.title;
-    $('workspace-image-credit').textContent = [selected.kind, selected.credit].filter(Boolean).join(' · ');
+    const ownerTitles = selected.referencedBy?.map(deck => deck.title + '（' + deck.rel + '）').join('、');
+    $('workspace-image-credit').textContent = [selected.kind, selected.credit, ownerTitles && '引用原稿：' + ownerTitles].filter(Boolean).join(' · ');
     const link = $('workspace-image-origin');
     link.hidden = !selected.sourceUrl;
     if (selected.sourceUrl) link.href = selected.sourceUrl;
@@ -96,6 +99,7 @@ export const WORKSPACE_IMAGES_SCRIPT = `
     const source = markdownEditor.value;
     const dirty = source !== state.editorInitialContent;
     const query = new URLSearchParams({ workspace: state.workspaceDir, deck: state.activeDeckRel, asset: image.rel });
+    if (image.referencedBy?.length) query.set('owner', image.referencedBy[0].rel);
     const cover = $('workspace-image-use-cover');
     const page = $('workspace-image-use-page');
     cover.disabled = page.disabled = true;

@@ -1101,7 +1101,7 @@ async function runCliBackend(
         permission: { '*': 'deny' },
       }));
     }
-    const proposal = spec.buildArgs('只返回下述提案要求的 Markdown 内容，无需读取或修改文件。\n\n' + prompt);
+    const proposal = spec.buildArgs('请返回本次请求所需的内容，无需读取或修改文件。\n\n' + prompt);
     return await execCliWithClosedStdin(cli.binary, proposal, scratch);
   } finally {
     await fs.rm(scratch, { recursive: true, force: true });
@@ -1514,6 +1514,40 @@ function normalizeRequestedBackend(req: ChatMessageRequest): ChatBackendId {
   if (req.mode === 'agent') return 'auto';
   if (req.mode) return req.mode;
   return 'auto';
+}
+
+export async function discussCreativeBrief(
+  workspaceDir: string,
+  message: string,
+  backend: ChatBackendId,
+  history: ChatHistoryMessage[] = []
+): Promise<ChatMessageResponse> {
+  const setup = (reason: string): ChatMessageResponse => ({
+    message: reason,
+    engineUsed: '需要选择对话引擎',
+    needsAiSetup: true,
+    suggestedActions: [],
+  });
+  const cfg = await loadWorkspaceAiConfig(workspaceDir);
+  const selected = backend === 'auto' ? cfg.preferredBackend : backend;
+  const system = '你在 Aimake 中和作者共同创作。根据作者的想法直接回答或起草一段可用的内容，形式由创作意图决定。仅依据对话中提供的信息作答。';
+  const dialogue = [...history, { role: 'user', content: message }]
+    .map(turn => (turn.role === 'user' ? '作者' : '助手') + '：' + turn.content).join('\n\n');
+  if (selected === 'api' || (selected === 'auto' && isApiConfigured(cfg.api))) {
+    if (!isApiConfigured(cfg.api)) return setup('请在模型设置中连接 API，再发送这段想法。');
+    return {
+      message: await callOpenAiCompatibleApi(cfg.api, system, dialogue),
+      engineUsed: 'API · ' + cfg.api.model,
+      suggestedActions: [],
+    };
+  }
+  if (selected === 'offline') return setup('离线快捷工具用于编辑已有原稿。请选择本机 CLI 或连接模型 API 来讨论这段想法。');
+  const available = (await detectAvailableCliBackends()).filter(cli => cli.available);
+  const cli = selected === 'auto' ? available[0] : available.find(item => selected === 'cli:' + item.id);
+  if (!cli) return setup('当前引擎尚未就绪。请在下方选择已安装的 CLI，或在模型设置中连接 API。');
+  const reply = await runCliBackend(cli, system + '\n\n' + dialogue, workspaceDir, undefined, true);
+  if (!reply.trim()) throw new Error('所选工具返回了空回复，请重试。');
+  return { message: reply.trim(), engineUsed: cli.label, suggestedActions: [] };
 }
 
 export async function processChatMessage(

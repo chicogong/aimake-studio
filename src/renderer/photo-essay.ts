@@ -1,6 +1,6 @@
 // These two functions are also embedded in the static Playground. Keep them self-contained.
 export function isPhotoEssay(edition: string | undefined, template: string, aspect: string) {
-  return edition === 'photo-essay' && template === 'xhs-warm-magazine' && aspect === '3:4';
+  return edition === 'photo-essay' && template === 'xhs-warm-magazine' && ['3:4', '1:1', '9:16'].includes(aspect);
 }
 
 export function composePhotoEssayPage(
@@ -8,8 +8,10 @@ export function composePhotoEssayPage(
   imageSrc: string | undefined,
   imageAlt: string | undefined,
   placement?: 'background' | 'inset',
+  aspect?: string,
 ) {
   page.classList.add('photo-essay');
+  if (aspect) page.dataset.essayAspect = aspect;
   const zone = page.querySelector('.content-zone');
   const insetCover = zone?.querySelector<HTMLImageElement>('.cover-photo');
   if (zone && insetCover) {
@@ -122,6 +124,9 @@ export const photoEssayCss = `
   background: linear-gradient(180deg,rgba(8,22,27,.65),transparent 20%,transparent 49%,rgba(5,19,24,.3) 59%,rgba(5,19,24,.95));
 }
 .photo-essay.photo-background .content-zone { margin-bottom: 50px; }
+/* Keep the title and credit above the bottom controls on a vertical social cover. */
+.photo-essay.photo-background[data-essay-aspect="9:16"] { padding: 96px 80px 196px; }
+.photo-essay.photo-background[data-essay-aspect="9:16"] .content-zone { margin-bottom: 72px; }
 .photo-essay .essay-figure {
   order: -1;
   display: flex;

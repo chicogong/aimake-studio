@@ -104,7 +104,8 @@ studioTest('the AI launcher opens terminal preferences and prepares the selected
   await page.locator('#btn-open-ai').click();
   await expect(page.locator('#popover-ai')).toHaveClass(/open/);
   const workspace = await page.request.get(studio.url + '/api/workspace').then(response => response.json());
-  await expect(page.locator('#ai-recipe option')).toHaveCount(workspace.recipes.length + 2);
+  await expect(page.locator('#ai-recipe option')).toHaveCount(workspace.recipes.length + 3);
+  await expect(page.locator('#ai-recipe')).toContainText('自由创作');
   await expect(page.locator('#ai-recipe option[value="workspace-wiki"]')).toHaveText('整理知识库');
   await expect(page.locator('#ai-host option')).toHaveCount(7);
   await page.locator('#ai-recipe').selectOption('xhs-viral');
@@ -156,6 +157,58 @@ studioTest('creators add a page, copy a current technology sample and switch app
   await page.locator('#cmdk-input').fill('浅色');
   await page.locator('#cmdk-list .cmdk-item').first().click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+studioTest('delivery uses the system voice to export playable speech with downloadable captions', async ({ page, request, studio }) => {
+  await fs.writeFile(studio.deckPath, [
+    '---', 'title: 语音验收', 'locale: zh-CN', '---', '# 第一页', '::: speech', '今天可以听见中文。', ':::',
+    '---', '# 第二页', '::: speech', '第二页说的是另一句话。每趟回家半小时，刚好一千趟。', ':::',
+  ].join('\n'));
+  await page.goto(studio.url);
+  await page.locator('#btn-open-export').click();
+  const voice = await request.get(studio.url + '/api/export/doctor').then(res => res.json()).then(result => result.systemVoice);
+  const wavButton = page.locator('#btn-export-wav');
+  if (!voice.ready) {
+    await expect(wavButton).toBeDisabled();
+    await expect(page.locator('#system-voice-status')).toHaveText(voice.hint);
+    return;
+  }
+  await expect(page.locator('#system-voice-status')).toContainText(voice.voice);
+  const responsePromise = page.waitForResponse(res => res.url().endsWith('/api/export') && res.request().method() === 'POST');
+  await wavButton.click();
+  const response = await responsePromise;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON().narrate).toBe('system');
+  const result = await response.json();
+  const preview = page.locator('#export-preview-stage');
+  await expect(preview.locator('audio')).toHaveAttribute('src', result.audioUrl);
+  await expect(preview.getByRole('link', { name: '下载字幕 SRT' })).toHaveAttribute('href', result.srtUrl + '&download=1');
+  const [audio, captions, media] = await Promise.all([
+    request.get(studio.url + result.audioUrl).then(res => res.body()),
+    request.get(studio.url + result.srtUrl).then(res => res.text()),
+    request.get(studio.url + '/api/media').then(res => res.json()),
+  ]);
+  expect(audio.toString('ascii', 0, 4)).toBe('RIFF');
+  expect(result.voice).toMatchObject({ kind: 'system-voice', voice: voice.voice, locale: 'zh-CN' });
+  expect(media.items.filter((item: { format: string }) => item.format === 'wav')).toHaveLength(1);
+  expect(result.totalDurationMs).toBeGreaterThan(500);
+  expect(captions).toContain('今天可以听见中文');
+  expect(captions).toContain('第二页说的是另一句话');
+  const videoResponse = page.waitForResponse(res => res.url().endsWith('/api/export') && res.request().method() === 'POST');
+  await page.locator('#btn-export-mp4-narrated').click();
+  const video = await videoResponse;
+  expect(video.ok()).toBe(true);
+  expect(video.request().postDataJSON().narrate).toBe('system');
+  const take = await video.json();
+  await expect(preview.locator('video')).toHaveAttribute('src', take.fileUrl);
+  await expect(preview.getByRole('link', { name: '下载配音 WAV' })).toHaveAttribute('href', take.audioUrl + '&download=1');
+  await expect(preview.getByRole('link', { name: '下载字幕 SRT' })).toHaveAttribute('href', take.srtUrl + '&download=1');
+  expect(take.audioPath).not.toBe(result.audioPath);
+  const { stdout: embedded } = await execFileAsync(await resolveWorkingFfmpegBinary(), [
+    '-v', 'error', '-i', take.mp4Path, '-map', '0:s:0', '-f', 'srt', '-',
+  ]);
+  const sidecar = await fs.readFile(take.srtPath, 'utf8');
+  expect(embedded.trim().replace(/\r\n/g, '\n')).toBe(sidecar.trim().replace(/\r\n/g, '\n'));
 });
 
 studioTest('narrated MP4 preserves each slide through its speech cue and serves HTTP byte ranges', async ({ request, studio }, testInfo) => {
