@@ -1,6 +1,24 @@
 export const VIDEO_INTAKE_SCRIPT = String.raw`
   const videoFile = $('video-source-file');
   const existingSource = $('video-existing-source');
+  const existingPreview = $('video-existing-preview');
+  const existingPlayer = existingPreview.querySelector('video');
+  function updateImportedPreview() {
+    const rel = existingSource.value;
+    existingPreview.hidden = !rel;
+    if (!rel) existingPreview.open = false;
+    const url = rel && existingPreview.open
+      ? '/api/video/imported-source?' + new URLSearchParams({workspace:state.workspaceDir,rel}) : null;
+    if (url === existingPlayer.getAttribute('src')) return;
+    existingPlayer.pause();
+    existingPreview.querySelector('[role="status"]').textContent = '';
+    if (url) existingPlayer.src = url;
+    else { existingPlayer.removeAttribute('src'); existingPlayer.load(); }
+  }
+  existingPreview.addEventListener('toggle', updateImportedPreview);
+  existingPlayer.addEventListener('error', () => {
+    if (existingPlayer.getAttribute('src')) existingPreview.querySelector('[role="status"]').textContent = '浏览器无法播放此原片格式，仍可生成粗剪。';
+  });
   let sourceListRequest = 0;
   async function refreshImportedSources(workspace) {
     const request = ++sourceListRequest;
@@ -8,13 +26,23 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
     if (!data || request !== sourceListRequest || workspace !== state.workspaceDir) return;
     const selected = existingSource.value;
     existingSource.replaceChildren(new Option('选择原片…', ''));
-    for (const source of data.sources) {
-      const descriptor = new Date(source.modifiedAt).toLocaleString() + ' · ' + Math.ceil(source.bytes / 1024) + ' KB';
-      const option = new Option(source.name + ' · ' + descriptor, source.rel);
+    const sources = data.sources.map(source => ({
+      ...source, label: source.name + ' · ' + new Date(source.modifiedAt).toLocaleString() + ' · ' + Math.ceil(source.bytes / 1024) + ' KB'
+    }));
+    const seen = new Set(), duplicate = new Set();
+    for (const source of sources) {
+      if (seen.has(source.label)) duplicate.add(source.label);
+      seen.add(source.label);
+    }
+    for (const source of sources) {
+      const folder = source.rel.split('/').at(-2);
+      const id = folder.startsWith('upload-') ? folder.slice('upload-'.length) : '工作区原件';
+      const option = new Option((duplicate.has(source.label) ? id + ' · ' : '') + source.label, source.rel);
       option.title = source.rel;
       existingSource.add(option);
     }
     existingSource.value = selected;
+    updateImportedPreview();
     $('video-existing-field').hidden = !data.sources.length;
   }
   videoFile.closest('details').addEventListener('toggle', event => {
@@ -23,6 +51,7 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
 
   const videoLink = $('video-source-url');
   const videoSub = $('video-subtitle-file');
+  const videoLanguage = $('video-language');
   const cutStatus = $('video-cut-status');
   $('video-tools').addEventListener('toggle', async event => {
     if (!event.currentTarget.open) return;
@@ -55,6 +84,7 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
     } catch {}
   }
   function lockVideoInput(locked) {
+    videoLanguage.disabled = locked;
     cutButton.disabled = videoFile.disabled = videoLink.disabled = videoSub.disabled = existingSource.disabled = locked;
     cutCancel.hidden = !locked;
     cutCancel.disabled = false;
@@ -88,6 +118,8 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
     cutStatus.textContent = '';
     cutResults.hidden = true;
     delete $('video-cut-open-editor').dataset.project;
+    clearVideoCaptions($('video-cut-player'));
+    cutResults.querySelector('[data-caption-toggle]').checked = true;
     $('video-cut-player').removeAttribute('src');
     $('video-cut-player').load();
     lockVideoInput(false);
@@ -101,12 +133,15 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
     videoFile.value = '';
     videoLink.value = '';
     videoSub.value = '';
+    videoLanguage.value = 'auto';
     existingSource.value = '';
+    updateImportedPreview();
     $('video-existing-field').hidden = true;
   }
   async function showFinishedVideo(result, current) {
       const player = $('video-cut-player');
       player.src = result.video;
+      setVideoCaptions(player, result.video, 'cut');
       for (const [id, key] of [['video-cut-download','video'],['video-cut-captions','captions'],['video-cut-transcript','transcript'],['video-cut-edit-list','editList']]) {
         $(id).href = result[key] + '&download=1';
       }
@@ -149,16 +184,17 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
     openDrawer('drawer-polish', 'intake', $('btn-import-deck'), videoFile);
   });
   existingSource.addEventListener('change', () => {
+    updateImportedPreview();
     if (existingSource.value) { videoFile.value = ''; videoLink.value = ''; savedVideo = undefined; }
     resetVideoResults();
   });
   videoFile.addEventListener('change', () => {
     savedVideo = undefined;
-    if (videoFile.files.length) { videoLink.value = ''; existingSource.value = ''; }
+    if (videoFile.files.length) { videoLink.value = ''; existingSource.value = ''; updateImportedPreview(); }
     resetVideoResults();
   });
   videoLink.addEventListener('input', () => {
-    if (videoLink.value.trim()) { videoFile.value = ''; existingSource.value = ''; savedVideo = undefined; }
+    if (videoLink.value.trim()) { videoFile.value = ''; existingSource.value = ''; savedVideo = undefined; updateImportedPreview(); }
     resetVideoResults();
   });
   videoSub.addEventListener('change', resetVideoResults);
@@ -201,6 +237,7 @@ export const VIDEO_INTAKE_SCRIPT = String.raw`
       cutStatus.textContent = sidecar ? '正在对齐字幕、剪辑原片…' : '正在读取原片、提取字幕或识别人声…';
       const result = await runStudioVideoJob('/api/video/rough-cut', {
         workspaceDir: workspace, sourceRel, sourceUrl: link || undefined,
+        language: videoLanguage.value,
         subtitles: sidecar ? await sidecar.text() : undefined,
         subtitleExt: sidecar ? sidecar.name.split('.').pop().toLowerCase() : undefined,
       }, {

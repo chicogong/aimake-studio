@@ -52,11 +52,16 @@ test('imports a video and its captions in a blank studio and previews the rough 
     await page.locator('.video-intake > summary').click();
     await expect(page.locator('#video-existing-source')).toContainText('访谈.mp4');
     await page.locator('#video-existing-source').selectOption({ index: 1 });
+    const language = page.getByLabel('无字幕时的语音识别语言');
+    await expect(language).toHaveValue('auto');
+    await language.selectOption('en');
     await page.locator('#video-subtitle-file').setInputFiles({ name: '新版.srt', mimeType: 'text/plain',
       buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\n新版。\n') });
     const processing = page.waitForRequest(req => req.url().endsWith('/api/video/rough-cut') && req.method() === 'POST');
     await page.getByRole('button', { name: '生成粗剪' }).click();
-    expect((await processing).postDataJSON().sourceRel).toMatch(/^raw\/video\/upload-/);
+    const payload = (await processing).postDataJSON();
+    expect(payload.sourceRel).toMatch(/^raw\/video\/upload-/);
+    expect(payload.language).toBe('en');
     await expect(page.locator('#video-cut-status')).toContainText('共 1 段');
     expect(await fs.readdir(path.join(workspace, 'raw/video'))).toEqual(folders);
 

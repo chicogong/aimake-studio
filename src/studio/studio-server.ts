@@ -1,7 +1,9 @@
 import { inspectVideoTools } from './video-tools.js';
+import { readExportSource, writeExportSource } from './export-sources.js';
+import { ExportReaders, readerContentType } from './export-reader.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { StudioVideoJobs, VideoJobError } from './video-jobs.js';
-import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload, sourceVideoContentType, listImportedVideos } from './video-intake.js';
+import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload, sourceVideoContentType, listImportedVideos, videoCaptionTrack } from './video-intake.js';
 import {
   prepareVideoRoughCut, readVideoEditProject, saveVideoEditVersion, VideoEditConflictError,
   type VideoRoughCutResult,
@@ -10,6 +12,7 @@ import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { pipeline as streamToResponse } from 'node:stream/promises';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -120,6 +123,7 @@ import {
   getPublicChatConfig,
   listRevisions,
   processChatMessage,
+  discussCreativeBrief,
   applyChatSnapshot,
   rollbackChatSnapshot,
   saveWorkspaceAiConfig,
@@ -467,7 +471,7 @@ async function existingVideoProject(base: string, project: string): Promise<stri
   return path.dirname(list);
 }
 
-function videoFileUrl(base: string, workspace: string, file: string): string {
+function studioMediaUrl(base: string, workspace: string, file: string): string {
   return '/api/media/file?' + new URLSearchParams({
     rel: toRelPosix(base, file), workspace: sha256Text(workspace),
   }).toString();
@@ -476,10 +480,10 @@ function videoFileUrl(base: string, workspace: string, file: string): string {
 function videoResultLinks(base: string, workspace: string, result: VideoRoughCutResult) {
   return {
     project: path.basename(result.projectDir),
-    video: videoFileUrl(base, workspace, result.cutPath),
-    captions: videoFileUrl(base, workspace, result.subtitlesPath),
-    transcript: videoFileUrl(base, workspace, result.transcriptPath),
-    editList: videoFileUrl(base, workspace, result.editListPath),
+    video: studioMediaUrl(base, workspace, result.cutPath),
+    captions: studioMediaUrl(base, workspace, result.subtitlesPath),
+    transcript: studioMediaUrl(base, workspace, result.transcriptPath),
+    editList: studioMediaUrl(base, workspace, result.editListPath),
     sourceDurationMs: result.sourceDurationMs, cutDurationMs: result.cutDurationMs,
     clipCount: result.clipCount, transcriptSource: result.transcriptSource,
   };
@@ -488,7 +492,7 @@ function videoResultLinks(base: string, workspace: string, result: VideoRoughCut
 function classifyMediaFormat(fileName: string): MediaItem['format'] | null {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.wechat.html')) return 'wechat.html';
-  if (lower.endsWith('.html')) return 'html';
+  if (/\.html?$/.test(lower)) return 'html';
   if (lower.endsWith('.png')) return 'png';
   if (lower.endsWith('.mp4')) return 'mp4';
   if (lower.endsWith('.pdf')) return 'pdf';
@@ -513,13 +517,13 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.pptx')) {
     return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   }
-  if (lower.endsWith('.html')) return 'text/html; charset=utf-8';
+  if (/\.html?$/.test(lower)) return 'text/html; charset=utf-8';
   if (lower.endsWith('.srt')) return 'text/plain; charset=utf-8';
   if (lower.endsWith('.wav')) return 'audio/wav';
   return 'application/octet-stream';
 }
 
-async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]> {
+async function listMediaFilesRecursive(exportBase: string, workspace: string): Promise<MediaItem[]> {
   let realRoot: string;
   try {
     realRoot = await fs.realpath(exportBase);
@@ -590,7 +594,7 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
           format,
           size: stat.size,
           mtime: stat.mtime.toISOString(),
-          url: `/api/media/file?rel=${encodeURIComponent(rel)}`,
+          url: studioMediaUrl(realRoot, workspace, realEntry),
         });
       }
     }
@@ -608,6 +612,58 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
   }
   items.sort((a, b) => b.mtime.localeCompare(a.mtime) || a.rel.localeCompare(b.rel));
   return items;
+}
+
+function sendLocalMedia(req: http.IncomingMessage, res: http.ServerResponse, realFilePath: string, fileSize: number, mimeType: string): void {
+  const rangeHeader = req.headers.range;
+
+  if (rangeHeader) {
+    const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
+    if (!parsedRange) {
+      res.writeHead(416, {
+        'Content-Range': `bytes */${fileSize}`,
+        'Accept-Ranges': 'bytes',
+      });
+      res.end();
+      return;
+    }
+
+    const { start, end } = parsedRange;
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Type': mimeType,
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Content-Length': String(chunkSize),
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    const stream = fsSync.createReadStream(realFilePath, { start, end });
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+    stream.pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': mimeType,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(fileSize),
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const stream = fsSync.createReadStream(realFilePath);
+  stream.on('error', () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  stream.pipe(res);
 }
 
 function parseSingleByteRange(
@@ -896,6 +952,12 @@ export async function startStudioServer(
     return path.resolve(value);
   }
 
+  const exportReaders = new ExportReaders(async (req, res, root, relative) => {
+    const file = await resolveContainedExistingFile(root, relative);
+    if (!file.startsWith(root + path.sep)) throw new HttpError(404, '作品目录已变更。');
+    const size = (await fs.stat(file)).size;
+    sendLocalMedia(req, res, file, size, readerContentType(file, mimeTypeForFile(file)));
+  });
   const videoJobs = new StudioVideoJobs();
   let exportBase = resolveSafeExportBase(workspaceDir, options.exportBaseDir);
   try {
@@ -1084,7 +1146,10 @@ export async function startStudioServer(
     const resolvedWs = path.resolve(nextWorkspaceDir);
     let nextAbsDeckPath = nextDeckPath ? path.resolve(nextDeckPath) : undefined;
     nextAbsDeckPath ??= await openStudioWorkspace(resolvedWs);
-    if (prevDir !== resolvedWs) await removeRuntimeDiscoveryFile(prevDir);
+    if (prevDir !== resolvedWs) {
+      exportReaders.invalidate();
+      await removeRuntimeDiscoveryFile(prevDir);
+    }
     workspaceDir = resolvedWs;
     openedWorkspaces.add(resolvedWs);
     absDeckPath = nextAbsDeckPath;
@@ -1155,7 +1220,7 @@ export async function startStudioServer(
 
       if (absDeckPath === workspaceDir && (
         /^\/api\/(?:slides|stage)\//.test(url.pathname) ||
-        ['/api/edit', '/api/markdown', '/api/remix', '/api/export', '/api/chat', '/api/deck/cover-image'].includes(url.pathname)
+        ['/api/edit', '/api/markdown', '/api/remix', '/api/export', '/api/deck/cover-image'].includes(url.pathname)
       )) throw new HttpError(409, '先在此工作区创建或打开一份作品');
       const vaultDir = explicitVaultDir ?? defaultWorkspaceVault(workspaceDir);
 
@@ -1561,9 +1626,6 @@ export async function startStudioServer(
             (body.deckRel !== undefined && body.deckRel !== deckRel)) {
           throw new HttpError(409, '当前作品已切换，请重新选择改稿页。');
         }
-        const realPath = await resolveContainedExistingFile(workspace, deckRel);
-        const rawMarkdown = await fs.readFile(realPath, 'utf8');
-        const deck = parseDeckMarkdown(rawMarkdown, realPath);
         const rawBackend = body.backend ?? body.mode ?? 'auto';
         const backend: ChatBackendId =
           rawBackend === 'local'
@@ -1583,6 +1645,16 @@ export async function startStudioServer(
               )
           : undefined;
 
+        if (body.scope === 'creative' || !deckRel) {
+          const message = typeof body.message === 'string' ? body.message.trim() : '';
+          if (!message) throw new HttpError(400, '请写下你的创作想法。');
+          const result = await discussCreativeBrief(workspace, message, backend, history);
+          sendJson(res, 200, { ok: true, ...result, workspaceDir: workspace, deckRel, scope: 'creative' });
+          return;
+        }
+        const realPath = await resolveContainedExistingFile(workspace, deckRel);
+        const rawMarkdown = await fs.readFile(realPath, 'utf8');
+        const deck = parseDeckMarkdown(rawMarkdown, realPath);
         const reference = typeof body.memoryRecord === 'string' && body.memoryRecord
           ? await readCreativeMemory(vaultDir, body.memoryRecord) : undefined;
         const chatReq = {
@@ -1973,11 +2045,41 @@ export async function startStudioServer(
         return;
       }
 
+      if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/media/source') {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = req.method === 'POST' ? await readJsonBody(req) : null;
+        if ((body ? body.workspaceDir : url.searchParams.get('workspace')) !== workspace) {
+          throw new HttpError(409, '请回到这份成品所在的工作区');
+        }
+        const artifact = await resolveContainedExistingFile(base, String(body ? body.rel : url.searchParams.get('rel') || ''));
+        const rel = body ? body.deckRel : await readExportSource(workspace, artifact);
+        let deckRel: string | null = null;
+        if (typeof rel === 'string' && rel.endsWith('.deck.md')) {
+          try {
+            const deck = await resolveContainedExistingFile(workspace, rel);
+            if (deck.endsWith('.deck.md')) deckRel = toRelPosix(await fs.realpath(workspace), deck);
+          } catch (error) {
+            if (body || !(error instanceof HttpError && error.statusCode === 404)) throw error;
+          }
+        }
+        if (workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
+        if (body) {
+          if (!deckRel) throw new HttpError(400, '请选择工作区中的创作原稿');
+          await writeExportSource(workspace, artifact, deckRel);
+        }
+        sendJson(res, 200, { deckRel });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/workspace/deck/select') {
+        const workspace = workspaceDir;
         const body = await readJsonBody(req);
         const rel = String(body.rel || '').trim();
         if (!rel) throw new HttpError(400, 'rel is required');
-        const target = await resolveContainedExistingFile(workspaceDir, rel);
+        if (body.workspaceDir !== undefined && body.workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
+        const target = await resolveContainedExistingFile(workspace, rel);
+        if (workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
         absDeckPath = target;
         setupWatchers();
         await writeRuntimeDiscoveryFile();
@@ -2408,6 +2510,10 @@ export async function startStudioServer(
           const input = sourceRel ? await resolveContainedExistingFile(workspace, sourceRel) : sourceUrl;
           if (sourceRel && (!sourceRel.startsWith('raw/video/') || !isIntakeVideoName(path.basename(input)))) throw new HttpError(400, '请选择已导入的视频');
           const ext = body.subtitleExt;
+          const language = body.language ?? 'auto';
+          if (typeof language !== 'string' || !/^(?:auto|[a-z]{2,3})$/.test(language)) {
+            throw new HttpError(400, '请选择有效的语音识别语言');
+          }
           const subtitles = body.subtitles;
           if (subtitles !== undefined && (typeof subtitles !== 'string' || !subtitles.trim() || (ext !== 'srt' && ext !== 'vtt'))) {
             throw new HttpError(400, '字幕需要使用 SRT 或 VTT 文件');
@@ -2417,7 +2523,7 @@ export async function startStudioServer(
           try {
             const sidecar = temp ? path.join(temp, 'captions.' + ext) : undefined;
             if (sidecar) await fs.writeFile(sidecar, subtitles as string, { mode: 0o600 });
-            const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language: 'auto', ...control });
+            const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language, ...control });
             return videoResultLinks(base, workspace, result);
           } catch (error) {
             throw new HttpError(422, error instanceof Error ? error.message : '视频粗剪失败，请检查素材和字幕');
@@ -2450,8 +2556,8 @@ export async function startStudioServer(
               return rel.startsWith('../') || path.isAbsolute(rel) ? full : rel;
             };
             sendJson(res, 200, {
-              ...model, project, draft, video: videoFileUrl(base, workspace, path.join(folder, 'rough-cut.mp4')),
-              sourceVideo: videoFileUrl(base, workspace, path.join(folder, 'source.media')),
+              ...model, project, draft, video: studioMediaUrl(base, workspace, path.join(folder, 'rough-cut.mp4')),
+              sourceVideo: studioMediaUrl(base, workspace, path.join(folder, 'source.media')),
               sourceType: await sourceVideoContentType(path.join(folder, 'source.media')),
               workspaceFiles: { editList: handoffPath('edit-list.json'), transcript: handoffPath('transcript.srt'), video: handoffPath('rough-cut.mp4') },
             });
@@ -2543,10 +2649,22 @@ export async function startStudioServer(
           const query = new URLSearchParams({ rel: toRelPosix(base, file), workspace: sha256Text(sourceWorkspace) });
           return '/api/media/file?' + query.toString();
         }
-        function rememberExport(artifacts: string[]) {
+        async function rememberExport(artifacts: string[]) {
           const previous = exportsByDeck.get(sourceDeck);
           const sameRevision = previous?.hash === manuscriptHash ? previous.artifacts : [];
           exportsByDeck.set(sourceDeck, { hash: manuscriptHash, artifacts: [...new Set([...sameRevision, ...artifacts])] });
+          const deckRel = toRelPosix(sourceWorkspace, sourceDeck);
+          if (!deckRel.endsWith('.deck.md') || deckRel.startsWith('../') || path.isAbsolute(deckRel)) return;
+          for (const artifact of artifacts) {
+            if (!classifyMediaFormat(artifact)) continue;
+            try {
+              const file = await resolveContainedExistingFile(base, toRelPosix(base, artifact));
+              await writeExportSource(sourceWorkspace, file, deckRel);
+            } catch (error) {
+              // The finished file remains usable if workspace metadata is read-only.
+              console.warn('无法记录成品原稿关联', error instanceof Error ? error.message : error);
+            }
+          }
         }
         const fps = typeof body.fps === 'number' && Number.isFinite(body.fps) ? body.fps : undefined;
         const secondsPerSlide =
@@ -2573,7 +2691,7 @@ export async function startStudioServer(
           const localPaths = detectLocalDraftDirectories();
           const appName = localPaths.jianying ? '剪映专业版' : localPaths.capcut ? 'CapCut Desktop' : '剪映 / CapCut';
           const artifacts = [result.contentPath, result.metaPath, result.coverPath];
-          rememberExport(artifacts);
+          await rememberExport(artifacts);
           if (result.localDraftPath) {
             artifacts.push(result.localDraftPath);
           }
@@ -2633,7 +2751,7 @@ export async function startStudioServer(
               if (mp4Path) mp4Path = path.join(take, path.basename(mp4Path));
             }
             const artifacts = mp4Path ? [mp4Path, audioPath, srtPath] : [audioPath, srtPath];
-            rememberExport(artifacts);
+            await rememberExport(artifacts);
             sendJson(res, 200, {
               ok: true, format, narrated: true, fileUrl: exportedFileUrl(artifacts[0]), artifacts, mp4Path,
               audioUrl: exportedFileUrl(audioPath), srtUrl: exportedFileUrl(srtPath), audioPath, srtPath,
@@ -2653,7 +2771,7 @@ export async function startStudioServer(
           fps,
           secondsPerSlide,
         });
-        rememberExport(artifacts);
+        await rememberExport(artifacts);
         sendJson(res, 200, {
           ok: true, status: 'exported',
           artifacts,
@@ -2992,7 +3110,7 @@ export async function startStudioServer(
       // MEDIA REVIEW & HTTP 206 RANGE STREAMING
       // =======================================================================
       if (req.method === 'GET' && url.pathname === '/api/media') {
-        const items = await listMediaFilesRecursive(exportBase);
+        const items = await listMediaFilesRecursive(exportBase, workspaceDir);
         sendJson(res, 200, {
           ok: true,
           exportBaseDir: exportBase,
@@ -3001,69 +3119,54 @@ export async function startStudioServer(
         return;
       }
 
-      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/media/file') {
+      const importedSource = url.pathname === '/api/video/imported-source';
+      if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/api/media/file' || importedSource)) {
         const workspace = workspaceDir;
         const scope = url.searchParams.get('workspace');
-        if (scope && scope !== sha256Text(workspace)) throw new HttpError(409, '请打开导出这份成品的工作区');
-        const base = exportBase;
+        if (importedSource ? scope !== workspace : scope && scope !== sha256Text(workspace)) {
+          throw new HttpError(409, '请打开这份视频或成品所在的工作区');
+        }
+        const base = importedSource ? workspace : exportBase;
         const rel = url.searchParams.get('rel') || '';
+        if (importedSource && (!/^raw\/video\/(?:upload-[^/]+\/)?[^/]+$/.test(rel) || !isIntakeVideoName(path.basename(rel)))) {
+          throw new HttpError(400, '请选择已导入的原片');
+        }
         const realFilePath = await resolveContainedExistingFile(base, rel);
+        if (importedSource && realFilePath !== path.join(await fs.realpath(base), rel)) throw new HttpError(403, '请选择工作区内的原始视频');
+        if (/\.html?$/i.test(realFilePath) && url.searchParams.get('download') !== '1') {
+          const mode = req.headers['sec-fetch-mode'];
+          const navigation = mode === 'navigate' || (!mode && (req.headers.accept ?? '').includes('text/html')) ||
+            url.searchParams.get('view') === 'reader';
+          if (navigation) {
+            const site = req.headers['sec-fetch-site'];
+            if (site === 'cross-site' || site === 'same-site' || !isAllowedOriginHeader(req.headers.origin, actualPort)) {
+              throw new HttpError(403, '请从当前工作台打开作品。');
+            }
+            if (workspace !== workspaceDir || base !== exportBase) throw new HttpError(409, '请回到导出作品的工作区。');
+            const location = await exportReaders.open(base, realFilePath);
+            if (workspace !== workspaceDir || base !== exportBase) throw new HttpError(409, '请回到导出作品的工作区。');
+            res.writeHead(302, { Location: location }); res.end(); return;
+          }
+          // Raw bytes remain available to existing API clients. Active documents open on reader origins.
+          res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+        }
         const stat = await fs.stat(realFilePath);
         const fileSize = stat.size;
-        const mimeType = /^video-cuts\/video-[0-9a-f-]+\/source\.media$/i.test(rel)
+        if (url.searchParams.get('track') === 'vtt') {
+          if (!/^video-cuts\/video-[0-9a-f-]+\/(?:rough-cut|transcript)\.srt$/i.test(rel)) {
+            throw new HttpError(400, '请选择粗剪工程的字幕文件');
+          }
+          res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store' });
+          if (req.method === 'HEAD') res.end();
+          else await streamToResponse(videoCaptionTrack(realFilePath), res).catch(() => res.destroy());
+          return;
+        }
+        const mimeType = importedSource || /^video-cuts\/video-[0-9a-f-]+\/source\.media$/i.test(rel)
           ? await sourceVideoContentType(realFilePath) : mimeTypeForFile(realFilePath);
-        const downloadName = await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
+        const downloadName = importedSource ? path.basename(rel) : await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
         const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
         res.setHeader('Content-Disposition', mediaContentDisposition(downloadName, disposition));
-        const rangeHeader = req.headers.range;
-
-        if (rangeHeader) {
-          const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
-          if (!parsedRange) {
-            res.writeHead(416, {
-              'Content-Range': `bytes */${fileSize}`,
-              'Accept-Ranges': 'bytes',
-            });
-            res.end();
-            return;
-          }
-
-          const { start, end } = parsedRange;
-          const chunkSize = end - start + 1;
-          res.writeHead(206, {
-            'Content-Type': mimeType,
-            'Accept-Ranges': 'bytes',
-            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-            'Content-Length': String(chunkSize),
-          });
-          if (req.method === 'HEAD') {
-            res.end();
-            return;
-          }
-          const stream = fsSync.createReadStream(realFilePath, { start, end });
-          stream.on('error', () => {
-            if (!res.headersSent) res.writeHead(500);
-            res.end();
-          });
-          stream.pipe(res);
-          return;
-        }
-
-        res.writeHead(200, {
-          'Content-Type': mimeType,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': String(fileSize),
-        });
-        if (req.method === 'HEAD') {
-          res.end();
-          return;
-        }
-        const stream = fsSync.createReadStream(realFilePath);
-        stream.on('error', () => {
-          if (!res.headersSent) res.writeHead(500);
-          res.end();
-        });
-        stream.pipe(res);
+        sendLocalMedia(req, res, realFilePath, fileSize, mimeType);
         return;
       }
 
@@ -3166,6 +3269,7 @@ export async function startStudioServer(
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
     close: async () => {
+      await exportReaders.close();
       await videoJobs.close();
       await feedPolling?.stop();
       closeWatchers();

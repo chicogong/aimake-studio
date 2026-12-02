@@ -1,3 +1,5 @@
+import { VIDEO_CAPTION_CONTROL } from './video-captions.js';
+
 export const VIDEO_EDITOR_MARKUP = `
   <section class="drawer workspace-view" id="drawer-video-editor" aria-labelledby="video-editor-title">
     <header class="drawer-head">
@@ -17,7 +19,7 @@ export const VIDEO_EDITOR_MARKUP = `
           <div class="video-editor-overview">
             <div>
               <video id="video-editor-preview" controls playsinline preload="metadata" aria-label="已保存的成片"></video>
-              <div class="video-edit-player-mode"><span id="video-editor-mode">当前成片</span><button type="button" class="btn btn-sm" id="video-edit-show-cut" hidden>回到成片</button></div>
+              <div class="video-edit-player-mode"><span id="video-editor-mode">当前成片</span>${VIDEO_CAPTION_CONTROL}<button type="button" class="btn btn-sm" id="video-edit-show-cut" hidden>回到成片</button></div>
             </div>
             <div>
               <p id="video-edit-runtime"></p>
@@ -61,7 +63,7 @@ export const VIDEO_EDITOR_STYLE = `
   #drawer-video-editor .drawer-head { align-items: center; gap: 8px; flex-wrap: wrap; }
   .video-editor-head-actions { display: flex; gap: 4px; align-items: center; margin-inline-start: auto; }
   #video-editor-source { overflow-wrap: anywhere; }
-  .video-edit-player-mode { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--ink-secondary); }
+  .video-edit-player-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--ink-secondary); }
   .video-edit-player-mode button[hidden] { display: none; }
 
 
@@ -108,6 +110,8 @@ export const VIDEO_EDITOR_SCRIPT = String.raw`
     clearTimeout(videoRangeTimer);
     if (videoEditor?.draft) void flushMarkdownDraft(videoEditor.draft);
     videoEditor = undefined;
+    clearVideoCaptions($('video-editor-preview'));
+    videoEditForm.querySelector('[data-caption-toggle]').checked = true;
     $('video-editor-preview').removeAttribute('src');
     $('video-editor-preview').load();
     videoEditForm.hidden = true;
@@ -183,6 +187,7 @@ export const VIDEO_EDITOR_SCRIPT = String.raw`
     $('video-editor-mode').textContent = '当前成片';
     $('video-edit-show-cut').hidden = true;
     editPlayer.src = e.data.video;
+    setVideoCaptions(editPlayer, e.data.video, 'cut');
   }
   function checkRangeEnd() {
     clearTimeout(videoRangeTimer);
@@ -224,8 +229,10 @@ export const VIDEO_EDITOR_SCRIPT = String.raw`
     $('video-editor-mode').textContent = label + '　' + secondsLabel(item.sourceStartMs) + '–' + secondsLabel(item.sourceEndMs) + ' 秒';
     $('video-edit-show-cut').hidden = false;
     $('video-editor-status').textContent = '';
-    if (editPlayer.src !== source) editPlayer.src = source;
-    else startRangePlayback();
+    if (editPlayer.src !== source) {
+      editPlayer.src = source;
+      setVideoCaptions(editPlayer, e.data.sourceVideo, 'source');
+    } else startRangePlayback();
   }
   $('video-edit-show-cut').addEventListener('click', () => { if (videoEditor) showEditedCut(videoEditor); });
   editPlayer.addEventListener('loadedmetadata', startRangePlayback);

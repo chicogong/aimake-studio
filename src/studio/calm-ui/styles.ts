@@ -469,6 +469,8 @@ export const CALM_STUDIO_CSS = `
   }
 
   ${VIDEO_EDITOR_STYLE}
+  .video-caption-control { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; font-size: 13px; cursor: pointer; }
+  [data-caption-status]:empty { display: none; }
   .video-intake summary { cursor: pointer; font-weight: 650; }
   .video-intake input[type="file"] { max-width: 100%; }
   .video-intake #btn-video-cut { margin-top: 12px; }
@@ -1529,6 +1531,7 @@ export const CALM_STUDIO_CSS = `
   .delivery-section-head h4 {
     margin: 0;
   }
+  .export-source-status,
   .delivery-note,
   .delivery-empty,
   .delivery-options label {
@@ -2168,6 +2171,9 @@ export const CALM_STUDIO_CSS = `
     background: #000;
   }
 
+  .export-source-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .export-source-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .export-source-actions select { width: auto; min-width: 0; max-width: 100%; }
   .export-preview-card {
     display: grid;
     justify-items: start;
@@ -2316,6 +2322,8 @@ export const CALM_STUDIO_CSS = `
     gap: 6px;
     margin-top: 2px;
   }
+  .creative-chat #chat-active-slide-badge, .creative-chat #chat-quick-pills,
+  .creative-chat #chat-memory-label { display: none; }
   .chat-pills-strip {
     display: flex;
     flex-wrap: wrap;

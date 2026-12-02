@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 export const MAX_VIDEO_UPLOAD = 300 * 1024 * 1024;
 const videoName = /^[^/\\\x00-\x1f]{1,170}\.(?:mp4|mov|m4v|webm|mkv|avi)$/i;
@@ -74,4 +75,24 @@ export async function listImportedVideos(workspace: string) {
   }
   await scan(base);
   return sources.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.rel.localeCompare(b.rel));
+}
+
+/** Expose the saved SRT as a browser track, including projects made before WebVTT previews. */
+export function videoCaptionTrack(file: string) {
+  return Readable.from((async function* () {
+    yield 'WEBVTT\n\n';
+    const input = await fs.open(file, 'r');
+    try {
+      let lineInCue = 0;
+      for await (const line of input.readLines()) {
+        const text = lineInCue < 2
+          ? line.replace(/^((?:\d+:)?\d{2}:\d{2})[.,](\d{3})\s+-->\s+((?:\d+:)?\d{2}:\d{2})[.,](\d{3})/, '$1.$2 --> $3.$4')
+          : line;
+        yield text + '\n';
+        lineInCue = line.trim() ? lineInCue + 1 : 0;
+      }
+    } finally {
+      await input.close();
+    }
+  })());
 }

@@ -1,3 +1,4 @@
+import { VIDEO_CAPTION_CONTROL } from './video-captions.js';
 import { VIDEO_EDITOR_MARKUP } from './video-editor.js';
 import { MARKET_RESOURCES_MARKUP } from './market-resources.js';
 import { WORKSPACE_IMAGES_MARKUP } from './workspace-images.js';
@@ -365,6 +366,10 @@ export const CALM_STUDIO_MARKUP = `
               <div id="video-existing-field" hidden>
                 <label class="field-label" for="video-existing-source">工作区已导入原片</label>
                 <select class="search-input" id="video-existing-source"><option value="">选择原片…</option></select>
+                <details class="delivery-options" id="video-existing-preview" hidden><summary>预览所选原片</summary>
+                  <video controls playsinline preload="metadata" aria-label="所选原片"></video>
+                  <small role="status"></small>
+                </details>
               </div>
               <label class="field-label" for="video-source-file">视频文件</label>
               <input type="file" id="video-source-file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi">
@@ -372,11 +377,18 @@ export const CALM_STUDIO_MARKUP = `
               <input class="search-input" type="url" id="video-source-url" placeholder="https://…/video.mp4">
               <label class="field-label" for="video-subtitle-file">外挂字幕（可选）</label>
               <input type="file" id="video-subtitle-file" accept=".srt,.vtt">
+              <label class="field-label" for="video-language">无字幕时的语音识别语言</label>
+              <select class="search-input" id="video-language">
+                <option value="auto">自动识别</option><option value="zh">中文</option><option value="en">英语</option>
+                <option value="ja">日语</option><option value="ko">韩语</option><option value="es">西班牙语</option>
+                <option value="fr">法语</option><option value="de">德语</option>
+              </select>
               <div><button type="button" class="btn" id="btn-video-cut">生成粗剪</button> <button type="button" class="btn btn-ghost" id="btn-video-cancel" hidden>取消处理</button></div>
               <details class="delivery-options" id="video-tools"><summary>检查本机视频工具</summary><p class="delivery-note" id="video-tools-status" role="status"></p></details>
               <p id="video-cut-status" role="status" aria-live="polite"></p>
               <div id="video-cut-results" hidden>
                 <video controls playsinline preload="metadata" id="video-cut-player" aria-label="粗剪预览"></video>
+                ${VIDEO_CAPTION_CONTROL}
                 <button type="button" class="btn btn-primary" id="video-cut-open-editor">编辑字幕与片段</button>
                 <div class="video-cut-files"><a id="video-cut-download" download>下载粗剪</a><a id="video-cut-captions" download>成片字幕</a><a id="video-cut-transcript" download>原片转录</a><a id="video-cut-edit-list" download>可编辑剪辑表</a></div>
               </div>
@@ -576,7 +588,7 @@ export const CALM_STUDIO_MARKUP = `
       <div class="chat-panel-head">
         <div class="chat-title-group">
           ${lucideIcon('pencil', 'ic ic-sm')}
-          <span class="chat-title-text">分镜助手</span>
+          <span class="chat-title-text" id="chat-title-text">分镜助手</span>
           <span class="chat-slide-badge" id="chat-active-slide-badge">当前页 01</span>
         </div>
         <div style="display:flex;align-items:center;gap:4px;">
