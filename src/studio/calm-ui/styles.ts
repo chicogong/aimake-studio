@@ -2324,6 +2324,11 @@ export const CALM_STUDIO_CSS = `
   }
   .creative-chat #chat-active-slide-badge, .creative-chat #chat-quick-pills,
   .creative-chat #chat-memory-label { display: none; }
+  .chat-draft-action { margin-top: 8px; }
+  .chat-reply-draft { display: grid; gap: 8px; margin-top: 10px; }
+  .chat-reply-draft p { margin: 0; font-size: 12px; color: var(--ink-secondary); }
+  .chat-reply-draft label { display: grid; gap: 3px; font-size: 12px; }
+  .chat-reply-draft textarea { min-height: 80px; }
   .chat-pills-strip {
     display: flex;
     flex-wrap: wrap;

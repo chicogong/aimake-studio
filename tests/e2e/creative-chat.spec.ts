@@ -56,6 +56,7 @@ test('in-flight replies and context stay with the originating workspace and conv
     await expect(page.locator('#chat-messages-list')).not.toContainText('甲的自由想法');
     await page.locator('#btn-chat-send').click();
     await expect(page.locator('.chat-text-stream')).toHaveText('收到：甲的原稿改稿');
+    await expect(page.getByRole('button', { name: '用回复起稿', exact: true })).toHaveCount(0);
     expect(requests[2].history).toEqual([]);
     expect(requests[2].scope).toBeUndefined();
     await openChat(true, '继续甲的自由想法');
@@ -136,6 +137,7 @@ test('free creation carries the brief to the selected in-studio CLI without a ma
     await engine.selectOption('offline');
     await send.click();
     await expect(page.locator('[data-open-chat-settings]')).toBeVisible();
+    await expect(page.locator('.chat-msg.ai').last().getByRole('button', { name: '用回复起稿' })).toHaveCount(0);
     await expect(input).toHaveValue('先从河边开始');
     expect(await fs.readdir(path.join(workspace, 'decks'))).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

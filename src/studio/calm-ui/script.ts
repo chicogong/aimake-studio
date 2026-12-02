@@ -2698,6 +2698,9 @@ export const CALM_STUDIO_SCRIPT = `
       const extraDiv = document.createElement('div');
       extraDiv.innerHTML = aiExtraHtml;
       aiDiv.appendChild(extraDiv);
+      if (workspaceConversation && !res.needsAiSetup && !res.proposalId && fullText.trim()) {
+        addCreativeReplyDraftAction(extraDiv, fullText, session);
+      }
       list.scrollTop = list.scrollHeight;
 
       if (res.proposalId) showToast('改稿提案已生成');
@@ -3783,6 +3786,42 @@ export const CALM_STUDIO_SCRIPT = `
       } finally {
         coverButton.disabled = false;
       }
+    });
+  }
+
+  function addCreativeReplyDraftAction(container, reply, session) {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'btn btn-sm chat-draft-action';
+    action.textContent = '用回复起稿';
+    container.appendChild(action);
+    action.addEventListener('click', () => {
+      if (workspaceTransition || session !== activeChatSession) return;
+      const material = $('intake-content');
+      if (!material.value && !$('intake-title').value && !$('intake-source-url').value) {
+        material.value = reply;
+        openPolishTab('intake');
+        openDrawer('drawer-polish', 'intake', action, material);
+        return;
+      }
+      const form = document.createElement('form');
+      form.className = 'chat-reply-draft';
+      form.setAttribute('aria-label', '校改这段回复');
+      form.innerHTML = '<p>素材表单还有未提交内容，可在这里校改这段回复。</p>' +
+        '<label>作品标题<input class="search-input" name="title" placeholder="可选"></label>' +
+        '<label>原稿正文<textarea name="content" class="textarea-clean" rows="5" required></textarea></label>' +
+        '<button class="btn btn-sm btn-primary" type="submit">生成作品草稿</button>';
+      const content = form.elements.namedItem('content');
+      content.value = reply;
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (workspaceTransition || session !== activeChatSession || !content.value.trim()) return;
+        createIntakeDraft(form.querySelector('button'), form.elements.namedItem('title').value.trim(), [
+          { content: content.value.trim(), heading: '创作正文', label: 'AI 回复' }
+        ]);
+      });
+      action.replaceWith(form);
+      content.focus();
     });
   }
 
