@@ -8,6 +8,7 @@ import {
   AimakeError,
   approvePaidSpeechCall,
   buildDeckFromFacts,
+  buildSrt,
   concatenatePcmWavBuffers,
   estimateDeckSpeechUsage,
   extractFactsFromReleaseOrMarkdown,
@@ -140,6 +141,33 @@ describe('splitTtsText', () => {
       expect(lines.join('')).toBe(script);
       expect(lines.every(line => !/^[，。！？：”]/.test(line) && [...line].length <= 14)).toBe(true);
     }
+  });
+
+  it('keeps compact Latin names, times and units readable in mixed-language caption cues', () => {
+    const scripts = [
+      ['免费观景区，记住 World of Plants。可以从棕榈园看过去。想走到树下近看，要有门票。', 'World of Plants'],
+      ['看见园内标牌，找到 Supertree Grove。走到入口再看要不要票。', 'Supertree Grove'],
+      ['手机备忘里写的是 21:35，示例步行距离 3.5 km。先看时间，再看里程。', '21:35', '3.5 km'],
+      ['把这份工作清单命名为 GardenRhapsodyChecklist。下次搜索，就能从同一份记录接着改。', 'GardenRhapsodyChecklist'],
+    ];
+    for (const [script, ...terms] of scripts) {
+      const lines = wrapSubtitleLines(script!);
+      for (const term of terms) expect(lines.some(line => line.includes(term))).toBe(true);
+      expect(lines.join('').replace(/\s/g, '')).toBe(script!.replace(/\s/g, ''));
+      expect(lines.every(line => !/^[，。！？：”]/.test(line))).toBe(true);
+      const srt = buildSrt([{ slideId: 'mixed', chunkIndex: 0, durationMs: 9000, subtitles: [], fallbackText: script! }]);
+      for (const term of terms) expect(srt).toContain(term);
+      expect(srt.trim().split('\n\n').at(-1)).toContain('--> 00:00:09,000');
+    }
+  });
+
+  it('bounds long Latin runs in mixed captions and keeps all characters', () => {
+    const script = '示例 ' + 'a'.repeat(90) + '。';
+    const lines = wrapSubtitleLines(script, { cjkMinChars: 4, cjkMaxChars: 6, latinMaxChars: 10 });
+    expect(lines.join('').replace(/\s/g, '')).toBe(script.replace(/\s/g, ''));
+    expect(lines.every(line => line.length <= 12)).toBe(true);
+    expect(lines).not.toContain('。');
+    expect(wrapSubtitleLines('Take the next train', { latinMaxChars: 10 })).toEqual(['Take the', 'next train']);
   });
 
   it('keeps the most recently used system audio within a byte budget and protects it from mutation', () => {

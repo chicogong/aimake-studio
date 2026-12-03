@@ -3020,8 +3020,8 @@ export const CALM_STUDIO_SCRIPT = `
     if ($('modal-import-deck').classList.contains('open')) return;
     const session = { epoch: workspaceEpoch };
     importSession = session;
-    pendingPhotoImport = null;
-    chooseFolder.hidden = true;
+    pendingDeckImport = null;
+    chooseFolder.hidden = skipSources.hidden = true;
     deckImportButton.disabled = true;
     deckImportStatus.textContent = '正在读取工作区…';
     openModal('modal-import-deck');
@@ -3047,24 +3047,31 @@ export const CALM_STUDIO_SCRIPT = `
   const deckImportStatus = $('import-deck-status');
   const importFolder = $('import-deck-folder');
   const chooseFolder = $('btn-import-deck-folder');
-  let pendingPhotoImport = null;
+  const skipSources = $('btn-import-without-sources');
+  let pendingDeckImport = null;
 
-  async function importManuscript(workspaceDir, markdown, photos) {
-    deckImportButton.disabled = chooseFolder.disabled = true;
+  async function importManuscript(workspaceDir, markdown, photos, sourceFiles) {
+    deckImportButton.disabled = chooseFolder.disabled = skipSources.disabled = true;
     deckImportStatus.textContent = '正在导入原稿…';
     try {
       if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
       const result = await apiJson('/api/workspace/deck/import', {
-        method: 'POST', body: JSON.stringify({ workspaceDir, markdown, photos }),
+        method: 'POST', body: JSON.stringify({ workspaceDir, markdown, photos, collectSources: true, sourceFiles }),
       });
-      if (result.neededPhotos) {
-        pendingPhotoImport = { workspaceDir, markdown, paths: result.neededPhotos };
+      if (result.neededPhotos || result.neededSources) {
+        const paths = result.neededPhotos || [];
+        const sources = result.neededSources || [];
+        pendingDeckImport = { workspaceDir, markdown, paths, sources, photos: undefined, sourceFiles: {} };
         chooseFolder.hidden = false;
-        deckImportStatus.textContent = '原稿引用了 ' + result.neededPhotos.length + ' 张本地配图。请选择原稿所在文件夹，一起导入。';
+        skipSources.hidden = paths.length > 0 || !sources.length;
+        const items = [];
+        if (paths.length) items.push(paths.length + ' 张本地配图');
+        if (sources.length) items.push(sources.length + ' 份本地出处');
+        deckImportStatus.textContent = '原稿引用了 ' + items.join('、') + '。请选择原稿所在文件夹，一起导入。';
         chooseFolder.focus();
         return;
       }
-      pendingPhotoImport = null;
+      pendingDeckImport = null;
       if (!result.active || state.workspaceDir !== workspaceDir) {
         deckImportStatus.textContent = '原稿已保存到导入时的工作区。';
         return;
@@ -3082,7 +3089,7 @@ export const CALM_STUDIO_SCRIPT = `
     } catch (error) {
       deckImportStatus.textContent = error.message;
     } finally {
-      deckImportButton.disabled = chooseFolder.disabled = false;
+      deckImportButton.disabled = chooseFolder.disabled = skipSources.disabled = false;
     }
   }
 
@@ -3095,8 +3102,8 @@ export const CALM_STUDIO_SCRIPT = `
     const project = await session.ready;
     if (!project || session !== importSession || session.epoch !== workspaceEpoch ||
         !$('modal-import-deck').classList.contains('open') || deckImportButton.disabled) return;
-    pendingPhotoImport = null;
-    chooseFolder.hidden = true;
+    pendingDeckImport = null;
+    chooseFolder.hidden = skipSources.hidden = true;
     if (!/\\.(?:md|markdown)$/i.test(file.name) || file.size > 8 * 1024 * 1024) {
       deckImportStatus.textContent = '请选择 8 MB 以内的 Markdown 原稿。';
       return;
@@ -3108,11 +3115,20 @@ export const CALM_STUDIO_SCRIPT = `
     } catch (error) { deckImportStatus.textContent = error.message; }
   });
   chooseFolder.addEventListener('click', () => importFolder.click());
+  skipSources.addEventListener('click', async () => {
+    const pending = pendingDeckImport;
+    if (pending && (!pending.paths.length || pending.photos)) {
+      await importManuscript(pending.workspaceDir, pending.markdown, pending.photos, pending.sourceFiles);
+    }
+  });
   importFolder.addEventListener('change', async () => {
-    const pending = pendingPhotoImport;
+    const pending = pendingDeckImport;
     const files = Array.from(importFolder.files);
     importFolder.value = '';
     if (!pending || !files.length) return;
+    skipSources.hidden = true;
+    pending.photos = undefined;
+    pending.sourceFiles = {};
     try {
       const indexed = new Map(files.map(file => [file.webkitRelativePath.split('/').slice(1).join('/'), file]));
       const photos = Object.create(null);
@@ -3129,7 +3145,24 @@ export const CALM_STUDIO_SCRIPT = `
           reader.readAsDataURL(file);
         });
       }
-      if (pending === pendingPhotoImport) await importManuscript(pending.workspaceDir, pending.markdown, photos);
+      const sourceFiles = Object.create(null);
+      const missing = [];
+      for (const name of pending.sources) {
+        const file = indexed.get(name);
+        if (!file) { missing.push(name); continue; }
+        bytes += file.size;
+        if (file.size > 2 * 1024 * 1024 || bytes > 8 * 1024 * 1024) throw new Error('每份出处限 2 MB，原稿和附件合计限 8 MB。');
+        sourceFiles[name] = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+      }
+      if (pending !== pendingDeckImport) return;
+      if (missing.length) {
+        pending.photos = photos;
+        pending.sourceFiles = sourceFiles;
+        skipSources.hidden = false;
+        deckImportStatus.textContent = '所选文件夹缺少 ' + missing.join('、') + '。可重选文件夹，或先导入已有内容。';
+        return;
+      }
+      await importManuscript(pending.workspaceDir, pending.markdown, photos, sourceFiles);
     } catch (error) { deckImportStatus.textContent = error.message; }
   });
 

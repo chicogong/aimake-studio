@@ -12,6 +12,67 @@ const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7
 const CJK_BREAK_RE = /[。！？.!?;；,，、：: ]/;
 const CJK_CLOSING = /[，。！？、；：,.!?;:”’」』）】》…]/;
 
+const NARROW_GLYPH = /[\x20-\x7e\p{Script=Latin}\p{M}]/u;
+const LATIN_OR_DIGIT = /[\p{Script=Latin}\d]/u;
+// Keep the punctuation inside a time, decimal, model name, or hyphenated word.
+const MIXED_TOKENS = /[+−-]?[\p{Script=Latin}\d][\p{Script=Latin}\p{M}\d]*(?:['’_.:/,+-][\p{Script=Latin}\d][\p{Script=Latin}\p{M}\d]*)*[%％℃℉°]?|./gu;
+
+function wrapMixedSubtitle(text: string, cjkMin: number, cjkMax: number, latinMax: number): string[] {
+  // One CJK glyph takes roughly two Latin columns. Keep a short run of
+  // spaced words together when it would fit on an otherwise empty line.
+  const maxColumns = Math.max(2, Math.floor(cjkMax * 2));
+  const maxLatin = Math.max(1, Math.min(maxColumns, Math.floor(latinMax)));
+  const tokens = text.match(MIXED_TOKENS) ?? [];
+  const units: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    let unit = tokens[i]!;
+    if (LATIN_OR_DIGIT.test(unit)) {
+      while (tokens[i + 1] === ' ') {
+        const next = tokens[i + 2];
+        if (!next || !LATIN_OR_DIGIT.test(next)) break;
+        const phrase = unit + ' ' + next;
+        if ([...phrase].length > maxLatin) break;
+        unit = phrase;
+        i += 2;
+      }
+      // Even a single unbroken identifier may be wider than the whole screen.
+      const letters = [...unit];
+      let offset = 0;
+      while (letters.length - offset > maxLatin) {
+        units.push(letters.slice(offset, offset + maxLatin).join(''));
+        offset += maxLatin;
+      }
+      unit = letters.slice(offset).join('');
+    }
+    // Attach terminal punctuation to its preceding word or glyph so it
+    // never migrates to the start of the next line.
+    while (tokens[i + 1]?.length === 1 && CJK_CLOSING.test(tokens[i + 1]!)) unit += tokens[++i];
+    units.push(unit);
+  }
+
+  const lines: string[] = [];
+  let start = 0;
+  while (start < units.length) {
+    let columns = 0;
+    let end = start;
+    let preferredEnd = start;
+    while (end < units.length) {
+      const unit = units[end]!;
+      const width = [...unit].reduce((sum, c) => sum + (NARROW_GLYPH.test(c) ? 1 : 2), 0);
+      if (end > start && columns + width > maxColumns) break;
+      columns += width;
+      end++;
+      if (columns >= cjkMin * 2 && CJK_BREAK_RE.test(unit.slice(-1))) preferredEnd = end;
+    }
+    if (end < units.length && preferredEnd > start) end = preferredEnd;
+    const line = units.slice(start, end).join('').trim();
+    if (line) lines.push(line);
+    start = end;
+    while (units[start] === ' ') start++;
+  }
+  return lines;
+}
+
 export function formatSrtTimestamp(milliseconds: number): string {
   const value = Math.max(0, Math.round(milliseconds));
   const hours = Math.floor(value / 3_600_000);
@@ -38,6 +99,7 @@ export function wrapSubtitleLines(
   if (!normalized) return [];
 
   if (CJK_RE.test(normalized)) {
+    if (LATIN_OR_DIGIT.test(normalized)) return wrapMixedSubtitle(normalized, cjkMin, cjkMax, latinMax);
     const points = [...normalized];
     if (points.length <= cjkMax) return [normalized];
 

@@ -804,6 +804,47 @@ async function resolveSampleFiles(sample: CuratedTechSample) {
   return { example, deckPath, markdown, deck: parseDeckMarkdown(markdown, deckPath) };
 }
 
+function importSourcePath(citation: string): string | undefined {
+  const { target } = parseSlideCitationString(citation);
+  const rel = target.replace(/^\.\//, '');
+  if (!rel.startsWith('sources/') || !isReadableSource(rel) || /[\\:\x00-\x1f]/.test(rel)) return;
+  if (rel.split('/').some(part => !part || part.startsWith('.'))) return;
+  return rel;
+}
+
+async function saveImportedDeck(
+  workspace: string, options: Parameters<typeof createWorkspaceDeck>[1], sources: Map<string, string>,
+) {
+  if (sources.size === 0) return createWorkspaceDeck(workspace, options);
+  const parent = path.dirname(await resolveContainedWriteTarget(workspace, 'sources/.import'));
+  const directory = await fs.mkdtemp(path.join(parent, 'import-'));
+  const replacements = new Map<string, string>();
+  try {
+    for (const [rel, text] of sources) {
+      const name = rel.slice('sources/'.length);
+      const file = await resolveContainedWriteTarget(directory, name);
+      await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+      replacements.set(rel, 'sources/' + path.basename(directory) + '/' + name);
+    }
+    // Only scene metadata owns citations. Preserve examples, paragraphs, labels and line anchors.
+    const markup = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*\r?$|(`+)[^\n]*?\2|<!--[\s\S]*?-->/gm;
+    const markdown = options.markdown!.replace(markup, token => {
+      if (!token.startsWith('<!--')) return token;
+      const comment = token.slice(4, -3).replace(/((?:^|\|)\s*cite\s*:\s*)([^|]*)/gi,
+        (original, prefix: string, citation: string) => {
+          const rel = importSourcePath(citation);
+          const updated = rel && replacements.get(rel);
+          return updated ? prefix + citation.replace(parseSlideCitationString(citation).target, () => updated) : original;
+        });
+      return '<!--' + comment + '-->';
+    });
+    return await createWorkspaceDeck(workspace, { ...options, markdown });
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 async function createSampleWorkingCopy(
   workspaceDir: string,
   sample: CuratedTechSample,
@@ -2023,6 +2064,7 @@ export async function startStudioServer(
         let title = String(body.title || '').trim();
         let markdown: string | undefined;
         let slideIndex = 0;
+        const sources = new Map<string, string>();
         if (importing) {
           if (typeof body.markdown !== 'string' || !body.markdown.trim() || body.markdown.includes('\0')) {
             throw new HttpError(400, '请选择有效的 Markdown 原稿');
@@ -2035,10 +2077,29 @@ export async function startStudioServer(
             const rel = slide.imageUrl && relativePhotoPath(slide.imageUrl);
             return rel ? [rel] : [];
           }));
+          const sourcePaths = new Set(parsed.slides.flatMap(slide => {
+            const rel = body.collectSources === true && slide.cite && importSourcePath(slide.cite);
+            return rel ? [rel] : [];
+          }));
+          if ((photos.size && body.photos === undefined) || (sourcePaths.size && body.sourceFiles === undefined)) {
+            sendJson(res, 200, { ok: true, neededPhotos: [...photos], neededSources: [...sourcePaths] });
+            return;
+          }
+          if (body.sourceFiles !== undefined) {
+            if (!body.sourceFiles || typeof body.sourceFiles !== 'object' || Array.isArray(body.sourceFiles)) {
+              throw new HttpError(400, '请选择原稿引用的文本出处');
+            }
+            for (const [rel, content] of Object.entries(body.sourceFiles)) {
+              if (!sourcePaths.has(rel) || typeof content !== 'string' || content.includes('\0') ||
+                  Buffer.byteLength(content) > 2 * 1024 * 1024) {
+                throw new HttpError(400, '出处文件无效，请检查原稿引用的文本文件');
+              }
+              sources.set(rel, content);
+            }
+          }
           if (photos.size) {
             if (!body.photos || typeof body.photos !== 'object' || Array.isArray(body.photos)) {
-              sendJson(res, 200, { ok: true, neededPhotos: [...photos] });
-              return;
+              throw new HttpError(400, '请选择原稿引用的配图');
             }
             const supplied = body.photos as Record<string, unknown>;
             const images = new Map<string, string>();
@@ -2056,13 +2117,13 @@ export async function startStudioServer(
         if (!title) throw new HttpError(400, 'title is required');
         const created = await withWorkspaceWrite(() => {
           if (workspaceDir !== targetWorkspace) throw new HttpError(409, '工作区已切换，请重新选择原稿');
-          return createWorkspaceDeck(targetWorkspace, {
+          return saveImportedDeck(targetWorkspace, {
             title,
             automaticTitle: !importing && body.automaticTitle === true && title === defaultStudioDeckTitle,
             markdown,
             template: body.template ? String(body.template) : undefined,
             locale: body.locale ? (String(body.locale) as SupportedLocale) : undefined,
-          });
+          }, sources);
         });
         if (workspaceDir !== targetWorkspace) {
           sendJson(res, 200, { ok: true, title, rel: created.relativePath, active: false });

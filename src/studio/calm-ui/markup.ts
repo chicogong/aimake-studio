@@ -861,6 +861,7 @@ export const CALM_STUDIO_MARKUP = `
         <button type="button" class="btn" id="btn-import-video-instead">导入视频并粗剪</button>
         <input type="file" id="import-deck-folder" webkitdirectory multiple hidden>
         <button type="button" class="btn" id="btn-import-deck-folder" hidden>选择原稿所在文件夹</button>
+        <button type="button" class="btn" id="btn-import-without-sources" hidden>跳过缺少的出处</button>
         <p id="import-deck-status" role="status"></p>
       </div>
     </div>
