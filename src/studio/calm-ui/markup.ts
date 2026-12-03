@@ -1,3 +1,5 @@
+import { VIDEO_CAPTION_CONTROL } from './video-captions.js';
+import { VIDEO_EDITOR_MARKUP } from './video-editor.js';
 import { MARKET_RESOURCES_MARKUP } from './market-resources.js';
 import { WORKSPACE_IMAGES_MARKUP } from './workspace-images.js';
 import { lucideIcon } from './icons.js';
@@ -108,8 +110,9 @@ export const CALM_STUDIO_MARKUP = `
       <section id="workspace-empty" aria-labelledby="workspace-empty-title" hidden>
         <h2 id="workspace-empty-title">从哪里开始？</h2>
         <div class="empty-workspace-actions">
-          <button class="btn btn-primary" id="btn-empty-create-deck">新建作品</button>
-          <button class="btn" id="btn-empty-create-note">从模板建笔记</button>
+          <button type="button" class="btn btn-primary" id="btn-empty-create" data-open-ai>自由创作</button>
+          <button type="button" class="btn" id="btn-empty-intake">添加文字、链接或视频</button>
+          <button type="button" class="btn" id="btn-empty-samples">用两条示例来源试做</button>
         </div>
       </section>
       <div class="stage-viewport">
@@ -214,11 +217,13 @@ export const CALM_STUDIO_MARKUP = `
             </section>
 
             <section class="delivery-section" aria-labelledby="export-video-title">
-              <h4 id="export-video-title">视频</h4>
+              <h4 id="export-video-title">视频与配音</h4>
               <div class="export-grid">
                 <button class="btn" id="btn-export-mp4">静音 MP4</button>
-                <button class="btn" id="btn-export-mp4-narrated">MP4 · 配音与字幕</button>
+                <button class="btn" id="btn-export-mp4-narrated" aria-describedby="system-voice-status" disabled>MP4 · 配音与字幕</button>
+                <button class="btn" id="btn-export-wav" aria-describedby="system-voice-status" disabled>配音 WAV 与字幕</button>
               </div>
+              <p class="delivery-note" id="system-voice-status" role="status">检查系统声音…</p>
               <details class="delivery-options">
                 <summary>视频参数</summary>
                 <div class="export-grid">
@@ -266,6 +271,8 @@ export const CALM_STUDIO_MARKUP = `
           </section>
         </div>
       </section>
+
+      ${VIDEO_EDITOR_MARKUP}
 
       <!-- In-window library, intake, and source editing -->
       <section class="drawer workspace-view" id="drawer-plugins" role="region" aria-labelledby="plugins-title">
@@ -322,6 +329,22 @@ export const CALM_STUDIO_MARKUP = `
             </div>
           </div>
 
+          <form id="polish-panel-example" class="section-block" style="display:none">
+            <label class="field-label" for="example-draft-title">作品标题</label>
+            <input class="search-input" id="example-draft-title" value="一颗红点，怎么称出黑洞的质量？" required maxlength="120" />
+            <article class="section-block" data-example-source>
+              <h4>先找出红点</h4>
+              <p>Euclid 的近红外图像中，这个遥远的类星体显现为一个小红点。天文学家随后用韦布望远镜取得光谱。</p>
+              <a href="https://www.esa.int/media/about-us/directorates/science/euclid/euclid-s-image-of-farthest-quasar" target="_blank" rel="noopener noreferrer">ESA 观测图与说明</a>
+            </article>
+            <article class="section-block" data-example-source>
+              <h4>再从谱线估算质量</h4>
+              <p>研究者用氢的 Hβ 宽发射线和连续谱光度估算，黑洞质量约为太阳的 3.6 亿倍。经验标定也会带来误差。</p>
+              <a href="https://arxiv.org/html/2611.31385v1#S4.E2" target="_blank" rel="noopener noreferrer">Wolf 等研究论文 · 公式 2</a>
+            </article>
+            <button class="btn btn-primary" id="btn-example-draft" type="submit">用这两条来源生成草稿</button>
+          </form>
+
           <div id="polish-panel-intake" style="display:none;">
             <div class="section-block">
               <h4>添加素材</h4>
@@ -332,11 +355,45 @@ export const CALM_STUDIO_MARKUP = `
               <input class="search-input" id="intake-source-url" placeholder="https://…" />
               <label class="field-label" for="intake-content">素材正文</label>
               <textarea class="textarea-clean" id="intake-content" placeholder="粘贴原始正文、关键数据或想法碎片…"></textarea>
+              <span class="muted" id="intake-draft-status" aria-live="polite"></span>
               <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px;">
                 <button class="btn" id="btn-intake-to-deck" title="以当前素材为事实依据一键生成幻灯片草稿">生成作品草稿</button>
                 <button class="btn btn-primary" id="btn-submit-intake">保存素材</button>
               </div>
             </div>
+            <details class="section-block video-intake">
+              <summary>导入视频并粗剪</summary>
+              <p>选一段原片，或粘贴可下载的视频直链。已有字幕可直接使用，无字幕时调用本地语音识别。</p>
+              <div id="video-existing-field" hidden>
+                <label class="field-label" for="video-existing-source">工作区已导入原片</label>
+                <select class="search-input" id="video-existing-source"><option value="">选择原片…</option></select>
+                <details class="delivery-options" id="video-existing-preview" hidden><summary>预览所选原片</summary>
+                  <video controls playsinline preload="metadata" aria-label="所选原片"></video>
+                  <small role="status"></small>
+                </details>
+              </div>
+              <label class="field-label" for="video-source-file">视频文件</label>
+              <input type="file" id="video-source-file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi">
+              <label class="field-label" for="video-source-url">或输入视频直链</label>
+              <input class="search-input" type="url" id="video-source-url" placeholder="https://…/video.mp4">
+              <label class="field-label" for="video-subtitle-file">外挂字幕（可选）</label>
+              <input type="file" id="video-subtitle-file" accept=".srt,.vtt">
+              <label class="field-label" for="video-language">无字幕时的语音识别语言</label>
+              <select class="search-input" id="video-language">
+                <option value="auto">自动识别</option><option value="zh">中文</option><option value="en">英语</option>
+                <option value="ja">日语</option><option value="ko">韩语</option><option value="es">西班牙语</option>
+                <option value="fr">法语</option><option value="de">德语</option>
+              </select>
+              <div><button type="button" class="btn" id="btn-video-cut">生成粗剪</button> <button type="button" class="btn btn-ghost" id="btn-video-cancel" hidden>取消处理</button></div>
+              <details class="delivery-options" id="video-tools"><summary>检查本机视频工具</summary><p class="delivery-note" id="video-tools-status" role="status"></p></details>
+              <p id="video-cut-status" role="status" aria-live="polite"></p>
+              <div id="video-cut-results" hidden>
+                <video controls playsinline preload="metadata" id="video-cut-player" aria-label="粗剪预览"></video>
+                ${VIDEO_CAPTION_CONTROL}
+                <button type="button" class="btn btn-primary" id="video-cut-open-editor">编辑字幕与片段</button>
+                <div class="video-cut-files"><a id="video-cut-download" download>下载粗剪</a><a id="video-cut-captions" download>成片字幕</a><a id="video-cut-transcript" download>原片转录</a><a id="video-cut-edit-list" download>可编辑剪辑表</a></div>
+              </div>
+            </details>
           </div>
 
           <div id="polish-panel-source" style="display:none;">
@@ -346,12 +403,12 @@ export const CALM_STUDIO_MARKUP = `
                 <button class="btn" id="btn-markdown-undo" title="撤回（⌘Z / Ctrl+Z）">撤回</button>
                 <button class="btn" id="btn-markdown-redo" title="重做（⇧⌘Z / Ctrl+Y）">重做</button>
                 <button class="btn" id="btn-import-cover">插入封面图</button>
-                <input type="file" id="cover-image-file" accept=".jpg,.jpeg,.png" hidden />
+                <input type="file" id="cover-image-file" accept=".jpg,.jpeg,.png,.webp" hidden />
               </div>
               <span id="markdown-draft-status" class="muted" aria-live="polite"></span>
               <button class="btn btn-primary" id="btn-save-source">保存源码</button>
             </div>
-            <p style="font-size:11.5px;color:var(--ink-muted);">把光标放在封面页的空行，或选中旧图片引用来替换。支持 Bento、暖阳杂志和 LinkedIn 轮播模板的 JPEG 或 PNG。</p>
+            <p style="font-size:11.5px;color:var(--ink-muted);">把光标放在封面页的空行，或选中旧图片引用来替换。可选择 JPEG、PNG 或 WebP。</p>
           </div>
 
           <div id="polish-panel-wiki" style="display:none;">
@@ -532,7 +589,7 @@ export const CALM_STUDIO_MARKUP = `
       <div class="chat-panel-head">
         <div class="chat-title-group">
           ${lucideIcon('pencil', 'ic ic-sm')}
-          <span class="chat-title-text">分镜助手</span>
+          <span class="chat-title-text" id="chat-title-text">分镜助手</span>
           <span class="chat-slide-badge" id="chat-active-slide-badge">当前页 01</span>
         </div>
         <div style="display:flex;align-items:center;gap:4px;">
@@ -695,10 +752,10 @@ export const CALM_STUDIO_MARKUP = `
   </div>
 
   <div class="popover ai-popover" id="popover-ai" role="region" aria-label="AI 协作">
-    <div class="ai-launch-heading"><strong>AI 协作</strong><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div>
+    <div class="ai-launch-heading"><strong id="ai-launch-heading">AI 协作</strong><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div>
+    <label class="ai-launch-field"><span id="ai-goal-label">任务说明</span><textarea class="search-input" id="ai-custom-goal" rows="3" placeholder="告诉 AI 你想完成什么"></textarea></label>
     <label class="ai-launch-field">本地 AI 工具<select class="search-input" id="ai-host"></select></label>
     <label class="ai-launch-field">创作任务<select class="search-input" id="ai-recipe"></select></label>
-    <label class="ai-launch-field">任务说明<textarea class="search-input" id="ai-custom-goal" rows="3" placeholder="告诉 AI 你想完成什么"></textarea></label>
     <div class="ai-launch-actions">
       <button class="btn btn-primary" id="btn-launch-agent">打开工具</button>
       <button class="btn btn-sm" id="btn-copy-ready-cmd">复制终端命令</button>
@@ -801,6 +858,7 @@ export const CALM_STUDIO_MARKUP = `
         <p>选择下载的 <code>.deck.md</code> 文件。导入后，在当前工作区继续编辑或请 AI 改稿。</p>
         <input type="file" id="import-deck-file" accept=".md,.markdown" hidden>
         <button type="button" class="btn btn-primary" id="btn-choose-import-deck">选择 Markdown 原稿</button>
+        <button type="button" class="btn" id="btn-import-video-instead">导入视频并粗剪</button>
         <input type="file" id="import-deck-folder" webkitdirectory multiple hidden>
         <button type="button" class="btn" id="btn-import-deck-folder" hidden>选择原稿所在文件夹</button>
         <p id="import-deck-status" role="status"></p>
@@ -810,13 +868,13 @@ export const CALM_STUDIO_MARKUP = `
 
   <!-- Modal 2: Custom New Deck Modal (Zero window.prompt!) -->
   <div class="modal-backdrop" id="modal-new-deck" role="dialog" aria-modal="true" aria-labelledby="title-new-deck">
-    <div class="dialog-box">
+    <form class="dialog-box" id="new-deck-form">
       <div class="drawer-head">
         <div>
           <h3 class="drawer-title" id="title-new-deck">新建创作作品</h3>
           <p class="drawer-sub">选一个顺手的起步风格，马上在舞台上直接微调与大纲推演</p>
         </div>
-        <button class="icon-btn" data-close-modal aria-label="关闭">
+        <button type="button" class="icon-btn" data-close-modal aria-label="关闭">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
         </button>
       </div>
@@ -853,11 +911,11 @@ export const CALM_STUDIO_MARKUP = `
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
-          <button class="btn" data-close-modal>取消</button>
-          <button class="btn btn-primary" id="btn-confirm-new-deck">立即创建并打开舞台</button>
+          <button type="button" class="btn" data-close-modal>取消</button>
+          <button type="submit" class="btn btn-primary" id="btn-confirm-new-deck">立即创建并打开舞台</button>
         </div>
       </div>
-    </div>
+    </form>
   </div>
 
   <!-- Modal 3: Create Workspace Dialog -->

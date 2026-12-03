@@ -10,6 +10,7 @@ export interface TimedSpeechChunk {
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 const CJK_BREAK_RE = /[。！？.!?;；,，、：: ]/;
+const CJK_CLOSING = /[，。！？、；：,.!?;:”’」』）】》…]/;
 
 export function formatSrtTimestamp(milliseconds: number): string {
   const value = Math.max(0, Math.round(milliseconds));
@@ -80,6 +81,20 @@ export function wrapSubtitleLines(
         const balanced = Math.ceil(rem / estimatedLines);
         const cutLen = Math.min(maxCut, Math.max(minCut, balanced));
         chosenEnd = start + cutLen;
+      }
+
+      // Keep a comma or closing quote with its phrase. At the width limit,
+      // move the preceding character to the next line together with its punctuation.
+      let endOfPunctuation = chosenEnd;
+      while (endOfPunctuation < points.length && CJK_CLOSING.test(points[endOfPunctuation]!)) {
+        endOfPunctuation++;
+      }
+      if (endOfPunctuation - start <= cjkMax) {
+        chosenEnd = endOfPunctuation;
+      } else if (endOfPunctuation > chosenEnd) {
+        let previous = chosenEnd - 1;
+        while (previous > start && (CJK_CLOSING.test(points[previous]!) || points[previous] === ' ')) previous--;
+        if (previous > start) chosenEnd = previous;
       }
 
       const line = points.slice(start, chosenEnd).join('').trim();

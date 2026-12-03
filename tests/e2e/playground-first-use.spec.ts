@@ -106,23 +106,24 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   await expect(page.locator('header.hero h1')).toHaveText(/尽管想象，\s*自由创作/);
   await expect(page.locator('header.hero').getByRole('link', { name: '开始创作', exact: true })).toHaveAttribute('href', '/playground/');
   await expect(page.locator('#works .featured-work')).toHaveCount(recentNews(CURATED_TECH_SAMPLES, asOf).length);
-  const remix = page.locator('a[href*="sample=bonsai_27b"]').first();
+  const remix = page.locator('.hero-sample-link');
+  await expect(remix).toHaveAttribute('href', /sample=anthropic_six_weeks/);
   await expect(remix).toBeVisible();
   for (const selector of ['.hero-sample-cover', '.hero-sample-checklist']) {
     await expect.poll(() => page.locator(selector).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
   await remix.click();
   const frame = page.frameLocator('#preview-frame');
-  await expect(frame.getByRole('heading', { name: '27B 只占 5.9 GB？' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Anthropic 为何多等六周？' })).toBeVisible();
   await expect(page.locator('.pg-brand .brand-token')).toBeVisible();
   await expect(page.locator('#template-select')).toHaveValue('xhs-warm-magazine');
   await expect(page.locator('#aspect-select')).toHaveValue('3:4');
-  const image = frame.getByRole('img', { name: '层叠玻璃表现模型权重压缩，概念图' });
+  const image = frame.getByRole('img', { name: '芯片与时间刻度，AI 创作示意' });
   await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
   await page.locator('#tab-mode-card').click();
-  await page.locator('#card-title').fill('本地模型怎么试跑');
-  await expect(frame.getByRole('heading', { name: '本地模型怎么试跑' })).toBeVisible();
+  await page.locator('#card-title').fill('读懂预训练的两只时钟');
+  await expect(frame.getByRole('heading', { name: '读懂预训练的两只时钟' })).toBeVisible();
   await expect(image).toBeVisible();
 
   const [markdownDownload] = await Promise.all([
@@ -131,7 +132,7 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   ]);
   const portable = await fs.readFile((await markdownDownload.path())!, 'utf8');
   const deck = parseDeckMarkdown(portable);
-  expect(portable).not.toContain('/samples/news-bonsai-27b/compression.jpg');
+  expect(portable).not.toContain('/samples/news-anthropic-six-weeks/compute-interval.jpg');
   expect(await readCoverImage(deck, deck.slides[0])).toMatch(/^data:image\/jpeg;base64,/);
 
   await page.locator('[data-sample-key="genie_4_weather"]').click();
@@ -1039,4 +1040,51 @@ test('private workspace citations show the label in the Playground and its offli
   await reader.setContent(html);
   await expect(reader.locator('.footer-bar > span').first()).toHaveText('本地实验记录');
   await expect(reader.locator('.footer-bar a')).toHaveCount(0);
+});
+
+test('a row in the Clipstral fact check keeps its rank columns and source-line links on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(baseUrl + '/works/clipstral-image-search/');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: '下载可编辑工程' }).click(),
+  ]);
+  const zip = await JSZip.loadAsync(await fs.readFile((await download.path())!));
+  const example = path.resolve('examples/news-clipstral-image-search');
+  for (const relative of ['issue.deck.md', 'sources/fact-check.md', 'assets/archive.jpg', 'assets/nasa-miss.jpg', 'assets/rank-comparison.jpg', 'assets/prism-index.jpg']) {
+    expect(await zip.file(relative)?.async('nodebuffer')).toEqual(await fs.readFile(path.join(example, relative)));
+  }
+  await page.getByRole('link', { name: '编辑核验稿 · L5–12', exact: true }).click();
+  const table = page.getByRole('table', { name: '核验稿第 5 行的表格' });
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
+  const row = table.locator('#L8');
+  await expect(row.getByRole('cell')).toHaveText(['8', /真实任务画面/, 'I27', '货运飞船', '1', '3']);
+  await expect(row).toHaveCSS('background-color', 'rgb(217, 233, 217)');
+  await row.getByRole('link', { name: '第 8 行', exact: true }).click();
+  await expect(page.locator(':target')).toHaveAttribute('id', 'L8');
+  await expect(row).toHaveCSS('background-color', 'rgb(217, 233, 217)');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const raw = await page.request.get(new URL('fact-check.md', page.url()).href);
+  expect(await raw.text()).toBe(await fs.readFile('examples/news-clipstral-image-search/sources/fact-check.md', 'utf8'));
+});
+
+test('square and vertical photo covers keep the same editorial style in Playground and the offline reader', async ({ page, browser }) => {
+  await page.goto(baseUrl + '/playground/?sample=anthropic_six_weeks');
+  await page.locator('#tab-mode-source').click();
+  const editor = page.locator('#md-input');
+  const original = await editor.inputValue();
+  const offline = await browser.newPage();
+  try {
+    for (const aspect of ['1:1', '9:16']) {
+      const markdown = original.replace(/^aspect:.*$/m, 'aspect: "' + aspect + '"');
+      await editor.fill(markdown);
+      const preview = page.frameLocator('#preview-frame').locator('.aimake-slide').first();
+      await expect(preview).toHaveAttribute('data-essay-aspect', aspect);
+      const { html } = await compileDeckToHtml(parseDeckMarkdown(markdown.replace(/^!\[.*$/gm, '')), { standaloneReader: true });
+      await offline.setContent(html);
+      await expect(offline.locator('.aimake-slide').first()).toHaveAttribute('data-essay-aspect', aspect);
+    }
+  } finally {
+    await offline.close();
+  }
 });

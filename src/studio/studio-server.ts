@@ -1,8 +1,19 @@
+import { inspectVideoTools } from './video-tools.js';
+import { readExportSource, writeExportSource } from './export-sources.js';
+import { ExportReaders, readerContentType } from './export-reader.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
+import { StudioVideoJobs, VideoJobError } from './video-jobs.js';
+import { MAX_VIDEO_UPLOAD, isIntakeVideoName, storeVideoUpload, sourceVideoContentType, listImportedVideos, videoCaptionTrack } from './video-intake.js';
+import {
+  prepareVideoRoughCut, readVideoEditProject, saveVideoEditVersion, VideoEditConflictError,
+  type VideoRoughCutResult,
+} from '../media/rough-cut.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
+import { readerCitation } from '../renderer/reader-citation.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { pipeline as streamToResponse } from 'node:stream/promises';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -14,7 +25,8 @@ import {
   getMarketResource, insertMarketResource, installMarketResource, listMarketResources,
   MarketResourceError, previewMarketResource, removeMarketResource,
 } from '../marketplace/resources.js';
-import { isWorkspaceImagePath, listWorkspaceImages, localRasterType, maxWorkspaceImageBytes, placeSlideImage } from './workspace-images.js';
+import { isVisiblePhotoPath, isWorkspaceImagePath, listWorkspaceImages, maxWorkspaceImageBytes, placeSlideImage } from './workspace-images.js';
+import { localRasterType, referencedPhotos } from '../renderer/cover-image.js';
 import { portableManuscript, relativePhotoPath } from '../renderer/portable-manuscript.js';
 import { embeddedCoverPattern, maxEmbeddedCoverLength } from '../renderer/embedded-cover.js';
 import { isEditableKnowledgePage, isReadableSource, noteFrontmatter, renderSourcePreview } from './source-preview.js';
@@ -49,6 +61,8 @@ import {
   exportVaultVisuals,
   getVaultGovernanceStatus,
   verifyDeckCitationsAgainstVault,
+  parseSlideCitationString,
+  type SlideCitationVerification,
 } from '../wiki/lwc-bridge.js';
 import { auditAiSlop, humanizeText } from '../wiki/humanizer.js';
 import {
@@ -60,6 +74,9 @@ import {
 } from '../marketplace/index.js';
 import {
   offlineFixtureSpeechProvider,
+  SystemSpeechProvider,
+  SystemVoiceCache,
+  systemVoiceAvailability,
   synthesizeDeckSpeech,
 } from '../speech/index.js';
 import {
@@ -111,6 +128,7 @@ import {
   getPublicChatConfig,
   listRevisions,
   processChatMessage,
+  discussCreativeBrief,
   applyChatSnapshot,
   rollbackChatSnapshot,
   saveWorkspaceAiConfig,
@@ -123,6 +141,8 @@ import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
 import { buildStudioShellHtml } from './studio-ui.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
+const CREATIVE_BRIEF_DRAFT_KEY = '\0creative-brief';
+const INTAKE_DRAFT_KEY = '\0source-intake';
 const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -173,7 +193,7 @@ interface MediaItem {
   rel: string;
   name: string;
   absPath: string;
-  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'html' | 'wechat.html' | 'srt' | 'wav';
+  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'html' | 'wechat.html' | 'srt' | 'wav' | 'edit-list';
   size: number;
   mtime: string;
   url: string;
@@ -378,6 +398,29 @@ async function resolveContainedExistingFile(rootDir: string, relativeSubPath: st
   return realTarget;
 }
 
+async function citationReaderTarget(
+  citation: SlideCitationVerification, workspaceDir: string, vaultDir: string, deckPath: string
+): Promise<{ href: string } | { rel: string; line?: number } | undefined> {
+  if (!citation.cite) return;
+  const href = readerCitation(citation.cite)?.href;
+  if (href) return { href };
+  const { target, anchor } = parseSlideCitationString(citation.cite);
+  if (!target || path.isAbsolute(target) || /^(?:[a-z][a-z0-9+.-]*:|~)/i.test(target) || target.includes('\\')) return;
+  // Open the node that was actually verified. Unindexed working copies can
+  // instead cite a workspace path or the sources directory beside their deck.
+  const candidates = citation.matchedNodePath
+    ? [path.resolve(vaultDir, citation.matchedNodePath)]
+    : [path.resolve(workspaceDir, target), path.resolve(path.dirname(deckPath), target)];
+  const lineMatch = /^L([1-9]\d{0,6})(?:-L?[1-9]\d{0,6})?$/i.exec(anchor ?? '');
+  for (const filename of candidates) {
+    const rel = toRelPosix(workspaceDir, filename);
+    if (!isReadableSource(rel)) continue;
+    if (await resolveContainedExistingFile(workspaceDir, rel).catch(() => undefined)) {
+      return { rel, line: lineMatch ? Number(lineMatch[1]) : undefined };
+    }
+  }
+}
+
 async function resolveContainedWriteTarget(rootDir: string, relativeSubPath: string): Promise<string> {
   const candidate = assertLexicalContainment(rootDir, relativeSubPath);
   const absRoot = path.resolve(rootDir);
@@ -409,22 +452,32 @@ async function resolveContainedWriteTarget(rootDir: string, relativeSubPath: str
   return path.join(realParent, path.basename(candidate));
 }
 
-async function readWorkspaceRaster(workspace: string, rel: string) {
-  if (!isWorkspaceImagePath(rel)) throw new HttpError(404, '找不到工作区图片');
+async function readWorkspaceRaster(workspace: string, rel: string, owner: string | null, activeDeck: string) {
+  if (!isVisiblePhotoPath(rel)) throw new HttpError(404, '找不到工作区图片');
+  if (!isWorkspaceImagePath(rel)) {
+    if (!owner || (!(owner.startsWith('decks/') && owner.endsWith('.deck.md')) && owner !== toRelPosix(workspace, activeDeck)) ||
+        owner.split('/').some(part => part.startsWith('.'))) throw new HttpError(404, '找不到引用该图片的原稿');
+    const manuscript = await resolveContainedExistingFile(workspace, owner);
+    if (manuscript !== path.join(await fs.realpath(workspace), owner)) throw new HttpError(404, '找不到引用该图片的原稿');
+    const parsed = parseDeckMarkdown(await fs.readFile(manuscript, 'utf8'), manuscript);
+    const fromDeck = path.posix.relative(path.posix.dirname(owner), rel);
+    if (!referencedPhotos(parsed).includes(fromDeck)) throw new HttpError(404, '原稿已更换配图，请刷新素材库');
+  }
   const file = await resolveContainedExistingFile(workspace, rel);
   if (file !== path.join(await fs.realpath(workspace), rel)) throw new HttpError(404, '请选择工作区内的图片文件');
   if ((await fs.stat(file)).size > maxWorkspaceImageBytes) throw new HttpError(413, '图片超过 10 MB');
   const bytes = await fs.readFile(file);
   const type = localRasterType(bytes);
-  if (!type) throw new HttpError(415, '图片内容不是 JPEG 或 PNG');
+  if (!type) throw new HttpError(415, '请选择有效的 JPEG、PNG 或 WebP 图片');
   return { file, bytes, type };
 }
 
 async function storeDeckRaster(deckFile: string, bytes: Buffer): Promise<string> {
   const type = localRasterType(bytes);
-  if (!type) throw new HttpError(415, '请选择 JPEG 或 PNG 图片');
+  if (!type) throw new HttpError(415, '请选择 JPEG、PNG 或 WebP 图片');
   const digest = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
-  const rel = `assets/cover-${digest}.${type === 'image/png' ? 'png' : 'jpg'}`;
+  const extension = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length);
+  const rel = `assets/cover-${digest}.${extension}`;
   const target = await resolveContainedWriteTarget(path.dirname(deckFile), rel);
   const temp = target + '.' + crypto.randomUUID() + '.tmp';
   try {
@@ -439,10 +492,46 @@ async function storeDeckRaster(deckFile: string, bytes: Buffer): Promise<string>
   return './' + rel;
 }
 
+function sha256Text(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function videoProjectId(value: unknown): string {
+  if (typeof value !== 'string' || !/^video-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) {
+    throw new HttpError(400, '请选择工作区中已生成的粗剪工程');
+  }
+  return value;
+}
+
+async function existingVideoProject(base: string, project: string): Promise<string> {
+  const rel = path.join('video-cuts', project, 'edit-list.json');
+  const list = await resolveContainedExistingFile(base, rel);
+  if (list !== path.join(await fs.realpath(base), rel)) throw new HttpError(403, '请选择原始工作区中的粗剪工程');
+  return path.dirname(list);
+}
+
+function studioMediaUrl(base: string, workspace: string, file: string): string {
+  return '/api/media/file?' + new URLSearchParams({
+    rel: toRelPosix(base, file), workspace: sha256Text(workspace),
+  }).toString();
+}
+
+function videoResultLinks(base: string, workspace: string, result: VideoRoughCutResult) {
+  return {
+    project: path.basename(result.projectDir),
+    video: studioMediaUrl(base, workspace, result.cutPath),
+    captions: studioMediaUrl(base, workspace, result.subtitlesPath),
+    transcript: studioMediaUrl(base, workspace, result.transcriptPath),
+    editList: studioMediaUrl(base, workspace, result.editListPath),
+    sourceDurationMs: result.sourceDurationMs, cutDurationMs: result.cutDurationMs,
+    clipCount: result.clipCount, transcriptSource: result.transcriptSource,
+  };
+}
+
 function classifyMediaFormat(fileName: string): MediaItem['format'] | null {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.wechat.html')) return 'wechat.html';
-  if (lower.endsWith('.html')) return 'html';
+  if (/\.html?$/.test(lower)) return 'html';
   if (lower.endsWith('.png')) return 'png';
   if (lower.endsWith('.mp4')) return 'mp4';
   if (lower.endsWith('.pdf')) return 'pdf';
@@ -467,13 +556,13 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.pptx')) {
     return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   }
-  if (lower.endsWith('.html')) return 'text/html; charset=utf-8';
+  if (/\.html?$/.test(lower)) return 'text/html; charset=utf-8';
   if (lower.endsWith('.srt')) return 'text/plain; charset=utf-8';
   if (lower.endsWith('.wav')) return 'audio/wav';
   return 'application/octet-stream';
 }
 
-async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]> {
+async function listMediaFilesRecursive(exportBase: string, workspace: string): Promise<MediaItem[]> {
   let realRoot: string;
   try {
     realRoot = await fs.realpath(exportBase);
@@ -482,8 +571,11 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
   }
 
   const items: MediaItem[] = [];
+  const visitedDirectories = new Set<string>();
 
   async function walk(dirPath: string): Promise<void> {
+    if (visitedDirectories.has(dirPath)) return;
+    visitedDirectories.add(dirPath);
     let entries: fsSync.Dirent[];
     try {
       entries = await fs.readdir(dirPath, { withFileTypes: true });
@@ -491,7 +583,24 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
       return;
     }
 
+    const relativeDir = toRelPosix(realRoot, dirPath);
+    const isCut = /^video-cuts\/video-[0-9a-f-]+$/.test(relativeDir);
+    let sourceName = '';
+    if (isCut) {
+      try {
+        const list = await resolveContainedExistingFile(realRoot, relativeDir + '/edit-list.json');
+        if ((await fs.stat(list)).size < 1024 * 1024) {
+          const metadata = JSON.parse(await fs.readFile(list, 'utf8'));
+          if (typeof metadata.sourceName === 'string') sourceName = metadata.sourceName;
+        }
+      } catch { /* Older or edited projects still expose their media files. */ }
+    }
+    const titles: Record<string, string> = {
+      'rough-cut.mp4': '粗剪视频', 'rough-cut.srt': '成片字幕',
+      'transcript.srt': '原片转录', 'edit-list.json': '剪辑表',
+    };
     for (const entry of entries) {
+      if (entry.name.startsWith('.aimake-video-')) continue;
       const full = path.join(dirPath, entry.name);
       let realEntry: string;
       try {
@@ -513,25 +622,87 @@ async function listMediaFilesRecursive(exportBase: string): Promise<MediaItem[]>
       if (stat.isDirectory()) {
         await walk(realEntry);
       } else if (stat.isFile()) {
-        const format = classifyMediaFormat(entry.name);
-        if (!format) continue;
         const rel = path.relative(realRoot, realEntry).split(path.sep).join('/');
+        const format = rel.startsWith('video-cuts/') && entry.name === 'edit-list.json'
+          ? 'edit-list' : classifyMediaFormat(entry.name);
+        if (!format) continue;
         items.push({
           rel,
-          name: entry.name,
+          name: isCut && titles[entry.name] ? (sourceName || '视频') + ' · ' + titles[entry.name] : entry.name,
           absPath: realEntry,
           format,
           size: stat.size,
           mtime: stat.mtime.toISOString(),
-          url: `/api/media/file?rel=${encodeURIComponent(rel)}`,
+          url: studioMediaUrl(realRoot, workspace, realEntry),
         });
       }
     }
   }
 
   await walk(realRoot);
+  const cutNames = new Map<string, number>();
+  for (const item of items) {
+    if (item.rel.startsWith('video-cuts/')) cutNames.set(item.name, (cutNames.get(item.name) || 0) + 1);
+  }
+  for (const item of items) {
+    if (item.rel.startsWith('video-cuts/') && (cutNames.get(item.name) || 0) > 1) {
+      item.name += ' · ' + item.rel.split('/')[1].slice(-6);
+    }
+  }
   items.sort((a, b) => b.mtime.localeCompare(a.mtime) || a.rel.localeCompare(b.rel));
   return items;
+}
+
+function sendLocalMedia(req: http.IncomingMessage, res: http.ServerResponse, realFilePath: string, fileSize: number, mimeType: string): void {
+  const rangeHeader = req.headers.range;
+
+  if (rangeHeader) {
+    const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
+    if (!parsedRange) {
+      res.writeHead(416, {
+        'Content-Range': `bytes */${fileSize}`,
+        'Accept-Ranges': 'bytes',
+      });
+      res.end();
+      return;
+    }
+
+    const { start, end } = parsedRange;
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Type': mimeType,
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Content-Length': String(chunkSize),
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    const stream = fsSync.createReadStream(realFilePath, { start, end });
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+    stream.pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': mimeType,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(fileSize),
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const stream = fsSync.createReadStream(realFilePath);
+  stream.on('error', () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  stream.pipe(res);
 }
 
 function parseSingleByteRange(
@@ -730,6 +901,7 @@ async function buildNormalizedWorkspacePayload(
     title: d.title || d.name,
     template: d.template,
     slideCount: d.slideCount,
+    photoPaths: d.photoPaths,
     updatedAt: d.updatedAt,
   }));
   const activeRel = toRelPosix(workspaceDir, activeDeckPath);
@@ -743,6 +915,7 @@ async function buildNormalizedWorkspacePayload(
         title: parsed.frontmatter.title || path.basename(activeDeckPath),
         template: parsed.frontmatter.template,
         slideCount: parsed.slides.length,
+        photoPaths: referencedPhotos(parsed),
         updatedAt: new Date().toISOString(),
       });
     } catch {
@@ -764,7 +937,7 @@ async function buildNormalizedWorkspacePayload(
       stages: summary.pipeline,
     },
     decks,
-    images: await listWorkspaceImages(workspaceDir, decks.map(deck => deck.rel)),
+    images: await listWorkspaceImages(workspaceDir, decks),
     sources: summary.sources.map((s) => ({
       title: s.title,
       rel: s.relativePath,
@@ -801,6 +974,7 @@ export async function startStudioServer(
     ? path.resolve(options.workspaceDir)
     : path.dirname(absDeckPath);
   const openedWorkspaces = new Set([workspaceDir]);
+  let voiceCache = new SystemVoiceCache();
   let feedPolling: ReturnType<typeof startFeedPolling> | undefined;
   const exportsByDeck = new Map<string, { hash: string; artifacts: string[] }>();
   const chatProposals = new Map<string, {
@@ -820,6 +994,13 @@ export async function startStudioServer(
     return path.resolve(value);
   }
 
+  const exportReaders = new ExportReaders(async (req, res, root, relative) => {
+    const file = await resolveContainedExistingFile(root, relative);
+    if (!file.startsWith(root + path.sep)) throw new HttpError(404, '作品目录已变更。');
+    const size = (await fs.stat(file)).size;
+    sendLocalMedia(req, res, file, size, readerContentType(file, mimeTypeForFile(file)));
+  });
+  const videoJobs = new StudioVideoJobs();
   let exportBase = resolveSafeExportBase(workspaceDir, options.exportBaseDir);
   try {
     fsSync.mkdirSync(exportBase, { recursive: true });
@@ -839,9 +1020,7 @@ export async function startStudioServer(
   const watchedChanges = new Set<string>();
   let lastSelfWriteHash = '';
 
-  function sha256Text(text: string): string {
-    return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
-  }
+
 
   async function writeDeckFileInternally(content: string): Promise<void> {
     const target = absDeckPath;
@@ -1009,8 +1188,12 @@ export async function startStudioServer(
     const resolvedWs = path.resolve(nextWorkspaceDir);
     let nextAbsDeckPath = nextDeckPath ? path.resolve(nextDeckPath) : undefined;
     nextAbsDeckPath ??= await openStudioWorkspace(resolvedWs);
-    if (prevDir !== resolvedWs) await removeRuntimeDiscoveryFile(prevDir);
+    if (prevDir !== resolvedWs) {
+      exportReaders.invalidate();
+      await removeRuntimeDiscoveryFile(prevDir);
+    }
     workspaceDir = resolvedWs;
+    if (prevDir !== resolvedWs) voiceCache = new SystemVoiceCache();
     openedWorkspaces.add(resolvedWs);
     absDeckPath = nextAbsDeckPath;
     if (!explicitExportBase || isInsideAppBundle(exportBase)) {
@@ -1080,7 +1263,7 @@ export async function startStudioServer(
 
       if (absDeckPath === workspaceDir && (
         /^\/api\/(?:slides|stage)\//.test(url.pathname) ||
-        ['/api/edit', '/api/markdown', '/api/remix', '/api/export', '/api/chat', '/api/deck/cover-image'].includes(url.pathname)
+        ['/api/edit', '/api/markdown', '/api/remix', '/api/export', '/api/deck/cover-image'].includes(url.pathname)
       )) throw new HttpError(409, '先在此工作区创建或打开一份作品');
       const vaultDir = explicitVaultDir ?? defaultWorkspaceVault(workspaceDir);
 
@@ -1210,7 +1393,7 @@ export async function startStudioServer(
         const key = url.pathname.slice('/api/samples/cover/'.length);
         const sample = CURATED_TECH_SAMPLES.find((item) => item.key === key);
         if (!sample) throw new HttpError(404, '未知的科技范例');
-        const cover = await resolveContainedExistingFile(path.join(PACKAGE_ROOT, 'assets', 'brand'), sample.cover);
+        const cover = await resolveContainedExistingFile(path.join(PACKAGE_ROOT, 'assets', 'brand'), sample.cardArt ?? sample.cover);
         const bytes = await fs.readFile(cover);
         res.writeHead(200, {
           'Content-Type': 'image/webp',
@@ -1486,9 +1669,6 @@ export async function startStudioServer(
             (body.deckRel !== undefined && body.deckRel !== deckRel)) {
           throw new HttpError(409, '当前作品已切换，请重新选择改稿页。');
         }
-        const realPath = await resolveContainedExistingFile(workspace, deckRel);
-        const rawMarkdown = await fs.readFile(realPath, 'utf8');
-        const deck = parseDeckMarkdown(rawMarkdown, realPath);
         const rawBackend = body.backend ?? body.mode ?? 'auto';
         const backend: ChatBackendId =
           rawBackend === 'local'
@@ -1508,6 +1688,16 @@ export async function startStudioServer(
               )
           : undefined;
 
+        if (body.scope === 'creative' || !deckRel) {
+          const message = typeof body.message === 'string' ? body.message.trim() : '';
+          if (!message) throw new HttpError(400, '请写下你的创作想法。');
+          const result = await discussCreativeBrief(workspace, message, backend, history);
+          sendJson(res, 200, { ok: true, ...result, workspaceDir: workspace, deckRel, scope: 'creative' });
+          return;
+        }
+        const realPath = await resolveContainedExistingFile(workspace, deckRel);
+        const rawMarkdown = await fs.readFile(realPath, 'utf8');
+        const deck = parseDeckMarkdown(rawMarkdown, realPath);
         const reference = typeof body.memoryRecord === 'string' && body.memoryRecord
           ? await readCreativeMemory(vaultDir, body.memoryRecord) : undefined;
         const chatReq = {
@@ -1898,11 +2088,41 @@ export async function startStudioServer(
         return;
       }
 
+      if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/media/source') {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = req.method === 'POST' ? await readJsonBody(req) : null;
+        if ((body ? body.workspaceDir : url.searchParams.get('workspace')) !== workspace) {
+          throw new HttpError(409, '请回到这份成品所在的工作区');
+        }
+        const artifact = await resolveContainedExistingFile(base, String(body ? body.rel : url.searchParams.get('rel') || ''));
+        const rel = body ? body.deckRel : await readExportSource(workspace, artifact);
+        let deckRel: string | null = null;
+        if (typeof rel === 'string' && rel.endsWith('.deck.md')) {
+          try {
+            const deck = await resolveContainedExistingFile(workspace, rel);
+            if (deck.endsWith('.deck.md')) deckRel = toRelPosix(await fs.realpath(workspace), deck);
+          } catch (error) {
+            if (body || !(error instanceof HttpError && error.statusCode === 404)) throw error;
+          }
+        }
+        if (workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
+        if (body) {
+          if (!deckRel) throw new HttpError(400, '请选择工作区中的创作原稿');
+          await writeExportSource(workspace, artifact, deckRel);
+        }
+        sendJson(res, 200, { deckRel });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/workspace/deck/select') {
+        const workspace = workspaceDir;
         const body = await readJsonBody(req);
         const rel = String(body.rel || '').trim();
         if (!rel) throw new HttpError(400, 'rel is required');
-        const target = await resolveContainedExistingFile(workspaceDir, rel);
+        if (body.workspaceDir !== undefined && body.workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
+        const target = await resolveContainedExistingFile(workspace, rel);
+        if (workspaceDir !== workspace) throw new HttpError(409, '工作区已切换');
         absDeckPath = target;
         setupWatchers();
         await writeRuntimeDiscoveryFile();
@@ -1916,13 +2136,18 @@ export async function startStudioServer(
         if (!content) throw new HttpError(400, 'content is required');
         const title = String(body.title || '').trim() || '工作区素材';
         const sourceUrl = body.sourceUrl ? String(body.sourceUrl).trim() : undefined;
-        const result = await ingestWorkspaceSource(workspaceDir, {
-          title,
-          content,
-          sourceUrl,
+        const target = requireOpenedWorkspace(body.workspaceDir ?? workspaceDir);
+        await withWorkspaceWrite(async () => {
+          const result = await ingestWorkspaceSource(target, { title, content, sourceUrl });
+          let remainingDraft;
+          if (typeof body.draftVersion === 'string' || body.draftVersion === null) {
+            // A concurrently edited draft belongs to its author and survives this ingestion.
+            const cleared = await writeMarkdownDraft(target, INTAKE_DRAFT_KEY, body.draftVersion, null).catch(() => null);
+            if (!cleared || cleared.conflict) remainingDraft = await readMarkdownDraft(target, INTAKE_DRAFT_KEY).catch(() => null);
+          }
+          broadcastSse({ type: 'workspace-changed', message: `已收入素材：${title}`, ts: Date.now() });
+          sendJson(res, 200, { ok: true, ...result, remainingDraft });
         });
-        broadcastSse({ type: 'workspace-changed', message: `已收入素材：${title}`, ts: Date.now() });
-        sendJson(res, 200, { ok: true, ...result });
         return;
       }
 
@@ -1951,7 +2176,12 @@ export async function startStudioServer(
       }
 
       if (req.method === 'POST' && url.pathname === '/api/workspace/agents/launch') {
+        const launchWorkspace = workspaceDir;
+        const launchDeck = absDeckPath;
         const body = await readJsonBody(req);
+        if (workspaceDir !== launchWorkspace || (body.workspaceDir !== undefined && body.workspaceDir !== launchWorkspace)) {
+          throw new HttpError(409, '工作区已切换，请从目标工作区打开 AI 工具。');
+        }
         const host = String(body.host || 'opencode') as AgentHostId;
         const validHosts: AgentHostId[] = [
           'opencode',
@@ -1982,10 +2212,12 @@ export async function startStudioServer(
         const recipeId = body.recipeId ? String(body.recipeId).trim() : undefined;
         const goal = body.goal ? String(body.goal).trim() : undefined;
 
-        const activeDeckRel = body.scope === 'workspace' ? undefined : toRelPosix(workspaceDir, absDeckPath);
+        const scope = body.scope === 'creative' || body.scope === 'workspace' || body.scope === 'video' ? body.scope : undefined;
+        if (scope === 'creative' && !goal) throw new HttpError(400, '请先写下你的创作想法。');
+        const activeDeckRel = scope ? undefined : toRelPosix(launchWorkspace, launchDeck);
         if (body.dryRun) {
-          const info = buildAgentLaunchInfo(workspaceDir, host, {
-            activeDeckRel,
+          const info = buildAgentLaunchInfo(launchWorkspace, host, {
+            scope, activeDeckRel,
             terminal,
             recipeId,
             goal,
@@ -2005,11 +2237,11 @@ export async function startStudioServer(
           });
           return;
         }
-        const registered = await configureWorkspaceAgents(workspaceDir, {
+        const registered = await configureWorkspaceAgents(launchWorkspace, {
           cliPath: resolveCliPath(), hosts: host === 'claude-desktop' ? [] : [host],
         });
-        const launched = await launchAgentInWorkspace(workspaceDir, host, {
-          activeDeckRel,
+        const launched = await launchAgentInWorkspace(launchWorkspace, host, {
+          scope, activeDeckRel,
           terminal,
           recipeId,
           goal,
@@ -2017,7 +2249,7 @@ export async function startStudioServer(
         sendJson(res, 200, {
           ok: true,
           launched: launched.launched,
-          workspaceConfig: await inspectWorkspaceHost(workspaceDir, host, resolveCliPath()),
+          workspaceConfig: await inspectWorkspaceHost(launchWorkspace, host, resolveCliPath()),
           launchMode: launched.launchMode,
           terminalUsed: launched.terminalUsed,
           copiedPrompt: launched.copiedPrompt,
@@ -2053,9 +2285,13 @@ export async function startStudioServer(
         const stateWorkspace = workspaceDir;
         const stateDeck = absDeckPath;
         const activeDeckRel = toRelPosix(stateWorkspace, stateDeck);
+        const [creativeDraft, intakeDraft] = await Promise.all([
+          readMarkdownDraft(stateWorkspace, CREATIVE_BRIEF_DRAFT_KEY).catch(() => null),
+          readMarkdownDraft(stateWorkspace, INTAKE_DRAFT_KEY).catch(() => null),
+        ]);
         if (!activeDeckRel) {
           sendJson(res, 200, {
-            rawMarkdown: '', rawMarkdownHash: sha256Text(''), editorDraft: null, deck: null, activeManifest: null,
+            rawMarkdown: '', rawMarkdownHash: sha256Text(''), editorDraft: null, creativeDraft, intakeDraft, deck: null, activeManifest: null,
             templates: await listTemplates(), workspaceDir: stateWorkspace, activeDeckRel: '', vaultDir, exportBaseDir: exportBase,
             workspace: await buildNormalizedWorkspacePayload(stateWorkspace, stateDeck),
           });
@@ -2075,7 +2311,7 @@ export async function startStudioServer(
         sendJson(res, 200, {
           rawMarkdown,
           rawMarkdownHash,
-          editorDraft,
+          editorDraft, creativeDraft, intakeDraft,
           deck,
           templates,
           activeManifest: manifest,
@@ -2152,7 +2388,7 @@ export async function startStudioServer(
       if (req.method === 'GET' && url.pathname === '/api/workspace/image') {
         const rel = url.searchParams.get('rel') || '';
         if (url.searchParams.get('workspace') !== workspaceDir) throw new HttpError(409, '工作区已切换');
-        const { bytes, type } = await readWorkspaceRaster(workspaceDir, rel);
+        const { bytes, type } = await readWorkspaceRaster(workspaceDir, rel, url.searchParams.get('owner'), absDeckPath);
         res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' });
         res.end(bytes);
         return;
@@ -2168,7 +2404,7 @@ export async function startStudioServer(
         const realDeck = await resolveContainedExistingFile(activeWorkspace, requestedDeck);
         const source = url.searchParams.get('asset');
         if (source !== null) {
-          const { file, bytes: image } = await readWorkspaceRaster(activeWorkspace, source);
+          const { file, bytes: image } = await readWorkspaceRaster(activeWorkspace, source, url.searchParams.get('owner'), activeDeck);
           const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
           const raw = body.markdown;
           if (typeof raw !== 'string' || typeof body.slide !== 'number' || !Number.isInteger(body.slide)) throw new HttpError(400, '请选择稿件中的一页');
@@ -2191,8 +2427,18 @@ export async function startStudioServer(
         const targetWs = requireOpenedWorkspace(body.workspaceDir);
         const deckRel = typeof body.deckRel === 'string' ? body.deckRel : '';
         await withWorkspaceWrite(async () => {
-          const target = await resolveContainedExistingFile(targetWs, deckRel);
-          const canonicalRel = toRelPosix(await fs.realpath(targetWs), target);
+          let canonicalRel: string;
+          if (body.scope === 'video') {
+            const id = videoProjectId(body.project);
+            const base = targetWs === workspaceDir ? exportBase : resolveSafeExportBase(targetWs);
+            await existingVideoProject(base, id);
+            canonicalRel = '\0video:' + id;
+          } else if (body.scope === 'intake') {
+            canonicalRel = INTAKE_DRAFT_KEY;
+          } else {
+            canonicalRel = body.scope === 'creative' ? CREATIVE_BRIEF_DRAFT_KEY :
+              toRelPosix(await fs.realpath(targetWs), await resolveContainedExistingFile(targetWs, deckRel));
+          }
           const version = typeof body.version === 'string' ? body.version : null;
           const draft = typeof body.value === 'string' && typeof body.baseHash === 'string'
             ? { value: body.value, baseHash: body.baseHash }
@@ -2200,6 +2446,13 @@ export async function startStudioServer(
           if (!draft && body.value !== null) throw new HttpError(400, '无效的 Markdown 草稿。');
           const result = await writeMarkdownDraft(targetWs, canonicalRel, version, draft);
           if (result.conflict) {
+            if (body.scope === 'intake') {
+              const current = await readMarkdownDraft(targetWs, canonicalRel);
+              if ((current?.value ?? null) === (draft?.value ?? null)) {
+                sendJson(res, 200, { ok: true, version: current?.version ?? null });
+                return;
+              }
+            }
             throw new HttpError(409, '另一个窗口已更新草稿。当前编辑内容仍保留在本窗口。');
           }
           sendJson(res, 200, { ok: true, version: result.version });
@@ -2261,18 +2514,158 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/video/sources') {
+        const workspace = workspaceDir;
+        if (url.searchParams.get('workspace') !== workspace) throw new HttpError(409, '请选择当前工作区的原片');
+        sendJson(res, 200, { sources: await listImportedVideos(workspace) });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/video/capabilities') {
+        sendJson(res, 200, await inspectVideoTools());
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/video/upload') {
+        const workspace = workspaceDir;
+        if (url.searchParams.get('workspace') !== workspace) throw new HttpError(409, '请回到导入视频的工作区');
+        const filename = url.searchParams.get('filename') || '';
+        if (!isIntakeVideoName(filename)) throw new HttpError(400, '请选择 MP4、MOV、M4V、WebM、MKV 或 AVI 视频');
+        if (Number(req.headers['content-length']) > MAX_VIDEO_UPLOAD) throw new HttpError(413, '视频文件超过 300 MiB');
+        const parent = path.dirname(await resolveContainedWriteTarget(workspace, 'raw/video/.upload'));
+        try {
+          const saved = await storeVideoUpload(req, parent, filename);
+          sendJson(res, 201, { sourceRel: toRelPosix(workspace, saved) });
+        } catch (error) {
+          if (error instanceof RangeError) throw new HttpError(413, error.message);
+          throw error;
+        }
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/video/jobs') {
+        if (url.searchParams.get('workspace') !== workspaceDir) throw new HttpError(409, '请回到运行此任务的工作区');
+        sendJson(res, 200, videoJobs.get(workspaceDir, url.searchParams.get('id')));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/video/jobs/cancel') {
+        const workspace = workspaceDir;
+        const body = await readJsonBody(req);
+        if (body.workspaceDir !== workspace || workspaceDir !== workspace) throw new HttpError(409, '请回到运行此任务的工作区');
+        sendJson(res, 200, videoJobs.cancel(workspace, body.id));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/video/rough-cut') {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = await readJsonBody(req, 3 * 1024 * 1024);
+        if (body.workspaceDir !== workspace || workspace !== workspaceDir) throw new HttpError(409, '请回到导入视频的工作区');
+        const payload = await videoJobs.run(workspace, body.jobId, 'rough-cut', body, async control => {
+          const sourceRel = typeof body.sourceRel === 'string' ? body.sourceRel : '';
+          const sourceUrl = typeof body.sourceUrl === 'string' ? body.sourceUrl.trim() : '';
+          if (Boolean(sourceRel) === Boolean(sourceUrl)) throw new HttpError(400, '请选择一份工作区视频或输入一个视频直链');
+          if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) throw new HttpError(400, '请输入公开 HTTP 或 HTTPS 视频直链');
+          const input = sourceRel ? await resolveContainedExistingFile(workspace, sourceRel) : sourceUrl;
+          if (sourceRel && (!sourceRel.startsWith('raw/video/') || !isIntakeVideoName(path.basename(input)))) throw new HttpError(400, '请选择已导入的视频');
+          const ext = body.subtitleExt;
+          const language = body.language ?? 'auto';
+          if (typeof language !== 'string' || !/^(?:auto|[a-z]{2,3})$/.test(language)) {
+            throw new HttpError(400, '请选择有效的语音识别语言');
+          }
+          const subtitles = body.subtitles;
+          if (subtitles !== undefined && (typeof subtitles !== 'string' || !subtitles.trim() || (ext !== 'srt' && ext !== 'vtt'))) {
+            throw new HttpError(400, '字幕需要使用 SRT 或 VTT 文件');
+          }
+          const outputDir = path.dirname(await resolveContainedWriteTarget(base, 'video-cuts/.project'));
+          const temp = subtitles ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-video-subs-')) : undefined;
+          try {
+            const sidecar = temp ? path.join(temp, 'captions.' + ext) : undefined;
+            if (sidecar) await fs.writeFile(sidecar, subtitles as string, { mode: 0o600 });
+            const result = await prepareVideoRoughCut(input, { outputDir, subtitles: sidecar, language, ...control });
+            return videoResultLinks(base, workspace, result);
+          } catch (error) {
+            throw new HttpError(422, error instanceof Error ? error.message : '视频粗剪失败，请检查素材和字幕');
+          } finally {
+            if (temp) await fs.rm(temp, { recursive: true, force: true });
+          }
+        });
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (url.pathname === '/api/video/edit-project' && (req.method === 'GET' || req.method === 'POST')) {
+        const workspace = workspaceDir;
+        const base = exportBase;
+        const body = req.method === 'POST' ? await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES) : null;
+        if ((body ? body.workspaceDir : url.searchParams.get('workspace')) !== workspace || workspaceDir !== workspace) {
+          throw new HttpError(409, '请返回这份粗剪所在的工作区');
+        }
+        const project = videoProjectId(body ? body.project : url.searchParams.get('project'));
+        try {
+          if (!body) {
+            const folder = await existingVideoProject(base, project);
+            const [model, draft] = await Promise.all([
+              readVideoEditProject(folder),
+              readMarkdownDraft(workspace, '\0video:' + project),
+            ]);
+            const handoffPath = (file: string) => {
+              const full = path.join(folder, file);
+              const rel = toRelPosix(workspace, full);
+              return rel.startsWith('../') || path.isAbsolute(rel) ? full : rel;
+            };
+            sendJson(res, 200, {
+              ...model, project, draft, video: studioMediaUrl(base, workspace, path.join(folder, 'rough-cut.mp4')),
+              sourceVideo: studioMediaUrl(base, workspace, path.join(folder, 'source.media')),
+              sourceType: await sourceVideoContentType(path.join(folder, 'source.media')),
+              workspaceFiles: { editList: handoffPath('edit-list.json'), transcript: handoffPath('transcript.srt'), video: handoffPath('rough-cut.mp4') },
+            });
+          } else {
+            if (typeof body.revision !== 'string' || !Array.isArray(body.clips) || !Array.isArray(body.captions) ||
+                (body.audioMode !== 'original' && body.audioMode !== 'muted' && body.audioMode !== 'narration')) {
+              throw new HttpError(400, '请检查工程版本、片段、字幕和音轨');
+            }
+            const changes = {
+              revision: body.revision, clips: body.clips, captions: body.captions, audioMode: body.audioMode,
+            } as const;
+            const projectVoiceCache = voiceCache;
+            const payload = await videoJobs.run(workspace, body.jobId, 'edit-project', body, async control => {
+              const folder = await existingVideoProject(base, project);
+              const result = await saveVideoEditVersion(folder, changes, path.dirname(folder), { ...control, voiceCache: projectVoiceCache });
+              if (workspaceDir === workspace) broadcastSse({ type: 'video-version', workspace });
+              return videoResultLinks(base, workspace, result);
+            });
+            sendJson(res, 201, payload);
+          }
+        } catch (error) {
+          if (error instanceof HttpError || error instanceof VideoJobError) throw error;
+          if (error instanceof VideoEditConflictError) throw new HttpError(409, error.message);
+          throw new HttpError(422, error instanceof Error ? error.message : '无法读取或保存该粗剪工程');
+        }
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/export/doctor') {
         const localPaths = detectLocalDraftDirectories();
         const hasJianying = Boolean(localPaths.jianying && fsSync.existsSync(localPaths.jianying));
         const hasCapcut = Boolean(localPaths.capcut && fsSync.existsSync(localPaths.capcut));
 
-        const [browser, ffmpeg] = await Promise.all([
+        const currentDeck = absDeckPath;
+        const voiceStatus = toRelPosix(workspaceDir, currentDeck)
+          ? fs.readFile(currentDeck, 'utf8')
+              .then(raw => systemVoiceAvailability(parseDeckMarkdown(raw, currentDeck).frontmatter.locale))
+              .catch(() => ({ ready: false, hint: '请先检查作品的语言与原稿。' }))
+          : { ready: false, hint: '选择作品后可生成配音。' };
+        const [browser, ffmpeg, systemVoice] = await Promise.all([
           exportBrowserProbe ??= checkExportBrowser().finally(() => { exportBrowserProbe = undefined; }),
           resolveWorkingFfmpegBinary().catch(() => null),
+          voiceStatus,
         ]);
 
         sendJson(res, 200, {
           ok: true,
+          systemVoice,
           wechat: { ready: true, zeroDependency: true },
           pptx: { ready: true, zeroDependency: true },
           browser: {
@@ -2293,6 +2686,7 @@ export async function startStudioServer(
       if (req.method === 'POST' && url.pathname === '/api/export') {
         const sourceDeck = absDeckPath;
         const sourceWorkspace = workspaceDir;
+        const projectVoiceCache = voiceCache;
         const base = resolveSafeExportBase(sourceWorkspace, exportBase);
         const body = await readJsonBody(req);
         if (absDeckPath !== sourceDeck || workspaceDir !== sourceWorkspace ||
@@ -2305,6 +2699,7 @@ export async function startStudioServer(
           | 'pdf'
           | 'pptx'
           | 'mp4'
+          | 'wav'
           | 'wechat'
           | 'html'
           | 'capcut';
@@ -2316,10 +2711,22 @@ export async function startStudioServer(
           const query = new URLSearchParams({ rel: toRelPosix(base, file), workspace: sha256Text(sourceWorkspace) });
           return '/api/media/file?' + query.toString();
         }
-        function rememberExport(artifacts: string[]) {
+        async function rememberExport(artifacts: string[]) {
           const previous = exportsByDeck.get(sourceDeck);
           const sameRevision = previous?.hash === manuscriptHash ? previous.artifacts : [];
           exportsByDeck.set(sourceDeck, { hash: manuscriptHash, artifacts: [...new Set([...sameRevision, ...artifacts])] });
+          const deckRel = toRelPosix(sourceWorkspace, sourceDeck);
+          if (!deckRel.endsWith('.deck.md') || deckRel.startsWith('../') || path.isAbsolute(deckRel)) return;
+          for (const artifact of artifacts) {
+            if (!classifyMediaFormat(artifact)) continue;
+            try {
+              const file = await resolveContainedExistingFile(base, toRelPosix(base, artifact));
+              await writeExportSource(sourceWorkspace, file, deckRel);
+            } catch (error) {
+              // The finished file remains usable if workspace metadata is read-only.
+              console.warn('无法记录成品原稿关联', error instanceof Error ? error.message : error);
+            }
+          }
         }
         const fps = typeof body.fps === 'number' && Number.isFinite(body.fps) ? body.fps : undefined;
         const secondsPerSlide =
@@ -2346,7 +2753,7 @@ export async function startStudioServer(
           const localPaths = detectLocalDraftDirectories();
           const appName = localPaths.jianying ? '剪映专业版' : localPaths.capcut ? 'CapCut Desktop' : '剪映 / CapCut';
           const artifacts = [result.contentPath, result.metaPath, result.coverPath];
-          rememberExport(artifacts);
+          await rememberExport(artifacts);
           if (result.localDraftPath) {
             artifacts.push(result.localDraftPath);
           }
@@ -2363,37 +2770,59 @@ export async function startStudioServer(
           return;
         }
 
-        if (format === 'mp4' && body.narrate === 'offline-fixture') {
-          const speechRunDir = path.join(outputDir, 'speech', `${deckSlug}-${Date.now()}`);
-          const speechRes = await synthesizeDeckSpeech(deck, speechRunDir, {
-            provider: offlineFixtureSpeechProvider(),
-          });
-          const fallbackMs = Math.round(
-            (secondsPerSlide ?? deck.frontmatter.secondsPerSlide ?? 2) * 1000
-          );
-          const slideDurationsMs = deck.slides.map(
-            (slide) => speechRes.slideDurationsMs[slide.id] ?? fallbackMs
-          );
-          const target = path.join(outputDir, `${deckSlug}-narrated.mp4`);
-          const artifacts = await exportDeckBundle(deck, 'mp4', target, {
-            fps,
-            secondsPerSlide,
-            audioTrackPath: speechRes.audioPath,
-            subtitlesSrtPath: speechRes.srtPath,
-            slideDurationsMs,
-          });
-          rememberExport([...artifacts, speechRes.audioPath, speechRes.srtPath]);
-          sendJson(res, 200, {
-            ok: true,
-            narrated: true,
-            fileUrl: exportedFileUrl(artifacts[0]),
-            artifacts: [...artifacts, speechRes.audioPath, speechRes.srtPath],
-            mp4Path: artifacts[0],
-            audioPath: speechRes.audioPath,
-            srtPath: speechRes.srtPath,
-            slideDurationsMs,
-            totalDurationMs: speechRes.totalDurationMs,
-          });
+        if ((format === 'mp4' && body.narrate) || format === 'wav') {
+          const mode = body.narrate ?? 'system';
+          if (mode !== 'system' && mode !== 'offline-fixture') {
+            throw new HttpError(400, '请选择可用的配音方式。');
+          }
+          const provider = mode === 'system'
+            ? await SystemSpeechProvider.forLocale(deck.frontmatter.locale, undefined, projectVoiceCache)
+            : offlineFixtureSpeechProvider();
+          const system = mode === 'system';
+          const speechRunId = crypto.randomUUID();
+          const runDir = system ? await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-speech-'))
+            : path.dirname(await resolveContainedWriteTarget(base,
+                path.join(relativeDir, draftFolder, 'speech', speechRunId, 'narration.wav')));
+          try {
+            const speech = await synthesizeDeckSpeech(deck, runDir, { provider });
+            const fallbackMs = Math.round((secondsPerSlide ?? deck.frontmatter.secondsPerSlide ?? 2) * 1000);
+            const slideDurationsMs = deck.slides.map(slide => speech.slideDurationsMs[slide.id] ?? fallbackMs);
+            let audioPath = speech.audioPath;
+            let srtPath = speech.srtPath;
+            let mp4Path: string | undefined;
+            if (format === 'mp4') {
+              mp4Path = path.join(system ? runDir : outputDir, deckSlug + '-narrated.mp4');
+              await exportDeckBundle(deck, 'mp4', mp4Path, {
+                fps, secondsPerSlide, audioTrackPath: audioPath, subtitlesSrtPath: srtPath, slideDurationsMs,
+              });
+            }
+            if (system) {
+              // Each export publishes a complete take. Internal speech chunks stay out of the media library.
+              const take = path.join(outputDir, deckSlug + '-voice-' + speechRunId);
+              const staging = await fs.mkdtemp(path.join(outputDir, '.voice-delivery-'));
+              try {
+                await fs.copyFile(audioPath, path.join(staging, deckSlug + '.wav'));
+                await fs.copyFile(srtPath, path.join(staging, deckSlug + '.srt'));
+                if (mp4Path) await fs.copyFile(mp4Path, path.join(staging, path.basename(mp4Path)));
+                await fs.rename(staging, take);
+              } finally {
+                await fs.rm(staging, { recursive: true, force: true });
+              }
+              audioPath = path.join(take, deckSlug + '.wav');
+              srtPath = path.join(take, deckSlug + '.srt');
+              if (mp4Path) mp4Path = path.join(take, path.basename(mp4Path));
+            }
+            const artifacts = mp4Path ? [mp4Path, audioPath, srtPath] : [audioPath, srtPath];
+            await rememberExport(artifacts);
+            sendJson(res, 200, {
+              ok: true, format, narrated: true, fileUrl: exportedFileUrl(artifacts[0]), artifacts, mp4Path,
+              audioUrl: exportedFileUrl(audioPath), srtUrl: exportedFileUrl(srtPath), audioPath, srtPath,
+              totalDurationMs: speech.totalDurationMs, slideDurationsMs, voice: provider.provenance,
+              voiceChunks: provider instanceof SystemSpeechProvider ? provider.chunks : undefined,
+            });
+          } finally {
+            if (system) await fs.rm(runDir, { recursive: true, force: true });
+          }
           return;
         }
 
@@ -2405,7 +2834,7 @@ export async function startStudioServer(
           fps,
           secondsPerSlide,
         });
-        rememberExport(artifacts);
+        await rememberExport(artifacts);
         sendJson(res, 200, {
           ok: true, status: 'exported',
           artifacts,
@@ -2540,7 +2969,12 @@ export async function startStudioServer(
               kind: n.kind,
             })),
           },
-          citations,
+          citations: {
+            ...citations,
+            slides: await Promise.all(citations.slides.map(async slide => ({
+              ...slide, reader: await citationReaderTarget(slide, workspaceDir, vaultDir, absDeckPath),
+            }))),
+          },
         });
         return;
       }
@@ -2744,7 +3178,7 @@ export async function startStudioServer(
       // MEDIA REVIEW & HTTP 206 RANGE STREAMING
       // =======================================================================
       if (req.method === 'GET' && url.pathname === '/api/media') {
-        const items = await listMediaFilesRecursive(exportBase);
+        const items = await listMediaFilesRecursive(exportBase, workspaceDir);
         sendJson(res, 200, {
           ok: true,
           exportBaseDir: exportBase,
@@ -2753,68 +3187,54 @@ export async function startStudioServer(
         return;
       }
 
-      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/media/file') {
+      const importedSource = url.pathname === '/api/video/imported-source';
+      if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/api/media/file' || importedSource)) {
         const workspace = workspaceDir;
         const scope = url.searchParams.get('workspace');
-        if (scope && scope !== sha256Text(workspace)) throw new HttpError(409, '请打开导出这份成品的工作区');
-        const base = exportBase;
+        if (importedSource ? scope !== workspace : scope && scope !== sha256Text(workspace)) {
+          throw new HttpError(409, '请打开这份视频或成品所在的工作区');
+        }
+        const base = importedSource ? workspace : exportBase;
         const rel = url.searchParams.get('rel') || '';
+        if (importedSource && (!/^raw\/video\/(?:upload-[^/]+\/)?[^/]+$/.test(rel) || !isIntakeVideoName(path.basename(rel)))) {
+          throw new HttpError(400, '请选择已导入的原片');
+        }
         const realFilePath = await resolveContainedExistingFile(base, rel);
+        if (importedSource && realFilePath !== path.join(await fs.realpath(base), rel)) throw new HttpError(403, '请选择工作区内的原始视频');
+        if (/\.html?$/i.test(realFilePath) && url.searchParams.get('download') !== '1') {
+          const mode = req.headers['sec-fetch-mode'];
+          const navigation = mode === 'navigate' || (!mode && (req.headers.accept ?? '').includes('text/html')) ||
+            url.searchParams.get('view') === 'reader';
+          if (navigation) {
+            const site = req.headers['sec-fetch-site'];
+            if (site === 'cross-site' || site === 'same-site' || !isAllowedOriginHeader(req.headers.origin, actualPort)) {
+              throw new HttpError(403, '请从当前工作台打开作品。');
+            }
+            if (workspace !== workspaceDir || base !== exportBase) throw new HttpError(409, '请回到导出作品的工作区。');
+            const location = await exportReaders.open(base, realFilePath);
+            if (workspace !== workspaceDir || base !== exportBase) throw new HttpError(409, '请回到导出作品的工作区。');
+            res.writeHead(302, { Location: location }); res.end(); return;
+          }
+          // Raw bytes remain available to existing API clients. Active documents open on reader origins.
+          res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+        }
         const stat = await fs.stat(realFilePath);
         const fileSize = stat.size;
-        const mimeType = mimeTypeForFile(realFilePath);
-        const downloadName = await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
+        if (url.searchParams.get('track') === 'vtt') {
+          if (!/^video-cuts\/video-[0-9a-f-]+\/(?:rough-cut|transcript)\.srt$/i.test(rel)) {
+            throw new HttpError(400, '请选择粗剪工程的字幕文件');
+          }
+          res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store' });
+          if (req.method === 'HEAD') res.end();
+          else await streamToResponse(videoCaptionTrack(realFilePath), res).catch(() => res.destroy());
+          return;
+        }
+        const mimeType = importedSource || /^video-cuts\/video-[0-9a-f-]+\/source\.media$/i.test(rel)
+          ? await sourceVideoContentType(realFilePath) : mimeTypeForFile(realFilePath);
+        const downloadName = importedSource ? path.basename(rel) : await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
         const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
         res.setHeader('Content-Disposition', mediaContentDisposition(downloadName, disposition));
-        const rangeHeader = req.headers.range;
-
-        if (rangeHeader) {
-          const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
-          if (!parsedRange) {
-            res.writeHead(416, {
-              'Content-Range': `bytes */${fileSize}`,
-              'Accept-Ranges': 'bytes',
-            });
-            res.end();
-            return;
-          }
-
-          const { start, end } = parsedRange;
-          const chunkSize = end - start + 1;
-          res.writeHead(206, {
-            'Content-Type': mimeType,
-            'Accept-Ranges': 'bytes',
-            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-            'Content-Length': String(chunkSize),
-          });
-          if (req.method === 'HEAD') {
-            res.end();
-            return;
-          }
-          const stream = fsSync.createReadStream(realFilePath, { start, end });
-          stream.on('error', () => {
-            if (!res.headersSent) res.writeHead(500);
-            res.end();
-          });
-          stream.pipe(res);
-          return;
-        }
-
-        res.writeHead(200, {
-          'Content-Type': mimeType,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': String(fileSize),
-        });
-        if (req.method === 'HEAD') {
-          res.end();
-          return;
-        }
-        const stream = fsSync.createReadStream(realFilePath);
-        stream.on('error', () => {
-          if (!res.headersSent) res.writeHead(500);
-          res.end();
-        });
-        stream.pipe(res);
+        sendLocalMedia(req, res, realFilePath, fileSize, mimeType);
         return;
       }
 
@@ -2892,7 +3312,7 @@ export async function startStudioServer(
 
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
-      if (err instanceof HttpError || err instanceof MarketResourceError) {
+      if (err instanceof HttpError || err instanceof MarketResourceError || err instanceof VideoJobError) {
         sendJson(res, err.statusCode, { error: err.message });
         return;
       }
@@ -2917,6 +3337,8 @@ export async function startStudioServer(
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
     close: async () => {
+      await exportReaders.close();
+      await videoJobs.close();
       await feedPolling?.stop();
       closeWatchers();
       for (const client of sseClients) {

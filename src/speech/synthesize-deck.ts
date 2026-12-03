@@ -24,6 +24,7 @@ import {
   type SpeechProviderProvenance,
   type SpeechSubtitle,
 } from './providers.js';
+import { SystemSpeechProvider } from './system-voice.js';
 import { buildSrt, type TimedSpeechChunk } from './srt.js';
 import {
   compileDeckSpeechScript,
@@ -134,7 +135,7 @@ export async function verifyPaidSpeechApproval(
   provider: SpeechProvider,
   options?: { alternateEstimateHash?: string }
 ): Promise<PaidSpeechApproval | null> {
-  if (isOfflineFixtureProvider(provider)) {
+  if (isOfflineFixtureProvider(provider) || provider instanceof SystemSpeechProvider) {
     return null;
   }
 
@@ -462,7 +463,6 @@ export async function synthesizeDeckSpeech(
 ): Promise<SynthesizeDeckSpeechResult> {
   const root = await ensureRootDirectory(runDir);
   const provider = options.provider ?? offlineFixtureSpeechProvider();
-  const offlineFixture = isOfflineFixtureProvider(provider);
   const runId = sanitizeSafeId(options.runId ?? basename(root), 'speech-run');
   const autoClean = options.cleanIncompleteChunks ?? options.forceRecovery ?? true;
   const script = compileDeckSpeechScript(deck, { inputHash: options.inputHash });
@@ -616,7 +616,7 @@ export async function synthesizeDeckSpeech(
 
   const activeEstimate = options.estimate ?? scopedEstimate ?? fullEstimate;
 
-  if (!offlineFixture && slidesNeedingProviderCall.length > 0) {
+  if (slidesNeedingProviderCall.length > 0) {
     await verifyPaidSpeechApproval(root, activeEstimate, provider, {
       alternateEstimateHash: options.estimate ? undefined : fullEstimate.estimateHash,
     });

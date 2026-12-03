@@ -23,54 +23,71 @@ const journalPhotos = [
   },
 ];
 
-export function localRasterType(bytes: Buffer): 'image/png' | 'image/jpeg' | undefined {
-  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
-  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+export function isVisiblePhotoPath(rel: string): boolean {
+  return relativePhotoPath(rel) === rel && !rel.split('/').some(part => part.startsWith('.'));
 }
 
 export function isWorkspaceImagePath(rel: string): boolean {
   const parts = rel.split('/');
-  return relativePhotoPath(rel) === rel && !parts.some(part => part.startsWith('.')) &&
+  return isVisiblePhotoPath(rel) &&
     (parts[0] === 'assets' || parts[0] === 'sources' || (parts[0] === 'decks' && parts.includes('assets')));
 }
 
-export async function listWorkspaceImages(workspaceDir: string, deckRels: string[]) {
+interface ImageOwner { rel: string; title: string }
+
+export async function listWorkspaceImages(workspaceDir: string, decks: (ImageOwner & { photoPaths?: string[] })[]) {
   const root = await fs.realpath(workspaceDir);
-  const directories = new Set(['assets', 'sources', ...deckRels.map(deck => path.posix.join(path.posix.dirname(deck), 'assets'))]);
-  const images = [];
-  const seen = new Set<string>();
-  const notes = await fs.readdir(path.join(root, 'sources')).catch(() => [] as string[]);
-  for (const directory of directories) {
-    const folder = path.resolve(root, directory);
-    if (!folder.startsWith(root + path.sep) || await fs.realpath(folder).catch(() => '') !== folder) continue;
-    const pending = [directory];
-    while (pending.length) {
-      const dir = pending.pop()!;
-      if (seen.has(dir)) continue;
-      seen.add(dir);
-      const entries = await fs.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => []);
-      for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
-        const rel = path.posix.join(dir, entry.name);
-        if (entry.isDirectory()) { pending.push(rel); continue; }
-        if (!entry.isFile() || !isWorkspaceImagePath(rel)) continue;
-        const file = path.join(root, rel);
-        const stat = await fs.stat(file).catch(() => null);
-        if (!stat || stat.size > maxWorkspaceImageBytes) continue;
-        const candidates = journalPhotos.filter(photo => photo.bytes === stat.size);
-        const bytes = candidates.length ? await fs.readFile(file).catch(() => null) : null;
-        const hash = bytes && crypto.createHash('sha256').update(bytes).digest('hex');
-        const photo = candidates.find(item => item.hash === hash);
-        const noteRel = photo && notes.includes(path.posix.basename(photo.note)) ? photo.note : undefined;
-        images.push({
-          rel, title: photo?.title || path.parse(entry.name).name, kind: photo?.kind || '本地图片',
-          credit: photo?.credit || '', sourceUrl: photo?.sourceUrl || '', noteRel,
-        });
-      }
+  const pending = ['assets', 'sources'];
+  const owners = new Map<string, ImageOwner[]>();
+  const files = new Set<string>();
+  for (const deck of decks) {
+    const deckDir = path.posix.dirname(deck.rel);
+    pending.push(path.posix.join(deckDir, 'assets'));
+    for (const photo of deck.photoPaths ?? []) {
+      const rel = path.posix.join(deckDir, photo);
+      if (!isVisiblePhotoPath(rel)) continue;
+      const referencedBy = owners.get(rel) ?? [];
+      referencedBy.push({ rel: deck.rel, title: deck.title });
+      owners.set(rel, referencedBy);
+      files.add(rel);
     }
   }
+
+  const seen = new Set<string>();
+  while (pending.length) {
+    const dir = pending.pop()!;
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    const folder = path.resolve(root, dir);
+    if (!folder.startsWith(root + path.sep) || await fs.realpath(folder).catch(() => '') !== folder) continue;
+    const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const rel = path.posix.join(dir, entry.name);
+      if (entry.isDirectory()) pending.push(rel);
+      else if (entry.isFile() && isWorkspaceImagePath(rel)) files.add(rel);
+    }
+  }
+
+  const images = [];
+  const notes = await fs.readdir(path.join(root, 'sources')).catch(() => [] as string[]);
+  for (const rel of files) {
+    const file = path.join(root, rel);
+    if (await fs.realpath(file).catch(() => '') !== file) continue;
+    const stat = await fs.stat(file).catch(() => null);
+    if (!stat?.isFile() || stat.size > maxWorkspaceImageBytes) continue;
+    const candidates = journalPhotos.filter(photo => photo.bytes === stat.size);
+    const bytes = candidates.length ? await fs.readFile(file).catch(() => null) : null;
+    const hash = bytes && crypto.createHash('sha256').update(bytes).digest('hex');
+    const photo = candidates.find(item => item.hash === hash);
+    const noteRel = photo && notes.includes(path.posix.basename(photo.note)) ? photo.note : undefined;
+    images.push({
+      rel, title: photo?.title || path.posix.parse(rel).name, kind: photo?.kind || '本地图片',
+      credit: photo?.credit || '', sourceUrl: photo?.sourceUrl || '', noteRel, referencedBy: owners.get(rel) ?? [],
+    });
+  }
   // Keep the author-facing originals when a journal photo was copied beside another deck for rendering.
-  const isPlacedCopy = (rel: string) => /(?:^|\/)cover-[0-9a-f]{24}\.(?:jpg|png)$/i.test(rel);
+  const isPlacedCopy = (rel: string) => /(?:^|\/)cover-[0-9a-f]{24}\.(?:jpg|png|webp)$/i.test(rel);
   const originals = new Set(images.filter(image => image.credit && !isPlacedCopy(image.rel)).map(image => image.title));
   return images.filter(image => !(image.credit && isPlacedCopy(image.rel) && originals.has(image.title)))
     .sort((a, b) => a.rel.localeCompare(b.rel));

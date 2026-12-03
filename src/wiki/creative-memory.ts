@@ -47,7 +47,8 @@ async function snapshotEdition(root: string, deck: DeckDocument) {
     const comma = embedded.indexOf(',');
     const bytes = Buffer.from(embedded.slice(comma + 1), 'base64');
     const sha = createHash('sha256').update(bytes).digest('hex');
-    const asset = sha + (embedded.startsWith('data:image/png;') ? '.png' : '.jpg');
+    const subtype = embedded.slice('data:image/'.length, embedded.indexOf(';'));
+    const asset = sha + '.' + (subtype === 'jpeg' ? 'jpg' : subtype);
     const assetDir = path.join(directory, 'assets');
     await fs.mkdir(assetDir, { recursive: true });
     await writeImmutable(root, path.join(assetDir, asset), bytes);

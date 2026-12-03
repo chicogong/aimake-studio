@@ -7,7 +7,7 @@ function escapeHtml(text: string): string {
 }
 
 export function isReadableSource(rel: string): boolean {
-  return /^(?:sources|wiki|raw)\//.test(rel) && /\.(md|txt)$/i.test(rel) ||
+  return /^(?:vault\/)?(?:sources|wiki|raw)\//.test(rel) && /\.(md|txt)$/i.test(rel) ||
     /^decks\/(?:[^/]+\/)*sources\/(?:[^/]+\/)*[^/]+\.(?:md|txt)$/i.test(rel);
 }
 

@@ -748,12 +748,7 @@ function formatTerminalLaunchHint(
 export function buildAgentLaunchInfo(
   workspaceDir: string,
   host: AgentHostId,
-  options?: {
-    activeDeckRel?: string;
-    goal?: string;
-    recipeId?: string;
-    terminal?: TerminalAppId;
-  }
+  options?: LaunchAgentOptions
 ): AgentLaunchInfo {
   const absWorkspace = path.resolve(workspaceDir);
   const spec = AGENT_SPECS[host];
@@ -789,11 +784,25 @@ export function buildAgentLaunchInfo(
   let starterPromptZh = `我已进入 Aimake 工作区（${path.basename(absWorkspace)}）。${deckRefZh}。请读取工作区预设 Skill（.agents/skills/）与 AGENTS.md：${goalZh}`;
   if (workspaceTask) starterPromptZh = `工作区：${absWorkspace}。阅读 AGENTS.md，使用本工作区的 Aimake 工具完成以下任务：\n${customGoal}`;
   if (recipe) starterPromptZh = `我已进入 Aimake 创作工作区（${path.basename(absWorkspace)}）。${deckRefZh}。任务目标（${recipe.titleZh}）：${goalZh}`;
-  const starterPromptEn = workspaceTask
+  let starterPromptEn = workspaceTask
     ? `Read AGENTS.md and use Aimake in workspace ${absWorkspace} for this task:\n${goalEn}`
     : `I am inside the Aimake workspace (${path.basename(absWorkspace)}). ${deckRefEn}. Follow AGENTS.md and the workspace preset skills: ${goalEn}`;
 
-  const richPromptContext = workspaceTask ? starterPromptZh : [
+  if (options?.scope === 'creative' && customGoal) {
+    starterPromptZh = [
+      `工作区：${absWorkspace}`,
+      '阅读 AGENTS.md，查看 sources/ 和 wiki/，从 assets/ 或作品的 assets/ 取用配图，从 raw/video/ 找导入的视频，已生成的粗剪在 exports/video-cuts/。按创作意图选择作品形式，使用当前可用的工具。保留可编辑原件；交回成品路径与用到的来源。',
+      '创作者的想法：',
+      customGoal,
+    ].join('\n');
+    starterPromptEn = [
+      `Workspace: ${absWorkspace}`,
+      'Read AGENTS.md. Check sources/ and wiki/. Find artwork in assets/ or an existing work’s assets/ folder, imported video in raw/video/, and rough cuts in exports/video-cuts/. Choose the form and tools that suit the idea. Preserve editable originals and return the output paths and sources.',
+      'Creator’s idea:',
+      customGoal,
+    ].join('\n');
+  }
+  const richPromptContext = workspaceTask || options?.scope === 'creative' ? starterPromptZh : [
     `【工作区】${path.basename(absWorkspace)} (${absWorkspace})`,
     deckRefZh,
     `【任务目标】${recipe ? `${recipe.titleZh} (${recipe.recommendedTemplate})` : 'AI 协同创作'}`,
@@ -808,7 +817,9 @@ export function buildAgentLaunchInfo(
       readyToRunCommand = `cd ${quotedDir} && claude -p ${escapedPrompt}`;
       break;
     case 'codex':
-      readyToRunCommand = `cd ${quotedDir} && codex exec --skip-git-repo-check ${escapedPrompt}`;
+      readyToRunCommand = options?.scope === 'video'
+        ? `cd ${quotedDir} && codex ${escapedPrompt}`
+        : `cd ${quotedDir} && codex exec --skip-git-repo-check ${escapedPrompt}`;
       break;
     case 'agy':
       readyToRunCommand = `cd ${quotedDir} && agy -p ${escapedPrompt}`;
@@ -1029,6 +1040,7 @@ export async function launchAgentInWorkspace(
     goal: options?.goal,
     recipeId: options?.recipeId,
     terminal: resolvedTerminal?.terminalId,
+    scope: options?.scope,
   });
 
   if (options?.dryRun) {

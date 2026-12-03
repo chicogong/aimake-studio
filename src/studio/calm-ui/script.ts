@@ -1,3 +1,9 @@
+import { INTAKE_DRAFT_SCRIPT } from './intake-draft.js';
+import { VIDEO_JOBS_SCRIPT } from './video-jobs.js';
+import { EXPORT_SOURCE_SCRIPT } from './export-source.js';
+import { VIDEO_CAPTION_CONTROL, VIDEO_CAPTIONS_SCRIPT } from './video-captions.js';
+import { VIDEO_EDITOR_SCRIPT } from './video-editor.js';
+import { VIDEO_INTAKE_SCRIPT } from './video-intake.js';
 import { MARKET_RESOURCES_SCRIPT } from './market-resources.js';
 import { WORKSPACE_IMAGES_SCRIPT } from './workspace-images.js';
 import { KNOWLEDGE_READER_SCRIPT } from './knowledge.js';
@@ -20,6 +26,10 @@ export const CALM_STUDIO_SCRIPT = `
   const markdownEditor = $('markdown-editor');
   let devServerInstance;
   const defaultChatMessages = $('chat-messages-list').innerHTML;
+  const chatBackendSelections = new Map();
+  const chatSessions = new Map();
+  let activeChatSession;
+  let creativeChat = false;
   const tabs = new Map();
   const markdownDrafts = new Map();
   const markdownDraftStatus = $('markdown-draft-status');
@@ -64,13 +74,14 @@ export const CALM_STUDIO_SCRIPT = `
     selectedRecipeId: '',
     selectedHost: studioPreferences.aiHost || '',
     mcpServer: null,
-    aiWorkspaceGoal: false,
+    aiTaskScope: undefined,
+    creativeDraft: null,
+    intakeDraft: null,
     selectedTerminal: studioPreferences.terminal || localStorage.getItem('aimake-terminal') || '',
     appearance: localStorage.getItem('aimake-theme') || window.__AIMAKE_DESKTOP__?.appearance || 'light',
     activeSlideIndex: 0,
     zoomMode: 'fit',
     chatConfig: null,
-    chatHistory: [],
     sse: null,
     pickFolderTarget: 'new-ws-dir',
   };
@@ -129,7 +140,8 @@ export const CALM_STUDIO_SCRIPT = `
 
   function mirrorMarkdownDraft(record) {
     try {
-      if (record.value === null) sessionStorage.removeItem(record.key);
+      const mirrored = record.scope === 'intake' ? record.value !== record.diskValue : record.value !== null;
+      if (!mirrored) sessionStorage.removeItem(record.key);
       else sessionStorage.setItem(record.key, JSON.stringify({
         value: record.value,
         version: record.version,
@@ -138,22 +150,31 @@ export const CALM_STUDIO_SCRIPT = `
     } catch (_) {}
   }
 
-  function restoreMarkdownDraft(data) {
-    const key = draftStorageKey(state.workspaceDir, state.activeDeckRel);
+  function restoreLocalDraft(saved, deckRel, baseHash, scope, project) {
+    const key = scope === 'video' ? 'aimake-video-draft:' + JSON.stringify([state.workspaceDir, project, baseHash])
+      : scope === 'intake' ? 'aimake-intake-draft:' + state.workspaceDir
+      : scope === 'creative' ? 'aimake-creative-draft:' + state.workspaceDir : draftStorageKey(state.workspaceDir, deckRel);
     const stored = markdownDrafts.get(key);
-    if (stored) return stored;
+    if (stored) {
+      if ((scope === 'video' || scope === 'intake') && !stored.pending && stored.value === stored.diskValue && (saved?.version ?? null) !== stored.version) {
+        stored.version = saved?.version ?? null;
+        stored.value = stored.diskValue = saved?.value ?? null;
+        stored.baseHash = saved?.baseHash || baseHash;
+        mirrorMarkdownDraft(stored);
+      }
+      return stored;
+    }
 
     let sessionDraft;
     try { sessionDraft = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
-    const saved = data.editorDraft;
     const candidate = sessionDraft || saved;
     const record = {
       key,
       workspaceDir: state.workspaceDir,
-      deckRel: state.activeDeckRel,
+      deckRel, scope, project,
       version: saved?.value === candidate?.value ? saved?.version ?? null : candidate?.version ?? null,
       value: candidate?.value ?? null,
-      baseHash: candidate?.baseHash || data.rawMarkdownHash,
+      baseHash: candidate?.baseHash || baseHash,
       diskValue: saved?.value ?? null,
     };
     markdownDrafts.set(key, record);
@@ -167,7 +188,7 @@ export const CALM_STUDIO_SCRIPT = `
     const value = record.value;
     const body = JSON.stringify({
       workspaceDir: record.workspaceDir,
-      deckRel: record.deckRel,
+      deckRel: record.deckRel, scope: record.scope, project: record.project,
       version: record.version,
       baseHash: record.baseHash,
       value,
@@ -181,17 +202,25 @@ export const CALM_STUDIO_SCRIPT = `
     }).then(async (response) => {
       const result = await response.json();
       if (!response.ok) {
+        if (state.intakeDraft === record) $('intake-draft-status').textContent = result.error || '素材草稿保留在当前窗口';
+        if (record.scope === 'video') notifyVideoDraft(record, result.message || result.error || '草稿保留在此窗口');
         if (state.editorDraft === record) markdownDraftStatus.textContent = result.message || result.error || '草稿保留在此浏览会话';
+        if (state.creativeDraft === record && state.aiTaskScope === 'creative') $('ai-handoff-status').textContent = result.message || result.error || '创作想法保留在此窗口';
         return;
       }
       record.version = result.version;
       record.diskValue = value;
+      if (state.intakeDraft === record && value === record.value) $('intake-draft-status').textContent = value === null ? '' : '素材草稿已保存在此工作区';
+      if (record.scope === 'video' && value === record.value) notifyVideoDraft(record, value === null ? '' : '草稿已保存在工作区。预览显示已保存的版本。');
       mirrorMarkdownDraft(record);
       if (state.editorDraft === record && value === record.value) {
         markdownDraftStatus.textContent = value === null ? '' : '草稿已保存在此工作区';
       }
     }).catch(() => {
+      if (state.intakeDraft === record) $('intake-draft-status').textContent = '素材草稿暂存于当前窗口';
+      if (record.scope === 'video') notifyVideoDraft(record, '草稿暂存于此窗口。');
       if (state.editorDraft === record) markdownDraftStatus.textContent = '草稿保留在此浏览会话';
+      if (state.creativeDraft === record && state.aiTaskScope === 'creative') $('ai-handoff-status').textContent = '创作想法保留在此窗口';
     }).finally(() => { record.pending = null; });
     return record.pending;
   }
@@ -320,17 +349,16 @@ export const CALM_STUDIO_SCRIPT = `
     tab.source = state.previewSourceRel;
     tab.step = document.querySelector('.loop-step.active')?.dataset.loopStep || 'stage';
     tab.view = document.querySelector('.stage-wrap > .workspace-view.open')?.id;
+    tab.videoProject = tab.view === 'drawer-video-editor' ? videoEditor?.project : undefined;
     tab.polish = document.querySelector('[data-polish-tab].active')?.dataset.polishTab;
     tab.chat = !$('chat-panel').classList.contains('collapsed');
-    tab.messages = $('chat-messages-list').innerHTML;
-    tab.history = state.chatHistory;
-    tab.chatDraft = $('chat-input').value;
+    tab.creativeChat = creativeChat;
     tab.draft = markdownEditor.value !== state.editorInitialContent ?
       { value: markdownEditor.value, baseline: state.editorInitialContent, hash: state.editorBaseHash } : null;
   }
 
   async function changeWorkspace(endpoint, payload, resume, closingDir) {
-    if (workspaceTransition || pendingWrites || $('btn-save-source').disabled) {
+    if (workspaceTransition || pendingWrites || state.isSendingChat || $('btn-save-source').disabled || $('btn-submit-intake').disabled) {
       showToast('操作仍在进行，完成后再切换工作区');
       return false;
     }
@@ -347,6 +375,9 @@ export const CALM_STUDIO_SCRIPT = `
     workspaceEpoch++;
     try {
       if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
+      if (state.creativeDraft) await flushMarkdownDraft(state.creativeDraft);
+      if (state.intakeDraft) await flushMarkdownDraft(state.intakeDraft);
+      if (videoEditor?.draft) await flushMarkdownDraft(videoEditor.draft);
       await apiJson(endpoint, { method: 'POST', body: JSON.stringify(payload) });
       closeAllPopovers();
       closeAllModals();
@@ -360,22 +391,20 @@ export const CALM_STUDIO_SCRIPT = `
       $('btn-dock-zoom').textContent = state.zoomMode === 'fit' ? '自适应' : '100%';
       await refreshState(true);
       if (previousDir !== state.workspaceDir) {
-        state.chatHistory = resume?.history || [];
-        $('chat-messages-list').innerHTML = resume?.messages || defaultChatMessages;
-        $('chat-input').value = resume?.chatDraft || '';
+        creativeChat = Boolean(resume?.creativeChat);
+        syncChatScope();
         $('ai-custom-goal').value = '';
         clearAiHandoff();
-        state.aiWorkspaceGoal = false;
+        state.aiTaskScope = undefined;
         state.selectedRecipeId = '';
-        $('intake-title').value = '';
-        $('intake-source-url').value = '';
-        $('intake-content').value = '';
+        $('polish-panel-example').reset();
         $('settings-feed-form').reset();
       }
       await refreshWorkspaceAndEcosystem();
       if (resume?.view === 'drawer-radar') openRadar();
       else if (resume?.view === 'drawer-plugins') openPlugins();
       else if (resume?.view === 'drawer-export') openDrawer('drawer-export', 'deliver');
+      else if (resume?.view === 'drawer-video-editor' && resume.videoProject) await openVideoEditor(resume.videoProject);
       else if (resume?.view === 'drawer-polish') {
         openPolishTab(resume.polish || 'wiki');
         openDrawer('drawer-polish', resume.step || 'intake');
@@ -486,7 +515,11 @@ export const CALM_STUDIO_SCRIPT = `
     $('btn-open-ai').setAttribute('aria-expanded', 'false');
   }
 
+  let drawerTrigger;
   function closeAllDrawers(restoreFocus = true) {
+    const trigger = drawerTrigger;
+    drawerTrigger = undefined;
+    if ($('drawer-video-editor').classList.contains('open')) $('video-editor-preview').pause();
     const pluginsWereOpen = $('drawer-plugins').classList.contains('open');
     $('btn-open-skills').removeAttribute('aria-current');
     const contextWasOpen = $('context-drawer').classList.contains('open');
@@ -518,14 +551,19 @@ export const CALM_STUDIO_SCRIPT = `
       const trigger = $('btn-toggle-context-drawer');
       trigger.setAttribute('aria-expanded', 'false');
       if (restoreFocus !== false) trigger.focus();
+    } else if (!pluginsWereOpen && !radarWasOpen && restoreFocus !== false && trigger?.isConnected) {
+      const returnTo = trigger.closest('[inert]') ? $('btn-toggle-sidebar') : trigger;
+      if (returnTo.getClientRects().length && !returnTo.disabled) returnTo.focus();
     }
   }
 
-  function openDrawer(drawerId, loopStep) {
+  function openDrawer(drawerId, loopStep, trigger = document.activeElement, initialFocus) {
     const target = $(drawerId);
     if (!target) return;
+    const returnTo = trigger?.closest('.drawer.open') ? drawerTrigger : trigger;
     closeAllPopovers();
     closeAllDrawers(false);
+    drawerTrigger = returnTo;
     target.classList.add('open');
     if (target.classList.contains('workspace-view')) {
       document.querySelector('.stage-wrap').classList.add('has-workspace-view');
@@ -540,6 +578,8 @@ export const CALM_STUDIO_SCRIPT = `
       $('btn-close-context-drawer').focus();
     }
     if (drawerId === 'drawer-export') checkCapCutStatus();
+    if (initialFocus) initialFocus.focus();
+    else if (!target.contains(document.activeElement)) target.querySelector('[data-close-drawer]')?.focus();
   }
 
   function closeAllModals() {
@@ -579,17 +619,20 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
+  let slideSelectionVersion = 0;
+
   function reloadPreviewFrame() {
     const frame = $('preview-frame');
     if (!frame) return;
     frame.onload = () => {
-      focusSlideInFrame(state.activeSlideIndex);
+      focusSlideInFrame(state.activeSlideIndex, false);
       frame.contentWindow?.postMessage({ type: 'aimake:zoom', mode: state.zoomMode }, window.location.origin);
     };
     frame.src = '/api/preview?t=' + Date.now();
   }
 
-  function focusSlideInFrame(slideIndex) {
+  function focusSlideInFrame(slideIndex, newSelection = true) {
+    if (newSelection) slideSelectionVersion++;
     const slides = (state.deck && state.deck.slides) || [];
     if (slides.length > 0) {
       slideIndex = Math.max(0, Math.min(slides.length - 1, slideIndex));
@@ -775,7 +818,7 @@ export const CALM_STUDIO_SCRIPT = `
     if (sourceListEl) {
       const wikiPages = state.workspace && state.workspace.wikiPages || [];
       const items = [
-        ...sources.filter(entry => !/\\.(?:png|jpe?g)$/i.test(entry.rel)).map((entry) => ({ ...entry, label: '素材' })),
+        ...sources.filter(entry => !/\\.(?:png|jpe?g|webp)$/i.test(entry.rel)).map((entry) => ({ ...entry, label: '素材' })),
         ...wikiPages.map((entry) => ({ ...entry, label: '知识笔记' })),
       ];
       const images = ws?.images || [];
@@ -794,9 +837,11 @@ export const CALM_STUDIO_SCRIPT = `
       if (ec) ec.textContent = '(' + exportsList.length + ')';
       exportListEl.innerHTML = exportsList.map((file) => {
         const format = exportFormatLabel(file.format);
-        const meta = Math.max(1, Math.round(file.size / 1024)) + ' KB';
-        return '<button class="nav-item" data-preview-media="' + esc(file.rel) + '" data-media-format="' + esc(file.format) + '" data-media-title="' + esc(file.name) + '" data-media-meta="' + esc(meta) + '">' +
-          '<span class="nav-item-main"><span class="nav-item-header-row"><span class="nav-item-title">' + esc(file.name) + '</span><span class="nav-item-badge">' + esc(format) + '</span></span>' +
+        const folder = file.rel.split('/').slice(0, -1).join('/');
+        const label = folder && /^index[.]html?$/i.test(file.name) ? folder : file.name;
+        const meta = (folder ? file.rel + ' · ' : '') + Math.max(1, Math.round(file.size / 1024)) + ' KB';
+        return '<button class="nav-item" title="' + esc(file.rel) + '" data-preview-media="' + esc(file.rel) + '" data-media-format="' + esc(file.format) + '" data-media-title="' + esc(label) + '" data-media-meta="' + esc(meta) + '">' +
+          '<span class="nav-item-main"><span class="nav-item-header-row"><span class="nav-item-title">' + esc(label) + '</span><span class="nav-item-badge">' + esc(format) + '</span></span>' +
           '<span class="nav-item-sub">' + esc(meta) + '</span></span></button>';
       }).join('') || '<div class="nav-empty">导出后的文件会出现在这里。</div>';
     }
@@ -858,9 +903,13 @@ export const CALM_STUDIO_SCRIPT = `
     $('ai-host').innerHTML = hosts.map(host => '<option value="' + esc(host.id) + '">' +
       esc(host.label) + (host.installed ? '' : ' · 未检测到') + '</option>').join('');
     $('ai-host').value = state.selectedHost;
-    $('ai-recipe').innerHTML = '<option value="">自定义任务</option><option value="workspace-wiki">整理知识库</option>' + (state.recipes || []).map(recipe =>
+    $('ai-recipe').innerHTML = '<option value="free-creation">自由创作</option><option value="">自定义任务</option><option value="workspace-wiki">整理知识库</option>' + (state.recipes || []).map(recipe =>
       '<option value="' + esc(recipe.id) + '">' + esc(recipe.titleZh) + '</option>').join('');
-    $('ai-recipe').value = state.aiWorkspaceGoal && $('ai-custom-goal').value === wikiOrganizationGoal ? 'workspace-wiki' : state.selectedRecipeId;
+    const creative = state.aiTaskScope === 'creative';
+    $('ai-recipe').value = creative ? 'free-creation' : state.aiTaskScope === 'workspace' ? 'workspace-wiki' : state.selectedRecipeId;
+    $('ai-launch-heading').textContent = creative ? '自由创作' : 'AI 协作';
+    $('ai-goal-label').textContent = creative ? '创作想法' : '任务说明';
+    $('ai-custom-goal').placeholder = creative ? '你想让读者看到、听到，或亲手体验什么？' : '告诉 AI 你想完成什么';
     const register = selected?.workspaceConfig?.status === 'missing';
     const launch = $('btn-launch-agent');
     launch.disabled = !selected?.launchAvailable;
@@ -1070,7 +1119,7 @@ export const CALM_STUDIO_SCRIPT = `
             '<p class="tpl-card-desc">' + esc(sample.summary) + '</p>' +
             '<div class="tpl-card-actions">' +
             '<button type="button" class="btn btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="import">打开样稿</button>' +
-            '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' +
+            (state.deck ? '<button type="button" class="btn btn-ghost btn-xs" data-sample-id="' + esc(sample.id) + '" data-sample-mode="remix">套用风格</button>' : '') +
             '</div></div></article>'
           )).join('')
         : '<div class="nav-empty">近 30 天暂无已核验的新闻样稿。</div>';
@@ -1157,10 +1206,13 @@ export const CALM_STUDIO_SCRIPT = `
     state.templates = data.templates || [];
     state.activeManifest = data.activeManifest;
     if (state.workspaceDir !== (data.workspaceDir || '')) {
+      creativeChat = false;
       resetSourcePreview();
+      resetVideoIntake();
       $('chat-memory').replaceChildren(new Option('仅使用当前稿', ''));
       $('chat-memory-label').hidden = true;
       $('export-preview-stage').innerHTML = emptyExportPreview;
+      editPreviewSource = undefined;
       state.workspace = undefined;
       state.skills = null;
       state.media = [];
@@ -1177,14 +1229,20 @@ export const CALM_STUDIO_SCRIPT = `
       document.querySelectorAll('.chat-preset-pill.active').forEach((pill) => pill.classList.remove('active'));
     }
     if (state.workspaceDir !== data.workspaceDir || state.activeDeckRel !== data.activeDeckRel) $('creative-memory-note').value = '';
+    const changedWorkspace = state.workspaceDir !== (data.workspaceDir || '');
     state.workspaceDir = data.workspaceDir || '';
+    if (changedWorkspace) restoreIntakeForm(data.intakeDraft);
+    if (changedWorkspace && state.workspaceDir) void restoreIntakeVideoJob(state.workspaceDir);
+    if (state.activeDeckRel !== (data.activeDeckRel || '')) creativeChat = false;
     state.activeDeckRel = data.activeDeckRel || '';
+    syncChatScope();
+    state.creativeDraft = restoreLocalDraft(data.creativeDraft, '', '', 'creative');
     const sameEditorTarget = state.editorWorkspaceDir === state.workspaceDir && state.editorDeckRel === state.activeDeckRel;
     if (!sameEditorTarget || markdownEditor.value === state.editorInitialContent) {
       if (!sameEditorTarget && state.editorDraft) flushMarkdownDraft(state.editorDraft);
       state.editorWorkspaceDir = state.workspaceDir;
       state.editorDeckRel = state.activeDeckRel;
-      const draft = restoreMarkdownDraft(data);
+      const draft = restoreLocalDraft(data.editorDraft, state.activeDeckRel, data.rawMarkdownHash);
       state.editorDraft = draft;
       state.editorInitialContent = (data.rawMarkdown || '').replace(/\\r\\n?/g, '\\n');
       state.editorLineEnding = data.rawMarkdown?.includes('\\r\\n') ? '\\r\\n' : '\\n';
@@ -1309,12 +1367,21 @@ export const CALM_STUDIO_SCRIPT = `
         }
         if (workspaceTransition) return;
         if (['deck-changed', 'stage-focus', 'chat_apply', 'chat_rollback'].includes(msg.type)) {
+          const selectionAtStart = slideSelectionVersion;
+          const workspaceAtStart = workspaceEpoch;
           await refreshState(true);
-          await refreshWorkspaceAndEcosystem();
-          if (typeof msg.slideIndex === 'number') {
-            setTimeout(() => focusSlideInFrame(msg.slideIndex), 280);
+          if (typeof msg.slideIndex === 'number' && selectionAtStart === slideSelectionVersion && workspaceAtStart === workspaceEpoch) {
+            focusSlideInFrame(msg.slideIndex);
           }
+          await refreshWorkspaceAndEcosystem();
           showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步');
+        } else if (msg.type === 'video-version' && msg.workspace === state.workspaceDir) {
+          const epoch = workspaceEpoch;
+          const media = await apiJson('/api/media');
+          if (epoch === workspaceEpoch && msg.workspace === state.workspaceDir) {
+            state.media = media.items || [];
+            renderSidebar();
+          }
         } else if (msg.type === 'workspace-changed') {
           await refreshWorkspaceAndEcosystem();
           if (!editingNote && state.previewSourceRel && msg.files?.includes(state.previewSourceRel)) {
@@ -1372,7 +1439,7 @@ export const CALM_STUDIO_SCRIPT = `
       { label: '打开灵感雷达', kbd: 'RADAR', run: openRadar },
       { label: '浏览 36 套视觉风格画廊 · 一键做同款', kbd: 'G', run: () => { switchGalleryTab('templates'); openDrawer('drawer-gallery', 'stage'); } },
       { label: '打开科技样稿', kbd: '', run: openSampleGallery },
-      { label: '协同创作（选择终端或图形工具）', kbd: 'A', run: () => togglePopover('popover-ai') },
+      { label: '协同创作（选择终端或图形工具）', kbd: 'A', run: () => openAiLauncher() },
       { label: '新建创作作品', kbd: '⌘N', run: () => { openModal('modal-new-deck'); setTimeout(() => $('new-deck-title').focus(), 20); } },
       { label: '多模态导出（公众号 / 高清图 / PDF / PPTX / 口播 MP4）', kbd: 'E', run: () => openDrawer('drawer-export', 'deliver') },
       { label: '一键去 AI 味精修（四语种 Humanizer）', kbd: 'H', run: () => { openPolishTab('humanize'); openDrawer('drawer-polish', 'stage'); } },
@@ -1413,24 +1480,33 @@ export const CALM_STUDIO_SCRIPT = `
     }
   }
 
+  ${EXPORT_SOURCE_SCRIPT}
+
   function openSourceEditor() {
+    if ($('drawer-export').classList.contains('open') && editPreviewSource) {
+      void editPreviewSource();
+      return;
+    }
+    openActiveManuscript();
+  }
+
+  function openActiveManuscript() {
     if (!state.workspaceDir || workspaceTransition) return;
     if (!state.deck) { $('btn-new-deck').click(); return; }
     openPolishTab('source');
-    openDrawer('drawer-polish', 'author');
-    markdownEditor.focus();
+    openDrawer('drawer-polish', 'author', document.activeElement, markdownEditor);
   }
 
   function openPolishTab(tab) {
     document.querySelectorAll('[data-polish-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-polish-tab') === tab);
     });
-    ['humanize', 'intake', 'source', 'wiki', 'images'].forEach((name) => {
+    ['humanize', 'intake', 'source', 'wiki', 'images', 'example'].forEach((name) => {
       const panel = $('polish-panel-' + name);
       if (panel) panel.style.display = name === tab ? 'block' : 'none';
     });
     if (tab === 'images') renderWorkspaceImage();
-    const titles = { images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
+    const titles = { example: '两条示例来源', images: '图片素材', humanize: '文字精修', intake: '添加素材', source: '源码编辑器', wiki: '资料库' };
     $('polish-drawer-title').textContent = titles[tab];
     if (tab === 'wiki' && !state.previewSourceRel && state.workspace?.wikiPages?.length) {
       showSourcePreview('wiki/index.md');
@@ -1438,28 +1514,48 @@ export const CALM_STUDIO_SCRIPT = `
   }
 
   function exportFormatLabel(format) {
+    if (format === 'edit-list') return '剪辑表';
     return format === 'wechat' || format === 'wechat.html' ? '公众号 HTML' : format.toUpperCase();
   }
 
-  function previewExportItem(rel, format, title, meta, fileUrl) {
+  function previewExportItem(rel, format, title, meta, fileUrl, sidecars) {
     const stage = $('export-preview-stage');
-    const url = esc(fileUrl || '/api/media/file?rel=' + encodeURIComponent(rel));
+    const previous = stage.querySelector('video');
+    if (previous && managedVideoCaptions.has(previous)) {
+      previous.pause();
+      clearVideoCaptions(previous);
+    }
+    const url = esc(fileUrl || state.media.find(item => item.rel === rel)?.url || '/api/media/file?rel=' + encodeURIComponent(rel));
     const fileName = title || rel.split('/').pop();
+    const sibling = rel.slice(0, rel.lastIndexOf('/') + 1) + 'edit-list.json';
+    const editList = format === 'mp4' && state.media.find(item => item.rel === sibling && item.format === 'edit-list');
     let media = '';
     if (format === 'mp4') {
       media = '<video controls preload="metadata" src="' + url + '"></video>';
+    } else if (format === 'wav') {
+      media = '<audio controls preload="metadata" style="width:100%" src="' + url + '"></audio>';
     } else if (format === 'png') {
       media = '<img src="' + url + '" alt="' + esc(fileName) + '" />';
     }
+    const project = mediaProjectId(rel);
     const inline = ['html', 'wechat', 'wechat.html', 'pdf'].includes(format);
     const actionUrl = inline ? url : url + '&amp;download=1';
     stage.innerHTML = '<div class="export-preview-card">' +
       '<strong>' + esc(fileName) + '</strong>' +
       '<span class="delivery-note">' + esc(exportFormatLabel(format) + (meta ? ' · ' + meta : '')) + '</span>' +
-      media +
+      media + (project && format === 'mp4' ? '${VIDEO_CAPTION_CONTROL}' : '') +
       '<a href="' + actionUrl + '" target="_blank" rel="noopener" class="btn btn-sm">' +
-      (inline ? '打开文件' : '下载文件') + '</a></div>';
-    stage.querySelector('img, video')?.addEventListener('error', (event) => {
+      (inline ? '打开文件' : format === 'wav' ? '下载配音 WAV' : '下载文件') + '</a>' +
+      (format === 'mp4' && sidecars?.audioUrl ? '<a class="btn btn-sm" download href="' + esc(sidecars.audioUrl) + '&amp;download=1">下载配音 WAV</a>' : '') +
+      (project ? '<button type="button" class="btn btn-sm btn-primary" data-edit-video>编辑字幕与片段</button>' : '') +
+      (editList ? '<a class="btn btn-sm" download href="' + esc(editList.url) + '&amp;download=1">可编辑剪辑表</a>' : '') +
+      (sidecars?.srtUrl ? '<a class="btn btn-sm" download href="' + esc(sidecars.srtUrl) + '&amp;download=1">下载字幕 SRT</a>' : '') + '</div>';
+    const cutPlayer = stage.querySelector('video');
+    if (project && cutPlayer) setVideoCaptions(cutPlayer, cutPlayer.src, 'cut');
+    stage.querySelector('[data-edit-video]')?.addEventListener('click', event => openVideoEditor(project, event.currentTarget));
+    if (project) editPreviewSource = () => openVideoEditor(project, stage.querySelector('[data-edit-video]'));
+    else mountExportSource(stage, rel);
+    stage.querySelector('img, video, audio')?.addEventListener('error', (event) => {
       const message = document.createElement('p');
       message.className = 'delivery-note';
       message.textContent = '预览加载失败。';
@@ -1547,6 +1643,7 @@ export const CALM_STUDIO_SCRIPT = `
         pdf: $('btn-export-pdf'),
         pptx: $('btn-export-pptx'),
         mp4: $('btn-export-mp4'),
+        wav: $('btn-export-wav'),
       };
       activeBtn = btnMap[format];
     }
@@ -1567,7 +1664,7 @@ export const CALM_STUDIO_SCRIPT = `
       });
       const relative = res.fileUrl && new URL(res.fileUrl, location.origin).searchParams.get('rel');
       if (!relative) throw new Error('没有收到成品文件地址，请检查导出目录');
-      if (current() && request === exportRequest) previewExportItem(relative, format, null, null, res.fileUrl);
+      if (current() && request === exportRequest) previewExportItem(relative, format, null, null, res.fileUrl, res);
       if (current()) {
         apiJson('/api/media').then(media => {
           if (!current() || request !== exportRequest) return;
@@ -1596,9 +1693,18 @@ export const CALM_STUDIO_SCRIPT = `
   async function checkCapCutStatus() {
     const badge = $('capcut-install-badge');
     const doctorBadge = $('export-doctor-badge');
+    const source = state.activeDeckRel;
+    const epoch = workspaceEpoch;
     try {
       const res = await apiJson('/api/export/doctor');
+      if (epoch !== workspaceEpoch || state.activeDeckRel !== source) return;
       if (res && res.ok) {
+        const voice = res.systemVoice;
+        $('system-voice-status').textContent = voice?.ready ? '本机声音 · ' + voice.voice : voice?.hint || '系统声音不可用。';
+        for (const id of ['btn-export-wav', 'btn-export-mp4-narrated']) {
+          const button = $(id);
+          if (!button.dataset.origHtml) button.disabled = !voice?.ready || (id === 'btn-export-mp4-narrated' && !(res.browser.ready && res.ffmpeg.ready));
+        }
         if (badge) {
           if (res.capcut && res.capcut.ready) {
             badge.textContent = '已就绪 · ' + res.capcut.appName;
@@ -1617,6 +1723,8 @@ export const CALM_STUDIO_SCRIPT = `
         return;
       }
     } catch (_) {
+      if (epoch !== workspaceEpoch || state.activeDeckRel !== source) return;
+      $('system-voice-status').textContent = '暂时无法检查系统声音，请重新打开交付面板。';
       if (doctorBadge) doctorBadge.textContent = '暂时无法检查导出环境';
     }
 
@@ -1674,18 +1782,22 @@ export const CALM_STUDIO_SCRIPT = `
     togglePopover('popover-workspace', event.detail === 0);
   });
   let aiLauncherTrigger;
-  function openAiLauncher({goal, recipeId} = {}) {
-    aiLauncherTrigger = document.activeElement;
+  async function openAiLauncher({goal, recipeId, scope} = {}) {
+    const trigger = document.activeElement;
+    if (workspaceTransition) await workspaceTransition;
+    if (!state.workspaceDir) await initialWorkspaceState;
+    aiLauncherTrigger = trigger;
     closeSettings(false);
     closeAllPopovers();
     clearAiHandoff();
     state.selectedRecipeId = recipeId || '';
-    state.aiWorkspaceGoal = Boolean(goal && !recipeId);
-    $('ai-custom-goal').value = goal || '';
+    state.aiTaskScope = scope || (goal && !recipeId ? 'workspace' : undefined);
+    if (!goal && !recipeId && !state.activeDeckRel) state.aiTaskScope = 'creative';
+    $('ai-custom-goal').value = state.aiTaskScope === 'creative' ? state.creativeDraft?.value || '' : goal || '';
     renderAgentsPopover();
     togglePopover('popover-ai');
     $('btn-open-ai').setAttribute('aria-expanded', 'true');
-    $('ai-host').focus();
+    (state.aiTaskScope === 'creative' ? $('ai-custom-goal') : $('ai-host')).focus();
   }
   $('btn-open-ai').addEventListener('click', (event) => {
     event.stopPropagation();
@@ -1695,6 +1807,27 @@ export const CALM_STUDIO_SCRIPT = `
   const btnPopChat = $('btn-popover-open-chat');
   if (btnPopChat) {
     btnPopChat.addEventListener('click', () => {
+      const host = state.selectedHost;
+      if (!['agy', 'claude', 'codebuddy', 'codex', 'opencode'].includes(host)) {
+        $('ai-handoff-status').textContent = '这个工具使用外部会话。可以复制任务后在工具中继续，或选择支持工坊内对话的 CLI。';
+        $('btn-copy-ai-prompt').focus();
+        return;
+      }
+      if (state.isSendingChat) {
+        $('ai-handoff-status').textContent = '工坊内的对话正在处理上一条消息。';
+        return;
+      }
+      const backend = 'cli:' + host;
+      chatBackendSelections.set(state.workspaceDir, backend);
+      const selector = $('chat-mode-selector');
+      if (![...selector.options].some(option => option.value === backend)) {
+        selector.add(new Option('本机 ' + host, backend));
+      }
+      selector.value = backend;
+      const goal = $('ai-custom-goal').value;
+      creativeChat = state.aiTaskScope === 'creative' || state.aiTaskScope === 'workspace';
+      syncChatScope();
+      if (goal.trim()) $('chat-input').value = goal;
       closeAllPopovers();
       toggleChatPanel(true);
     });
@@ -1827,13 +1960,25 @@ export const CALM_STUDIO_SCRIPT = `
   $('btn-toggle-context-drawer').addEventListener('click', toggleContextView);
   $('btn-close-context-drawer').addEventListener('click', closeAllDrawers);
 
+  $('drawer-wiki-list').addEventListener('click', (event) => {
+    const link = event.target.closest('[data-citation-rel]');
+    if (!link) return;
+    openPolishTab('wiki');
+    openDrawer('drawer-polish', 'intake');
+    sourceTrail.length = 0;
+    showSourcePreview(link.dataset.citationRel, Number(link.dataset.citationLine) || 0);
+  });
+
   async function refreshContextDrawer() {
+    const epoch = workspaceEpoch;
+    const activeDeck = state.activeDeckRel;
     const wikiCount = $('drawer-wiki-count');
     const wikiList = $('drawer-wiki-list');
     const sourcesList = $('drawer-sources-list');
 
     try {
       const data = await apiJson('/api/wiki/overview');
+      if (epoch !== workspaceEpoch || activeDeck !== state.activeDeckRel) return;
       const citations = data.citations;
       if (wikiCount) {
         if (!citations || (!citations.counts.verified && !citations.counts.unresolved && !citations.counts.stale)) {
@@ -1857,6 +2002,14 @@ export const CALM_STUDIO_SCRIPT = `
             .map(s => {
               const status = s.status === 'verified' ? '已核验' : s.status === 'stale' ? '已失效' : '待核验';
               const sourceDetail = s.matchedNodeTitle || s.reason || '';
+              let action = '';
+              if (s.reader?.rel) {
+                action = '<button type="button" class="btn btn-xs" data-citation-rel="' + esc(s.reader.rel) +
+                  '" data-citation-line="' + (s.reader.line || 0) + '">查看原文</button>';
+              } else if (s.reader?.href) {
+                action = '<a class="btn btn-xs" href="' + esc(s.reader.href) +
+                  '" target="_blank" rel="noopener noreferrer">打开来源网页</a>';
+              }
               return (
                 '<div class="context-card">' +
                 '<div class="context-card-heading">' +
@@ -1864,7 +2017,7 @@ export const CALM_STUDIO_SCRIPT = `
                 '<span class="context-detail">' + status + '</span>' +
                 '</div>' +
                 '<span class="context-card-desc">' + esc(s.cite || '') + '</span>' +
-                (sourceDetail ? '<span class="context-detail">' + esc(sourceDetail) + '</span>' : '') +
+                (sourceDetail ? '<span class="context-detail">' + esc(sourceDetail) + '</span>' : '') + action +
                 '</div>'
               );
             })
@@ -2053,6 +2206,27 @@ export const CALM_STUDIO_SCRIPT = `
   // =======================================================================
   // IN-STUDIO AI CHAT CO-PILOT ("1+1" Real AI API / CLI + Disk Rollback)
   // =======================================================================
+  function syncChatScope() {
+    const creative = creativeChat || !state.activeDeckRel;
+    const key = JSON.stringify([state.workspaceDir, creative ? null : state.activeDeckRel]);
+    if (activeChatSession?.key !== key) {
+      const list = $('chat-messages-list');
+      const input = $('chat-input');
+      if (activeChatSession) {
+        activeChatSession.nodes = [...list.childNodes];
+        activeChatSession.draft = input.value;
+      }
+      activeChatSession = chatSessions.get(key) || { key, history: [], draft: '' };
+      chatSessions.set(key, activeChatSession);
+      if (activeChatSession.nodes) list.replaceChildren(...activeChatSession.nodes);
+      else list.innerHTML = defaultChatMessages;
+      input.value = activeChatSession.draft;
+    }
+    $('chat-panel').classList.toggle('creative-chat', creative);
+    $('chat-title-text').textContent = creative ? '创作对话' : '分镜助手';
+    $('chat-input').placeholder = creative ? '写下你的创作想法…' : '输入创作指令…';
+  }
+
   function toggleChatPanel(forceOpen) {
     const panel = $('chat-panel');
     if (!panel) return;
@@ -2227,7 +2401,10 @@ export const CALM_STUDIO_SCRIPT = `
         opts.push('<option value="offline">离线快捷工具（去AI味 / 骨架）</option>');
         select.innerHTML = opts.join('');
 
-        const desired = cfg.preferredBackend || 'auto';
+        const desired = chatBackendSelections.get(state.workspaceDir) || cfg.preferredBackend || 'auto';
+        if (desired.startsWith('cli:') && ![...select.options].some(option => option.value === desired)) {
+          select.add(new Option('本机 ' + desired.slice(4) + ' · 未检测到', desired));
+        }
         const hasOption = Array.from(select.options).some((o) => o.value === desired);
         select.value = hasOption ? desired : 'auto';
       }
@@ -2300,6 +2477,7 @@ export const CALM_STUDIO_SCRIPT = `
           }),
         });
         modelFormDirty = false;
+        chatBackendSelections.delete(state.workspaceDir);
         await loadChatConfig();
         if (settingsReturnFocus?.id === 'btn-chat-settings') closeSettings();
         showToast('模型配置已加密保存至当前工作区');
@@ -2318,6 +2496,7 @@ export const CALM_STUDIO_SCRIPT = `
           body: JSON.stringify({ clearApiKey: true, preferredBackend: 'auto' }),
         });
         modelFormDirty = false;
+        chatBackendSelections.delete(state.workspaceDir);
         await loadChatConfig();
         showToast('已清除保存的 API Key');
       } catch (err) {
@@ -2329,7 +2508,7 @@ export const CALM_STUDIO_SCRIPT = `
   const btnClearChat = $('btn-chat-clear');
   if (btnClearChat) {
     btnClearChat.addEventListener('click', () => {
-      state.chatHistory = [];
+      if (activeChatSession) activeChatSession.history.length = 0;
       const list = $('chat-messages-list');
       if (list) {
         list.innerHTML =
@@ -2353,19 +2532,20 @@ export const CALM_STUDIO_SCRIPT = `
   // Chat Send
   const btnSendChat = $('btn-chat-send');
   const chatInput = $('chat-input');
+  $('chat-mode-selector').addEventListener('change', event => {
+    chatBackendSelections.set(state.workspaceDir, event.currentTarget.value);
+  });
   if (btnSendChat && chatInput) {
     btnSendChat.addEventListener('click', () => {
       const text = chatInput.value.trim();
       if (!text) return;
-      chatInput.value = '';
       sendChatMessage(text);
     });
     chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         const text = chatInput.value.trim();
         if (!text) return;
-        chatInput.value = '';
         sendChatMessage(text);
       }
     });
@@ -2373,7 +2553,10 @@ export const CALM_STUDIO_SCRIPT = `
 
   async function sendChatMessage(message, explicitIntent) {
     const list = $('chat-messages-list');
-    if (!list || state.isSendingChat || !state.activeDeckRel) return;
+    if (!list || state.isSendingChat || !state.workspaceDir) return;
+    const session = activeChatSession;
+    const workspaceConversation = creativeChat || !state.activeDeckRel;
+    const submittedText = chatInput && chatInput.value.trim() === message ? chatInput.value : null;
     state.isSendingChat = true;
     if (btnSendChat) btnSendChat.disabled = true;
     if (chatInput) chatInput.disabled = true;
@@ -2391,18 +2574,18 @@ export const CALM_STUDIO_SCRIPT = `
     aiDiv.innerHTML =
       '<div class="chat-progressive-phases">' +
       '<span class="live-dot pulse"></span>' +
-      '<span class="phase-text">🔍 正在解析当前页上下文与作品大纲…</span>' +
+      '<span class="phase-text">' + (workspaceConversation ? '正在准备创作对话…' : '正在读取当前页与作品大纲…') + '</span>' +
       '</div>';
     list.appendChild(aiDiv);
     list.scrollTop = list.scrollHeight;
 
     const phaseTimer = setTimeout(() => {
       const p = aiDiv.querySelector('.phase-text');
-      if (p) p.textContent = '正在调度创作引擎生成结构化内容…';
+      if (p) p.textContent = workspaceConversation ? '正在等待所选引擎回复…' : '正在调度创作引擎生成结构化内容…';
     }, 450);
     const phaseTimer2 = setTimeout(() => {
       const p = aiDiv.querySelector('.phase-text');
-      if (p) p.textContent = '正在编译分镜语法并精修排版…';
+      if (p && !workspaceConversation) p.textContent = '正在编译分镜语法并精修排版…';
     }, 1100);
 
     const modeSelector = $('chat-mode-selector');
@@ -2413,21 +2596,27 @@ export const CALM_STUDIO_SCRIPT = `
         method: 'POST',
         body: JSON.stringify({
           message,
+          scope: workspaceConversation ? 'creative' : undefined,
           intent: explicitIntent,
           activeSlideIndex: state.activeSlideIndex,
           workspaceDir: state.workspaceDir,
           deckRel: state.activeDeckRel,
           backend,
-          memoryRecord: $('chat-memory').value || undefined,
-          history: state.chatHistory.slice(-6),
+          memoryRecord: workspaceConversation ? undefined : $('chat-memory').value || undefined,
+          history: session.history.slice(-6),
         }),
       });
       clearTimeout(phaseTimer);
       clearTimeout(phaseTimer2);
 
-      state.chatHistory.push({ role: 'user', content: message });
-      state.chatHistory.push({ role: 'assistant', content: res.changeSummary || res.message });
-      if (state.chatHistory.length > 16) state.chatHistory = state.chatHistory.slice(-12);
+      if (!res.needsAiSetup) {
+        if (submittedText !== null) {
+          if (session === activeChatSession && chatInput.value === submittedText) chatInput.value = '';
+          else if (session.draft === submittedText) session.draft = '';
+        }
+        session.history.push({ role: 'user', content: message }, { role: 'assistant', content: res.changeSummary || res.message });
+        if (session.history.length > 16) session.history.splice(0, session.history.length - 12);
+      }
 
       // Progressive typing reveal of response text for natural responsive feel
       let baseHtml = '';
@@ -2549,6 +2738,9 @@ export const CALM_STUDIO_SCRIPT = `
       const extraDiv = document.createElement('div');
       extraDiv.innerHTML = aiExtraHtml;
       aiDiv.appendChild(extraDiv);
+      if (workspaceConversation && !res.needsAiSetup && !res.proposalId && fullText.trim()) {
+        addCreativeReplyDraftAction(extraDiv, fullText, session);
+      }
       list.scrollTop = list.scrollHeight;
 
       if (res.proposalId) showToast('改稿提案已生成');
@@ -2574,7 +2766,7 @@ export const CALM_STUDIO_SCRIPT = `
       if (btnSendChat) btnSendChat.disabled = false;
       if (chatInput) {
         chatInput.disabled = false;
-        chatInput.focus();
+        if (session === activeChatSession) chatInput.focus();
       }
     }
   }
@@ -2957,7 +3149,13 @@ export const CALM_STUDIO_SCRIPT = `
     });
   });
 
-  $('btn-confirm-new-deck').addEventListener('click', async () => {
+  const createDeckButton = $('btn-confirm-new-deck');
+  $('new-deck-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (createDeckButton.disabled) return;
+    const readyLabel = createDeckButton.textContent;
+    createDeckButton.disabled = true;
+    createDeckButton.textContent = '正在创建…';
     const chosenTitle = ($('new-deck-title').value || '').trim();
     const title = chosenTitle || '新创作分镜';
     try {
@@ -2972,6 +3170,9 @@ export const CALM_STUDIO_SCRIPT = `
       showToast('已新建作品「' + title + '」');
     } catch (err) {
       showToast('新建作品失败：' + err.message);
+    } finally {
+      createDeckButton.disabled = false;
+      createDeckButton.textContent = readyLabel;
     }
   });
 
@@ -2986,17 +3187,22 @@ export const CALM_STUDIO_SCRIPT = `
   });
 
   async function selectLibraryDeck(rel) {
+    const workspace = state.workspaceDir, epoch = workspaceEpoch;
     try {
       await apiJson('/api/workspace/deck/select', {
         method: 'POST',
-        body: JSON.stringify({ rel }),
+        body: JSON.stringify({ rel, workspaceDir: workspace }),
       });
+      if (workspace !== state.workspaceDir || epoch !== workspaceEpoch) return false;
       if (document.querySelector('#drawer-radar.open, #drawer-plugins.open')) closeAllDrawers(false);
       state.activeSlideIndex = 0;
       await refreshState(true);
+      if (workspace !== state.workspaceDir || state.activeDeckRel !== rel) return false;
       showToast('已切换作品');
+      return true;
     } catch (err) {
       showToast('切换作品失败：' + err.message);
+      return false;
     }
   }
   $('deck-list').addEventListener('click', (event) => {
@@ -3184,12 +3390,15 @@ export const CALM_STUDIO_SCRIPT = `
   }
   $('btn-create-journal').addEventListener('click', () => createNewWorkspace('tech-journal'));
   $('btn-confirm-new-workspace').addEventListener('click', () => createNewWorkspace('blank'));
-  $('btn-empty-create-note').addEventListener('click', () => {
-    openPolishTab('wiki');
-    openDrawer('drawer-polish', 'intake');
-    toggleNoteForm(true);
+  $('btn-empty-create').addEventListener('click', () => openAiLauncher({scope: 'creative'}));
+  $('btn-empty-intake').addEventListener('click', (event) => {
+    openPolishTab('intake');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('intake-content'));
   });
-  $('btn-empty-create-deck').addEventListener('click', () => $('btn-new-deck').click());
+  $('btn-empty-samples').addEventListener('click', (event) => {
+    openPolishTab('example');
+    openDrawer('drawer-polish', 'intake', event.currentTarget, $('example-draft-title'));
+  });
 
   $('btn-confirm-open-workspace').addEventListener('click', () => {
     const dir = $('open-ws-dir').value.trim();
@@ -3215,14 +3424,25 @@ export const CALM_STUDIO_SCRIPT = `
     renderAgentsPopover();
   });
   $('ai-recipe').addEventListener('change', () => {
-    const wiki = $('ai-recipe').value === 'workspace-wiki';
-    const previous = $('ai-custom-goal').value;
-    state.selectedRecipeId = wiki ? '' : $('ai-recipe').value;
-    state.aiWorkspaceGoal = wiki;
-    if (wiki || previous === wikiOrganizationGoal) $('ai-custom-goal').value = wiki ? wikiOrganizationGoal : '';
+    const choice = $('ai-recipe').value;
+    const previousScope = state.aiTaskScope;
+    state.aiTaskScope = choice === 'free-creation' ? 'creative' : choice === 'workspace-wiki' ? 'workspace' : undefined;
+    state.selectedRecipeId = state.aiTaskScope ? '' : choice;
+    if (state.aiTaskScope === 'creative') $('ai-custom-goal').value = state.creativeDraft?.value || '';
+    else if (state.aiTaskScope === 'workspace') $('ai-custom-goal').value = wikiOrganizationGoal;
+    else if (previousScope) $('ai-custom-goal').value = '';
     clearAiHandoff();
+    renderAgentsPopover();
   });
-  $('ai-custom-goal').addEventListener('input', clearAiHandoff);
+  $('ai-custom-goal').addEventListener('input', () => {
+    clearAiHandoff();
+    if (state.aiTaskScope !== 'creative' || !state.creativeDraft) return;
+    const record = state.creativeDraft;
+    record.value = $('ai-custom-goal').value || null;
+    mirrorMarkdownDraft(record);
+    clearTimeout(record.timer);
+    record.timer = setTimeout(() => flushMarkdownDraft(record), 200);
+  });
 
   $('terminal-picker-strip').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-pick-terminal]');
@@ -3274,10 +3494,15 @@ export const CALM_STUDIO_SCRIPT = `
     const host = state.agents.find(agent => agent.id === state.selectedHost);
     if (!host) return;
     const epoch = workspaceEpoch;
+    if (state.aiTaskScope === 'creative' && !$('ai-custom-goal').value.trim()) {
+      $('ai-handoff-status').textContent = '先写下你的创作想法。';
+      $('ai-custom-goal').focus();
+      return;
+    }
     const payload = {
       host: host.id, terminal: state.selectedTerminal || undefined,
       recipeId: state.selectedRecipeId || undefined, goal: $('ai-custom-goal').value.trim() || undefined,
-      scope: state.aiWorkspaceGoal ? 'workspace' : undefined, dryRun: action !== 'launch',
+      scope: state.aiTaskScope, workspaceDir: state.workspaceDir, dryRun: action !== 'launch',
     };
     clearAiHandoff();
     const version = aiHandoffVersion;
@@ -3461,7 +3686,8 @@ export const CALM_STUDIO_SCRIPT = `
   $('btn-export-pdf').addEventListener('click', () => runExport('pdf'));
   $('btn-export-pptx').addEventListener('click', () => runExport('pptx'));
   $('btn-export-mp4').addEventListener('click', () => runExport('mp4'));
-  $('btn-export-mp4-narrated').addEventListener('click', () => runExport('mp4', 'offline-fixture'));
+  $('btn-export-mp4-narrated').addEventListener('click', () => runExport('mp4', 'system'));
+  $('btn-export-wav').addEventListener('click', () => runExport('wav', 'system'));
   const btnCapCutInject = $('btn-export-capcut-inject');
   if (btnCapCutInject) {
     btnCapCutInject.addEventListener('click', () => runCapCutExport(true));
@@ -3510,28 +3736,15 @@ export const CALM_STUDIO_SCRIPT = `
     }
   });
 
-  $('btn-submit-intake').addEventListener('click', async () => {
-    const title = ($('intake-title').value || '').trim();
-    const sourceUrl = ($('intake-source-url').value || '').trim();
-    const content = ($('intake-content').value || '').trim();
-    if (!content) {
-      showToast('请先输入或粘贴素材内容');
-      return;
-    }
-    try {
-      await apiJson('/api/workspace/source/ingest', {
-        method: 'POST',
-        body: JSON.stringify({ title: title || '工作区素材', sourceUrl, content }),
-      });
-      $('intake-title').value = '';
-      $('intake-source-url').value = '';
-      $('intake-content').value = '';
-      await refreshWorkspaceAndEcosystem();
-      showToast('素材已存入 sources/ 并建立知识库索引');
-    } catch (err) {
-      showToast('采集素材失败：' + err.message);
-    }
-  });
+  ${VIDEO_JOBS_SCRIPT}
+
+  ${VIDEO_CAPTIONS_SCRIPT}
+
+  ${VIDEO_EDITOR_SCRIPT}
+
+  ${VIDEO_INTAKE_SCRIPT}
+
+  ${INTAKE_DRAFT_SCRIPT}
 
   function editMarkdownHistory(action) {
     markdownEditor.focus();
@@ -3556,7 +3769,7 @@ export const CALM_STUDIO_SCRIPT = `
       coverInput.value = '';
       if (!file) return;
       if (file.size > 10 * 1024 * 1024) {
-        showToast('请选择 10 MB 以内的 JPEG 或 PNG');
+        showToast('请选择 10 MB 以内的 JPEG、PNG 或 WebP');
         return;
       }
 
@@ -3595,47 +3808,111 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
-  const btnIntakeToDeck = $('btn-intake-to-deck');
-  if (btnIntakeToDeck) {
-    btnIntakeToDeck.addEventListener('click', async () => {
-      const title = ($('intake-title').value || '').trim();
-      const sourceUrl = ($('intake-source-url').value || '').trim();
-      const content = ($('intake-content').value || '').trim();
-      if (!title && !content && !sourceUrl) {
-        showToast('请先输入素材标题或正文内容');
+  function addCreativeReplyDraftAction(container, reply, session) {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'btn btn-sm chat-draft-action';
+    action.textContent = '用回复起稿';
+    container.appendChild(action);
+    action.addEventListener('click', () => {
+      if (workspaceTransition || session !== activeChatSession) return;
+      const material = $('intake-content');
+      if (!material.value && !$('intake-title').value && !$('intake-source-url').value) {
+        material.value = reply;
+        rememberIntakeForm();
+        openPolishTab('intake');
+        openDrawer('drawer-polish', 'intake', action, material);
         return;
       }
-      try {
-        btnIntakeToDeck.disabled = true;
-        btnIntakeToDeck.textContent = '正在生成草稿...';
-        const res = await apiJson('/api/radar/make', {
-          method: 'POST',
-          body: JSON.stringify({
-            title: title || '基于素材的分镜草稿',
-            item: {
-              title: title || '未命名素材',
-              url: sourceUrl || undefined,
-              summary: content || undefined,
-              content: content || undefined,
-              category: 'ai-tech',
-              source: '本地采集素材',
-            },
-            template: state.templateId || 'apple-bento-launch',
-          }),
-        });
-        if (res && res.deckPath) {
-          showToast('已根据素材生成幻灯片草稿：' + (res.title || title));
-          await refreshWorkspaceAndEcosystem();
-          closeAllDrawers();
-        }
-      } catch (err) {
-        showToast('生成草稿失败：' + err.message);
-      } finally {
-        btnIntakeToDeck.disabled = false;
-        btnIntakeToDeck.textContent = '生成作品草稿';
-      }
+      const form = document.createElement('form');
+      form.className = 'chat-reply-draft';
+      form.setAttribute('aria-label', '校改这段回复');
+      form.innerHTML = '<p>素材表单还有未提交内容，可在这里校改这段回复。</p>' +
+        '<label>作品标题<input class="search-input" name="title" placeholder="可选"></label>' +
+        '<label>原稿正文<textarea name="content" class="textarea-clean" rows="5" required></textarea></label>' +
+        '<button class="btn btn-sm btn-primary" type="submit">生成作品草稿</button>';
+      const content = form.elements.namedItem('content');
+      content.value = reply;
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (workspaceTransition || session !== activeChatSession || !content.value.trim()) return;
+        createIntakeDraft(form.querySelector('button'), form.elements.namedItem('title').value.trim(), [
+          { content: content.value.trim(), heading: '创作正文', label: 'AI 回复' }
+        ]);
+      });
+      action.replaceWith(form);
+      content.focus();
     });
   }
+
+  function draftCitation(source) {
+    if (!source.url) return '';
+    let link;
+    try { link = new URL(source.url); } catch { throw new Error('请填写有效的网页链接'); }
+    if (!['http:', 'https:'].includes(link.protocol)) throw new Error('来源链接需要以 http 或 https 开头');
+    return ' | cite-label: ' + source.label + ' | cite: ' + link.href.replace(/\\|/g, '%7C');
+  }
+
+  async function createIntakeDraft(button, title, sources) {
+    if (button.disabled) return;
+    const workspace = state.workspaceDir;
+    const epoch = workspaceEpoch;
+    const idleLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = '正在生成草稿…';
+    try {
+      const citations = sources.map(draftCitation);
+      const first = sources[0];
+      const draftTitle = (title || first.content.split(/\\r?\\n/)[0].slice(0, 48) || new URL(first.url).hostname).replace(/\\s+/g, ' ');
+      const template = state.deck?.frontmatter?.template || 'xhs-warm-magazine';
+      const aspect = state.deck?.frontmatter?.aspect || '3:4';
+      const coverCite = sources.length === 1 ? citations[0] : '';
+      const markdown = ['---', 'title: ' + JSON.stringify(draftTitle), 'template: ' + JSON.stringify(template),
+        'aspect: ' + JSON.stringify(aspect), 'locale: zh-CN', '---', '',
+        '<!-- scene: cover | layout: cover' + coverCite + ' -->', '# ' + draftTitle];
+      sources.forEach((source, index) => {
+        if (source.content) markdown.push('', '---', '',
+          '<!-- scene: material-' + (index + 1) + ' | layout: bullets' + citations[index] + ' -->',
+          '# ' + source.heading, '', source.content);
+      });
+      if (state.editorDraft) await flushMarkdownDraft(state.editorDraft);
+      const result = await apiJson('/api/workspace/deck/import', {
+        method: 'POST', body: JSON.stringify({ workspaceDir: workspace, markdown: markdown.join('\\n') }),
+      });
+      if (workspaceEpoch !== epoch || workspace !== state.workspaceDir) return;
+      if (result.neededPhotos) throw new Error('这份素材含本地配图，请用「导入原稿」选择原稿和配图文件夹。');
+      if (!result.active) return;
+      state.activeSlideIndex = 0;
+      await refreshState(true);
+      await refreshWorkspaceAndEcosystem();
+      if (workspaceEpoch !== epoch) return;
+      closeAllDrawers(false);
+      setActiveLoopStep('stage');
+      showToast('已根据素材生成草稿：' + result.title);
+    } catch (err) {
+      showToast('生成草稿失败：' + err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = idleLabel;
+    }
+  }
+
+  $('btn-intake-to-deck').addEventListener('click', (event) => {
+    const title = $('intake-title').value.trim();
+    const url = $('intake-source-url').value.trim();
+    const content = $('intake-content').value.trim();
+    if (!title && !content && !url) { showToast('请先输入素材标题或正文内容'); return; }
+    createIntakeDraft(event.currentTarget, title, [{url, content, heading: '素材摘录', label: '原始来源'}]);
+  });
+  $('polish-panel-example').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sources = Array.from(event.currentTarget.querySelectorAll('[data-example-source]'), item => {
+      const link = item.querySelector('a');
+      return {heading: item.querySelector('h4').textContent, content: item.querySelector('p').textContent,
+        url: link.href, label: link.textContent};
+    });
+    createIntakeDraft($('btn-example-draft'), $('example-draft-title').value.trim(), sources);
+  });
 
   const saveSourceButton = $('btn-save-source');
   saveSourceButton.addEventListener('click', () => saveEditorSource(true));

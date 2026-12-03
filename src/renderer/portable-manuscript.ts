@@ -1,12 +1,8 @@
 import type { DeckDocument, DeckSlide } from '../schema/types.js';
 import { getDeckSlideSourceRanges } from './deck-parser.js';
-import { readSlideImage } from './cover-image.js';
+import { readSlideImage, relativePhotoPath } from './cover-image.js';
 
-export function relativePhotoPath(url: string) {
-  const rel = url.replace(/^\.\//, '');
-  if (!/\.(?:png|jpe?g)$/i.test(rel) || /[:\\?#]/.test(rel) || rel.split('/').some(part => !part || part === '..' || part === '.')) return undefined;
-  return rel;
-}
+export { relativePhotoPath } from './cover-image.js';
 
 /** Preserve comments, code and authored formatting. Only replace each slide's actual image destination. */
 export async function portableManuscript(

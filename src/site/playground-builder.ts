@@ -745,7 +745,7 @@ export async function buildWebPlaygroundHtml(
   const works = recentNews(featuredWorks, options.asOf).map((work) => ({
     sampleKey: work.key,
     title: work.title,
-    thumbnail: work.thumbnailUrl,
+    thumbnail: work.cardArtUrl ?? work.thumbnailUrl,
     meta: work.news.publishedAt.slice(5).replace('-', '.') + ' · ' + (work.format === 'cards' ? '图文' : '演示') + ' · ' + work.pages + ' 页',
     expiresAt: newsExpiresAt(work.news),
   }));
@@ -2575,7 +2575,7 @@ export async function buildWebPlaygroundHtml(
       const fragment = document.createElement('template');
       fragment.innerHTML = markup;
       const section = fragment.content.firstElementChild;
-      composePhotoEssayPage(section, slide.image?.url, slide.image?.alt, slide.imagePlacement);
+      composePhotoEssayPage(section, slide.image?.url, slide.image?.alt, slide.imagePlacement, aspect);
       return section.outerHTML;
     }
 

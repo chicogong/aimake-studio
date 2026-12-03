@@ -35,7 +35,7 @@ export interface SpeechResult {
 
 export const OFFLINE_TONE_GENERATOR = 'aimake.deterministic-tone.v1' as const;
 
-export interface SpeechProviderProvenance {
+interface FixtureProvenance {
   kind: 'offline-fixture';
   generator: typeof OFFLINE_TONE_GENERATOR;
   license: 'CC0-1.0';
@@ -45,6 +45,13 @@ export interface SpeechProviderProvenance {
     status: 'no-provider-call';
   };
 }
+
+export type SpeechProviderProvenance = FixtureProvenance | {
+  kind: 'system-voice';
+  generator: 'macos-say';
+  voice: string;
+  locale: string;
+};
 
 export interface SpeechProvider {
   readonly providerId: string;
