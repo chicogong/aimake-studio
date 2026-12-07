@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parser.js';
+import { referencedPhotos } from '../renderer/cover-image.js';
 import { listTemplates } from '../renderer/html-compiler.js';
 import type { AspectRatio, DeckDocument, SupportedLocale } from '../schema/types.js';
 import { rememberDeckName } from './deck-output-name.js';
@@ -759,6 +760,7 @@ async function scanDirectoryFiles(
             item.locale = parsed.frontmatter.locale;
             item.aspect = parsed.frontmatter.aspect;
             item.slideCount = parsed.slides.length;
+            item.photoPaths = referencedPhotos(parsed);
           } catch {
             item.title = path.basename(entry.name, '.deck.md');
           }

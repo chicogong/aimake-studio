@@ -7,7 +7,7 @@ export async function writeOfflineReader(
   file: string, deck: DeckDocument, markdown: string, filename: string
 ): Promise<void> {
   const [{ html }, editable] = await Promise.all([
-    compileDeckToHtml(deck, { standaloneReader: true }),
+    compileDeckToHtml(deck, { standaloneReader: true, requireLocalImages: true }),
     portableManuscript(deck, markdown),
   ]);
   // A native download works from file:// offline. Base64 keeps literal Markdown out of HTML and scripts.

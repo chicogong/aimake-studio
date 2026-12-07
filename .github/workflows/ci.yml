@@ -28,6 +28,12 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
+      - name: Install FFmpeg and ffprobe for media tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

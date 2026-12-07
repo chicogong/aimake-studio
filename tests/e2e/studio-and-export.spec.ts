@@ -254,6 +254,7 @@ test('touch navigation can open plugins directly from the library and returns fo
     await page.goto(studio.url);
     const rail = page.getByRole('button', { name: '切换工作区栏' });
     await rail.click();
+    await expect(page.locator('#btn-sidebar-radar')).toBeFocused();
     await page.locator('[data-loop-step="intake"]').click();
     await expect(page.locator('#drawer-polish')).toBeVisible();
     await rail.click();

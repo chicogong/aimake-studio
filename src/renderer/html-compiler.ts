@@ -26,7 +26,7 @@ import type {
 import { readerCss, readerScript, readerViewport } from './html-reader.js';
 import { readerCitation, readerCitationElement } from './reader-citation.js';
 import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essay.js';
-import { readCoverImage, readSlideImage } from './cover-image.js';
+import { usesCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
 
@@ -116,6 +116,7 @@ export async function loadTemplateBundle(
 export interface CompileHtmlOptions {
   editable?: boolean;
   standaloneReader?: boolean;
+  requireLocalImages?: boolean;
   singleSlideIndex?: number;
   customTemplatesDir?: string;
 }
@@ -248,11 +249,14 @@ export async function compileDeckToHtml(
     if (s.grid && s.grid.length > 0) {
       gridHtmlMap[idx] = renderGridHtml(s.grid);
     }
-    const cover = await readCoverImage(doc, s);
-    if (cover) coverImages[idx] = cover;
-    else if (s.imageUrl) {
+    if (s.imageUrl) {
       const photo = await readSlideImage(doc, s);
-      if (photo) figureImages[idx] = photo;
+      if (photo) {
+        (usesCoverImage(doc, s) ? coverImages : figureImages)[idx] = photo;
+      } else if (options.requireLocalImages && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(s.imageUrl)) {
+        throw new Error('第 ' + (idx + 1) + ' 页无法读取配图「' + s.imageUrl +
+          '」。请在原稿目录中确认文件或修改图片引用，再导出 HTML。支持 JPEG、PNG 和 WebP。');
+      }
     }
   }));
 
@@ -560,7 +564,7 @@ export async function compileDeckToHtml(
       const reference = enh.citations[targetIdx];
       if (source && reference) source.replaceChildren(readerCitationElement(reference));
       ${photoEssay ? `
-      composePhotoEssayPage(slideEl, enh.figureImages[targetIdx], slide.imagePrompt, slide.imagePlacement);
+      composePhotoEssayPage(slideEl, enh.figureImages[targetIdx], slide.imagePrompt, slide.imagePlacement, window.__AIMAKE_PAYLOAD__.deck.frontmatter.aspect);
       ` : `
       if (enh.figureImages[targetIdx]) {
         const figure = document.createElement('figure');

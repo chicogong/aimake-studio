@@ -139,3 +139,32 @@ test('a creator can use all three note templates and index their own evidence wi
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('a work citation opens its own source line or the public page', async ({ page }) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-citation-drawer-'));
+  await initWorkspace(root, { starter: 'blank', registerRecent: false });
+  const folder = path.join(root, 'decks', 'issue');
+  await fs.mkdir(path.join(folder, 'sources'), { recursive: true });
+  await fs.writeFile(path.join(folder, 'sources', 'notes.md'), '# 现场笔记\n货船抵达。\n第三行。\n');
+  const deck = path.join(folder, 'story.deck.md');
+  await fs.writeFile(deck, [
+    '---', 'title: 本期记录', '---', '<!-- scene: field | cite: decks/issue/sources/notes.md#L2-L3 -->', '# 现场',
+    '---', '<!-- scene: web | cite: https://example.org/journal -->', '# 期刊',
+    '---', '<!-- scene: missing | cite: sources/missing.md#L3 -->', '# 缺失资料',
+  ].join('\n'));
+  const studio = await startStudioServer({ workspaceDir: root, deckPath: deck, registryPath: path.join(root, 'recent.json') });
+  try {
+    await page.goto(studio.url);
+    await page.locator('#btn-toggle-context-drawer').click();
+    const cards = page.locator('#drawer-wiki-list .context-card');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(1).getByRole('link', { name: '打开来源网页' })).toHaveAttribute('href', 'https://example.org/journal');
+    await expect(cards.nth(2).locator('button, a')).toHaveCount(0);
+    await cards.first().getByRole('button', { name: '查看原文' }).click();
+    await expect(page.locator('#source-reader-path')).toHaveText('decks/issue/sources/notes.md');
+    await expect(page.locator('#source-citation-excerpt')).toHaveText('原文第 2 行 · 货船抵达。');
+  } finally {
+    await studio.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

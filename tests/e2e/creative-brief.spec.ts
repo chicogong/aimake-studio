@@ -1,0 +1,66 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { startStudioServer } from '../../src/studio/studio-server.js';
+import { initWorkspace } from '../../src/workspace/index.js';
+
+test('a free creative brief follows its workspace and reaches the chosen AI tool verbatim', async ({ page }) => {
+  const tmp = await fs.mkdtemp(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'aimake-brief-'));
+  const registryPath = path.join(tmp, 'recent.json');
+  const first = path.join(tmp, 'A'), second = path.join(tmp, 'B');
+  await initWorkspace(first, { name: '工作区甲', starter: 'blank', registryPath });
+  await initWorkspace(second, { name: '工作区乙', starter: 'blank', registryPath });
+  let studio = await startStudioServer({ workspaceDir: first, deckPath: first, registryPath });
+  const entry = page.getByRole('button', { name: '自由创作', exact: true });
+  const idea = page.getByRole('textbox', { name: '创作想法' });
+  const text = '把城市的声音做成一张可探索的地图。\n让观众自己决定先去哪里。';
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: studio.url });
+    await page.goto(studio.url);
+    await entry.click();
+    await expect(idea).toBeFocused();
+    await page.getByRole('button', { name: '复制任务', exact: true }).click();
+    await expect(page.locator('#ai-handoff-status')).toHaveText('先写下你的创作想法。');
+    await idea.fill(text);
+    await page.keyboard.press('Escape');
+    await expect(entry).toBeFocused();
+    await entry.press('Enter');
+    await expect(idea).toHaveValue(text);
+    await page.getByLabel('本地 AI 工具').selectOption('codex');
+    const response = page.waitForResponse(r => r.url().endsWith('/api/workspace/agents/launch'));
+    await page.getByRole('button', { name: '复制任务', exact: true }).click();
+    const handoff = await (await response).json();
+    expect(handoff).toMatchObject({ launched: false, info: { host: 'codex', workspaceDir: first } });
+    expect(handoff.starterPrompt).toContain(first);
+    expect(handoff.starterPrompt).toContain('assets/');
+    expect(handoff.starterPrompt.endsWith(text)).toBeTruthy();
+    expect(handoff.starterPrompt).not.toMatch(/\.deck\.md|等我选定/);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(handoff.starterPrompt);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '打开更多工作区' }).click();
+    await page.locator('#recent-workspace-list [data-switch-workspace]').filter({ hasText: '工作区乙' }).click();
+    await expect(page.locator('#workspace-tabs-list [aria-selected=true]')).toHaveText('工作区乙');
+    await entry.click();
+    await expect(idea).toHaveValue('');
+    await idea.fill('第二个工作区的独立想法');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '打开更多工作区' }).click();
+    await page.locator('#opened-workspace-list [data-switch-workspace]').filter({ hasText: '工作区甲' }).click();
+    await expect(page.locator('#workspace-tabs-list [aria-selected=true]')).toHaveText('工作区甲');
+    await entry.click();
+    await expect(idea).toHaveValue(text);
+    await expect.poll(async () => (await (await page.request.get(studio.url + '/api/state')).json()).creativeDraft?.value).toBe(text);
+    await studio.close();
+    studio = await startStudioServer({ workspaceDir: first, deckPath: first, registryPath });
+    await page.goto(studio.url);
+    await entry.click();
+    await expect(idea).toHaveValue(text);
+    expect((await fs.readdir(path.join(first, 'decks')))).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  } finally {
+    await studio.close();
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+});
