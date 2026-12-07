@@ -1,6 +1,6 @@
 ---
 name: aimake-workspace-pilot
-description: End-to-end closed-loop creator pipeline router for Aimake 2.0 workspaces. Use whenever the user asks to create Xiaohongshu carousels, WeChat articles, executive PPTX decks, LinkedIn PDFs, Japanese Zukai, Korean Card News, or short-form videos from workspace materials, or wants to know what step comes next in this workspace.
+description: End-to-end closed-loop creator pipeline router for Aimake 2.0 workspaces. Use whenever the user asks to create Xiaohongshu carousels, WeChat articles, executive PPTX decks, LinkedIn PDFs, Japanese Zukai, Korean Card News, or short-form videos from workspace materials, wants to create an original work in a form of their choosing, or wants to know what step comes next in this workspace.
 ---
 
 # Aimake Workspace Pilot — Closed-Loop Router
@@ -23,7 +23,7 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
   - Directory listing of `sources/`, `wiki/`, `briefs/`, `decks/`, `exports/`
 - **Output**:
   - Clear status announcement showing the current pipeline stage (`aimake pipeline`)
-  - Routed execution across skills `1 -> 6` without skipping mandatory gates
+  - An editable work in the format that serves the creator’s brief, with its preview and source material.
 
 ## Workflow Steps
 
@@ -31,6 +31,9 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
    - Check `.aimake/workspace.json` and `.aimake/brand-kit.json` if present.
    - Scan `sources/`, `wiki/index.md`, `briefs/`, `decks/`, `exports/`, and recent issue records via `aimake_creative_memory`.
    - Tell the user in 2-3 crisp lines what artifacts already exist and which step you are starting from.
+
+   - For an open creative brief, preserve the creator's original request and choose the steps and output format it actually needs. A playable story, a corrected video interview, a single illustration and a sourced carousel can start at different points.
+   - Imported video is in `raw/video/`. In a running Studio, `aimake_workspace_status` lists rough-cut project IDs. Use `aimake_video_project` to read a saved version, and `aimake_video_save_version` to return a separate editable candidate with a new ID. Clip times and caption times refer to the original recording in milliseconds. Review the preview and keep the original project available.
 
 2. **Route Across the 4-Stage Creative Flywheel Skills**:
    | Flywheel Stage | Workspace Signal | Route To Skill | Required Artifact |
@@ -49,7 +52,7 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
 
 ## Verification Gate
 
-Before concluding any routed task, verify:
+For a slide or publication workflow, verify the applicable items below. For other formats, open the output in its intended reader or player and check that the editable source can be reopened.
 - [ ] Every factual claim in `decks/` traces back to `sources/` or `wiki/` via `cite:` coordinates (or was explicitly provided by the user).
 - [ ] `briefs/<slug>.brief.md` exists before writing a brand-new multi-slide deck.
 - [ ] `decks/<slug>.deck.md` passed `aimake-humanizer` (zero robotic clichés, zero visual text overflow).

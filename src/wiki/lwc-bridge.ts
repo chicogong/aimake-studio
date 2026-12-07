@@ -890,7 +890,7 @@ export async function getVaultGovernanceStatus(vaultDir: string): Promise<VaultG
   };
 }
 
-function parseSlideCitationString(rawCite: string): { target: string; anchor?: string } {
+export function parseSlideCitationString(rawCite: string): { target: string; anchor?: string } {
   let cleaned = rawCite.trim();
   const wikiMatch = cleaned.match(/^\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|[^\]]+)?\]\]$/);
   if (wikiMatch) {

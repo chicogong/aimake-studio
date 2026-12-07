@@ -194,6 +194,7 @@ export interface WorkspaceFileEntry {
   locale?: SupportedLocale;
   aspect?: AspectRatio;
   slideCount?: number;
+  photoPaths?: string[];
   format?: string;
 }
 
@@ -244,6 +245,7 @@ export interface AgentConfigureResult {
 }
 
 export interface LaunchAgentOptions {
+  scope?: 'creative' | 'workspace' | 'video';
   terminal?: TerminalAppId;
   recipeId?: string;
   goal?: string;

@@ -97,3 +97,48 @@ test('a workspace without pictures explains where local images belong', async ({
     await expect(page.locator('#workspace-image-picker')).toBeDisabled();
   } finally { await studio.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('indexes photos referenced beside a manuscript, credits the owner, and reuses a nested WebP on another deck', async ({ page }) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-manuscript-photos-'));
+  const registryPath = path.join(root, 'recent.json');
+  await initWorkspace(root, { starter: 'blank', registryPath });
+  const first = path.join(root, 'decks', '听歌');
+  const second = path.join(root, 'decks', '夜行');
+  await fs.mkdir(first);
+  await fs.mkdir(path.join(second, '配图'), { recursive: true });
+  const target = path.join(first, '音乐.deck.md');
+  const source = path.join(second, '星空.deck.md');
+  const original = '# 音乐\n\n![同目录配图](./磁带.jpg)\n';
+  const donor = '---\ntitle: 星空\n---\n\n# 星空\n\n![星空封面](./配图/星空.webp)\n';
+  await fs.writeFile(target, original);
+  await fs.writeFile(source, donor);
+  await fs.copyFile(path.resolve('examples/open-bench/assets/workbench.jpg'), path.join(first, '磁带.jpg'));
+  const photo = await fs.readFile(path.resolve('assets/brand/showcase/cygnus-xl.webp'));
+  await fs.writeFile(path.join(second, '配图', '星空.webp'), photo);
+  await fs.writeFile(path.join(second, '配图', '未引用.webp'), photo);
+  const studio = await startStudioServer({ workspaceDir: root, deckPath: target, registryPath });
+  try {
+    await page.goto(studio.url);
+    const images = page.locator('#source-list [data-workspace-image]');
+    await expect(images).toHaveCount(2);
+    await images.filter({ hasText: '星空' }).click();
+    const panel = page.locator('#polish-panel-images');
+    await expect(panel).toContainText('引用原稿：星空');
+    await expect.poll(() => panel.getByRole('img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await panel.getByRole('button', { name: '用于封面' }).click();
+    await expect.poll(() => fs.readFile(target, 'utf8')).toMatch(/\.\/assets\/cover-[a-f0-9]{24}\.webp/);
+    expect(await fs.readFile(source, 'utf8')).toBe(donor);
+    const unlisted = new URLSearchParams({ workspace: root, rel: 'decks/夜行/配图/未引用.webp', owner: 'decks/夜行/星空.deck.md' });
+    expect((await page.request.get(studio.url + '/api/workspace/image?' + unlisted)).status()).toBe(404);
+
+    const result = await page.request.post(studio.url + '/api/export', { data: {
+      workspaceDir: root, deckRel: 'decks/听歌/音乐.deck.md', format: 'html',
+    } });
+    expect(result.ok()).toBe(true);
+    const exported = await result.json();
+    expect(await fs.readFile(exported.artifacts[0], 'utf8')).toContain('data:image/webp;base64,' + photo.toString('base64'));
+  } finally {
+    await studio.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
