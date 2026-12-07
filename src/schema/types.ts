@@ -92,7 +92,10 @@ export interface DeckSlide {
   };
   comparison?: ComparisonBlock;
   table?: ParsedGfmTable;
+  /** The last chart, retained for callers using the original single-chart field. */
   chart?: ChartBlock;
+  /** All chart blocks in source order when a slide contains multiple charts. */
+  charts?: ChartBlock[];
   steps?: StepItem[];
   timeline?: TimelineItem[];
   grid?: GridItem[];

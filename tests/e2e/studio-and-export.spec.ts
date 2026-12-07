@@ -4,13 +4,60 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test, expect } from '@playwright/test';
-import { parseDeckMarkdown } from '../../src/renderer/deck-parser.js';
+import { parseDeckMarkdown, serializeDeckMarkdown } from '../../src/renderer/deck-parser.js';
+import { compileDeckToHtml } from '../../src/renderer/html-compiler.js';
 import { ingestSource } from '../../src/wiki/wiki-engine.js';
 import { exportDeckBundle } from '../../src/renderer/exporter-media.js';
 import { startStudioServer } from '../../src/studio/studio-server.js';
 import { initWorkspace, registerRecentWorkspace } from '../../src/workspace/workspace-manager.js';
 
 const execFileAsync = promisify(execFile);
+
+test('renders every chart on one slide after saving the manuscript', async ({ page }) => {
+  const manuscript = [
+    '---',
+    'title: Multiple charts',
+    'template: ppt-consulting-matrix',
+    'aspect: 16:9',
+    '---',
+    '',
+    '# Quarterly review',
+    '',
+    '```chart {type: line, title: "Monthly Throughput"}',
+    '- January: 40',
+    '- February: 55',
+    '```',
+    '',
+    '```chart {type: radar, title: "Capability Radar"}',
+    '- Layout: 80',
+    '- Charts: 70',
+    '- Export: 90',
+    '```',
+    '',
+    '```chart {type: pie, title: "Share of Channels"}',
+    '- WeChat: 35',
+    '- Zhihu: 25',
+    '- Slides: 40',
+    '```',
+  ].join('\n');
+  const saved = serializeDeckMarkdown(parseDeckMarkdown(manuscript));
+  const { html } = await compileDeckToHtml(parseDeckMarkdown(saved));
+  await page.setContent(html);
+
+  const slide = page.locator('.aimake-slide').first();
+  const charts = slide.locator('.aimake-chart-svg');
+  await expect(charts).toHaveCount(3);
+  for (const [index, title] of ['Monthly Throughput', 'Capability Radar', 'Share of Channels'].entries()) {
+    await expect(charts.nth(index).getByText(title, { exact: true })).toBeVisible();
+  }
+
+  const content = await slide.locator('.content-zone').boundingBox();
+  for (const chart of await charts.all()) {
+    const box = await chart.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(content!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y + content!.height + 1);
+  }
+});
 
 test('the radar has its own news list, filters, source links and one-click draft', async ({ page }) => {
   const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-radar-view-'));
