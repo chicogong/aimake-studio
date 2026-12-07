@@ -318,7 +318,7 @@ function parseSingleSlide(rawChunk: string, index: number, total: number): DeckS
   let comparison: ComparisonBlock | undefined;
   let code: DeckSlide['code'];
   let diagram: DeckSlide['diagram'];
-  let chart: ChartBlock | undefined;
+  const charts: ChartBlock[] = [];
   let steps: StepItem[] | undefined;
   let timeline: TimelineItem[] | undefined;
   let grid: GridItem[] | undefined;
@@ -334,7 +334,8 @@ function parseSingleSlide(rawChunk: string, index: number, total: number): DeckS
       return '';
     }
     if (normalizedLang === 'chart') {
-      chart = parseChartFence(inner, focus);
+      const chart = parseChartFence(inner, focus);
+      if (chart) charts.push(chart);
       return '';
     }
     if (normalizedLang === 'steps' || normalizedLang === 'step') {
@@ -434,6 +435,7 @@ function parseSingleSlide(rawChunk: string, index: number, total: number): DeckS
     title = subtitle || bodyParagraphs.shift() || `Slide ${index + 1}`;
   }
 
+  const chart = charts.at(-1);
   const partial: Partial<DeckSlide> = {
     metrics,
     code,
@@ -484,6 +486,7 @@ function parseSingleSlide(rawChunk: string, index: number, total: number): DeckS
     comparison,
     table,
     chart,
+    ...(charts.length > 1 ? { charts } : {}),
     steps,
     timeline,
     grid,
@@ -577,10 +580,11 @@ export function serializeDeckMarkdown(doc: DeckDocument): string {
       const mLines = s.metrics.map((m) => `- ${m.label}: ${m.value}${m.delta ? ` (${m.delta})` : ''}`);
       parts.push(['```metric', ...mLines, '```'].join('\n'));
     }
-    if (s.chart) {
-      const typeOpt = `type: ${s.chart.type}`;
-      const titleOpt = s.chart.title ? `, title: "${s.chart.title}"` : '';
-      const cLines = s.chart.data.map((d) => `- ${d.label}: ${d.value}`);
+    const charts = s.charts ?? (s.chart ? [s.chart] : []);
+    for (const chart of charts) {
+      const typeOpt = `type: ${chart.type}`;
+      const titleOpt = chart.title ? `, title: "${chart.title}"` : '';
+      const cLines = chart.data.map((d) => `- ${d.label}: ${d.value}`);
       parts.push([`\`\`\`chart {${typeOpt}${titleOpt}}`, ...cLines, '```'].join('\n'));
     }
     if (s.table) {
