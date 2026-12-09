@@ -495,6 +495,22 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       }
       const enHtml = await fs.readFile(path.join(tmpSite, 'en', 'index.html'), 'utf8');
       expect(enHtml).toContain('Try this sample');
+      expect(enHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(enHtml).toContain('<meta name="twitter:title" content="Aimake Studio · Local-First Markdown to PPTX, Social Cards &amp; Short Video" />');
+      expect(enHtml).toContain('/_vercel/insights/script.js');
+      expect(enHtml).toContain('"@type":"Organization"');
+      expect(enHtml).toContain('"@type":"SoftwareSourceCode"');
+      expect(enHtml).toContain('#organization');
+      expect(rootHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(rootHtml).toContain('<meta name="twitter:description"');
+      expect(rootHtml).toContain('/_vercel/insights/script.js');
+      expect(rootHtml).toContain('"@type":"Organization"');
+
+      const llmsTxt = await fs.readFile(path.join(tmpSite, 'llms.txt'), 'utf8');
+      expect(llmsTxt).toContain('# Aimake Studio (aimake.cc)');
+      expect(llmsTxt).toContain('sitemap.xml');
+      const indexNowTxt = await fs.readFile(path.join(tmpSite, '8d470adea45f876b543ff67d291aa27f.txt'), 'utf8');
+      expect(indexNowTxt).toBe('8d470adea45f876b543ff67d291aa27f');
 
       const playgroundHtml = await fs.readFile(path.join(tmpSite, 'playground', 'index.html'), 'utf8');
       expect(playgroundHtml).toContain('Aimake 爱创工坊');
@@ -504,6 +520,8 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
         'utf8'
       );
       expect(jaZukai).toContain('構造化「図解」ブループリント');
+      expect(jaZukai).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(jaZukai).toContain('/_vercel/insights/script.js');
     } finally {
       await fs.rm(tmpSite, { recursive: true, force: true });
     }
