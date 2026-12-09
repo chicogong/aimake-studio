@@ -2877,6 +2877,45 @@ function renderLandingHtml(
   <meta property="og:url" content="${canonicalUrl}" />
   <meta property="og:site_name" content="Aimake" />
   <meta property="og:type" content="website" />
+  <script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Aimake Studio',
+        url: 'https://aimake.cc/',
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'macOS, Web',
+        softwareVersion: '2.1.2',
+        license: 'https://opensource.org/licenses/MIT',
+        codeRepository: 'https://github.com/chicogong/aimake-studio',
+        description: copy.heroSub.join(' '),
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: { '@id': 'https://chico.aimake.cc/#person' },
+      },
+      {
+        '@type': 'Person',
+        '@id': 'https://chico.aimake.cc/#person',
+        name: 'Chico Gong',
+        alternateName: 'chicogong',
+        url: 'https://chico.aimake.cc/',
+        sameAs: [
+          'https://github.com/chicogong',
+          'https://blog.aimake.cc/',
+          'https://products.aimake.cc/',
+          'https://books.aimake.cc/',
+        ],
+      },
+      {
+        '@type': 'WebSite',
+        name: 'Aimake Studio',
+        url: canonicalUrl,
+        inLanguage: copy.htmlLang,
+        description: copy.heroSub.join(' '),
+        publisher: { '@id': 'https://chico.aimake.cc/#person' },
+      },
+    ],
+  }).replace(/</g, '\\u003c')}</script>
   <style>${sharedSiteCss()}</style>
 </head>
 <body class="is-loading">
@@ -3457,6 +3496,35 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
     'User-agent: *\nAllow: /\nSitemap: https://aimake.cc/sitemap.xml\n',
     'utf8'
   );
+  const llmsTxt = [
+    '# Aimake Studio (aimake.cc)',
+    '',
+    '> MIT-licensed, local-first multimodal creative studio & LLM Wiki workspace by Chico Gong.',
+    '> Author one plain-Markdown storyboard (.deck.md) and compile natively to 3x social cards (PNG), 100% inline WeChat HTML, vector PDF, editable OOXML PPTX, and 60fps narrated MP4.',
+    '',
+    '## Core Entrypoints',
+    '- Homepage (ZH): https://aimake.cc/zh/',
+    '- Homepage (EN): https://aimake.cc/en/',
+    '- Homepage (JA): https://aimake.cc/ja/',
+    '- Homepage (KO): https://aimake.cc/ko/',
+    '- Web Playground (Zero-install): https://aimake.cc/playground/',
+    '- Sitemap: https://aimake.cc/sitemap.xml',
+    '- Radar JSON API: https://aimake.cc/api/radar.json',
+    '',
+    '## Open Source & Desktop',
+    `- Built-in Marketplace: ${templates.length} parametric design templates & ${packs.length} versioned industry packs`,
+    '- GitHub Repository (MIT): https://github.com/chicogong/aimake-studio',
+    '- macOS Preview Releases: https://github.com/chicogong/aimake-studio/releases/latest',
+    '- Agent Protocols: CLI (--json), MCP (stdio), and experimental ACP',
+    '',
+    '## Author & Ecosystem',
+    '- Author: Chico Gong (https://chico.aimake.cc/)',
+    '- Engineering Blog: https://blog.aimake.cc/',
+    '- Products Hub: https://products.aimake.cc/',
+    '- Open-Source Book (Illustrated Agent Systems): https://books.aimake.cc/',
+    '',
+  ].join('\n');
+  await fs.writeFile(path.join(outDir, 'llms.txt'), llmsTxt, 'utf8');
   await fs.writeFile(
     path.join(outDir, 'vercel.json'),
     JSON.stringify(
