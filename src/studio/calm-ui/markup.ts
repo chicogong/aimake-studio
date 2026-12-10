@@ -1,5 +1,6 @@
 import { MARKET_RESOURCES_MARKUP } from './market-resources.js';
 import { WORKSPACE_IMAGES_MARKUP } from './workspace-images.js';
+import { WORKBENCH_PANELS_MARKUP, WORKBENCH_TABS_MARKUP } from './workbench.js';
 import { lucideIcon } from './icons.js';
 
 export const CALM_STUDIO_MARKUP = `
@@ -21,6 +22,9 @@ export const CALM_STUDIO_MARKUP = `
     </nav>
 
     <div class="topbar-right">
+      <button class="btn btn-ghost" id="btn-open-workbench" aria-label="终端与 ACP 工作台" title="在页面右侧打开内嵌终端与 ACP 协议工作台 (⌘\`)">
+        ${lucideIcon('terminal')}<span>终端 / ACP</span>
+      </button>
       <button class="btn btn-ghost" id="btn-open-ai" aria-label="AI 协作" aria-controls="popover-ai" aria-expanded="false" title="选择本地 AI 工具或打开对话 (⌘J)">
         ${lucideIcon('workflow')}<span>AI 协作</span>
       </button>
@@ -527,27 +531,28 @@ export const CALM_STUDIO_MARKUP = `
 
     </main>
 
-    <!-- Right Collapsible AI Chat Co-Pilot Drawer ("1+1" Real AI + CLI) -->
-    <aside class="chat-panel collapsed" id="chat-panel" aria-label="分镜助手与改稿面板">
+    <!-- Right Collapsible Docked Workbench (Terminal / ACP / Chat) -->
+    <aside class="chat-panel collapsed" id="chat-panel" aria-label="工作台与分镜助手">
+      <div class="workbench-resize-handle" id="workbench-resize-handle" title="拖拽调整右侧工作台宽度" aria-hidden="true"></div>
       <div class="chat-panel-head">
         <div class="chat-title-group">
-          ${lucideIcon('pencil', 'ic ic-sm')}
-          <span class="chat-title-text">分镜助手</span>
-          <span class="chat-slide-badge" id="chat-active-slide-badge">当前页 01</span>
+          <span class="chat-title-text wb-sr-only">分镜助手</span>
+          ${WORKBENCH_TABS_MARKUP}
         </div>
-        <div style="display:flex;align-items:center;gap:4px;">
+        <div class="wb-head-actions">
+          <span class="chat-slide-badge" id="chat-active-slide-badge" title="当前画布页码">01</span>
           <button class="icon-btn" id="btn-chat-settings" title="模型 API 与本机 CLI 设置" aria-label="模型设置">
             ${lucideIcon('settings', 'ic ic-sm')}
           </button>
           <button class="icon-btn" id="btn-chat-clear" title="清空对话历史" aria-label="清空对话">
             ${lucideIcon('trash', 'ic ic-sm')}
           </button>
-          <button class="icon-btn" id="btn-close-chat" title="收起对话面板 (⌘J)" aria-label="收起面板">
+          <button class="icon-btn" id="btn-close-chat" title="收起右侧工作台 (⌘J)" aria-label="收起面板">
             ${lucideIcon('x', 'ic ic-sm')}
           </button>
         </div>
       </div>
-
+      <div class="wb-pane" data-wb-pane="chat">
       <!-- Quick Action Pills Strip (wrapped cleanly with Lucide icons, never clipped) -->
       <div class="chat-pills-strip" id="chat-quick-pills">
         <button class="chat-action-chip" data-chat-intent="extract_quote">${lucideIcon('quote', 'ic ic-sm')} 提炼金句卡片</button>
@@ -574,20 +579,26 @@ export const CALM_STUDIO_MARKUP = `
       <!-- Input Area with Engine Selector -->
       <div class="chat-input-area">
         <label id="chat-memory-label" hidden>参考往期作品
-          <select id="chat-memory" class="chat-mode-select"><option value="">仅使用当前稿</option></select>
+          <select id="chat-memory" class="chat-memory-select"><option value="">仅使用当前稿</option></select>
         </label>
-        <textarea class="chat-input-textarea" id="chat-input" placeholder="输入创作指令（例如：把这页改成三栏对比 / 翻译成英文 / 根据需求新增一页）…" rows="2"></textarea>
-        <div class="chat-input-controls">
-          <select class="chat-mode-select" id="chat-mode-selector" title="选择 AI 执行引擎">
-            <option value="auto">自动选择（API / 本机 CLI）</option>
-            <option value="offline">离线快捷工具（去AI味 / 骨架）</option>
-          </select>
-          <button class="btn btn-primary btn-sm" id="btn-chat-send">
-            <span>发送</span>
-            ${lucideIcon('send', 'ic ic-sm')}
-          </button>
+        <div class="wb-composer-card chat-composer-card">
+          <textarea class="chat-input-textarea" id="chat-input" placeholder="输入创作指令（例如：把这页改成三栏对比 / 翻译成英文 / 根据需求新增一页）…" rows="2"></textarea>
+          <div class="chat-input-controls">
+            <div class="wb-agent-pill chat-mode-pill" title="选择 AI 执行引擎">
+              <select class="chat-mode-select" id="chat-mode-selector" aria-label="选择 AI 执行引擎">
+                <option value="auto">自动选择（API / 本机 CLI）</option>
+                <option value="offline">离线快捷工具（去AI味 / 骨架）</option>
+              </select>
+              ${lucideIcon('chevronDown', 'ic ic-sm wb-select-chevron')}
+            </div>
+            <button class="wb-send-btn" id="btn-chat-send" title="发送指令 (Enter)" aria-label="发送">
+              ${lucideIcon('send', 'ic ic-sm')}
+            </button>
+          </div>
         </div>
       </div>
+      </div>
+      ${WORKBENCH_PANELS_MARKUP}
     </aside>
   </div>
 
@@ -695,7 +706,7 @@ export const CALM_STUDIO_MARKUP = `
   </div>
 
   <div class="popover ai-popover" id="popover-ai" role="region" aria-label="AI 协作">
-    <div class="ai-launch-heading"><strong>AI 协作</strong><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div>
+    <div class="ai-launch-heading"><strong>AI 协作</strong><div style="display:flex;gap:4px;"><button class="btn btn-ghost btn-sm" id="btn-popover-open-terminal">页内终端</button><button class="btn btn-ghost btn-sm" id="btn-popover-open-chat">在工坊内对话</button></div></div>
     <label class="ai-launch-field">本地 AI 工具<select class="search-input" id="ai-host"></select></label>
     <label class="ai-launch-field">创作任务<select class="search-input" id="ai-recipe"></select></label>
     <label class="ai-launch-field">任务说明<textarea class="search-input" id="ai-custom-goal" rows="3" placeholder="告诉 AI 你想完成什么"></textarea></label>

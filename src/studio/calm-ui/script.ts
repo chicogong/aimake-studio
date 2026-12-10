@@ -1,6 +1,7 @@
 import { MARKET_RESOURCES_SCRIPT } from './market-resources.js';
 import { WORKSPACE_IMAGES_SCRIPT } from './workspace-images.js';
 import { KNOWLEDGE_READER_SCRIPT } from './knowledge.js';
+import { WORKBENCH_SCRIPT } from './workbench.js';
 import { lucideIcon } from './icons.js';
 
 export const CALM_STUDIO_SCRIPT = `
@@ -371,6 +372,7 @@ export const CALM_STUDIO_SCRIPT = `
         $('intake-source-url').value = '';
         $('intake-content').value = '';
         $('settings-feed-form').reset();
+        if (typeof resetWorkbenchForWorkspace === 'function') resetWorkbenchForWorkspace();
       }
       await refreshWorkspaceAndEcosystem();
       if (resume?.view === 'drawer-radar') openRadar();
@@ -604,7 +606,7 @@ export const CALM_STUDIO_SCRIPT = `
 
     const badge = $('chat-active-slide-badge');
     if (badge) {
-      badge.textContent = '当前页 ' + String(slideIndex + 1).padStart(2, '0') + '/' + String(Math.max(1, slides.length)).padStart(2, '0');
+      badge.textContent = String(slideIndex + 1).padStart(2, '0') + '/' + String(Math.max(1, slides.length)).padStart(2, '0');
     }
 
     const aspectLabel = $('active-aspect-label');
@@ -830,7 +832,6 @@ export const CALM_STUDIO_SCRIPT = `
     const badge = $('chat-active-slide-badge');
     if (badge) {
       badge.textContent =
-        '当前页 ' +
         String(idx + 1).padStart(2, '0') +
         '/' +
         String(Math.max(1, slides.length)).padStart(2, '0');
@@ -1369,6 +1370,8 @@ export const CALM_STUDIO_SCRIPT = `
   // Command Palette (⌘K)
   function getCommands() {
     return [
+      { label: '打开内嵌终端 (ttyd / OpenCode / Codex)', kbd: '⌘\`', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('terminal', true); } },
+      { label: '打开 ACP 协议工作台 (Aimake / OpenCode ACP)', kbd: 'ACP', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('acp', true); } },
       { label: '打开灵感雷达', kbd: 'RADAR', run: openRadar },
       { label: '浏览 36 套视觉风格画廊 · 一键做同款', kbd: 'G', run: () => { switchGalleryTab('templates'); openDrawer('drawer-gallery', 'stage'); } },
       { label: '打开科技样稿', kbd: '', run: openSampleGallery },
@@ -2329,6 +2332,10 @@ export const CALM_STUDIO_SCRIPT = `
   const btnClearChat = $('btn-chat-clear');
   if (btnClearChat) {
     btnClearChat.addEventListener('click', () => {
+      if (typeof wbState !== 'undefined' && wbState.activeTab === 'acp' && typeof clearWorkbenchAcpLog === 'function') {
+        clearWorkbenchAcpLog();
+        return;
+      }
       state.chatHistory = [];
       const list = $('chat-messages-list');
       if (list) {
@@ -2738,6 +2745,11 @@ export const CALM_STUDIO_SCRIPT = `
     if (mod && e.key.toLowerCase() === 'j') {
       e.preventDefault();
       toggleChatPanel();
+      return;
+    }
+    if (mod && e.code === 'Backquote') {
+      e.preventDefault();
+      if (typeof openWorkbenchTab === 'function') openWorkbenchTab('terminal', true);
       return;
     }
     if (mod && e.key.toLowerCase() === 'e') {
@@ -3883,6 +3895,8 @@ export const CALM_STUDIO_SCRIPT = `
       setSidebarCollapsed(true);
     }
   }, true);
+
+  ${WORKBENCH_SCRIPT}
 
   // Boot
   syncPreferences(true);

@@ -121,6 +121,8 @@ import {
 import { buildChatSourcePreview, isTitleOnlyRequest } from './chat-source-preview.js';
 import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
 import { buildStudioShellHtml } from './studio-ui.js';
+import { StudioTerminalBridge, type TerminalPresetId } from './terminal-bridge.js';
+import { StudioAcpBridge, isAcpProviderId, type AcpProviderId } from './acp-bridge.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
 const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
@@ -834,6 +836,25 @@ export async function startStudioServer(
   // LIVE FILE WATCHER + SSE BROADCAST ENGINE (<100ms Stage Hot Reload)
   // =========================================================================
   const sseClients = new Set<http.ServerResponse>();
+  const terminalBridge = new StudioTerminalBridge();
+  const acpBridge = new StudioAcpBridge(resolveCliPath);
+  const acpSseClients = new Set<http.ServerResponse>();
+  const unsubscribeAcp = acpBridge.subscribe((ev) => {
+    const wire = `data: ${JSON.stringify(ev)}\n\n`;
+    for (const client of acpSseClients) {
+      try {
+        if (!client.writableEnded && !client.destroyed) {
+          client.write(wire, (err) => {
+            if (err) acpSseClients.delete(client);
+          });
+        } else {
+          acpSseClients.delete(client);
+        }
+      } catch {
+        acpSseClients.delete(client);
+      }
+    }
+  });
   let watchers: fsSync.FSWatcher[] = [];
   let watchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   const watchedChanges = new Set<string>();
@@ -1022,6 +1043,8 @@ export async function startStudioServer(
     if (prevDir !== resolvedWs) {
       await feedPolling?.stop();
       feedPolling = startFeedPolling(resolvedWs);
+      await terminalBridge.stop();
+      await acpBridge.stop();
     }
     if (prevDir !== resolvedWs) await recordOpenedWorkspace(prevDir);
     await recordOpenedWorkspace(resolvedWs);
@@ -2890,6 +2913,166 @@ export async function startStudioServer(
         return;
       }
 
+      // =======================================================================
+      // IN-PAGE WORKBENCH: EMBEDDED TERMINAL (ttyd / exec) & DIRECT ACP CLIENT
+      // =======================================================================
+      if (req.method === 'POST' && url.pathname.startsWith('/api/workbench/')) {
+        const origin = req.headers.origin;
+        if (origin) {
+          let allowed = false;
+          try {
+            const parsed = new URL(origin);
+            allowed =
+              parsed.hostname === '127.0.0.1' ||
+              parsed.hostname === 'localhost' ||
+              parsed.hostname === '::1' ||
+              parsed.hostname === '[::1]';
+          } catch {
+            allowed = false;
+          }
+          if (!allowed) {
+            sendJson(res, 403, { ok: false, error: 'Cross-origin workbench requests are blocked' });
+            return;
+          }
+        }
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workbench/status') {
+        sendJson(res, 200, {
+          ok: true,
+          workspaceDir,
+          activeDeckRel: toRelPosix(workspaceDir, absDeckPath),
+          terminal: terminalBridge.getStatus(),
+          acp: acpBridge.getStatus(),
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/start') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const rawPreset = String(body.preset || 'shell');
+        const preset: TerminalPresetId =
+          rawPreset === 'opencode' || rawPreset === 'codex' ? rawPreset : 'shell';
+        const theme = body.theme === 'light' ? 'light' : 'dark';
+        const terminal = await terminalBridge.start(workspaceDir, preset, { theme });
+        sendJson(res, 200, { ok: true, terminal });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/stop') {
+        await terminalBridge.stop();
+        sendJson(res, 200, { ok: true, terminal: terminalBridge.getStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/exec') {
+        const body = await readJsonBody(req);
+        const command = String(body.command || '').trim();
+        if (!command) throw new HttpError(400, 'command is required');
+        const timeoutMs =
+          typeof body.timeoutMs === 'number' && Number.isFinite(body.timeoutMs)
+            ? body.timeoutMs
+            : undefined;
+        const result = await terminalBridge.execCommand(workspaceDir, command, timeoutMs);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/connect') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const provider: AcpProviderId = isAcpProviderId(body.provider) ? body.provider : 'aimake';
+        const acp = await acpBridge.connect(workspaceDir, provider);
+        sendJson(res, 200, { ok: true, acp });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workbench/acp/stream') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write(
+          `data: ${JSON.stringify({ type: 'bridge-status', status: acpBridge.getStatus(), ts: Date.now() })}\n\n`
+        );
+        for (const ev of acpBridge.getHistory()) {
+          res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        }
+        acpSseClients.add(res);
+        const cleanup = () => {
+          acpSseClients.delete(res);
+        };
+        res.on('close', cleanup);
+        res.on('finish', cleanup);
+        res.on('error', cleanup);
+        req.on('close', cleanup);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/prompt') {
+        const body = await readJsonBody(req);
+        const promptText = String(body.prompt || '').trim();
+        if (!promptText) throw new HttpError(400, 'prompt is required');
+        const provider: AcpProviderId = isAcpProviderId(body.provider) ? body.provider : 'aimake';
+        const currentStatus = acpBridge.getStatus();
+        if (!currentStatus.connected || currentStatus.provider !== provider || currentStatus.workspaceDir !== workspaceDir) {
+          await acpBridge.connect(workspaceDir, provider);
+        }
+        const activeDeckRel = absDeckPath === workspaceDir ? undefined : toRelPosix(workspaceDir, absDeckPath);
+        const result = await acpBridge.prompt(promptText, {
+          template: body.template ? String(body.template) : undefined,
+          locale: body.locale ? String(body.locale) : undefined,
+          activeDeckRel,
+          activeSlideIndex:
+            typeof body.activeSlideIndex === 'number' && Number.isFinite(body.activeSlideIndex)
+              ? body.activeSlideIndex
+              : undefined,
+        });
+        let applied = false;
+        if (body.autoApply && result.deckMarkdown && absDeckPath !== workspaceDir) {
+          await writeDeckFileInternally(result.deckMarkdown);
+          applied = true;
+          broadcastSse({
+            type: 'deck-changed',
+            rel: toRelPosix(workspaceDir, absDeckPath),
+            message: 'ACP 代理已实时更新作品',
+            ts: Date.now(),
+          });
+        }
+        sendJson(res, 200, { ...result, applied, acp: acpBridge.getStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/apply') {
+        if (absDeckPath === workspaceDir) {
+          throw new HttpError(409, '先在此工作区创建或打开一份作品');
+        }
+        const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+        const deckMarkdown = String(body.deckMarkdown || '').trim();
+        if (!deckMarkdown) throw new HttpError(400, 'deckMarkdown is required');
+        await writeDeckFileInternally(deckMarkdown);
+        broadcastSse({
+          type: 'deck-changed',
+          rel: toRelPosix(workspaceDir, absDeckPath),
+          message: '已应用 ACP 生成的分镜作品',
+          ts: Date.now(),
+        });
+        sendJson(res, 200, { ok: true, rel: toRelPosix(workspaceDir, absDeckPath) });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/cancel') {
+        const cancelled = await acpBridge.cancel();
+        sendJson(res, 200, { ok: true, cancelled });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/stop') {
+        await acpBridge.stop();
+        sendJson(res, 200, { ok: true, acp: acpBridge.getStatus() });
+        return;
+      }
+
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
       if (err instanceof HttpError || err instanceof MarketResourceError) {
@@ -2918,6 +3101,17 @@ export async function startStudioServer(
     port: actualPort,
     close: async () => {
       await feedPolling?.stop();
+      unsubscribeAcp();
+      await terminalBridge.stop();
+      await acpBridge.stop();
+      for (const client of acpSseClients) {
+        try {
+          client.end();
+        } catch {
+          // ignore
+        }
+      }
+      acpSseClients.clear();
       closeWatchers();
       for (const client of sseClients) {
         try {

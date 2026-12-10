@@ -1,5 +1,6 @@
 import { MARKET_RESOURCES_CSS } from './market-resources.js';
 import { WORKSPACE_IMAGES_CSS } from './workspace-images.js';
+import { WORKBENCH_CSS } from './workbench.js';
 import { WORKSPACE_INTERACTION_CSS, WORKSPACE_THEME_CSS } from './theme.js';
 
 export const CALM_STUDIO_CSS = `
@@ -2189,11 +2190,11 @@ export const CALM_STUDIO_CSS = `
    * CONVERSATIONAL CREATION & CHAT CO-PILOT ("1+1" Real AI + Model Settings)
    * ======================================================================= */
   .chat-panel {
-    width: 380px;
+    width: var(--workbench-width, 400px);
     height: 100%;
     background: var(--sidebar-bg);
     border-left: 1px solid var(--border);
-    box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.65), 0 20px 48px -8px rgba(0, 0, 0, 0.5), -1px 0 0 var(--border);
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.045);
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
@@ -2214,20 +2215,20 @@ export const CALM_STUDIO_CSS = `
     box-shadow: none !important;
   }
   .chat-panel-head {
-    height: 46px;
-    padding: 0 12px 0 14px;
+    height: 44px;
+    padding: 0 8px 0 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     border-bottom: 1px solid var(--border);
     background: var(--chrome-bg);
-    backdrop-filter: blur(16px);
     flex-shrink: 0;
   }
   .chat-title-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
   .chat-title-text {
@@ -2238,11 +2239,14 @@ export const CALM_STUDIO_CSS = `
   }
   .chat-slide-badge {
     font-size: 10.5px;
-    padding: 2px 7px;
-    border-radius: var(--radius-pill);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
+    font-family: var(--font-mono);
+    font-feature-settings: var(--font-features-numbers);
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-muted);
+    font-weight: 550;
     white-space: nowrap;
   }
   .chat-preset-row {
@@ -2297,18 +2301,26 @@ export const CALM_STUDIO_CSS = `
   }
   .chat-pills-strip {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 5px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-subtle);
+    padding: 8px 26px 8px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
     flex-shrink: 0;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  }
+  .chat-pills-strip::-webkit-scrollbar {
+    display: none;
   }
   .chat-action-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     white-space: nowrap;
+    flex-shrink: 0;
     font-size: 11px;
     padding: 4px 9px;
     border-radius: var(--radius-pill);
@@ -2316,11 +2328,11 @@ export const CALM_STUDIO_CSS = `
     border: 1px solid var(--border);
     color: var(--ink-secondary);
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
   }
   .chat-action-chip:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+    border-color: var(--border-strong);
+    color: var(--ink);
     background: var(--surface-elev);
   }
   .chat-messages-wrap {
@@ -2573,51 +2585,78 @@ export const CALM_STUDIO_CSS = `
     50% { opacity: 0; }
   }
   .chat-input-area {
-    padding: 10px 12px 12px;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    padding: 6px 12px 12px;
+    background: transparent;
     flex-shrink: 0;
+  }
+  #chat-memory-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-tertiary);
+    margin-bottom: 6px;
+  }
+  #chat-memory-label[hidden] {
+    display: none;
+  }
+  .chat-memory-select {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    color: var(--ink-secondary);
+    outline: none;
   }
   .chat-input-textarea {
     width: 100%;
-    min-height: 60px;
+    min-height: 54px;
     max-height: 140px;
-    padding: 8px 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
+    padding: 11px 13px 6px;
+    border: 0;
+    background: transparent;
     color: var(--ink);
-    font-size: 12.5px;
+    font-size: 13px;
+    line-height: 1.5;
     resize: none;
     outline: none;
-    transition: border-color 0.15s ease;
+    display: block;
+    box-shadow: none;
   }
-  .chat-input-textarea:focus {
-    border-color: var(--accent);
-    background: var(--surface);
+  .chat-input-textarea::placeholder {
+    color: var(--ink-tertiary);
   }
   .chat-input-controls {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: 8px;
+    gap: 6px;
+    padding: 5px 8px 8px 10px;
+    margin-top: 0;
     width: 100%;
   }
-  .chat-input-controls .btn {
-    flex-shrink: 0;
+  .chat-mode-pill {
+    flex: 1 1 auto;
+    max-width: calc(100% - 38px);
   }
   .chat-mode-select {
-    flex: 1 1 0%;
-    width: 0;
-    max-width: calc(100% - 82px);
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 550;
+    flex: 1;
     min-width: 0;
-    font-size: 11px;
-    padding: 4px 6px;
-    border-radius: 6px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    color: var(--ink-secondary);
+    width: auto;
+    max-width: none;
+    padding: 0;
+    outline: none;
+    cursor: pointer;
     text-overflow: ellipsis;
     overflow: hidden;
   }
@@ -2714,5 +2753,6 @@ export const CALM_STUDIO_CSS = `
     .stage-dock { min-height: 48px; }
     .drawer-body :is(input, select, textarea), .settings-content :is(input, select, textarea) { font-size: 16px; }
   }
+  ${WORKBENCH_CSS}
   ${WORKSPACE_INTERACTION_CSS}
 `;
