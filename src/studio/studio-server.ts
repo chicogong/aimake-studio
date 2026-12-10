@@ -2167,6 +2167,9 @@ export async function startStudioServer(
         const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
         if (body.template) deck.frontmatter.template = String(body.template);
         if (body.locale) deck.frontmatter.locale = String(body.locale) as SupportedLocale;
+        if (body.aspect && ['16:9', '3:4', '9:16', '1:1', '4:5'].includes(String(body.aspect))) {
+          deck.frontmatter.aspect = String(body.aspect) as AspectRatio;
+        }
         await writeDeckFileInternally(serializeDeckMarkdown(deck));
         sendJson(res, 200, { ok: true });
         return;

@@ -2348,11 +2348,42 @@ export const CALM_STUDIO_SCRIPT = `
   // Quick Action Chips in Chat
   const quickPills = $('chat-quick-pills');
   if (quickPills) {
-    quickPills.addEventListener('click', (e) => {
+    quickPills.addEventListener('click', async (e) => {
       const chip = e.target.closest('[data-chat-intent]');
       if (!chip) return;
       const intent = chip.getAttribute('data-chat-intent');
       const label = chip.textContent.trim();
+      if (intent === 'bento_style') {
+        if (!state.activeDeckRel || state.isSendingChat) return;
+        const list = $('chat-messages-list');
+        toggleChatPanel(true);
+        if (list) {
+          const userDiv = document.createElement('div');
+          userDiv.className = 'chat-msg user';
+          userDiv.textContent = label;
+          list.appendChild(userDiv);
+        }
+        try {
+          await apiJson('/api/meta', {
+            method: 'POST',
+            body: JSON.stringify({ template: 'apple-bento-launch', aspect: '16:9' }),
+          });
+          await refreshState(true);
+          if (list) {
+            const aiDiv = document.createElement('div');
+            aiDiv.className = 'chat-msg ai';
+            aiDiv.innerHTML =
+              '<div class="chat-engine-tag">本地视觉引擎</div>' +
+              '<div>已切换为 <strong>苹果发布会 · Bento 网格</strong> 风格（16:9 宽屏），舞台已实时更新。</div>';
+            list.appendChild(aiDiv);
+            list.scrollTop = list.scrollHeight;
+          }
+          showToast('已切换至 Bento 风格（16:9）');
+        } catch (err) {
+          showToast('切换 Bento 风格失败：' + err.message);
+        }
+        return;
+      }
       sendChatMessage(label, intent);
     });
   }
@@ -3444,15 +3475,19 @@ export const CALM_STUDIO_SCRIPT = `
     const cardOrBtn = e.target.closest('[data-template-id]') || e.target.closest('[data-remix-template]') || e.target.closest('[data-card-template-id]');
     if (cardOrBtn) {
       const tplId = cardOrBtn.getAttribute('data-template-id') || cardOrBtn.getAttribute('data-remix-template') || cardOrBtn.getAttribute('data-card-template-id');
+      const templatesAll = state.market.templates || state.templates || [];
+      const tplMeta = templatesAll.find((t) => t.id === tplId);
+      const nativeAspect = tplMeta && tplMeta.aspect ? tplMeta.aspect : undefined;
       try {
         await apiJson('/api/meta', {
           method: 'POST',
-          body: JSON.stringify({ template: tplId }),
+          body: JSON.stringify(nativeAspect ? { template: tplId, aspect: nativeAspect } : { template: tplId }),
         });
         await refreshState(true);
         if ($('drawer-gallery').classList.contains('open')) {
           closeAllDrawers();
-          showToast('已切换至「' + tplId + '」视觉风格');
+          const tplLabel = tplMeta ? locText(tplMeta.name, 'zh') : tplId;
+          showToast('已切换至「' + tplLabel + '」' + (nativeAspect ? '（' + nativeAspect + '）' : ''));
         }
       } catch (err) {
         showToast('切换风格失败：' + err.message);
