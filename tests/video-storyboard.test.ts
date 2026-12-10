@@ -16,6 +16,7 @@ import {
   findSubtitleAtTime,
   parseSrtCues,
   resolveOptimalVideoEncoder,
+  resolveVideoFrameState,
 } from '../src/renderer/exporter-media.js';
 import { compileDeckToHtml } from '../src/renderer/html-compiler.js';
 import type { DeckDocument } from '../src/schema/types.js';
@@ -226,5 +227,26 @@ describe('Aimake Studio video templates & audio-first timeline', () => {
     expect(landscapeVideoOut.html).toContain('bottom: 48px;');
     expect(landscapeVideoOut.html).not.toContain('--aimake-safe-top');
     expect(landscapeVideoOut.html).not.toContain('aimake-safe-zone-guide');
+  });
+
+  it('resolves exact slide, local frame, and timestamp with clamping for single-frame video preview', () => {
+    const offsets = [0, 60, 150];
+    const totalFrames = 210;
+    const fps = 30;
+
+    // Mid-slide 2 (frame 90 -> t=3.0s, slide 1, localFrame 30)
+    const mid = resolveVideoFrameState(90, fps, offsets, totalFrames);
+    expect(mid).toEqual({ clampedFrame: 90, activeSlideIdx: 1, localSlideFrame: 30, timeSec: 3 });
+
+    // Negative frame clamps to 0
+    const under = resolveVideoFrameState(-10, fps, offsets, totalFrames);
+    expect(under).toEqual({ clampedFrame: 0, activeSlideIdx: 0, localSlideFrame: 0, timeSec: 0 });
+
+    // Out-of-bounds frame clamps to last frame
+    const over = resolveVideoFrameState(999, fps, offsets, totalFrames);
+    expect(over.clampedFrame).toBe(209);
+    expect(over.activeSlideIdx).toBe(2);
+    expect(over.localSlideFrame).toBe(59);
+    expect(over.timeSec).toBeCloseTo(209 / 30, 5);
   });
 });

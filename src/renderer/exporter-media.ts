@@ -544,6 +544,42 @@ export function findSubtitleAtTime(cues: SrtSubtitleCue[], timeSec: number): str
   return null;
 }
 
+export interface ResolvedVideoFrameState {
+  clampedFrame: number;
+  activeSlideIdx: number;
+  localSlideFrame: number;
+  timeSec: number;
+}
+
+/**
+ * Maps an arbitrary frame index onto the exact active slide, local slide frame, and timestamp.
+ * Shared by full MP4 synthesis and single-frame preview capture so preview matches final video 1:1.
+ */
+export function resolveVideoFrameState(
+  frameIndex: number,
+  fps: number,
+  slideFrameOffsets: number[],
+  totalFrames: number
+): ResolvedVideoFrameState {
+  const safeFps = Math.max(1, fps);
+  const maxFrame = Math.max(0, totalFrames - 1);
+  const clampedFrame = Math.max(0, Math.min(maxFrame, Math.round(frameIndex)));
+  let activeSlideIdx = 0;
+  for (let i = slideFrameOffsets.length - 1; i >= 0; i--) {
+    if (clampedFrame >= slideFrameOffsets[i]) {
+      activeSlideIdx = i;
+      break;
+    }
+  }
+  const localSlideFrame = clampedFrame - (slideFrameOffsets[activeSlideIdx] ?? 0);
+  return {
+    clampedFrame,
+    activeSlideIdx,
+    localSlideFrame,
+    timeSec: clampedFrame / safeFps,
+  };
+}
+
 /**
  * Deterministic frame-stepped HTML Motion -> H.264 MP4 exporter (`window.aimakeSeek(frame, fps)`).
  * Zero dropped frames, crisp typography, frosted-pill burned-in subtitles, 9:16 safe-zone guard.
@@ -866,6 +902,151 @@ export async function exportDeckToMp4(
     } finally {
       await browser.close().catch(() => {});
     }
+  }
+}
+
+export interface VideoPreviewFrameResult {
+  outputPath: string;
+  frame: number;
+  timeSec: number;
+  slideIndex: number;
+  totalFrames: number;
+  subtitleText: string | null;
+}
+
+/**
+ * Captures a single video-stage PNG frame at `atSec` without running FFmpeg.
+ * Uses the exact same Spring Physics settle, 9:16 safe-zone guard, and frosted-pill subtitle overlay as exportDeckToMp4().
+ */
+export async function exportDeckVideoPreviewFrame(
+  doc: DeckDocument,
+  outPngFile: string,
+  options: {
+    atSec: number;
+    fps?: number;
+    secondsPerSlide?: number;
+    slideDurationsMs?: number[];
+    subtitlesSrtPath?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
+    customTemplatesDir?: string;
+  }
+): Promise<VideoPreviewFrameResult> {
+  await fs.mkdir(path.dirname(outPngFile), { recursive: true });
+  const fps = options.fps ?? doc.frontmatter.fps ?? 24;
+  const secondsPerSlide = options.secondsPerSlide ?? doc.frontmatter.secondsPerSlide ?? 2;
+  const { slideFrameOffsets, totalFrames } = computeCumulativeSlideFrames(
+    doc.slides.length,
+    fps,
+    {
+      slideDurationsMs: options.slideDurationsMs,
+      secondsPerSlide,
+      minTotalFrames: 12,
+    }
+  );
+
+  const targetFrame = Math.round(Math.max(0, options.atSec) * fps);
+  const state = resolveVideoFrameState(targetFrame, fps, slideFrameOffsets, totalFrames);
+
+  let subtitleCues: SrtSubtitleCue[] = [];
+  const shouldBurnSubtitles = Boolean(
+    options.subtitlesSrtPath && options.burnSubtitles !== false
+  );
+  if (shouldBurnSubtitles && options.subtitlesSrtPath) {
+    try {
+      const rawSrt = await fs.readFile(options.subtitlesSrtPath, 'utf8');
+      subtitleCues = parseSrtCues(rawSrt);
+    } catch {
+      subtitleCues = [];
+    }
+  }
+  const activeSubtitle =
+    shouldBurnSubtitles && subtitleCues.length > 0
+      ? findSubtitleAtTime(subtitleCues, state.timeSec)
+      : null;
+
+  const { html, manifest } = await compileDeckToHtml(doc, {
+    editable: false,
+    videoMode: true,
+    burnSubtitles: shouldBurnSubtitles && subtitleCues.length > 0,
+    showSafeZoneGuide: Boolean(options.showSafeZoneGuide),
+    customTemplatesDir: options.customTemplatesDir,
+  });
+
+  const width = manifest.width % 2 === 0 ? manifest.width : manifest.width + 1;
+  const height = manifest.height % 2 === 0 ? manifest.height : manifest.height + 1;
+  const motionViewportCss = `
+  <style>
+    html, body { margin: 0 !important; padding: 0 !important; width: ${width}px; height: ${height}px; overflow: hidden !important; }
+    #aimake-deck-root { margin: 0 !important; padding: 0 !important; width: ${width}px; height: ${height}px; position: relative; }
+  </style>`;
+  const motionHtml = html.replace('</head>', `${motionViewportCss}\n</head>`);
+
+  const browser = await launchSmartBrowser();
+  try {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      deviceScaleFactor: 1,
+    });
+    await page.setContent(motionHtml, { waitUntil: 'load' });
+    await waitForAssetsAndFonts(page);
+    await page.waitForSelector('.aimake-slide', { timeout: 5000 });
+
+    await page.evaluate(
+      ({ frame, frameRate, slideIdx, localFrame, subtitleText }) => {
+        const w = window as unknown as {
+          aimakeSeek?: (frame: number, fps: number, timing: { slideIndex: number; localFrame: number }) => void;
+          aimakeSetSubtitle?: (text: string | null) => void;
+        };
+        if (typeof w.aimakeSetSubtitle === 'function') {
+          w.aimakeSetSubtitle(subtitleText);
+        }
+        if (typeof w.aimakeSeek === 'function') {
+          w.aimakeSeek(frame, frameRate, { slideIndex: slideIdx, localFrame });
+        } else {
+          const tSec = localFrame / Math.max(1, frameRate);
+          const w0 = Math.sqrt(190);
+          const zeta = 21 / (2 * w0);
+          const wd = w0 * Math.sqrt(1 - zeta * zeta);
+          const springVal = tSec <= 0
+            ? 0
+            : tSec >= 0.65
+            ? 1
+            : 1 - Math.exp(-zeta * w0 * tSec) * (Math.cos(wd * tSec) + ((zeta * w0) / wd) * Math.sin(wd * tSec));
+          const opacity = Math.min(1, 0.2 + 0.8 * Math.min(1, tSec / 0.22));
+          document.querySelectorAll<HTMLElement>('.aimake-slide').forEach((el, idx) => {
+            if (idx === slideIdx) {
+              el.style.display = 'flex';
+              el.style.opacity = String(opacity);
+              el.style.transform = `translateY(${((1 - springVal) * 24).toFixed(2)}px)`;
+            } else {
+              el.style.display = 'none';
+            }
+          });
+        }
+      },
+      {
+        frame: state.clampedFrame,
+        frameRate: fps,
+        slideIdx: state.activeSlideIdx,
+        localFrame: state.localSlideFrame,
+        subtitleText: activeSubtitle,
+      }
+    );
+
+    await waitForAssetsAndFonts(page, state.activeSlideIdx, 2000);
+    await page.screenshot({ path: outPngFile, type: 'png' });
+
+    return {
+      outputPath: outPngFile,
+      frame: state.clampedFrame,
+      timeSec: Number(state.timeSec.toFixed(3)),
+      slideIndex: state.activeSlideIdx,
+      totalFrames,
+      subtitleText: activeSubtitle,
+    };
+  } finally {
+    await browser.close().catch(() => {});
   }
 }
 

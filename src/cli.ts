@@ -17,7 +17,7 @@ import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocal
 import { parseDeckMarkdown, serializeDeckMarkdown } from './renderer/deck-parser.js';
 import { importExternalMarkdownDeck } from './renderer/importers.js';
 import { listTemplates } from './renderer/html-compiler.js';
-import { checkExportBrowser, exportDeckBundle, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
+import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
 import {
   auditAiSlop,
   extractStyleDNAFromSamples,
@@ -1111,6 +1111,7 @@ program
   .option('--bgm-volume <n>', 'Background music base volume (0.02–0.8, default: 0.18)')
   .option('--no-burn-subtitles', 'Disable frosted-pill burned-in subtitles on mp4 export (keeps soft mov_text track)')
   .option('--safe-zone-guide', 'Overlay 9:16 social HUD safe-zone guide frame during mp4 export')
+  .option('--preview-at <sec>', 'Capture a single video-stage PNG frame at <sec> seconds instead of encoding a full MP4')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
   .option('--json', 'Emit machine-readable JSON')
@@ -1131,6 +1132,7 @@ program
         bgmVolume?: string;
         burnSubtitles?: boolean;
         safeZoneGuide?: boolean;
+        previewAt?: string;
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
         json?: boolean;
@@ -1203,6 +1205,36 @@ program
         audioTrackPath = speech.audioPath;
         subtitlesSrtPath = speech.srtPath;
         slideDurationsMs = doc.slides.map((s) => speech.slideDurationsMs[s.id] ?? 2000);
+      }
+
+      if (opts.previewAt !== undefined) {
+        const atSec = Number(opts.previewAt);
+        if (!Number.isFinite(atSec) || atSec < 0) {
+          throw new CliError(
+            `Invalid --preview-at "${opts.previewAt}". Must be a non-negative number of seconds.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        const defaultPreviewOut = path.join(
+          path.dirname(absDeck),
+          `${baseName}-preview-${atSec.toFixed(1)}s.png`
+        );
+        const previewOutAbs = path.resolve(opts.output || defaultPreviewOut);
+        const preview = await exportDeckVideoPreviewFrame(doc, previewOutAbs, {
+          atSec,
+          fps: opts.fps ? Number(opts.fps) : undefined,
+          secondsPerSlide: opts.secondsPerSlide ? Number(opts.secondsPerSlide) : undefined,
+          slideDurationsMs,
+          subtitlesSrtPath,
+          burnSubtitles: opts.burnSubtitles,
+          showSafeZoneGuide: Boolean(opts.safeZoneGuide),
+        });
+        printResult(
+          { ok: true, format: 'preview-png', template: doc.frontmatter.template, ...preview },
+          opts.json,
+          `Captured video preview frame #${preview.frame} (t=${preview.timeSec}s, slide ${preview.slideIndex + 1}) -> ${preview.outputPath}`
+        );
+        return;
       }
 
       const localePrefix = (doc.frontmatter.locale || 'zh-CN').toLowerCase();
