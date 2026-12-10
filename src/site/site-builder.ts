@@ -68,6 +68,7 @@ const categoryNames: Record<MarketplaceTemplateEntry['category'], Record<SiteLan
 };
 
 const MACOS_RELEASE_URL = 'https://github.com/chicogong/aimake-studio/releases/latest';
+const MEDIA_CDN_BASE = 'https://aimake-media.pages.dev';
 
 const GSC_VERIFICATION = {
   google: 'uJ83um8k9_iom9DdkHRY_hTQwZE2QDjupfhvXQTyHGE',
@@ -2878,26 +2879,26 @@ function renderLandingHtml(
   }[lang];
   const promoVideoLabels = {
     zh: {
-      eyebrow: 'PRODUCT FILM · 46S',
-      heading: '46 秒看懂 Aimake Studio',
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42 秒看懂 Aimake Studio',
       sub: '从一份 Markdown 原稿出发，在本地工作台一键直出社交图卡、公众号排版、可编辑 PPTX 与短视频。',
       aria: 'Aimake Studio 产品宣传视频',
     },
     en: {
-      eyebrow: 'PRODUCT FILM · 46S',
-      heading: 'Aimake Studio in 46 seconds',
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: 'Aimake Studio in 42 seconds',
       sub: 'Write one local Markdown deck and compile native social cards, inline newsletter HTML, editable PPTX, and short video.',
       aria: 'Aimake Studio product film',
     },
     ja: {
-      eyebrow: 'PRODUCT FILM · 46S',
-      heading: '46秒でわかる Aimake Studio',
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42秒でわかる Aimake Studio',
       sub: '1つのローカル Markdown 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
       aria: 'Aimake Studio プロダクト紹介動画',
     },
     ko: {
-      eyebrow: 'PRODUCT FILM · 46S',
-      heading: '46초로 보는 Aimake Studio',
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42초로 보는 Aimake Studio',
       sub: '로컬 마크다운 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 완성합니다.',
       aria: 'Aimake Studio 제품 소개 영상',
     },
@@ -3042,10 +3043,13 @@ function renderLandingHtml(
           controls
           playsinline
           preload="metadata"
-          poster="/brand/media/aimake-studio-promo-poster.jpg"
-          src="/brand/media/aimake-studio-promo.mp4"
+          crossorigin="anonymous"
+          poster="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/poster.jpg"
+          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/promo.mp4"
           aria-label="${esc(promoVideoLabels.aria)}"
-        ></video>
+        >
+          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/subtitles.vtt" srclang="zh" label="中文字幕" />
+        </video>
       </div>
     </div>
   </section>
