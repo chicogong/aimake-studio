@@ -12,7 +12,9 @@ import {
 } from '../src/templates/video-templates.js';
 import {
   BT709_COLOR_VUI_ARGS,
+  COVER_MATRIX_SPECS,
   buildAudioMixArgs,
+  buildCoverMatrixDocs,
   findSubtitleAtTime,
   parseSrtCues,
   resolveOptimalVideoEncoder,
@@ -248,5 +250,71 @@ describe('Aimake Studio video templates & audio-first timeline', () => {
     expect(over.activeSlideIdx).toBe(2);
     expect(over.localSlideFrame).toBe(59);
     expect(over.timeSec).toBeCloseTo(209 / 30, 5);
+  });
+
+  it('builds a 3-ratio designer cover matrix (16:9, 3:4, 9:16) with 9:16 safe-zone protection', async () => {
+    expect(COVER_MATRIX_SPECS.map((s) => s.fileName)).toEqual([
+      'cover-16x9.png',
+      'cover-3x4.png',
+      'cover-9x16.png',
+    ]);
+
+    const deck: DeckDocument = {
+      frontmatter: {
+        title: 'Aimake Studio',
+        template: 'xhs-swiss-grid',
+        aspect: '3:4',
+        locale: 'zh-CN',
+        tags: ['aimake'],
+        watermark: false,
+        fps: 30,
+        secondsPerSlide: 3,
+      },
+      slides: [
+        {
+          index: 0,
+          id: 'slide-1',
+          layout: 'bullets',
+          title: '正文页',
+          bullets: ['第一条'],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+        {
+          index: 1,
+          id: 'slide-cover',
+          layout: 'cover',
+          title: '一稿多出，本地掌控',
+          subtitle: 'Aimake Studio',
+          bullets: [],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+      ],
+    };
+
+    const matrix = buildCoverMatrixDocs(deck);
+    expect(matrix).toHaveLength(3);
+    // Input deck must not be mutated
+    expect(deck.frontmatter.aspect).toBe('3:4');
+    expect(deck.slides).toHaveLength(2);
+
+    for (const { spec, doc: ratioDoc } of matrix) {
+      expect(ratioDoc.slides).toHaveLength(1);
+      expect(ratioDoc.slides[0].id).toBe('slide-cover');
+      expect(ratioDoc.frontmatter.aspect).toBe(spec.ratio);
+      const compiled = await compileDeckToHtml(ratioDoc, {
+        editable: false,
+        singleSlideIndex: 0,
+        videoMode: spec.ratio === '9:16',
+      });
+      expect(compiled.manifest.width).toBe(spec.width);
+      expect(compiled.manifest.height).toBe(spec.height);
+      if (spec.ratio === '9:16') {
+        expect(compiled.html).toContain('--aimake-safe-top: 210px');
+      } else {
+        expect(compiled.html).not.toContain('--aimake-safe-top');
+      }
+    }
   });
 });

@@ -417,6 +417,125 @@ export async function resolveWorkingFfmpegBinary(): Promise<string> {
   }
 }
 
+export type CoverMatrixRatio = '16:9' | '3:4' | '9:16';
+
+export interface CoverMatrixSpec {
+  ratio: CoverMatrixRatio;
+  width: number;
+  height: number;
+  fileName: string;
+  platforms: string;
+}
+
+export const COVER_MATRIX_SPECS: readonly CoverMatrixSpec[] = [
+  {
+    ratio: '16:9',
+    width: 1920,
+    height: 1080,
+    fileName: 'cover-16x9.png',
+    platforms: 'YouTube / Bilibili / X / Official Site',
+  },
+  {
+    ratio: '3:4',
+    width: 1080,
+    height: 1440,
+    fileName: 'cover-3x4.png',
+    platforms: 'Xiaohongshu / WeChat / Knowledge Cards',
+  },
+  {
+    ratio: '9:16',
+    width: 1080,
+    height: 1920,
+    fileName: 'cover-9x16.png',
+    platforms: 'Douyin / Channels / Reels / Shorts',
+  },
+] as const;
+
+/**
+ * Builds immutable 1-slide cover DeckDocuments for each target aspect ratio (16:9, 3:4, 9:16).
+ * Selects the first slide with layout === 'cover', falling back to slide 0.
+ */
+export function buildCoverMatrixDocs(
+  doc: DeckDocument,
+  ratios: CoverMatrixRatio[] = ['16:9', '3:4', '9:16']
+): Array<{ spec: CoverMatrixSpec; doc: DeckDocument }> {
+  if (!doc.slides.length) {
+    throw new Error('Cannot build cover matrix from a deck with zero slides.');
+  }
+  const coverSlide = doc.slides.find((s) => s.layout === 'cover') ?? doc.slides[0];
+  const specMap = new Map(COVER_MATRIX_SPECS.map((s) => [s.ratio, s]));
+  return ratios.map((ratio) => {
+    const spec = specMap.get(ratio);
+    if (!spec) {
+      throw new Error(`Unsupported cover ratio: ${ratio}`);
+    }
+    const singleDoc: DeckDocument = {
+      ...doc,
+      frontmatter: {
+        ...doc.frontmatter,
+        aspect: ratio,
+      },
+      slides: [{ ...coverSlide, index: 0 }],
+    };
+    return { spec, doc: singleDoc };
+  });
+}
+
+/**
+ * Renders a 3-ratio designer cover matrix (16:9, 3:4, 9:16) in a single shared browser session.
+ * Automatically applies 9:16 social HUD safe-zone guards to the vertical cover.
+ */
+export async function exportDeckToCoverMatrix(
+  doc: DeckDocument,
+  outDir: string,
+  options?: {
+    ratios?: CoverMatrixRatio[];
+    deviceScaleFactor?: number;
+    showSafeZoneGuide?: boolean;
+    customTemplatesDir?: string;
+  }
+): Promise<string[]> {
+  await fs.mkdir(outDir, { recursive: true });
+  const entries = buildCoverMatrixDocs(doc, options?.ratios);
+  const browser = await launchSmartBrowser();
+  const files: string[] = [];
+  try {
+    for (const { spec, doc: ratioDoc } of entries) {
+      const isVertical = spec.ratio === '9:16';
+      const { html, manifest } = await compileDeckToHtml(ratioDoc, {
+        editable: false,
+        singleSlideIndex: 0,
+        videoMode: isVertical,
+        showSafeZoneGuide: isVertical && Boolean(options?.showSafeZoneGuide),
+        customTemplatesDir: options?.customTemplatesDir,
+      });
+      const context = await browser.newContext({
+        viewport: { width: manifest.width, height: manifest.height },
+        deviceScaleFactor: options?.deviceScaleFactor ?? 1,
+      });
+      try {
+        const page = await context.newPage();
+        await page.setContent(html, { waitUntil: 'load' });
+        await waitForAssetsAndFonts(page, 0);
+        await page.waitForSelector('.aimake-slide', { timeout: 5000 });
+        const slideHandle = await page.$('.aimake-slide');
+        const fullPath = path.join(outDir, spec.fileName);
+        if (slideHandle) {
+          await slideHandle.screenshot({ path: fullPath, type: 'png' });
+        } else {
+          await page.screenshot({ path: fullPath, type: 'png' });
+        }
+        files.push(fullPath);
+      } finally {
+        await context.close();
+      }
+    }
+    return files;
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 export async function exportDeckToPngs(
   doc: DeckDocument,
   outDir: string,
@@ -1052,7 +1171,7 @@ export async function exportDeckVideoPreviewFrame(
 
 export async function exportDeckBundle(
   doc: DeckDocument,
-  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut',
+  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut' | 'cover',
   outTarget: string,
   options?: {
     fps?: number;
@@ -1088,6 +1207,12 @@ export async function exportDeckBundle(
   }
   if (format === 'png') {
     return exportDeckToPngs(doc, outTarget, { customTemplatesDir: options?.customTemplatesDir });
+  }
+  if (format === 'cover') {
+    return exportDeckToCoverMatrix(doc, outTarget, {
+      showSafeZoneGuide: options?.showSafeZoneGuide,
+      customTemplatesDir: options?.customTemplatesDir,
+    });
   }
   if (format === 'pdf') {
     return [await exportDeckToPdf(doc, outTarget, { customTemplatesDir: options?.customTemplatesDir })];

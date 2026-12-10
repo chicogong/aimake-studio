@@ -2,7 +2,7 @@ export type SupportedLocale = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko' | 'es';
 
 export type AspectRatio = '3:4' | '4:5' | '16:9' | '9:16' | '1:1' | 'article';
 
-export type ExportFormat = 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut';
+export type ExportFormat = 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut' | 'cover';
 
 export type SlideLayout =
   | 'cover'
