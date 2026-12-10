@@ -1545,12 +1545,20 @@ export const WORKBENCH_SCRIPT = `
     const turn = ensureActiveTraceTurn();
     if (!turn || !deckMarkdown) return;
     wbState.lastAcpDeckMarkdown = deckMarkdown;
+    const label = text || 'ACP 分镜产物已就绪';
+    if (turn.deckBarEl && turn.deckBarEl.isConnected) {
+      const span = turn.deckBarEl.querySelector('.wb-trace-deck-label');
+      if (span) span.textContent = label;
+      scrollAcpLog();
+      return;
+    }
     const bar = document.createElement('div');
     bar.className = 'wb-trace-deck-bar';
     bar.innerHTML =
-      '<span>' + esc(text || 'ACP 分镜产物已就绪') + '</span>' +
+      '<span class="wb-trace-deck-label">' + esc(label) + '</span>' +
       '<button type="button" class="btn btn-xs btn-primary" data-wb-apply-deck="1">一键应用到画布</button>';
     turn.root.appendChild(bar);
+    turn.deckBarEl = bar;
     scrollAcpLog();
   }
 
@@ -1679,7 +1687,13 @@ export const WORKBENCH_SCRIPT = `
         }),
       });
       if (res.applied) {
-        appendAcpNotice('已自动同步至左侧画布');
+        if (wbState.activeTurn && wbState.activeTurn.deckBarEl) {
+          const applyBtn = wbState.activeTurn.deckBarEl.querySelector('[data-wb-apply-deck]');
+          if (applyBtn) {
+            applyBtn.textContent = '已自动同步 ✓';
+            applyBtn.disabled = true;
+          }
+        }
         await refreshState(true);
         showToast('ACP 代理已实时更新画布');
       } else if (res.deckMarkdown && wbState.activeTurn) {
