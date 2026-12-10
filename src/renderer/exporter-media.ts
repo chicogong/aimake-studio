@@ -64,9 +64,91 @@ export async function probeVideoToolboxSupport(ffmpegBin: string): Promise<boole
   }
 }
 
+export const BT709_COLOR_VUI_ARGS = [
+  '-colorspace',
+  'bt709',
+  '-color_primaries',
+  'bt709',
+  '-color_trc',
+  'bt709',
+  '-color_range',
+  'tv',
+] as const;
+
+/**
+ * Builds deterministic FFmpeg audio mapping & loudness/sidechain-ducking args.
+ * Supports: (1) VO only, (2) BGM only, or (3) VO + BGM with automatic sidechain ducking to -14 LUFS.
+ */
+export function buildAudioMixArgs(params: {
+  audioInputIdx: number | null;
+  bgmInputIdx: number | null;
+  bgmVolume?: number;
+}): string[] {
+  const { audioInputIdx, bgmInputIdx, bgmVolume = 0.18 } = params;
+
+  if (audioInputIdx !== null && bgmInputIdx !== null) {
+    const vol = Math.max(0.02, Math.min(0.6, bgmVolume));
+    const filter = [
+      `[${audioInputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]`,
+      `[${bgmInputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${vol.toFixed(2)}[bgm_low]`,
+      `[bgm_low][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=320[bgm_duck]`,
+      `[vo_mix][bgm_duck]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=11[aout]`,
+    ].join(';');
+    return [
+      '-filter_complex',
+      filter,
+      '-map',
+      '[aout]',
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  if (audioInputIdx !== null) {
+    return [
+      '-map',
+      `${audioInputIdx}:a:0`,
+      '-af',
+      'loudnorm=I=-14:TP=-1.0:LRA=11',
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  if (bgmInputIdx !== null) {
+    const vol = Math.max(0.05, Math.min(0.8, bgmVolume));
+    return [
+      '-map',
+      `${bgmInputIdx}:a:0`,
+      '-af',
+      `volume=${vol.toFixed(2)},loudnorm=I=-15:TP=-1.2:LRA=11`,
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  return [];
+}
+
 /**
  * Resolves the optimal video encoder for H.264 MP4 synthesis.
  * On macOS, probes h264_videotoolbox hardware encoder and gracefully falls back to CPU libx264.
+ * Always attaches full BT.709 VUI color metadata to prevent washed-out playback in Safari/social apps.
  */
 export async function resolveOptimalVideoEncoder(
   ffmpegBin: string,
@@ -75,7 +157,7 @@ export async function resolveOptimalVideoEncoder(
   if (preferred === 'libx264') {
     return {
       encoder: 'libx264',
-      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
     };
   }
 
@@ -84,12 +166,12 @@ export async function resolveOptimalVideoEncoder(
     if (isSupported) {
       return {
         encoder: 'h264_videotoolbox',
-        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M'],
+        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M', ...BT709_COLOR_VUI_ARGS],
       };
     }
     return {
       encoder: 'libx264',
-      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
     };
   }
 
@@ -103,7 +185,7 @@ export async function resolveOptimalVideoEncoder(
     if (isSupported) {
       cachedEncoderConfig = {
         encoder: 'h264_videotoolbox',
-        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M'],
+        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M', ...BT709_COLOR_VUI_ARGS],
       };
       return cachedEncoderConfig;
     }
@@ -111,7 +193,7 @@ export async function resolveOptimalVideoEncoder(
 
   cachedEncoderConfig = {
     encoder: 'libx264',
-    args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+    args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
   };
   return cachedEncoderConfig;
 }
@@ -335,6 +417,125 @@ export async function resolveWorkingFfmpegBinary(): Promise<string> {
   }
 }
 
+export type CoverMatrixRatio = '16:9' | '3:4' | '9:16';
+
+export interface CoverMatrixSpec {
+  ratio: CoverMatrixRatio;
+  width: number;
+  height: number;
+  fileName: string;
+  platforms: string;
+}
+
+export const COVER_MATRIX_SPECS: readonly CoverMatrixSpec[] = [
+  {
+    ratio: '16:9',
+    width: 1920,
+    height: 1080,
+    fileName: 'cover-16x9.png',
+    platforms: 'YouTube / Bilibili / X / Official Site',
+  },
+  {
+    ratio: '3:4',
+    width: 1080,
+    height: 1440,
+    fileName: 'cover-3x4.png',
+    platforms: 'Xiaohongshu / WeChat / Knowledge Cards',
+  },
+  {
+    ratio: '9:16',
+    width: 1080,
+    height: 1920,
+    fileName: 'cover-9x16.png',
+    platforms: 'Douyin / Channels / Reels / Shorts',
+  },
+] as const;
+
+/**
+ * Builds immutable 1-slide cover DeckDocuments for each target aspect ratio (16:9, 3:4, 9:16).
+ * Selects the first slide with layout === 'cover', falling back to slide 0.
+ */
+export function buildCoverMatrixDocs(
+  doc: DeckDocument,
+  ratios: CoverMatrixRatio[] = ['16:9', '3:4', '9:16']
+): Array<{ spec: CoverMatrixSpec; doc: DeckDocument }> {
+  if (!doc.slides.length) {
+    throw new Error('Cannot build cover matrix from a deck with zero slides.');
+  }
+  const coverSlide = doc.slides.find((s) => s.layout === 'cover') ?? doc.slides[0];
+  const specMap = new Map(COVER_MATRIX_SPECS.map((s) => [s.ratio, s]));
+  return ratios.map((ratio) => {
+    const spec = specMap.get(ratio);
+    if (!spec) {
+      throw new Error(`Unsupported cover ratio: ${ratio}`);
+    }
+    const singleDoc: DeckDocument = {
+      ...doc,
+      frontmatter: {
+        ...doc.frontmatter,
+        aspect: ratio,
+      },
+      slides: [{ ...coverSlide, index: 0 }],
+    };
+    return { spec, doc: singleDoc };
+  });
+}
+
+/**
+ * Renders a 3-ratio designer cover matrix (16:9, 3:4, 9:16) in a single shared browser session.
+ * Automatically applies 9:16 social HUD safe-zone guards to the vertical cover.
+ */
+export async function exportDeckToCoverMatrix(
+  doc: DeckDocument,
+  outDir: string,
+  options?: {
+    ratios?: CoverMatrixRatio[];
+    deviceScaleFactor?: number;
+    showSafeZoneGuide?: boolean;
+    customTemplatesDir?: string;
+  }
+): Promise<string[]> {
+  await fs.mkdir(outDir, { recursive: true });
+  const entries = buildCoverMatrixDocs(doc, options?.ratios);
+  const browser = await launchSmartBrowser();
+  const files: string[] = [];
+  try {
+    for (const { spec, doc: ratioDoc } of entries) {
+      const isVertical = spec.ratio === '9:16';
+      const { html, manifest } = await compileDeckToHtml(ratioDoc, {
+        editable: false,
+        singleSlideIndex: 0,
+        videoMode: isVertical,
+        showSafeZoneGuide: isVertical && Boolean(options?.showSafeZoneGuide),
+        customTemplatesDir: options?.customTemplatesDir,
+      });
+      const context = await browser.newContext({
+        viewport: { width: manifest.width, height: manifest.height },
+        deviceScaleFactor: options?.deviceScaleFactor ?? 1,
+      });
+      try {
+        const page = await context.newPage();
+        await page.setContent(html, { waitUntil: 'load' });
+        await waitForAssetsAndFonts(page, 0);
+        await page.waitForSelector('.aimake-slide', { timeout: 5000 });
+        const slideHandle = await page.$('.aimake-slide');
+        const fullPath = path.join(outDir, spec.fileName);
+        if (slideHandle) {
+          await slideHandle.screenshot({ path: fullPath, type: 'png' });
+        } else {
+          await page.screenshot({ path: fullPath, type: 'png' });
+        }
+        files.push(fullPath);
+      } finally {
+        await context.close();
+      }
+    }
+    return files;
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 export async function exportDeckToPngs(
   doc: DeckDocument,
   outDir: string,
@@ -414,9 +615,93 @@ export async function exportDeckToPdf(
   }
 }
 
+export interface SrtSubtitleCue {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+function parseSrtTimestampSec(raw: string): number {
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+  if (!m) return 0;
+  const hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  const seconds = Number(m[3]);
+  const millis = Number(m[4].padEnd(3, '0'));
+  return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+}
+
+/**
+ * Parses an SRT subtitle file into sorted second-precision cues for burned-in frosted-pill rendering.
+ */
+export function parseSrtCues(srtText: string): SrtSubtitleCue[] {
+  const blocks = srtText.replace(/\r\n?/g, '\n').trim().split(/\n{2,}/);
+  const cues: SrtSubtitleCue[] = [];
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const timeIdx = lines.findIndex((l) => l.includes('-->'));
+    if (timeIdx < 0) continue;
+    const [startRaw, endRaw] = lines[timeIdx].split('-->');
+    if (!startRaw || !endRaw) continue;
+    const text = lines.slice(timeIdx + 1).join('\n').trim();
+    if (!text) continue;
+    const startSec = parseSrtTimestampSec(startRaw);
+    const endSec = parseSrtTimestampSec(endRaw);
+    if (endSec > startSec) {
+      cues.push({ startSec, endSec, text });
+    }
+  }
+  return cues.sort((a, b) => a.startSec - b.startSec);
+}
+
+export function findSubtitleAtTime(cues: SrtSubtitleCue[], timeSec: number): string | null {
+  for (const cue of cues) {
+    if (timeSec >= cue.startSec && timeSec < cue.endSec) {
+      return cue.text;
+    }
+  }
+  return null;
+}
+
+export interface ResolvedVideoFrameState {
+  clampedFrame: number;
+  activeSlideIdx: number;
+  localSlideFrame: number;
+  timeSec: number;
+}
+
+/**
+ * Maps an arbitrary frame index onto the exact active slide, local slide frame, and timestamp.
+ * Shared by full MP4 synthesis and single-frame preview capture so preview matches final video 1:1.
+ */
+export function resolveVideoFrameState(
+  frameIndex: number,
+  fps: number,
+  slideFrameOffsets: number[],
+  totalFrames: number
+): ResolvedVideoFrameState {
+  const safeFps = Math.max(1, fps);
+  const maxFrame = Math.max(0, totalFrames - 1);
+  const clampedFrame = Math.max(0, Math.min(maxFrame, Math.round(frameIndex)));
+  let activeSlideIdx = 0;
+  for (let i = slideFrameOffsets.length - 1; i >= 0; i--) {
+    if (clampedFrame >= slideFrameOffsets[i]) {
+      activeSlideIdx = i;
+      break;
+    }
+  }
+  const localSlideFrame = clampedFrame - (slideFrameOffsets[activeSlideIdx] ?? 0);
+  return {
+    clampedFrame,
+    activeSlideIdx,
+    localSlideFrame,
+    timeSec: clampedFrame / safeFps,
+  };
+}
+
 /**
  * Deterministic frame-stepped HTML Motion -> H.264 MP4 exporter (`window.aimakeSeek(frame, fps)`).
- * Zero dropped frames, crisp typography, automatic static FFmpeg fallback.
+ * Zero dropped frames, crisp typography, frosted-pill burned-in subtitles, 9:16 safe-zone guard.
  */
 export async function exportDeckToMp4(
   doc: DeckDocument,
@@ -426,7 +711,12 @@ export async function exportDeckToMp4(
     secondsPerSlide?: number;
     slideDurationsMs?: number[];
     audioTrackPath?: string;
+    bgmTrackPath?: string;
+    bgmVolume?: number;
     subtitlesSrtPath?: string;
+    subtitleLanguage?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
     customTemplatesDir?: string;
     videoEncoder?: 'auto' | VideoEncoderType;
   }
@@ -444,8 +734,24 @@ export async function exportDeckToMp4(
     }
   );
 
+  let subtitleCues: SrtSubtitleCue[] = [];
+  const shouldBurnSubtitles = Boolean(
+    options?.subtitlesSrtPath && options?.burnSubtitles !== false
+  );
+  if (shouldBurnSubtitles && options?.subtitlesSrtPath) {
+    try {
+      const rawSrt = await fs.readFile(options.subtitlesSrtPath, 'utf8');
+      subtitleCues = parseSrtCues(rawSrt);
+    } catch {
+      subtitleCues = [];
+    }
+  }
+
   const { html, manifest } = await compileDeckToHtml(doc, {
     editable: false,
+    videoMode: true,
+    burnSubtitles: shouldBurnSubtitles && subtitleCues.length > 0,
+    showSafeZoneGuide: Boolean(options?.showSafeZoneGuide),
     customTemplatesDir: options?.customTemplatesDir,
   });
 
@@ -492,11 +798,16 @@ export async function exportDeckToMp4(
 
     let nextInputIdx = 1;
     let audioInputIdx: number | null = null;
+    let bgmInputIdx: number | null = null;
     let subtitleInputIdx: number | null = null;
 
     if (options?.audioTrackPath) {
       ffArgs.push('-i', options.audioTrackPath);
       audioInputIdx = nextInputIdx++;
+    }
+    if (options?.bgmTrackPath) {
+      ffArgs.push('-stream_loop', '-1', '-i', options.bgmTrackPath);
+      bgmInputIdx = nextInputIdx++;
     }
     if (options?.subtitlesSrtPath) {
       ffArgs.push('-i', options.subtitlesSrtPath);
@@ -504,18 +815,16 @@ export async function exportDeckToMp4(
     }
 
     ffArgs.push('-map', '0:v:0');
-    if (audioInputIdx !== null) {
-      ffArgs.push('-map', `${audioInputIdx}:a:0`);
-    }
+    ffArgs.push(
+      ...buildAudioMixArgs({
+        audioInputIdx,
+        bgmInputIdx,
+        bgmVolume: options?.bgmVolume,
+      })
+    );
     if (subtitleInputIdx !== null) {
-      ffArgs.push('-map', `${subtitleInputIdx}:s:0`);
-    }
-
-    if (audioInputIdx !== null) {
-      ffArgs.push('-af', 'loudnorm=I=-14:TP=-1.0:LRA=11', '-c:a', 'aac', '-shortest');
-    }
-    if (subtitleInputIdx !== null) {
-      ffArgs.push('-c:s', 'mov_text');
+      const subLang = options?.subtitleLanguage ?? 'zho';
+      ffArgs.push('-map', `${subtitleInputIdx}:s:0`, '-c:s', 'mov_text', `-metadata:s:s:0`, `language=${subLang}`);
     }
 
     ffArgs.push(
@@ -564,6 +873,7 @@ export async function exportDeckToMp4(
 
     const entranceFrames = Math.ceil(Math.max(1, fps * 0.35));
     let settledFrame: Buffer | undefined;
+    let lastSubtitle: string | null | undefined = undefined;
 
     for (let f = 0; f < totalFrames; f++) {
       if (stdinBroken || proc.exitCode !== null || procStdin.destroyed) {
@@ -577,16 +887,27 @@ export async function exportDeckToMp4(
         }
       }
       const localSlideFrame = f - (slideFrameOffsets[activeSlideIdx] ?? 0);
-      if (localSlideFrame === 0) settledFrame = undefined;
+      const activeSubtitle =
+        shouldBurnSubtitles && subtitleCues.length > 0
+          ? findSubtitleAtTime(subtitleCues, f / fps)
+          : null;
+      if (localSlideFrame === 0 || activeSubtitle !== lastSubtitle) {
+        settledFrame = undefined;
+        lastSubtitle = activeSubtitle;
+      }
 
       let pngBuf = settledFrame;
       if (!pngBuf) {
         const settled = await page.evaluate(
-          ({ frame, frameRate, slideIdx, localFrame, hasCustomTiming, entranceFrames }) => {
+          ({ frame, frameRate, slideIdx, localFrame, hasCustomTiming, entranceFrames, subtitleText }) => {
             const w = window as unknown as {
               aimakeSeek?: (frame: number, fps: number, timing: { slideIndex: number; localFrame: number }) =>
                 { holdUntilNextSlide?: boolean } | void;
+              aimakeSetSubtitle?: (text: string | null) => void;
             };
+            if (typeof w.aimakeSetSubtitle === 'function') {
+              w.aimakeSetSubtitle(subtitleText);
+            }
             if (hasCustomTiming && typeof w.aimakeSeek === 'function') {
               // A custom template that draws continuously can omit the hold signal.
               const result = w.aimakeSeek(frame, frameRate, { slideIndex: slideIdx, localFrame });
@@ -598,18 +919,28 @@ export async function exportDeckToMp4(
               return !movingImage && !active?.querySelector('canvas, video, animate, animateMotion, animateTransform') &&
                 !document.getAnimations().some(a => a.pending || a.playState === 'running');
             } else {
-              const progress = Math.min(1, localFrame / Math.max(1, frameRate * 0.35));
+              // Damped harmonic spring physics (stiffness=190, damping=21) for organic slide settle
+              const tSec = localFrame / Math.max(1, frameRate);
+              const w0 = Math.sqrt(190);
+              const zeta = 21 / (2 * w0);
+              const wd = w0 * Math.sqrt(1 - zeta * zeta);
+              const springVal = tSec <= 0
+                ? 0
+                : tSec >= 0.65
+                ? 1
+                : 1 - Math.exp(-zeta * w0 * tSec) * (Math.cos(wd * tSec) + ((zeta * w0) / wd) * Math.sin(wd * tSec));
+              const opacity = Math.min(1, 0.2 + 0.8 * Math.min(1, tSec / 0.22));
               document.querySelectorAll<HTMLElement>('.aimake-slide').forEach((el, idx) => {
                 if (idx === slideIdx) {
                   el.style.display = 'flex';
-                  el.style.opacity = String(0.25 + 0.75 * progress);
-                  el.style.transform = `translateY(${Math.round((1 - progress) * 18)}px)`;
+                  el.style.opacity = String(opacity);
+                  el.style.transform = `translateY(${((1 - springVal) * 24).toFixed(2)}px)`;
                 } else {
                   el.style.display = 'none';
                 }
               });
             }
-            return localFrame >= entranceFrames;
+            return localFrame >= Math.ceil(Math.max(entranceFrames, frameRate * 0.65));
           },
           {
             frame: f,
@@ -618,6 +949,7 @@ export async function exportDeckToMp4(
             localFrame: localSlideFrame,
             hasCustomTiming: hasCustomSeek,
             entranceFrames,
+            subtitleText: activeSubtitle,
           }
         );
 
@@ -692,16 +1024,166 @@ export async function exportDeckToMp4(
   }
 }
 
+export interface VideoPreviewFrameResult {
+  outputPath: string;
+  frame: number;
+  timeSec: number;
+  slideIndex: number;
+  totalFrames: number;
+  subtitleText: string | null;
+}
+
+/**
+ * Captures a single video-stage PNG frame at `atSec` without running FFmpeg.
+ * Uses the exact same Spring Physics settle, 9:16 safe-zone guard, and frosted-pill subtitle overlay as exportDeckToMp4().
+ */
+export async function exportDeckVideoPreviewFrame(
+  doc: DeckDocument,
+  outPngFile: string,
+  options: {
+    atSec: number;
+    fps?: number;
+    secondsPerSlide?: number;
+    slideDurationsMs?: number[];
+    subtitlesSrtPath?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
+    customTemplatesDir?: string;
+  }
+): Promise<VideoPreviewFrameResult> {
+  await fs.mkdir(path.dirname(outPngFile), { recursive: true });
+  const fps = options.fps ?? doc.frontmatter.fps ?? 24;
+  const secondsPerSlide = options.secondsPerSlide ?? doc.frontmatter.secondsPerSlide ?? 2;
+  const { slideFrameOffsets, totalFrames } = computeCumulativeSlideFrames(
+    doc.slides.length,
+    fps,
+    {
+      slideDurationsMs: options.slideDurationsMs,
+      secondsPerSlide,
+      minTotalFrames: 12,
+    }
+  );
+
+  const targetFrame = Math.round(Math.max(0, options.atSec) * fps);
+  const state = resolveVideoFrameState(targetFrame, fps, slideFrameOffsets, totalFrames);
+
+  let subtitleCues: SrtSubtitleCue[] = [];
+  const shouldBurnSubtitles = Boolean(
+    options.subtitlesSrtPath && options.burnSubtitles !== false
+  );
+  if (shouldBurnSubtitles && options.subtitlesSrtPath) {
+    try {
+      const rawSrt = await fs.readFile(options.subtitlesSrtPath, 'utf8');
+      subtitleCues = parseSrtCues(rawSrt);
+    } catch {
+      subtitleCues = [];
+    }
+  }
+  const activeSubtitle =
+    shouldBurnSubtitles && subtitleCues.length > 0
+      ? findSubtitleAtTime(subtitleCues, state.timeSec)
+      : null;
+
+  const { html, manifest } = await compileDeckToHtml(doc, {
+    editable: false,
+    videoMode: true,
+    burnSubtitles: shouldBurnSubtitles && subtitleCues.length > 0,
+    showSafeZoneGuide: Boolean(options.showSafeZoneGuide),
+    customTemplatesDir: options.customTemplatesDir,
+  });
+
+  const width = manifest.width % 2 === 0 ? manifest.width : manifest.width + 1;
+  const height = manifest.height % 2 === 0 ? manifest.height : manifest.height + 1;
+  const motionViewportCss = `
+  <style>
+    html, body { margin: 0 !important; padding: 0 !important; width: ${width}px; height: ${height}px; overflow: hidden !important; }
+    #aimake-deck-root { margin: 0 !important; padding: 0 !important; width: ${width}px; height: ${height}px; position: relative; }
+  </style>`;
+  const motionHtml = html.replace('</head>', `${motionViewportCss}\n</head>`);
+
+  const browser = await launchSmartBrowser();
+  try {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      deviceScaleFactor: 1,
+    });
+    await page.setContent(motionHtml, { waitUntil: 'load' });
+    await waitForAssetsAndFonts(page);
+    await page.waitForSelector('.aimake-slide', { timeout: 5000 });
+
+    await page.evaluate(
+      ({ frame, frameRate, slideIdx, localFrame, subtitleText }) => {
+        const w = window as unknown as {
+          aimakeSeek?: (frame: number, fps: number, timing: { slideIndex: number; localFrame: number }) => void;
+          aimakeSetSubtitle?: (text: string | null) => void;
+        };
+        if (typeof w.aimakeSetSubtitle === 'function') {
+          w.aimakeSetSubtitle(subtitleText);
+        }
+        if (typeof w.aimakeSeek === 'function') {
+          w.aimakeSeek(frame, frameRate, { slideIndex: slideIdx, localFrame });
+        } else {
+          const tSec = localFrame / Math.max(1, frameRate);
+          const w0 = Math.sqrt(190);
+          const zeta = 21 / (2 * w0);
+          const wd = w0 * Math.sqrt(1 - zeta * zeta);
+          const springVal = tSec <= 0
+            ? 0
+            : tSec >= 0.65
+            ? 1
+            : 1 - Math.exp(-zeta * w0 * tSec) * (Math.cos(wd * tSec) + ((zeta * w0) / wd) * Math.sin(wd * tSec));
+          const opacity = Math.min(1, 0.2 + 0.8 * Math.min(1, tSec / 0.22));
+          document.querySelectorAll<HTMLElement>('.aimake-slide').forEach((el, idx) => {
+            if (idx === slideIdx) {
+              el.style.display = 'flex';
+              el.style.opacity = String(opacity);
+              el.style.transform = `translateY(${((1 - springVal) * 24).toFixed(2)}px)`;
+            } else {
+              el.style.display = 'none';
+            }
+          });
+        }
+      },
+      {
+        frame: state.clampedFrame,
+        frameRate: fps,
+        slideIdx: state.activeSlideIdx,
+        localFrame: state.localSlideFrame,
+        subtitleText: activeSubtitle,
+      }
+    );
+
+    await waitForAssetsAndFonts(page, state.activeSlideIdx, 2000);
+    await page.screenshot({ path: outPngFile, type: 'png' });
+
+    return {
+      outputPath: outPngFile,
+      frame: state.clampedFrame,
+      timeSec: Number(state.timeSec.toFixed(3)),
+      slideIndex: state.activeSlideIdx,
+      totalFrames,
+      subtitleText: activeSubtitle,
+    };
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 export async function exportDeckBundle(
   doc: DeckDocument,
-  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut',
+  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut' | 'cover',
   outTarget: string,
   options?: {
     fps?: number;
     secondsPerSlide?: number;
     slideDurationsMs?: number[];
     audioTrackPath?: string;
+    bgmTrackPath?: string;
+    bgmVolume?: number;
     subtitlesSrtPath?: string;
+    subtitleLanguage?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
     customTemplatesDir?: string;
     installLocal?: boolean;
     targetApp?: 'capcut' | 'jianying' | 'auto';
@@ -726,6 +1208,12 @@ export async function exportDeckBundle(
   if (format === 'png') {
     return exportDeckToPngs(doc, outTarget, { customTemplatesDir: options?.customTemplatesDir });
   }
+  if (format === 'cover') {
+    return exportDeckToCoverMatrix(doc, outTarget, {
+      showSafeZoneGuide: options?.showSafeZoneGuide,
+      customTemplatesDir: options?.customTemplatesDir,
+    });
+  }
   if (format === 'pdf') {
     return [await exportDeckToPdf(doc, outTarget, { customTemplatesDir: options?.customTemplatesDir })];
   }
@@ -740,7 +1228,12 @@ export async function exportDeckBundle(
         secondsPerSlide: options?.secondsPerSlide,
         slideDurationsMs: options?.slideDurationsMs,
         audioTrackPath: options?.audioTrackPath,
+        bgmTrackPath: options?.bgmTrackPath,
+        bgmVolume: options?.bgmVolume,
         subtitlesSrtPath: options?.subtitlesSrtPath,
+        subtitleLanguage: options?.subtitleLanguage,
+        burnSubtitles: options?.burnSubtitles,
+        showSafeZoneGuide: options?.showSafeZoneGuide,
         customTemplatesDir: options?.customTemplatesDir,
         videoEncoder: options?.videoEncoder,
       }),

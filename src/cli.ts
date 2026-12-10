@@ -17,7 +17,7 @@ import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocal
 import { parseDeckMarkdown, serializeDeckMarkdown } from './renderer/deck-parser.js';
 import { importExternalMarkdownDeck } from './renderer/importers.js';
 import { listTemplates } from './renderer/html-compiler.js';
-import { checkExportBrowser, exportDeckBundle, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
+import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
 import {
   auditAiSlop,
   extractStyleDNAFromSamples,
@@ -1097,9 +1097,9 @@ program
 program
   .command('render <deckPath>')
   .alias('export')
-  .description('Compile a .deck.md storyboard into PNG cards, WeChat HTML, PDF, Editable PPTX, MP4, or CapCut draft')
-  .requiredOption('-f, --format <fmt>', 'Output format: png | wechat | pdf | pptx | mp4 | html | capcut')
-  .option('-o, --output <target>', 'Output directory (for png/capcut) or output file path (defaults to same folder as deck)')
+  .description('Compile a .deck.md storyboard into PNG cards, 3-ratio cover matrix, WeChat HTML, PDF, Editable PPTX, MP4, or CapCut draft')
+  .requiredOption('-f, --format <fmt>', 'Output format: png | cover | wechat | pdf | pptx | mp4 | html | capcut')
+  .option('-o, --output <target>', 'Output directory (for png/cover/capcut) or output file path (defaults to same folder as deck)')
   .option('-t, --template <id>', 'Override template ID')
   .option('-l, --locale <loc>', 'Override locale (zh-CN, zh-TW, en, ja, ko, es)')
   .option('--vault <dir>', 'Optional Wiki vault directory for automatic compound write-back')
@@ -1107,6 +1107,11 @@ program
   .option('--fps <n>', 'Frames per second for mp4 export')
   .option('--seconds-per-slide <n>', 'Seconds per slide for mp4 export')
   .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: offline-fixture | tencent-tccli')
+  .option('--bgm <path>', 'Optional background music audio file for mp4 export (auto sidechain-ducked under narration)')
+  .option('--bgm-volume <n>', 'Background music base volume (0.02–0.8, default: 0.18)')
+  .option('--no-burn-subtitles', 'Disable frosted-pill burned-in subtitles on mp4 export (keeps soft mov_text track)')
+  .option('--safe-zone-guide', 'Overlay 9:16 social HUD safe-zone guide frame during mp4 export')
+  .option('--preview-at <sec>', 'Capture a single video-stage PNG frame at <sec> seconds instead of encoding a full MP4')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
   .option('--json', 'Emit machine-readable JSON')
@@ -1123,12 +1128,17 @@ program
         fps?: string;
         secondsPerSlide?: string;
         narrate?: 'offline-fixture' | 'tencent-tccli';
+        bgm?: string;
+        bgmVolume?: string;
+        burnSubtitles?: boolean;
+        safeZoneGuide?: boolean;
+        previewAt?: string;
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
         json?: boolean;
       }
     ) => {
-      const validFormats: ExportFormat[] = ['png', 'wechat', 'pdf', 'pptx', 'mp4', 'html', 'capcut'];
+      const validFormats: ExportFormat[] = ['png', 'cover', 'wechat', 'pdf', 'pptx', 'mp4', 'html', 'capcut'];
       if (!validFormats.includes(opts.format)) {
         throw new CliError(
           `Invalid format "${opts.format}". Supported formats: ${validFormats.join(', ')}`,
@@ -1145,6 +1155,24 @@ program
           EXIT_CODES.INVALID_ARGUMENTS
         );
       }
+      let bgmTrackPath: string | undefined;
+      if (opts.bgm) {
+        bgmTrackPath = path.resolve(opts.bgm);
+        if (!fsSync.existsSync(bgmTrackPath)) {
+          throw new CliError(`BGM file not found: ${bgmTrackPath}`, EXIT_CODES.NOT_FOUND);
+        }
+      }
+      let bgmVolume: number | undefined;
+      if (opts.bgmVolume !== undefined) {
+        const parsedVol = Number(opts.bgmVolume);
+        if (!Number.isFinite(parsedVol) || parsedVol <= 0 || parsedVol > 1) {
+          throw new CliError(
+            `Invalid --bgm-volume "${opts.bgmVolume}". Must be a number between 0.02 and 0.8.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        bgmVolume = parsedVol;
+      }
       const raw = await fs.readFile(absDeck, 'utf8');
       const doc = parseDeckMarkdown(raw, absDeck);
       if (opts.template) doc.frontmatter.template = opts.template;
@@ -1154,6 +1182,8 @@ program
       const defaultOut =
         opts.format === 'png'
           ? path.join(path.dirname(absDeck), `${baseName}.png`)
+          : opts.format === 'cover'
+          ? path.join(path.dirname(absDeck), `${baseName}-covers`)
           : opts.format === 'wechat'
           ? path.join(path.dirname(absDeck), `${baseName}.wechat.html`)
           : opts.format === 'capcut'
@@ -1179,11 +1209,57 @@ program
         slideDurationsMs = doc.slides.map((s) => speech.slideDurationsMs[s.id] ?? 2000);
       }
 
+      if (opts.previewAt !== undefined) {
+        const atSec = Number(opts.previewAt);
+        if (!Number.isFinite(atSec) || atSec < 0) {
+          throw new CliError(
+            `Invalid --preview-at "${opts.previewAt}". Must be a non-negative number of seconds.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        const defaultPreviewOut = path.join(
+          path.dirname(absDeck),
+          `${baseName}-preview-${atSec.toFixed(1)}s.png`
+        );
+        const previewOutAbs = path.resolve(opts.output || defaultPreviewOut);
+        const preview = await exportDeckVideoPreviewFrame(doc, previewOutAbs, {
+          atSec,
+          fps: opts.fps ? Number(opts.fps) : undefined,
+          secondsPerSlide: opts.secondsPerSlide ? Number(opts.secondsPerSlide) : undefined,
+          slideDurationsMs,
+          subtitlesSrtPath,
+          burnSubtitles: opts.burnSubtitles,
+          showSafeZoneGuide: Boolean(opts.safeZoneGuide),
+        });
+        printResult(
+          { ok: true, format: 'preview-png', template: doc.frontmatter.template, ...preview },
+          opts.json,
+          `Captured video preview frame #${preview.frame} (t=${preview.timeSec}s, slide ${preview.slideIndex + 1}) -> ${preview.outputPath}`
+        );
+        return;
+      }
+
+      const localePrefix = (doc.frontmatter.locale || 'zh-CN').toLowerCase();
+      const subtitleLanguage = localePrefix.startsWith('en')
+        ? 'eng'
+        : localePrefix.startsWith('ja')
+        ? 'jpn'
+        : localePrefix.startsWith('ko')
+        ? 'kor'
+        : localePrefix.startsWith('es')
+        ? 'spa'
+        : 'zho';
+
       const artifacts = await exportDeckBundle(doc, opts.format, outAbs, {
         fps: opts.fps ? Number(opts.fps) : undefined,
         secondsPerSlide: opts.secondsPerSlide ? Number(opts.secondsPerSlide) : undefined,
         audioTrackPath,
+        bgmTrackPath,
+        bgmVolume,
         subtitlesSrtPath,
+        subtitleLanguage,
+        burnSubtitles: opts.burnSubtitles,
+        showSafeZoneGuide: Boolean(opts.safeZoneGuide),
         slideDurationsMs,
         installLocal: opts.installLocal,
         targetApp: opts.targetApp,

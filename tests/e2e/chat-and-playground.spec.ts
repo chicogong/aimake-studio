@@ -76,7 +76,7 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
     // 2. Open In-Studio AI Chat Drawer and Model Settings
     await page.locator('#btn-toggle-chat').click();
     await expect(page.locator('#chat-panel')).not.toHaveClass(/collapsed/);
-    await expect(page.locator('#chat-active-slide-badge')).toContainText('当前页 01');
+    await expect(page.locator('#chat-active-slide-badge')).toContainText('01/03');
 
     await page.locator('#btn-chat-settings').click();
     await expect(page.locator('#chat-settings-box')).toBeVisible();

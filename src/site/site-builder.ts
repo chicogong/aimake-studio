@@ -1818,6 +1818,28 @@ function sharedSiteCss(): string {
     .section-head h2 { font-size: clamp(24px, 3.2vw, 36px); margin: 0 0 10px; letter-spacing: var(--tracking-tight); font-weight: 700; line-height: 1.25; }
     .section-head p { margin: 0; color: var(--muted); font-size: 15px; max-width: 780px; line-height: 1.65; }
 
+    /* Promo Video Showcase */
+    .promo-video-shell {
+      position: relative;
+      max-width: 980px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #07080c;
+      border: var(--hairline-dark-strong);
+      box-shadow: var(--shadow-stage);
+    }
+    .promo-video-shell video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #07080c;
+      object-fit: cover;
+    }
+    [data-theme="light"] .promo-video-shell {
+      border-color: rgba(20, 20, 19, 0.14);
+      box-shadow: 0 20px 48px rgba(20, 20, 19, 0.14);
+    }
+
     /* Symmetrical 2x2 Architectural Flywheel Bento Grid */
     .bento-grid {
       display: grid;
@@ -2854,6 +2876,32 @@ function renderLandingHtml(
     zh: '下载科技图刊示例工作区（ZIP）', en: 'Download the science journal workspace (ZIP)',
     ja: '科学誌のサンプルワークスペース（ZIP）', ko: '과학 저널 예제 작업공간 다운로드 (ZIP)',
   }[lang];
+  const promoVideoLabels = {
+    zh: {
+      eyebrow: 'PRODUCT FILM · 46S',
+      heading: '46 秒看懂 Aimake Studio',
+      sub: '从一份 Markdown 原稿出发，在本地工作台一键直出社交图卡、公众号排版、可编辑 PPTX 与短视频。',
+      aria: 'Aimake Studio 产品宣传视频',
+    },
+    en: {
+      eyebrow: 'PRODUCT FILM · 46S',
+      heading: 'Aimake Studio in 46 seconds',
+      sub: 'Write one local Markdown deck and compile native social cards, inline newsletter HTML, editable PPTX, and short video.',
+      aria: 'Aimake Studio product film',
+    },
+    ja: {
+      eyebrow: 'PRODUCT FILM · 46S',
+      heading: '46秒でわかる Aimake Studio',
+      sub: '1つのローカル Markdown 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
+      aria: 'Aimake Studio プロダクト紹介動画',
+    },
+    ko: {
+      eyebrow: 'PRODUCT FILM · 46S',
+      heading: '46초로 보는 Aimake Studio',
+      sub: '로컬 마크다운 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 완성합니다.',
+      aria: 'Aimake Studio 제품 소개 영상',
+    },
+  }[lang];
   const worksLabels = {
     zh: { heading: '精选作品', cards: '社交图文', presentation: '演示文稿' },
     en: { heading: 'Featured work', cards: 'Social cards', presentation: 'Presentation' },
@@ -2980,6 +3028,27 @@ function renderLandingHtml(
       </figure>` : ''}
     </div>
   </header>
+
+  <!-- PRODUCT PROMO VIDEO -->
+  <section id="promo-video" class="section-block">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">${esc(promoVideoLabels.eyebrow)}</div>
+        <h2>${esc(promoVideoLabels.heading)}</h2>
+        <p>${esc(promoVideoLabels.sub)}</p>
+      </div>
+      <div class="promo-video-shell">
+        <video
+          controls
+          playsinline
+          preload="metadata"
+          poster="/brand/media/aimake-studio-promo-poster.jpg"
+          src="/brand/media/aimake-studio-promo.mp4"
+          aria-label="${esc(promoVideoLabels.aria)}"
+        ></video>
+      </div>
+    </div>
+  </section>
 
   ${featuredWorks.length ? `
   <section id="works" class="section-block">
