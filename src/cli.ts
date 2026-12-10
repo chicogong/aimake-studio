@@ -1109,6 +1109,8 @@ program
   .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: offline-fixture | tencent-tccli')
   .option('--bgm <path>', 'Optional background music audio file for mp4 export (auto sidechain-ducked under narration)')
   .option('--bgm-volume <n>', 'Background music base volume (0.02–0.8, default: 0.18)')
+  .option('--no-burn-subtitles', 'Disable frosted-pill burned-in subtitles on mp4 export (keeps soft mov_text track)')
+  .option('--safe-zone-guide', 'Overlay 9:16 social HUD safe-zone guide frame during mp4 export')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
   .option('--json', 'Emit machine-readable JSON')
@@ -1127,6 +1129,8 @@ program
         narrate?: 'offline-fixture' | 'tencent-tccli';
         bgm?: string;
         bgmVolume?: string;
+        burnSubtitles?: boolean;
+        safeZoneGuide?: boolean;
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
         json?: boolean;
@@ -1220,6 +1224,8 @@ program
         bgmVolume,
         subtitlesSrtPath,
         subtitleLanguage,
+        burnSubtitles: opts.burnSubtitles,
+        showSafeZoneGuide: Boolean(opts.safeZoneGuide),
         slideDurationsMs,
         installLocal: opts.installLocal,
         targetApp: opts.targetApp,

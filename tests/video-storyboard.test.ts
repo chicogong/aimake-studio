@@ -13,8 +13,12 @@ import {
 import {
   BT709_COLOR_VUI_ARGS,
   buildAudioMixArgs,
+  findSubtitleAtTime,
+  parseSrtCues,
   resolveOptimalVideoEncoder,
 } from '../src/renderer/exporter-media.js';
+import { compileDeckToHtml } from '../src/renderer/html-compiler.js';
+import type { DeckDocument } from '../src/schema/types.js';
 
 describe('Aimake Studio video templates & audio-first timeline', () => {
   it('exposes all 6 curated video & cover templates', () => {
@@ -136,5 +140,91 @@ describe('Aimake Studio video templates & audio-first timeline', () => {
     expect(filterGraph).toContain('loudnorm=I=-14:TP=-1.2:LRA=11[aout]');
     expect(mixed).toContain('[aout]');
     expect(mixed).toContain('-shortest');
+  });
+
+  it('parses SRT cues accurately and resolves active subtitle text by timestamp', () => {
+    const srt = [
+      '1',
+      '00:00:00,500 --> 00:00:03,200',
+      '写 Agent 时，Prompt Cache 为什么总归零？',
+      '',
+      '2',
+      '00:00:04,000 --> 00:00:07,500',
+      '静态指令锁死头部',
+      '动态上下文追加尾部',
+    ].join('\n');
+
+    const cues = parseSrtCues(srt);
+    expect(cues).toHaveLength(2);
+    expect(cues[0].startSec).toBeCloseTo(0.5, 3);
+    expect(cues[0].endSec).toBeCloseTo(3.2, 3);
+    expect(cues[1].text).toBe('静态指令锁死头部\n动态上下文追加尾部');
+
+    expect(findSubtitleAtTime(cues, 0.2)).toBeNull();
+    expect(findSubtitleAtTime(cues, 1.0)).toBe('写 Agent 时，Prompt Cache 为什么总归零？');
+    expect(findSubtitleAtTime(cues, 3.5)).toBeNull();
+    expect(findSubtitleAtTime(cues, 5.0)).toBe('静态指令锁死头部\n动态上下文追加尾部');
+  });
+
+  it('injects frosted-pill burned-in subtitles and 9:16 safe-zone guards in HTML video stage without polluting static mode', async () => {
+    const baseDeck: DeckDocument = {
+      frontmatter: {
+        title: 'Prompt Cache 机制',
+        template: 'xhs-swiss-grid',
+        aspect: '9:16',
+        locale: 'zh-CN',
+        tags: ['ai'],
+        watermark: false,
+      },
+      slides: [
+        {
+          index: 0,
+          id: 'slide-1',
+          layout: 'hero',
+          title: 'Prompt Cache 为何归零？',
+          bullets: ['静态前缀必须冻结'],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+      ],
+    };
+
+    // Static compile (default) must stay clean
+    const staticOut = await compileDeckToHtml(baseDeck);
+    expect(staticOut.html).not.toContain('aimake-subtitle-pill');
+    expect(staticOut.html).not.toContain('--aimake-safe-top');
+    expect(staticOut.html).not.toContain('aimake-safe-zone-guide');
+
+    // 9:16 video stage compile with burned-in subtitles + safe-zone guide
+    const verticalVideoOut = await compileDeckToHtml(baseDeck, {
+      videoMode: true,
+      burnSubtitles: true,
+      showSafeZoneGuide: true,
+    });
+    expect(verticalVideoOut.manifest.width).toBe(1080);
+    expect(verticalVideoOut.manifest.height).toBe(1920);
+    expect(verticalVideoOut.html).toContain('--aimake-safe-top: 210px');
+    expect(verticalVideoOut.html).toContain('--aimake-safe-bottom: 450px');
+    expect(verticalVideoOut.html).toContain('--aimake-safe-right: 100px');
+    expect(verticalVideoOut.html).toContain('bottom: 472px;');
+    expect(verticalVideoOut.html).toContain('backdrop-filter: blur(14px)');
+    expect(verticalVideoOut.html).toContain('window.aimakeSetSubtitle');
+    expect(verticalVideoOut.html).toContain('aimake-safe-zone-guide');
+
+    // 16:9 landscape video stage keeps standard bottom subtitle position and omits 9:16 safe-zone guide
+    const landscapeDeck: DeckDocument = {
+      ...baseDeck,
+      frontmatter: { ...baseDeck.frontmatter, aspect: '16:9' },
+    };
+    const landscapeVideoOut = await compileDeckToHtml(landscapeDeck, {
+      videoMode: true,
+      burnSubtitles: true,
+      showSafeZoneGuide: true,
+    });
+    expect(landscapeVideoOut.manifest.width).toBe(1920);
+    expect(landscapeVideoOut.manifest.height).toBe(1080);
+    expect(landscapeVideoOut.html).toContain('bottom: 48px;');
+    expect(landscapeVideoOut.html).not.toContain('--aimake-safe-top');
+    expect(landscapeVideoOut.html).not.toContain('aimake-safe-zone-guide');
   });
 });

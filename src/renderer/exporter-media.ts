@@ -496,9 +496,57 @@ export async function exportDeckToPdf(
   }
 }
 
+export interface SrtSubtitleCue {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+function parseSrtTimestampSec(raw: string): number {
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+  if (!m) return 0;
+  const hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  const seconds = Number(m[3]);
+  const millis = Number(m[4].padEnd(3, '0'));
+  return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+}
+
+/**
+ * Parses an SRT subtitle file into sorted second-precision cues for burned-in frosted-pill rendering.
+ */
+export function parseSrtCues(srtText: string): SrtSubtitleCue[] {
+  const blocks = srtText.replace(/\r\n?/g, '\n').trim().split(/\n{2,}/);
+  const cues: SrtSubtitleCue[] = [];
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const timeIdx = lines.findIndex((l) => l.includes('-->'));
+    if (timeIdx < 0) continue;
+    const [startRaw, endRaw] = lines[timeIdx].split('-->');
+    if (!startRaw || !endRaw) continue;
+    const text = lines.slice(timeIdx + 1).join('\n').trim();
+    if (!text) continue;
+    const startSec = parseSrtTimestampSec(startRaw);
+    const endSec = parseSrtTimestampSec(endRaw);
+    if (endSec > startSec) {
+      cues.push({ startSec, endSec, text });
+    }
+  }
+  return cues.sort((a, b) => a.startSec - b.startSec);
+}
+
+export function findSubtitleAtTime(cues: SrtSubtitleCue[], timeSec: number): string | null {
+  for (const cue of cues) {
+    if (timeSec >= cue.startSec && timeSec < cue.endSec) {
+      return cue.text;
+    }
+  }
+  return null;
+}
+
 /**
  * Deterministic frame-stepped HTML Motion -> H.264 MP4 exporter (`window.aimakeSeek(frame, fps)`).
- * Zero dropped frames, crisp typography, automatic static FFmpeg fallback.
+ * Zero dropped frames, crisp typography, frosted-pill burned-in subtitles, 9:16 safe-zone guard.
  */
 export async function exportDeckToMp4(
   doc: DeckDocument,
@@ -512,6 +560,8 @@ export async function exportDeckToMp4(
     bgmVolume?: number;
     subtitlesSrtPath?: string;
     subtitleLanguage?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
     customTemplatesDir?: string;
     videoEncoder?: 'auto' | VideoEncoderType;
   }
@@ -529,8 +579,24 @@ export async function exportDeckToMp4(
     }
   );
 
+  let subtitleCues: SrtSubtitleCue[] = [];
+  const shouldBurnSubtitles = Boolean(
+    options?.subtitlesSrtPath && options?.burnSubtitles !== false
+  );
+  if (shouldBurnSubtitles && options?.subtitlesSrtPath) {
+    try {
+      const rawSrt = await fs.readFile(options.subtitlesSrtPath, 'utf8');
+      subtitleCues = parseSrtCues(rawSrt);
+    } catch {
+      subtitleCues = [];
+    }
+  }
+
   const { html, manifest } = await compileDeckToHtml(doc, {
     editable: false,
+    videoMode: true,
+    burnSubtitles: shouldBurnSubtitles && subtitleCues.length > 0,
+    showSafeZoneGuide: Boolean(options?.showSafeZoneGuide),
     customTemplatesDir: options?.customTemplatesDir,
   });
 
@@ -652,6 +718,7 @@ export async function exportDeckToMp4(
 
     const entranceFrames = Math.ceil(Math.max(1, fps * 0.35));
     let settledFrame: Buffer | undefined;
+    let lastSubtitle: string | null | undefined = undefined;
 
     for (let f = 0; f < totalFrames; f++) {
       if (stdinBroken || proc.exitCode !== null || procStdin.destroyed) {
@@ -665,16 +732,27 @@ export async function exportDeckToMp4(
         }
       }
       const localSlideFrame = f - (slideFrameOffsets[activeSlideIdx] ?? 0);
-      if (localSlideFrame === 0) settledFrame = undefined;
+      const activeSubtitle =
+        shouldBurnSubtitles && subtitleCues.length > 0
+          ? findSubtitleAtTime(subtitleCues, f / fps)
+          : null;
+      if (localSlideFrame === 0 || activeSubtitle !== lastSubtitle) {
+        settledFrame = undefined;
+        lastSubtitle = activeSubtitle;
+      }
 
       let pngBuf = settledFrame;
       if (!pngBuf) {
         const settled = await page.evaluate(
-          ({ frame, frameRate, slideIdx, localFrame, hasCustomTiming, entranceFrames }) => {
+          ({ frame, frameRate, slideIdx, localFrame, hasCustomTiming, entranceFrames, subtitleText }) => {
             const w = window as unknown as {
               aimakeSeek?: (frame: number, fps: number, timing: { slideIndex: number; localFrame: number }) =>
                 { holdUntilNextSlide?: boolean } | void;
+              aimakeSetSubtitle?: (text: string | null) => void;
             };
+            if (typeof w.aimakeSetSubtitle === 'function') {
+              w.aimakeSetSubtitle(subtitleText);
+            }
             if (hasCustomTiming && typeof w.aimakeSeek === 'function') {
               // A custom template that draws continuously can omit the hold signal.
               const result = w.aimakeSeek(frame, frameRate, { slideIndex: slideIdx, localFrame });
@@ -716,6 +794,7 @@ export async function exportDeckToMp4(
             localFrame: localSlideFrame,
             hasCustomTiming: hasCustomSeek,
             entranceFrames,
+            subtitleText: activeSubtitle,
           }
         );
 
@@ -803,6 +882,8 @@ export async function exportDeckBundle(
     bgmVolume?: number;
     subtitlesSrtPath?: string;
     subtitleLanguage?: string;
+    burnSubtitles?: boolean;
+    showSafeZoneGuide?: boolean;
     customTemplatesDir?: string;
     installLocal?: boolean;
     targetApp?: 'capcut' | 'jianying' | 'auto';
@@ -845,6 +926,8 @@ export async function exportDeckBundle(
         bgmVolume: options?.bgmVolume,
         subtitlesSrtPath: options?.subtitlesSrtPath,
         subtitleLanguage: options?.subtitleLanguage,
+        burnSubtitles: options?.burnSubtitles,
+        showSafeZoneGuide: options?.showSafeZoneGuide,
         customTemplatesDir: options?.customTemplatesDir,
         videoEncoder: options?.videoEncoder,
       }),

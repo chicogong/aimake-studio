@@ -29,6 +29,7 @@ import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essa
 import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
+import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
 
 hljs.registerLanguage('typescript', langTypescript);
 hljs.registerLanguage('ts', langTypescript);
@@ -118,6 +119,12 @@ export interface CompileHtmlOptions {
   standaloneReader?: boolean;
   singleSlideIndex?: number;
   customTemplatesDir?: string;
+  /** Enables video-stage layout guards (e.g., 9:16 social HUD safe-zone padding). */
+  videoMode?: boolean;
+  /** Injects a frosted-pill burned-in subtitle overlay controlled by window.aimakeSetSubtitle(text). */
+  burnSubtitles?: boolean;
+  /** Renders a translucent 9:16 safe-zone guide frame (for preview/QA debugging). */
+  showSafeZoneGuide?: boolean;
 }
 
 const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
@@ -283,12 +290,105 @@ export async function compileDeckToHtml(
   };
 
   const isPortrait = effectiveH > effectiveW;
+  const verticalLeftClearPx = 48;
+  const verticalSubtitleBottomPx = VERTICAL_SAFE_ZONE.height - VERTICAL_SAFE_ZONE.subtitleBandBottomPx;
+  const isVertical9x16 =
+    (effectiveW === VERTICAL_SAFE_ZONE.width && effectiveH === VERTICAL_SAFE_ZONE.height) ||
+    doc.frontmatter.aspect === '9:16';
+  const isDarkTheme = Boolean(
+    effectiveManifest.tags?.includes('dark') ||
+      doc.frontmatter.template.includes('dark') ||
+      doc.frontmatter.template.includes('neon')
+  );
   const aspectOverrideCss = overrideDims
     ? `\n  .aimake-slide { width: ${effectiveW}px !important; height: ${effectiveH}px !important; }`
     : '';
   const portraitOverrideCss = isPortrait
     ? `\n  .compare-grid { grid-template-columns: 1fr !important; }`
     : '';
+  const verticalSafeZoneCss =
+    options.videoMode && isVertical9x16
+      ? `
+  .aimake-slide {
+    --aimake-safe-top: ${VERTICAL_SAFE_ZONE.topClearPx}px;
+    --aimake-safe-bottom: ${VERTICAL_SAFE_ZONE.bottomClearPx}px;
+    --aimake-safe-right: ${VERTICAL_SAFE_ZONE.rightClearPx}px;
+    --aimake-safe-left: ${verticalLeftClearPx}px;
+    padding-top: max(var(--slide-pad-top, 72px), ${VERTICAL_SAFE_ZONE.topClearPx}px) !important;
+    padding-bottom: max(var(--slide-pad-bottom, 72px), ${VERTICAL_SAFE_ZONE.bottomClearPx}px) !important;
+    padding-right: max(var(--slide-pad-right, 64px), ${VERTICAL_SAFE_ZONE.rightClearPx}px) !important;
+    padding-left: max(var(--slide-pad-left, 48px), ${verticalLeftClearPx}px) !important;
+    box-sizing: border-box !important;
+  }`
+      : '';
+  const subtitleOverlayCss = options.burnSubtitles
+    ? `
+  .aimake-subtitle-stage {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: ${isVertical9x16 ? verticalSubtitleBottomPx : 48}px;
+    padding: 0 ${isVertical9x16 ? VERTICAL_SAFE_ZONE.rightClearPx : 96}px 0 ${isVertical9x16 ? verticalLeftClearPx : 96}px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 9990;
+    box-sizing: border-box;
+  }
+  .aimake-subtitle-pill {
+    display: inline-block;
+    max-width: ${isVertical9x16 ? 920 : 1480}px;
+    padding: ${isVertical9x16 ? '16px 28px' : '14px 30px'};
+    border-radius: 999px;
+    background: ${isDarkTheme ? 'rgba(15, 17, 23, 0.78)' : 'rgba(247, 246, 242, 0.88)'};
+    color: ${isDarkTheme ? '#F8FAFC' : '#111318'};
+    border: 1px solid ${isDarkTheme ? 'rgba(255, 255, 255, 0.16)' : 'rgba(17, 19, 24, 0.12)'};
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, ${isDarkTheme ? '0.32' : '0.12'});
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Inter", sans-serif;
+    font-size: ${isVertical9x16 ? '34px' : '30px'};
+    font-weight: 600;
+    line-height: 1.38;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: pre-wrap;
+    opacity: 0;
+    transition: none;
+  }
+  .aimake-subtitle-pill.is-visible {
+    opacity: 1;
+  }`
+    : '';
+  const safeZoneGuideCss =
+    options.showSafeZoneGuide && isVertical9x16
+      ? `
+  .aimake-safe-zone-guide {
+    position: fixed;
+    top: ${VERTICAL_SAFE_ZONE.topClearPx}px;
+    bottom: ${VERTICAL_SAFE_ZONE.bottomClearPx}px;
+    left: ${verticalLeftClearPx}px;
+    right: ${VERTICAL_SAFE_ZONE.rightClearPx}px;
+    border: 2px dashed rgba(244, 63, 94, 0.55);
+    border-radius: 16px;
+    pointer-events: none;
+    z-index: 9980;
+    box-sizing: border-box;
+  }
+  .aimake-safe-zone-badge {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(244, 63, 94, 0.85);
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }`
+      : '';
 
   const localeCss = `
 <style id="aimake-locale-typography">
@@ -536,7 +636,7 @@ export async function compileDeckToHtml(
   }
   html, body {
     background: transparent !important;
-  }${aspectOverrideCss}${portraitOverrideCss}
+  }${aspectOverrideCss}${portraitOverrideCss}${verticalSafeZoneCss}${subtitleOverlayCss}${safeZoneGuideCss}
   ${photoEssay ? photoEssayCss : ''}
 </style>`;
 
@@ -547,6 +647,46 @@ export async function compileDeckToHtml(
     if (typeof window.renderDeck === 'function') {
       window.renderDeck(window.__AIMAKE_PAYLOAD__.deck, window.__AIMAKE_PAYLOAD__.options);
     }
+    ${options.burnSubtitles ? `
+    (() => {
+      let stage = document.getElementById('aimake-subtitle-stage');
+      if (!stage) {
+        stage = document.createElement('div');
+        stage.id = 'aimake-subtitle-stage';
+        stage.className = 'aimake-subtitle-stage';
+        const pill = document.createElement('div');
+        pill.id = 'aimake-subtitle-pill';
+        pill.className = 'aimake-subtitle-pill';
+        stage.appendChild(pill);
+        document.body.appendChild(stage);
+      }
+      window.aimakeSetSubtitle = (text) => {
+        const pill = document.getElementById('aimake-subtitle-pill');
+        if (!pill) return;
+        const clean = typeof text === 'string' ? text.trim() : '';
+        if (clean) {
+          pill.textContent = clean;
+          pill.classList.add('is-visible');
+        } else {
+          pill.textContent = '';
+          pill.classList.remove('is-visible');
+        }
+      };
+    })();
+    ` : ''}
+    ${options.showSafeZoneGuide && isVertical9x16 ? `
+    (() => {
+      if (!document.querySelector('.aimake-safe-zone-guide')) {
+        const guide = document.createElement('div');
+        guide.className = 'aimake-safe-zone-guide';
+        const badge = document.createElement('span');
+        badge.className = 'aimake-safe-zone-badge';
+        badge.textContent = '9:16 SAFE ZONE (y: ${VERTICAL_SAFE_ZONE.topClearPx}–${VERTICAL_SAFE_ZONE.height - VERTICAL_SAFE_ZONE.bottomClearPx})';
+        guide.appendChild(badge);
+        document.body.appendChild(guide);
+      }
+    })();
+    ` : ''}
     ${photoEssay ? 'const composePhotoEssayPage = ' + composePhotoEssayPage.toString() + ';' : ''}
     const readerCitationElement = ${readerCitationElement.toString()};
     const enh = window.__AIMAKE_PAYLOAD__.enhancements || {};
