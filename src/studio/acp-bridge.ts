@@ -414,26 +414,36 @@ export class StudioAcpBridge {
       throw new Error('当前 ACP 正在执行上一个任务，请等待完成或点击取消');
     }
 
+    const activeSessionId = this.sessionId;
     this.busy = true;
     this.toolStartTimes.clear();
     this.emit({
       type: 'status',
-      sessionId: this.sessionId,
+      sessionId: activeSessionId,
       status: 'running',
       text: '已发送 ACP session/prompt，等待流式响应…',
     });
 
     try {
+      const targetDeckPath =
+        options.activeDeckRel && this.workspaceDir
+          ? path.resolve(this.workspaceDir, options.activeDeckRel)
+          : options.activeDeckRel || undefined;
+
       const rpcParams: Record<string, unknown> =
         this.provider === 'aimake'
           ? {
-              sessionId: this.sessionId,
+              sessionId: activeSessionId,
               prompt: trimmed,
               template: options.template,
               locale: options.locale,
+              ...(targetDeckPath ? { targetDeckPath } : {}),
+              ...(typeof options.activeSlideIndex === 'number'
+                ? { activeSlideIndex: options.activeSlideIndex }
+                : {}),
             }
           : {
-              sessionId: this.sessionId,
+              sessionId: activeSessionId,
               prompt: [
                 {
                   type: 'text',
@@ -470,7 +480,7 @@ export class StudioAcpBridge {
       if (deckMarkdown) {
         this.emit({
           type: 'deck',
-          sessionId: this.sessionId,
+          sessionId: activeSessionId,
           deckMarkdown,
           text: responseText,
         });
@@ -478,14 +488,14 @@ export class StudioAcpBridge {
 
       this.emit({
         type: 'complete',
-        sessionId: this.sessionId,
+        sessionId: activeSessionId,
         status,
         text: responseText,
       });
 
       return {
         ok: true,
-        sessionId: this.sessionId,
+        sessionId: activeSessionId,
         status,
         responseText,
         deckMarkdown,
@@ -495,7 +505,7 @@ export class StudioAcpBridge {
       const msg = err instanceof Error ? err.message : String(err);
       this.emit({
         type: 'error',
-        sessionId: this.sessionId || undefined,
+        sessionId: activeSessionId,
         text: msg,
       });
       throw err;
@@ -506,14 +516,39 @@ export class StudioAcpBridge {
 
   async cancel(): Promise<boolean> {
     if (!this.proc || !this.sessionId) return false;
+    const cancelledSessionId = this.sessionId;
     try {
-      await this.sendRpc('session/cancel', { sessionId: this.sessionId }, 5_000);
+      await this.sendRpc('session/cancel', { sessionId: cancelledSessionId }, 5_000);
       this.emit({
         type: 'status',
-        sessionId: this.sessionId,
+        sessionId: cancelledSessionId,
         status: 'cancelled',
         text: '已发送 session/cancel 取消当前任务',
       });
+      if (this.provider === 'aimake') {
+        // Built-in AcpServer permanently marks cancelled sessions as unusable.
+        // Clear the cancelled sessionId and open a fresh session so subsequent prompts succeed.
+        this.sessionId = null;
+        this.busy = false;
+        if (this.proc && !this.proc.killed && this.proc.exitCode === null) {
+          try {
+            const nextSession = (await this.sendRpc(
+              'session/new',
+              {
+                cwd: this.workspaceDir || process.cwd(),
+                mcpServers: [],
+              },
+              5_000
+            )) as Record<string, unknown>;
+            const nextSessionId = String(nextSession?.sessionId ?? '');
+            if (nextSessionId) {
+              this.sessionId = nextSessionId;
+            }
+          } catch {
+            // Leave sessionId null so getStatus().connected is false and the next prompt reconnects.
+          }
+        }
+      }
       return true;
     } catch {
       return false;

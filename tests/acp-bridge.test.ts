@@ -90,6 +90,82 @@ rl.on('line', (line) => {
     expect(bridge.getStatus().connected).toBe(false);
   });
 
+  it('passes targetDeckPath & activeSlideIndex for built-in aimake and recreates session after cancel()', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-acp-fix-'));
+    tempDirs.push(dir);
+
+    const mockCli = path.join(dir, 'mock-aimake-acp.mjs');
+    await fs.writeFile(
+      mockCli,
+      `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+const out = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\\n');
+let sessionCounter = 0;
+const cancelledSessions = new Set();
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const m = JSON.parse(line);
+  if (m.method === 'initialize') {
+    out({ id: m.id, result: { protocolVersion: '2024-11-05', agentInfo: { name: 'AimakeBuiltInMock', version: '1.0.0' } } });
+  } else if (m.method === 'session/new') {
+    sessionCounter += 1;
+    out({ id: m.id, result: { sessionId: 'sess-' + sessionCounter, status: 'ready' } });
+  } else if (m.method === 'session/cancel') {
+    cancelledSessions.add(m.params.sessionId);
+    out({ id: m.id, result: { ok: true, sessionId: m.params.sessionId, status: 'cancelled' } });
+  } else if (m.method === 'session/prompt') {
+    if (cancelledSessions.has(m.params.sessionId)) {
+      out({ id: m.id, error: { code: -32603, message: 'Session ' + m.params.sessionId + ' is currently cancelled' } });
+      return;
+    }
+    out({
+      id: m.id,
+      result: {
+        sessionId: m.params.sessionId,
+        status: 'completed',
+        message: 'updated',
+        echoTargetDeckPath: m.params.targetDeckPath,
+        echoActiveSlideIndex: m.params.activeSlideIndex,
+      },
+    });
+  }
+});
+`,
+      'utf8'
+    );
+
+    const bridge = new StudioAcpBridge(() => mockCli);
+    const initial = await bridge.connect(dir, 'aimake');
+    expect(initial.sessionId).toBe('sess-1');
+
+    // P1: verify targetDeckPath & activeSlideIndex are forwarded for built-in aimake
+    const first = await bridge.prompt('优化第二页标题', {
+      activeDeckRel: 'decks/product.deck.md',
+      activeSlideIndex: 1,
+    });
+    expect(first.ok).toBe(true);
+    expect((first.rawResult as Record<string, unknown>).echoTargetDeckPath).toBe(
+      path.resolve(dir, 'decks/product.deck.md')
+    );
+    expect((first.rawResult as Record<string, unknown>).echoActiveSlideIndex).toBe(1);
+
+    // P2: cancel marks sess-1 cancelled; bridge must rotate to a fresh session so follow-up prompt succeeds
+    const cancelled = await bridge.cancel();
+    expect(cancelled).toBe(true);
+    expect(bridge.getStatus().connected).toBe(true);
+    expect(bridge.getStatus().sessionId).toBe('sess-2');
+
+    const second = await bridge.prompt('继续优化第三页', {
+      activeDeckRel: 'decks/product.deck.md',
+      activeSlideIndex: 2,
+    });
+    expect(second.ok).toBe(true);
+    expect(second.sessionId).toBe('sess-2');
+
+    await bridge.stop();
+  });
+
   it('exports Trace-style ACP UI markup, CSS, and client script hooks', () => {
     expect(WORKBENCH_PANELS_MARKUP).toContain('value="codebuddy"');
     expect(WORKBENCH_PANELS_MARKUP).toContain('value="agy"');
