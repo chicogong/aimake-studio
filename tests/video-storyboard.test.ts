@@ -10,6 +10,11 @@ import {
   listVideoTemplates,
   scaffoldDiagramExplainerDraft,
 } from '../src/templates/video-templates.js';
+import {
+  BT709_COLOR_VUI_ARGS,
+  buildAudioMixArgs,
+  resolveOptimalVideoEncoder,
+} from '../src/renderer/exporter-media.js';
 
 describe('Aimake Studio video templates & audio-first timeline', () => {
   it('exposes all 6 curated video & cover templates', () => {
@@ -86,5 +91,50 @@ describe('Aimake Studio video templates & audio-first timeline', () => {
     expect(VERTICAL_SAFE_ZONE.topClearPx).toBe(210);
     expect(VERTICAL_SAFE_ZONE.bottomClearPx).toBe(450);
     expect(VIDEO_DELIVERY_GATE.colorSpace).toBe('bt709');
+  });
+
+  it('attaches full BT.709 VUI color metadata to resolved video encoder args', async () => {
+    const libx264 = await resolveOptimalVideoEncoder('ffmpeg', 'libx264');
+    expect(libx264.encoder).toBe('libx264');
+    for (const flag of BT709_COLOR_VUI_ARGS) {
+      expect(libx264.args).toContain(flag);
+    }
+
+    const fallback = await resolveOptimalVideoEncoder('nonexistent_ffmpeg_bin', 'h264_videotoolbox');
+    expect(fallback.encoder).toBe('libx264');
+    expect(fallback.args).toContain('-colorspace');
+    expect(fallback.args).toContain('bt709');
+    expect(fallback.args).toContain('-color_range');
+    expect(fallback.args).toContain('tv');
+  });
+
+  it('builds deterministic FFmpeg audio mix args for VO-only, BGM-only, VO+BGM sidechain ducking, and silent', () => {
+    // 1. Silent (no audio inputs)
+    expect(buildAudioMixArgs({ audioInputIdx: null, bgmInputIdx: null })).toEqual([]);
+
+    // 2. VO only -> loudnorm -14 LUFS @ 48kHz 192k AAC
+    const voOnly = buildAudioMixArgs({ audioInputIdx: 1, bgmInputIdx: null });
+    expect(voOnly).toContain('-map');
+    expect(voOnly).toContain('1:a:0');
+    expect(voOnly.join(' ')).toContain('loudnorm=I=-14');
+    expect(voOnly).toContain('48000');
+    expect(voOnly).toContain('192k');
+
+    // 3. BGM only -> volume + loudnorm -15 LUFS
+    const bgmOnly = buildAudioMixArgs({ audioInputIdx: null, bgmInputIdx: 1, bgmVolume: 0.25 });
+    expect(bgmOnly).toContain('1:a:0');
+    expect(bgmOnly.join(' ')).toContain('volume=0.25,loudnorm=I=-15');
+
+    // 4. VO + BGM -> sidechaincompress ducking + amix + loudnorm -14 LUFS
+    const mixed = buildAudioMixArgs({ audioInputIdx: 1, bgmInputIdx: 2, bgmVolume: 0.18 });
+    const filterIdx = mixed.indexOf('-filter_complex');
+    expect(filterIdx).toBeGreaterThanOrEqual(0);
+    const filterGraph = mixed[filterIdx + 1];
+    expect(filterGraph).toContain('[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]');
+    expect(filterGraph).toContain('[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.18[bgm_low]');
+    expect(filterGraph).toContain('sidechaincompress=threshold=0.025:ratio=6:attack=25:release=320');
+    expect(filterGraph).toContain('loudnorm=I=-14:TP=-1.2:LRA=11[aout]');
+    expect(mixed).toContain('[aout]');
+    expect(mixed).toContain('-shortest');
   });
 });

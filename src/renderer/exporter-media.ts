@@ -64,9 +64,91 @@ export async function probeVideoToolboxSupport(ffmpegBin: string): Promise<boole
   }
 }
 
+export const BT709_COLOR_VUI_ARGS = [
+  '-colorspace',
+  'bt709',
+  '-color_primaries',
+  'bt709',
+  '-color_trc',
+  'bt709',
+  '-color_range',
+  'tv',
+] as const;
+
+/**
+ * Builds deterministic FFmpeg audio mapping & loudness/sidechain-ducking args.
+ * Supports: (1) VO only, (2) BGM only, or (3) VO + BGM with automatic sidechain ducking to -14 LUFS.
+ */
+export function buildAudioMixArgs(params: {
+  audioInputIdx: number | null;
+  bgmInputIdx: number | null;
+  bgmVolume?: number;
+}): string[] {
+  const { audioInputIdx, bgmInputIdx, bgmVolume = 0.18 } = params;
+
+  if (audioInputIdx !== null && bgmInputIdx !== null) {
+    const vol = Math.max(0.02, Math.min(0.6, bgmVolume));
+    const filter = [
+      `[${audioInputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]`,
+      `[${bgmInputIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${vol.toFixed(2)}[bgm_low]`,
+      `[bgm_low][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=320[bgm_duck]`,
+      `[vo_mix][bgm_duck]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=11[aout]`,
+    ].join(';');
+    return [
+      '-filter_complex',
+      filter,
+      '-map',
+      '[aout]',
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  if (audioInputIdx !== null) {
+    return [
+      '-map',
+      `${audioInputIdx}:a:0`,
+      '-af',
+      'loudnorm=I=-14:TP=-1.0:LRA=11',
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  if (bgmInputIdx !== null) {
+    const vol = Math.max(0.05, Math.min(0.8, bgmVolume));
+    return [
+      '-map',
+      `${bgmInputIdx}:a:0`,
+      '-af',
+      `volume=${vol.toFixed(2)},loudnorm=I=-15:TP=-1.2:LRA=11`,
+      '-c:a',
+      'aac',
+      '-ar',
+      '48000',
+      '-b:a',
+      '192k',
+      '-shortest',
+    ];
+  }
+
+  return [];
+}
+
 /**
  * Resolves the optimal video encoder for H.264 MP4 synthesis.
  * On macOS, probes h264_videotoolbox hardware encoder and gracefully falls back to CPU libx264.
+ * Always attaches full BT.709 VUI color metadata to prevent washed-out playback in Safari/social apps.
  */
 export async function resolveOptimalVideoEncoder(
   ffmpegBin: string,
@@ -75,7 +157,7 @@ export async function resolveOptimalVideoEncoder(
   if (preferred === 'libx264') {
     return {
       encoder: 'libx264',
-      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
     };
   }
 
@@ -84,12 +166,12 @@ export async function resolveOptimalVideoEncoder(
     if (isSupported) {
       return {
         encoder: 'h264_videotoolbox',
-        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M'],
+        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M', ...BT709_COLOR_VUI_ARGS],
       };
     }
     return {
       encoder: 'libx264',
-      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+      args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
     };
   }
 
@@ -103,7 +185,7 @@ export async function resolveOptimalVideoEncoder(
     if (isSupported) {
       cachedEncoderConfig = {
         encoder: 'h264_videotoolbox',
-        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M'],
+        args: ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-b:v', '6M', ...BT709_COLOR_VUI_ARGS],
       };
       return cachedEncoderConfig;
     }
@@ -111,7 +193,7 @@ export async function resolveOptimalVideoEncoder(
 
   cachedEncoderConfig = {
     encoder: 'libx264',
-    args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast'],
+    args: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '21', ...BT709_COLOR_VUI_ARGS],
   };
   return cachedEncoderConfig;
 }
@@ -426,7 +508,10 @@ export async function exportDeckToMp4(
     secondsPerSlide?: number;
     slideDurationsMs?: number[];
     audioTrackPath?: string;
+    bgmTrackPath?: string;
+    bgmVolume?: number;
     subtitlesSrtPath?: string;
+    subtitleLanguage?: string;
     customTemplatesDir?: string;
     videoEncoder?: 'auto' | VideoEncoderType;
   }
@@ -492,11 +577,16 @@ export async function exportDeckToMp4(
 
     let nextInputIdx = 1;
     let audioInputIdx: number | null = null;
+    let bgmInputIdx: number | null = null;
     let subtitleInputIdx: number | null = null;
 
     if (options?.audioTrackPath) {
       ffArgs.push('-i', options.audioTrackPath);
       audioInputIdx = nextInputIdx++;
+    }
+    if (options?.bgmTrackPath) {
+      ffArgs.push('-stream_loop', '-1', '-i', options.bgmTrackPath);
+      bgmInputIdx = nextInputIdx++;
     }
     if (options?.subtitlesSrtPath) {
       ffArgs.push('-i', options.subtitlesSrtPath);
@@ -504,18 +594,16 @@ export async function exportDeckToMp4(
     }
 
     ffArgs.push('-map', '0:v:0');
-    if (audioInputIdx !== null) {
-      ffArgs.push('-map', `${audioInputIdx}:a:0`);
-    }
+    ffArgs.push(
+      ...buildAudioMixArgs({
+        audioInputIdx,
+        bgmInputIdx,
+        bgmVolume: options?.bgmVolume,
+      })
+    );
     if (subtitleInputIdx !== null) {
-      ffArgs.push('-map', `${subtitleInputIdx}:s:0`);
-    }
-
-    if (audioInputIdx !== null) {
-      ffArgs.push('-af', 'loudnorm=I=-14:TP=-1.0:LRA=11', '-c:a', 'aac', '-shortest');
-    }
-    if (subtitleInputIdx !== null) {
-      ffArgs.push('-c:s', 'mov_text');
+      const subLang = options?.subtitleLanguage ?? 'zho';
+      ffArgs.push('-map', `${subtitleInputIdx}:s:0`, '-c:s', 'mov_text', `-metadata:s:s:0`, `language=${subLang}`);
     }
 
     ffArgs.push(
@@ -598,18 +686,28 @@ export async function exportDeckToMp4(
               return !movingImage && !active?.querySelector('canvas, video, animate, animateMotion, animateTransform') &&
                 !document.getAnimations().some(a => a.pending || a.playState === 'running');
             } else {
-              const progress = Math.min(1, localFrame / Math.max(1, frameRate * 0.35));
+              // Damped harmonic spring physics (stiffness=190, damping=21) for organic slide settle
+              const tSec = localFrame / Math.max(1, frameRate);
+              const w0 = Math.sqrt(190);
+              const zeta = 21 / (2 * w0);
+              const wd = w0 * Math.sqrt(1 - zeta * zeta);
+              const springVal = tSec <= 0
+                ? 0
+                : tSec >= 0.65
+                ? 1
+                : 1 - Math.exp(-zeta * w0 * tSec) * (Math.cos(wd * tSec) + ((zeta * w0) / wd) * Math.sin(wd * tSec));
+              const opacity = Math.min(1, 0.2 + 0.8 * Math.min(1, tSec / 0.22));
               document.querySelectorAll<HTMLElement>('.aimake-slide').forEach((el, idx) => {
                 if (idx === slideIdx) {
                   el.style.display = 'flex';
-                  el.style.opacity = String(0.25 + 0.75 * progress);
-                  el.style.transform = `translateY(${Math.round((1 - progress) * 18)}px)`;
+                  el.style.opacity = String(opacity);
+                  el.style.transform = `translateY(${((1 - springVal) * 24).toFixed(2)}px)`;
                 } else {
                   el.style.display = 'none';
                 }
               });
             }
-            return localFrame >= entranceFrames;
+            return localFrame >= Math.ceil(Math.max(entranceFrames, frameRate * 0.65));
           },
           {
             frame: f,
@@ -701,7 +799,10 @@ export async function exportDeckBundle(
     secondsPerSlide?: number;
     slideDurationsMs?: number[];
     audioTrackPath?: string;
+    bgmTrackPath?: string;
+    bgmVolume?: number;
     subtitlesSrtPath?: string;
+    subtitleLanguage?: string;
     customTemplatesDir?: string;
     installLocal?: boolean;
     targetApp?: 'capcut' | 'jianying' | 'auto';
@@ -740,7 +841,10 @@ export async function exportDeckBundle(
         secondsPerSlide: options?.secondsPerSlide,
         slideDurationsMs: options?.slideDurationsMs,
         audioTrackPath: options?.audioTrackPath,
+        bgmTrackPath: options?.bgmTrackPath,
+        bgmVolume: options?.bgmVolume,
         subtitlesSrtPath: options?.subtitlesSrtPath,
+        subtitleLanguage: options?.subtitleLanguage,
         customTemplatesDir: options?.customTemplatesDir,
         videoEncoder: options?.videoEncoder,
       }),

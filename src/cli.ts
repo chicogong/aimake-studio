@@ -1107,6 +1107,8 @@ program
   .option('--fps <n>', 'Frames per second for mp4 export')
   .option('--seconds-per-slide <n>', 'Seconds per slide for mp4 export')
   .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: offline-fixture | tencent-tccli')
+  .option('--bgm <path>', 'Optional background music audio file for mp4 export (auto sidechain-ducked under narration)')
+  .option('--bgm-volume <n>', 'Background music base volume (0.02–0.8, default: 0.18)')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
   .option('--json', 'Emit machine-readable JSON')
@@ -1123,6 +1125,8 @@ program
         fps?: string;
         secondsPerSlide?: string;
         narrate?: 'offline-fixture' | 'tencent-tccli';
+        bgm?: string;
+        bgmVolume?: string;
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
         json?: boolean;
@@ -1144,6 +1148,24 @@ program
           `Invalid narrate provider "${opts.narrate}". Supported: offline-fixture, tencent-tccli`,
           EXIT_CODES.INVALID_ARGUMENTS
         );
+      }
+      let bgmTrackPath: string | undefined;
+      if (opts.bgm) {
+        bgmTrackPath = path.resolve(opts.bgm);
+        if (!fsSync.existsSync(bgmTrackPath)) {
+          throw new CliError(`BGM file not found: ${bgmTrackPath}`, EXIT_CODES.NOT_FOUND);
+        }
+      }
+      let bgmVolume: number | undefined;
+      if (opts.bgmVolume !== undefined) {
+        const parsedVol = Number(opts.bgmVolume);
+        if (!Number.isFinite(parsedVol) || parsedVol <= 0 || parsedVol > 1) {
+          throw new CliError(
+            `Invalid --bgm-volume "${opts.bgmVolume}". Must be a number between 0.02 and 0.8.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        bgmVolume = parsedVol;
       }
       const raw = await fs.readFile(absDeck, 'utf8');
       const doc = parseDeckMarkdown(raw, absDeck);
@@ -1179,11 +1201,25 @@ program
         slideDurationsMs = doc.slides.map((s) => speech.slideDurationsMs[s.id] ?? 2000);
       }
 
+      const localePrefix = (doc.frontmatter.locale || 'zh-CN').toLowerCase();
+      const subtitleLanguage = localePrefix.startsWith('en')
+        ? 'eng'
+        : localePrefix.startsWith('ja')
+        ? 'jpn'
+        : localePrefix.startsWith('ko')
+        ? 'kor'
+        : localePrefix.startsWith('es')
+        ? 'spa'
+        : 'zho';
+
       const artifacts = await exportDeckBundle(doc, opts.format, outAbs, {
         fps: opts.fps ? Number(opts.fps) : undefined,
         secondsPerSlide: opts.secondsPerSlide ? Number(opts.secondsPerSlide) : undefined,
         audioTrackPath,
+        bgmTrackPath,
+        bgmVolume,
         subtitlesSrtPath,
+        subtitleLanguage,
         slideDurationsMs,
         installLocal: opts.installLocal,
         targetApp: opts.targetApp,
