@@ -1825,7 +1825,7 @@ function sharedSiteCss(): string {
       max-width: 980px;
       border-radius: 18px;
       overflow: hidden;
-      background: #07080c;
+      background: #F6F1E7;
       border: var(--hairline-dark-strong);
       box-shadow: var(--shadow-stage);
     }
@@ -1833,7 +1833,7 @@ function sharedSiteCss(): string {
       display: block;
       width: 100%;
       aspect-ratio: 16 / 9;
-      background: #07080c;
+      background: #F6F1E7;
       object-fit: cover;
     }
     [data-theme="light"] .promo-video-shell {
@@ -3044,11 +3044,11 @@ function renderLandingHtml(
           playsinline
           preload="metadata"
           crossorigin="anonymous"
-          poster="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/poster.jpg"
-          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/promo.mp4"
+          poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
+          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/promo.mp4"
           aria-label="${esc(promoVideoLabels.aria)}"
         >
-          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v3/subtitles.vtt" srclang="zh" label="中文字幕" />
+          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/subtitles.vtt" srclang="zh" label="中文字幕" />
         </video>
       </div>
     </div>
