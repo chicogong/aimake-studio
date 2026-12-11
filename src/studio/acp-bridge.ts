@@ -152,6 +152,7 @@ export class StudioAcpBridge {
   private eventSeq = 0;
   private history: AcpBridgeEvent[] = [];
   private toolStartTimes = new Map<string, number>();
+  private toolNames = new Map<string, string>();
 
   private provider: AcpProviderId | null = null;
   private sessionId: string | null = null;
@@ -298,6 +299,7 @@ export class StudioAcpBridge {
     this.workspaceDir = resolvedWs;
     this.history = [];
     this.toolStartTimes.clear();
+    this.toolNames.clear();
 
     const rl = readline.createInterface({ input: child.stdout! });
     this.rl = rl;
@@ -417,6 +419,7 @@ export class StudioAcpBridge {
     const activeSessionId = this.sessionId;
     this.busy = true;
     this.toolStartTimes.clear();
+    this.toolNames.clear();
     this.emit({
       type: 'status',
       sessionId: activeSessionId,
@@ -566,6 +569,7 @@ export class StudioAcpBridge {
     this.agentName = null;
     this.agentVersion = null;
     this.toolStartTimes.clear();
+    this.toolNames.clear();
     this.rejectAllPending(new Error('ACP 会话已关闭'));
 
     if (!child || child.exitCode !== null) return;
@@ -776,6 +780,11 @@ export class StudioAcpBridge {
       }
       if (updateKind === 'tool_call' || updateKind === 'tool_call_update') {
         const toolCallId = String(nested.toolCallId ?? nested.id ?? `tool-${this.eventSeq + 1}`);
+        const explicitName = nested.title ?? nested.name;
+        if (explicitName) {
+          this.toolNames.set(toolCallId, String(explicitName));
+        }
+        const resolvedToolName = this.toolNames.get(toolCallId) ?? toolCallId;
         const rawStatus = typeof nested.status === 'string' ? nested.status : undefined;
         const status =
           rawStatus ?? (updateKind === 'tool_call' ? 'in_progress' : 'completed');
@@ -799,12 +808,12 @@ export class StudioAcpBridge {
           type: 'tool',
           sessionId,
           toolCallId,
-          toolName: String(nested.title ?? nested.name ?? toolCallId),
+          toolName: resolvedToolName,
           status,
           toolInput,
           toolOutput,
           durationMs,
-          text: String(nested.title ?? nested.status ?? '执行工作区工具…'),
+          text: String(nested.title ?? this.toolNames.get(toolCallId) ?? nested.status ?? '执行工作区工具…'),
         });
         return;
       }
