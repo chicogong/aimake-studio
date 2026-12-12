@@ -33,7 +33,7 @@ import {
 } from '../renderer/deck-parser.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
 import { renderWeChatInlineHtml } from '../renderer/wechat-inliner.js';
-import { checkExportBrowser, exportDeckBundle, exportDeckToPngs, resolveWorkingFfmpegBinary } from '../renderer/exporter-media.js';
+import { checkExportBrowser, exportDeckBundle, exportDeckToPngs, repairExportDependencies, resolveWorkingFfmpegBinary } from '../renderer/exporter-media.js';
 import {
   compoundOutputToWiki,
   estimateTokens,
@@ -2306,11 +2306,37 @@ export async function startStudioServer(
           },
           ffmpeg: {
             ready: Boolean(ffmpeg),
+            binaryPath: ffmpeg,
             installHint: 'brew install ffmpeg',
           },
+          canAutoRepair: Boolean((!browser.ready && browser.hasPlaywright) || !ffmpeg),
           capcut: {
             ready: hasJianying || hasCapcut,
             appName: hasJianying ? '剪映专业版' : hasCapcut ? 'CapCut Desktop' : '未检测到',
+          },
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/export/repair') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const rawTarget = String(body.target || 'all');
+        const target: 'browser' | 'ffmpeg' | 'all' =
+          rawTarget === 'browser' || rawTarget === 'ffmpeg' ? rawTarget : 'all';
+        const repair = await repairExportDependencies(target);
+        exportBrowserProbe = undefined;
+        const [browser, ffmpeg] = await Promise.all([
+          checkExportBrowser(),
+          resolveWorkingFfmpegBinary().catch(() => null),
+        ]);
+        sendJson(res, 200, {
+          ok: repair.ok,
+          repair,
+          browser,
+          ffmpeg: {
+            ready: Boolean(ffmpeg),
+            binaryPath: ffmpeg,
+            installHint: 'brew install ffmpeg',
           },
         });
         return;

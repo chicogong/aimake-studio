@@ -1,5 +1,6 @@
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -398,23 +399,174 @@ export async function checkExportBrowser(): Promise<{
   return { ready: true, hasPlaywright: true, hasSystemBrowser: launched.usesSystemBrowser, installHint: '' };
 }
 
-export async function resolveWorkingFfmpegBinary(): Promise<string> {
-  // 1. Check if system ffmpeg actually executes cleanly (guards against broken Homebrew dylibs!)
+export function getAimakeBinDir(homeDir?: string): string {
+  return path.join(homeDir || os.homedir(), '.aimake', 'bin');
+}
+
+export async function resolveWorkingFfmpegBinary(options?: { homeDir?: string }): Promise<string> {
+  const binName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const managedBin = path.join(getAimakeBinDir(options?.homeDir), binName);
+  const candidates: string[] = [managedBin, 'ffmpeg'];
+  if (process.platform === 'darwin') {
+    candidates.push('/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg');
+  }
   try {
-    await execFileAsync('ffmpeg', ['-version'], { timeout: 3000 });
-    return 'ffmpeg';
+    const installer = require('@ffmpeg-installer/ffmpeg') as { path?: string };
+    if (installer?.path) candidates.push(installer.path);
   } catch {
-    // 2. Fallback to optional @ffmpeg-installer/ffmpeg binary if installed
+    // optional dependency
+  }
+
+  const seen = new Set<string>();
+  for (const bin of candidates) {
+    if (!bin || seen.has(bin)) continue;
+    seen.add(bin);
+    if (path.isAbsolute(bin) && !fsSync.existsSync(bin)) continue;
     try {
-      const installer = require('@ffmpeg-installer/ffmpeg') as { path: string };
-      await execFileAsync(installer.path, ['-version'], { timeout: 3000 });
-      return installer.path;
+      await execFileAsync(bin, ['-version'], { timeout: 3000 });
+      return bin;
     } catch {
-      throw new Error(
-        'FFmpeg not found. Install system ffmpeg (e.g. brew install ffmpeg) or add @ffmpeg-installer/ffmpeg.'
-      );
+      // Try next candidate (guards against broken Homebrew dylibs or missing binaries)
     }
   }
+
+  throw new Error(
+    'FFmpeg not found. Install system ffmpeg (e.g. brew install ffmpeg) or run `aimake doctor --fix`.'
+  );
+}
+
+export interface ExportRepairStepResult {
+  attempted: boolean;
+  ready: boolean;
+  skipped?: boolean;
+  method?: string;
+  binaryPath?: string;
+  error?: string;
+}
+
+export interface ExportRepairResult {
+  ok: boolean;
+  target: 'browser' | 'ffmpeg' | 'all';
+  browser?: ExportRepairStepResult;
+  ffmpeg?: ExportRepairStepResult;
+  summary: string;
+}
+
+async function installManagedFfmpeg(homeDir: string, timeoutMs: number): Promise<ExportRepairStepResult> {
+  const binDir = getAimakeBinDir(homeDir);
+  const toolsDir = path.join(homeDir, '.aimake', 'tools', 'ffmpeg');
+  const binName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const targetBin = path.join(binDir, binName);
+  await fs.mkdir(binDir, { recursive: true });
+  await fs.mkdir(toolsDir, { recursive: true });
+
+  // Strategy 1: Install @ffmpeg-installer/ffmpeg into ~/.aimake/tools/ffmpeg and link into ~/.aimake/bin/ffmpeg
+  try {
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    await execFileAsync(
+      npmCmd,
+      ['install', '--no-save', '--no-audit', '--no-fund', '--prefix', toolsDir, '@ffmpeg-installer/ffmpeg'],
+      { timeout: timeoutMs }
+    );
+    const localRequire = createRequire(path.join(toolsDir, 'package.json'));
+    const installer = localRequire('@ffmpeg-installer/ffmpeg') as { path?: string };
+    if (installer?.path && fsSync.existsSync(installer.path)) {
+      await fs.rm(targetBin, { force: true });
+      try {
+        await fs.symlink(installer.path, targetBin);
+      } catch {
+        await fs.copyFile(installer.path, targetBin);
+      }
+      if (process.platform !== 'win32') {
+        await fs.chmod(targetBin, 0o755).catch(() => {});
+      }
+      const resolved = await resolveWorkingFfmpegBinary({ homeDir });
+      return { attempted: true, ready: true, method: 'managed-npm', binaryPath: resolved };
+    }
+  } catch {
+    // Fall through to Homebrew on macOS
+  }
+
+  // Strategy 2 (macOS): Homebrew fallback
+  if (process.platform === 'darwin') {
+    for (const brewBin of ['/opt/homebrew/bin/brew', '/usr/local/bin/brew', 'brew']) {
+      if (path.isAbsolute(brewBin) && !fsSync.existsSync(brewBin)) continue;
+      try {
+        await execFileAsync(brewBin, ['install', 'ffmpeg'], { timeout: timeoutMs });
+        const resolved = await resolveWorkingFfmpegBinary({ homeDir });
+        return { attempted: true, ready: true, method: 'homebrew', binaryPath: resolved };
+      } catch {
+        // Try next brew candidate
+      }
+    }
+  }
+
+  return {
+    attempted: true,
+    ready: false,
+    error: '自动安装 FFmpeg 失败，请手动执行 brew install ffmpeg 或检查网络后重试。',
+  };
+}
+
+export async function repairExportDependencies(
+  target: 'browser' | 'ffmpeg' | 'all' = 'all',
+  options?: { homeDir?: string; timeoutMs?: number }
+): Promise<ExportRepairResult> {
+  const homeDir = options?.homeDir || os.homedir();
+  const timeoutMs = options?.timeoutMs ?? 180_000;
+  let browserStep: ExportRepairStepResult | undefined;
+  let ffmpegStep: ExportRepairStepResult | undefined;
+
+  if (target === 'browser' || target === 'all') {
+    const initial = await checkExportBrowser();
+    if (initial.ready) {
+      browserStep = { attempted: false, ready: true, skipped: true };
+    } else if (!initial.hasPlaywright) {
+      browserStep = { attempted: false, ready: false, error: missingBrowserDriver };
+    } else {
+      try {
+        const playwrightCli = require.resolve('playwright/cli');
+        await execFileAsync(process.execPath, [playwrightCli, 'install', 'chromium'], { timeout: timeoutMs });
+        const after = await checkExportBrowser();
+        browserStep = after.ready
+          ? { attempted: true, ready: true, method: 'playwright-chromium' }
+          : { attempted: true, ready: false, method: 'playwright-chromium', error: after.installHint || 'Chromium 安装后仍无法启动' };
+      } catch (err) {
+        browserStep = {
+          attempted: true,
+          ready: false,
+          method: 'playwright-chromium',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    }
+  }
+
+  if (target === 'ffmpeg' || target === 'all') {
+    const existing = await resolveWorkingFfmpegBinary({ homeDir }).catch(() => null);
+    if (existing) {
+      ffmpegStep = { attempted: false, ready: true, skipped: true, binaryPath: existing };
+    } else {
+      ffmpegStep = await installManagedFfmpeg(homeDir, timeoutMs);
+    }
+  }
+
+  const checks = [browserStep, ffmpegStep].filter((s): s is ExportRepairStepResult => Boolean(s));
+  const ok = checks.every((s) => s.ready);
+  const summaryParts: string[] = [];
+  if (browserStep) {
+    summaryParts.push(browserStep.ready ? (browserStep.skipped ? '浏览器已就绪' : '浏览器已修复') : '浏览器修复失败');
+  }
+  if (ffmpegStep) {
+    summaryParts.push(ffmpegStep.ready ? (ffmpegStep.skipped ? 'FFmpeg 已就绪' : 'FFmpeg 已修复') : 'FFmpeg 修复失败');
+  }
+  return {
+    ok,
+    target,
+    browser: browserStep,
+    ffmpeg: ffmpegStep,
+    summary: summaryParts.join(' · ') || '无需修复',
+  };
 }
 
 export type CoverMatrixRatio = '16:9' | '3:4' | '9:16';

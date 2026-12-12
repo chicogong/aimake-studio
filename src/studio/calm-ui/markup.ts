@@ -208,6 +208,10 @@ export const CALM_STUDIO_MARKUP = `
                 <h4 id="export-document-title">图片和文档</h4>
                 <span class="delivery-note" id="export-doctor-badge">检查导出环境…</span>
               </div>
+              <div id="export-doctor-repair-bar" style="display:none;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2, rgba(127,127,127,0.08));border:1px solid var(--border);">
+                <span class="delivery-note" id="export-doctor-repair-hint"></span>
+                <button type="button" class="btn btn-xs" id="btn-export-repair">一键修复环境</button>
+              </div>
               <div class="export-grid">
                 <button class="btn btn-primary" id="btn-export-png">PNG 高清图组</button>
                 <button class="btn" id="btn-export-html">离线 HTML</button>

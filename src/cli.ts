@@ -17,7 +17,7 @@ import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocal
 import { parseDeckMarkdown, serializeDeckMarkdown } from './renderer/deck-parser.js';
 import { importExternalMarkdownDeck } from './renderer/importers.js';
 import { listTemplates } from './renderer/html-compiler.js';
-import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
+import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, repairExportDependencies, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
 import {
   auditAiSlop,
   extractStyleDNAFromSamples,
@@ -230,15 +230,17 @@ program
   .command('doctor')
   .description('Verify local runtime, optional FFmpeg/Playwright, templates, OpenCode, and detected AI hosts')
   .option('--home <dir>', 'Custom home directory root for isolated sandbox testing')
+  .option('--fix', 'Automatically install or repair missing Playwright Chromium and FFmpeg export dependencies')
   .option('--json', 'Emit machine-readable JSON')
-  .action(async (opts: { home?: string; json?: boolean }) => {
-    let ffmpegPath = 'not installed (optional: brew install ffmpeg for MP4)';
+  .action(async (opts: { home?: string; fix?: boolean; json?: boolean }) => {
+    const homeDir = opts.home ? path.resolve(opts.home) : undefined;
+    const repair = opts.fix ? await repairExportDependencies('all', { homeDir }) : undefined;
+    let ffmpegPath = 'not installed (optional: aimake doctor --fix or brew install ffmpeg for MP4)';
     try {
-      ffmpegPath = await resolveWorkingFfmpegBinary();
+      ffmpegPath = await resolveWorkingFfmpegBinary({ homeDir });
     } catch {
       // optional dependency
     }
-    const homeDir = opts.home ? path.resolve(opts.home) : undefined;
     const hosts = await detectLocalHosts(homeDir);
     const templates = await listTemplates();
     const detectedHosts = hosts.filter((h) => h.detected);
@@ -253,7 +255,8 @@ program
       ffmpeg: !ffmpegPath.startsWith('not installed'),
     };
     const report = {
-      ok: true,
+      ok: repair ? repair.ok : true,
+      repair,
       browser,
       nodeVersion: process.version,
       ffmpegPath,
@@ -268,6 +271,7 @@ program
 
     const lines = [
       `Aimake v${releaseVersion} Doctor`,
+      ...(repair ? [`  Auto Repair   : ${repair.ok ? 'OK' : 'PARTIAL'} — ${repair.summary}`] : []),
       `  Node.js       : ${report.nodeVersion}`,
       `  Export Browser: ${browser.ready ? 'ready' : browser.installHint}`,
       `  FFmpeg Engine : ${report.ffmpegPath}`,
