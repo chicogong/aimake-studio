@@ -20,8 +20,12 @@ async function main() {
     registryPath: path.join(tmpDir, 'recent-workspaces.json'),
   });
 
+  const scale = Number(process.env.AIMAKE_SHOT_SCALE || '2');
   const browser = await launchSmartBrowser();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: Number.isFinite(scale) && scale > 0 ? scale : 2,
+  });
 
   try {
     // 1. Studio Canvas

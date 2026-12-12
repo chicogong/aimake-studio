@@ -88,7 +88,7 @@ studioTest('workspace skills, source intake and a one-click remix preserve the m
   const remixBtn = page.locator('[data-remix-template="xhs-warm-magazine"]').first();
   await expect(remixBtn).toBeVisible();
   await remixBtn.click();
-  await expect(page.locator('#toast')).toContainText('xhs-warm-magazine');
+  await expect(page.locator('#toast')).toContainText('小红书 · 暖阳杂志画报封面');
 
   const remixedRaw = await fs.readFile(deckPath, 'utf8');
   expect(remixedRaw).toContain('template: xhs-warm-magazine');

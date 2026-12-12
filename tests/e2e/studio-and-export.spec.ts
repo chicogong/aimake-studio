@@ -191,7 +191,7 @@ test('Aimake 2.0 Calm Studio E2E: renders calm stage, switches template via Visu
     expect(thumbRes.headers()['content-type']).toBe('image/png');
 
     await page.locator('#gallery-template-grid [data-template-id="xhs-neon-tech"]').click();
-    await expect(page.locator('#toast')).toContainText('xhs-neon-tech');
+    await expect(page.locator('#toast')).toContainText('小红书 · 暗黑极客代码与跑分卡');
     const updatedMd = await fs.readFile(deckPath, 'utf8');
     expect(updatedMd).toContain('template: xhs-neon-tech');
 

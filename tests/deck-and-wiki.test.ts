@@ -441,7 +441,8 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).not.toContain('Apache-2.0');
       expect(rootHtml).not.toContain('Open-Source');
       expect(rootHtml).not.toContain('爱创星球');
-      expect(rootHtml).toContain('尽管想象，自由创作');
+      expect(rootHtml).toContain('尽管想象，');
+      expect(rootHtml).toContain('自由创作');
       expect(rootHtml).toContain('从构思到交付，在一个工坊完成。');
       expect(rootHtml).toContain('用这个样例试做');
       expect(rootHtml).toContain('sample=bonsai_27b&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');

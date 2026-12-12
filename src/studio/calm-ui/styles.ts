@@ -1827,6 +1827,7 @@ export const CALM_STUDIO_CSS = `
   }
   .radar-back:hover { color: var(--ink); text-decoration: underline; }
   .radar-panel {
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -2755,4 +2756,16 @@ export const CALM_STUDIO_CSS = `
   }
   ${WORKBENCH_CSS}
   ${WORKSPACE_INTERACTION_CSS}
+  .wb-composer-card .chat-input-textarea:focus,
+  .wb-composer-card .chat-input-textarea:focus-visible,
+  .wb-composer-card .wb-composer-input:focus,
+  .wb-composer-card .wb-composer-input:focus-visible,
+  .wb-composer-card .chat-mode-select:focus,
+  .wb-composer-card .chat-mode-select:focus-visible,
+  .wb-composer-card .wb-agent-select:focus,
+  .wb-composer-card .wb-agent-select:focus-visible {
+    outline: none;
+    border: 0;
+    box-shadow: none;
+  }
 `;

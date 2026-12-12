@@ -59,7 +59,7 @@ rl.on('line', (line) => {
     out({ method: 'session/update', params: { sessionId: 'sess-mock-1', update: { sessionUpdate: 'tool_call', toolCallId: 'tc-read', title: 'read_deck', status: 'in_progress', rawInput: { file: 'demo.deck.md' } } } });
     out({ id: 77, method: 'session/request_permission', params: { sessionId: 'sess-mock-1', toolCall: { toolCallId: 'tc-read', title: 'read_deck' }, options: [{ optionId: 'allow', kind: 'allow_once' }] } });
   } else if (m.id === 77) {
-    out({ method: 'session/update', params: { sessionId: 'sess-mock-1', update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-read', title: 'read_deck', status: 'completed', rawOutput: { slides: 3 } } } });
+    out({ method: 'session/update', params: { sessionId: 'sess-mock-1', update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-read', status: 'completed', rawOutput: { slides: 3 } } } });
     out({ method: 'session/update', params: { sessionId: 'sess-mock-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '已生成 3 页分镜结构。' } } } });
     out({ id: pendingPromptId, result: { stopReason: 'end_turn', message: '已生成 3 页分镜结构。' } });
   }
@@ -81,9 +81,9 @@ rl.on('line', (line) => {
     expect(res.responseText).toBe('已生成 3 页分镜结构。');
 
     expect(events.some((e) => e.type === 'reasoning' && e.text === '拆解分镜大纲…')).toBe(true);
-    expect(events.some((e) => e.type === 'tool' && e.toolCallId === 'tc-read' && e.status === 'in_progress')).toBe(true);
+    expect(events.some((e) => e.type === 'tool' && e.toolCallId === 'tc-read' && e.toolName === 'read_deck' && e.status === 'in_progress')).toBe(true);
     expect(events.some((e) => e.type === 'approval' && e.toolCallId === 'tc-read' && e.status === 'denied')).toBe(true);
-    expect(events.some((e) => e.type === 'tool' && e.toolCallId === 'tc-read' && e.status === 'completed')).toBe(true);
+    expect(events.some((e) => e.type === 'tool' && e.toolCallId === 'tc-read' && e.toolName === 'read_deck' && e.status === 'completed')).toBe(true);
     expect(events.some((e) => e.type === 'chunk' && e.text === '已生成 3 页分镜结构。')).toBe(true);
 
     await bridge.stop();
