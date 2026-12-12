@@ -1,0 +1,33 @@
+---
+title: "Bonsai 2.5 download notes"
+locale: en
+template: en-substack-digest
+aspect: "9:16"
+accentColor: "#315C4C"
+watermark: false
+fps: 24
+secondsPerSlide: 5
+---
+
+<!-- scene: comparison | layout: bullets | eyebrow: BONSAI 2.5 | cite: sources/file-size.md#L3-L7 -->
+
+# What’s on disk?
+
+```metric
+- Bonsai 2.5 · PTQ1_0: {{compressedWeightGb}} GB
+- Qwen3.8 · FP16: {{fp16WeightGb}} GB
+```
+
+Source: PrismML’s model card.
+
+---
+
+<!-- scene: measurement | layout: bullets | eyebrow: LOCAL TEST PLAN -->
+
+# What I’d test on my laptop
+
+Run one normal request.
+
+Write down the engine version, context length and peak memory.
+
+Repeat at the longest context I expect to use.

@@ -12,7 +12,7 @@
 - [工作区素材与组件](./guides/WORKSPACE_RESOURCES.zh-CN.md)包含 NASA 摄影及 Mermaid 版式组件的来源、许可、安装、编辑与卸载。
 - [桌面端快速上手](../README.zh-CN.md#开始使用)说明安装方式、工作区和导出依赖。
 - [黑五 AI 比价社交稿](../examples/news-ai-shopping/README.md)包含四页社交图文、短帖、富文本、事实卡和授权实拍。
-- [Bonsai 2.5 新闻样稿](../examples/news-bonsai-27b/README.md)包含来源核对、公众号正文、小红书图文和视频分镜。
+- [Bonsai 2.5 新闻样稿](../examples/news-bonsai-27b/README.md)提供模型卡原表、中英文图文与竖屏稿，以及同步更正数据的示例。
 - [Open Bench 样稿](../examples/open-bench/README.md)包含演示文稿、竖版借用卡、封面素材和来源笔记。
 - [桌面端体验讨论](https://github.com/chicogong/aimake-studio/discussions/47)汇总桌面实测与原生窗口截图。
 - [首次体验记录](./qa/2026-11-30-first-use.md)和[修复与 GitHub 事项核对](./qa/2026-11-30-first-use-follow-up.md)。

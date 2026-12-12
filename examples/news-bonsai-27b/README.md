@@ -1,25 +1,21 @@
-# 27B 只占 5.9 GB？从新闻到发布稿
+# 下载 Bonsai 2.5 前，我先看这两行
 
-用 2026-11-24 的 Bonsai 2.5 27B 发布练习截取一个值得点开的新闻角度。读者看到的数字反差是模型卡中的 **5.93 GB 对 53.8 GB**。看完能带走一个实用动作，下载前查格式、内存和具体任务。[发布原文](https://prismml.com/news/bonsai-2-5-27b) · [事实卡](./sources/fact-check.md)
+PrismML 的模型卡列出 **5.93 GB** 的 Bonsai 2.5 27B PTQ1_0 权重和 **53.8 GB** 的 Qwen3.8 27B FP16 对照。下载前先核对文件名和引擎，再用自己的任务测峰值内存。
 
-| 交付 | 内容 |
+| 想看什么 | 从这里开始 |
 | --- | --- |
-| [公众号 / 知乎 / 掘金正文](./article.md) | 用标题、重点引用、三行表格和短问答解释，HTML 正文按文字排版，保留可核对的来源链接 |
-| [小红书 3:4](./xiaohongshu.deck.md) | 四页图文，从文件体积讲到评测差别，末页是下载自查卡 |
-| [B 站 / YouTube 16:9](./video.deck.md) | 一个问题、两组可核对的数据和一张实跑流程图 |
-| [标题、口播和发布说明](./publishing.md) | 按读者动机改写开场。可用收藏、完播和点击数据选下一版 |
+| 中文图卡、竖屏稿、发布正文 | [中文样稿与导出](./shared-evidence/README.zh-CN.md) |
+| 英文 LinkedIn 图文、Shorts | [英文样稿与导出](./shared-evidence/README.md) |
+| 详细格式与评测口径 | [中文长文](./article.md) · [事实卡](./sources/fact-check.md) |
+| 经典四页图文与横屏分镜 | [3:4 图文](./xiaohongshu.deck.md) · [16:9 分镜](./video.deck.md) · [发布文案](./publishing.md) |
 
-![热点新闻分镜在 Aimake macOS 原生舞台上](../../docs/assets/desktop-news-bonsai.jpg)
+## 数字来自哪里
 
-## 复用与导出
+[![PrismML 模型卡 Size 行。Qwen3.8 FP16 为 53.8 GB，Bonsai 2.5 27B 为 5.93 GB。](./assets/model-card-size-row.jpg)](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF#agentic-tool-calling)
 
-在工作区中保持 `decks/` 下的作品与 `assets/` 相对位置，另把 `fact-check.md` 放进工作区的 `sources/`。换题时更新日期、原始来源、对照口径和读者要做的下一步。
+PrismML 在 Hugging Face 发布的模型卡，截取表头和 Size 行，2026-11-30。截图记录当日原表。可编辑稿里的数据维护在 [evidence.json](./shared-evidence/evidence.json)。[发布公告](https://prismml.com/news/bonsai-2-5-27b) · [运行引擎与格式说明](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF#which-llamacpp-runs-which-file)
 
-正文可用 Aimake 从 Markdown 生成带内联样式的 HTML 和各平台本地文件。桌面端打开两份 `.deck.md` 即可预览图文与分镜。
+## 版式参考
 
-```bash
-aimake publish ./examples/news-bonsai-27b/article.md --target wechat,zhihu,juejin,xiaohongshu --out ./exports/bonsai-news
-aimake render ./examples/news-bonsai-27b/xiaohongshu.deck.md -f png -o ./exports/bonsai-news/cards
-```
-
-封面小图由 Codex 内置 imagegen 制作后压缩为 JPEG。提示词描述黑色台面上的钴蓝叠层玻璃和一道琥珀色高光。它用来表达压缩，标题、数字和图解由 Aimake 编辑。[小图素材](./assets/compression.jpg)
+- Julia Evans 从一个读者真正会遇到的问题开始，再用具体的排查场景解释。样稿的中文标题也从下载前要做的决定切入。[文章原文](https://jvns.ca/blog/2023/07/28/why-is-dns-still-hard-to-learn/) · [Hacker News，507 分](https://news.ycombinator.com/item?id=36909427)
+- phiresky 把可交互的 ISBN 地图放到制作过程之前。样稿也把真正支撑比较的原表摆在复现步骤前，读者可以点开核对。[作品原文](https://phiresky.github.io/blog/2025/visualizing-all-books-in-isbn-space/) · [Hacker News 历史首页，486 分](https://news.ycombinator.com/front?day=2025-02-01)

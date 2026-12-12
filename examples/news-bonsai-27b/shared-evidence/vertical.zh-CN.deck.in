@@ -1,0 +1,30 @@
+---
+title: "下载 Bonsai 2.5，运行时要测什么？"
+locale: zh-CN
+template: xhs-paper-editorial
+aspect: "9:16"
+accentColor: "#315C4C"
+watermark: false
+fps: 24
+secondsPerSlide: 5
+---
+
+<!-- scene: size | layout: metrics | eyebrow: 下载文件 | cite: sources/file-size.md#L3-L7 -->
+
+# 模型卡列了两个数
+
+```metric
+- Bonsai 2.5 · PTQ1_0: {{compressedWeightGb}} GB
+- Qwen3.8 · FP16: {{fp16WeightGb}} GB
+```
+
+来源：PrismML 模型卡。
+
+---
+
+<!-- scene: run | layout: bullets | eyebrow: 本机试跑 -->
+
+# 跑一条平时会用的请求
+
+- 记下引擎版本和上下文长度。
+- 记下峰值内存和用时。

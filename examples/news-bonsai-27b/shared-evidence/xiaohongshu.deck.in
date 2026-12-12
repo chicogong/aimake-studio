@@ -1,0 +1,29 @@
+---
+title: "下载 Bonsai 2.5 前，我先看这两行"
+locale: zh-CN
+template: xhs-paper-editorial
+aspect: "3:4"
+accentColor: "#315C4C"
+watermark: false
+---
+
+<!-- scene: size | layout: metrics | eyebrow: 模型卡摘记 | cite: sources/file-size.md#L3-L7 -->
+
+# 先看下载哪一个文件
+
+```metric
+- Bonsai 2.5 · PTQ1_0: {{compressedWeightGb}} GB
+- Qwen3.8 · FP16: {{fp16WeightGb}} GB
+```
+
+这是 PrismML 模型卡里的权重体积。同一仓库还有其他格式，下载前对一下文件名和引擎版本。
+
+---
+
+<!-- scene: run | layout: bullets | eyebrow: 本机试跑 -->
+
+# 用自己的任务测一次
+
+- 固定引擎、模型文件和并发数，跑一条平时会用的请求。
+- 记录上下文长度、峰值内存和用时。
+- 再用较长的输入跑一遍，把两次结果放在一起。

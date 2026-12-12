@@ -1,0 +1,7 @@
+# Published model weight sizes
+
+The vendor model card lists the Bonsai 2.5 27B PTQ1_0 weight file at {{compressedWeightGb}} GB.
+The same table lists the Qwen3.8 27B FP16 reference at {{fp16WeightGb}} GB.
+These figures describe weight files. This specimen contains no independent runtime benchmark.
+[PrismML release announcement]({{releaseUrl}})
+[Hugging Face model card and weight comparison]({{modelCardUrl}})
