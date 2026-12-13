@@ -1606,7 +1606,7 @@ program
     });
 
     const lines = [
-      `🚀 Multi-Platform Publishing Bundle Generated:`,
+      `Multi-Platform Publishing Bundle Generated:`,
       `  Title: ${res.title}`,
       `  Source: ${res.sourceFile}`,
       `  Bundle: ${res.bundleDir}`,
