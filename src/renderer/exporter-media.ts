@@ -11,6 +11,7 @@ import { compileDeckToHtml } from './html-compiler.js';
 import { renderWeChatInlineHtml } from './wechat-inliner.js';
 import { exportDeckToPptx } from './exporter-pptx.js';
 import { buildCapCutDraft } from './capcut-draft-builder.js';
+import { exportDeckToStoryboardV1 } from './storyboard-exporter.js';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -1323,7 +1324,7 @@ export async function exportDeckVideoPreviewFrame(
 
 export async function exportDeckBundle(
   doc: DeckDocument,
-  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut' | 'cover',
+  format: 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut' | 'cover' | 'storyboard',
   outTarget: string,
   options?: {
     fps?: number;
@@ -1347,6 +1348,12 @@ export async function exportDeckBundle(
     const inlineHtml = renderWeChatInlineHtml(doc);
     await fs.writeFile(outTarget, inlineHtml, 'utf8');
     return [outTarget];
+  }
+  if (format === 'storyboard') {
+    return exportDeckToStoryboardV1(doc, outTarget, {
+      secondsPerSlide: options?.secondsPerSlide,
+      slideDurationsMs: options?.slideDurationsMs,
+    });
   }
   if (format === 'html') {
     await fs.mkdir(path.dirname(outTarget), { recursive: true });

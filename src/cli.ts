@@ -1101,8 +1101,8 @@ program
 program
   .command('render <deckPath>')
   .alias('export')
-  .description('Compile a .deck.md storyboard into PNG cards, 3-ratio cover matrix, WeChat HTML, PDF, Editable PPTX, MP4, or CapCut draft')
-  .requiredOption('-f, --format <fmt>', 'Output format: png | cover | wechat | pdf | pptx | mp4 | html | capcut')
+  .description('Compile a .deck.md storyboard into PNG cards, 3-ratio cover matrix, WeChat HTML, PDF, Editable PPTX, MP4, CapCut draft, or Promo Studio storyboard.v1 JSON')
+  .requiredOption('-f, --format <fmt>', 'Output format: png | cover | wechat | pdf | pptx | mp4 | html | capcut | storyboard')
   .option('-o, --output <target>', 'Output directory (for png/cover/capcut) or output file path (defaults to same folder as deck)')
   .option('-t, --template <id>', 'Override template ID')
   .option('-l, --locale <loc>', 'Override locale (zh-CN, zh-TW, en, ja, ko, es)')
@@ -1142,7 +1142,7 @@ program
         json?: boolean;
       }
     ) => {
-      const validFormats: ExportFormat[] = ['png', 'cover', 'wechat', 'pdf', 'pptx', 'mp4', 'html', 'capcut'];
+      const validFormats: ExportFormat[] = ['png', 'cover', 'wechat', 'pdf', 'pptx', 'mp4', 'html', 'capcut', 'storyboard'];
       if (!validFormats.includes(opts.format)) {
         throw new CliError(
           `Invalid format "${opts.format}". Supported formats: ${validFormats.join(', ')}`,
@@ -1192,6 +1192,8 @@ program
           ? path.join(path.dirname(absDeck), `${baseName}.wechat.html`)
           : opts.format === 'capcut'
           ? path.join(path.dirname(absDeck), `${baseName}-capcut`)
+          : opts.format === 'storyboard'
+          ? path.join(path.dirname(absDeck), `${baseName}.storyboard.v1.json`)
           : path.join(path.dirname(absDeck), `${baseName}.${opts.format}`);
       const outAbs = path.resolve(opts.output || defaultOut);
       let audioTrackPath: string | undefined;
