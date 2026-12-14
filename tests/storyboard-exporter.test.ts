@@ -75,4 +75,49 @@ describe('compileDeckToStoryboardV1', () => {
     expect(sb.scenes[2].url).toBe('https://aimake.cc');
     expect(sb.scenes[2].footer).toBe('aimake.cc');
   });
+
+  it('supports linear_noir and editorial_ivory themes with promo-studio cubic camera easing', () => {
+    const noirDoc: DeckDocument = {
+      frontmatter: {
+        title: 'Dark Ops Demo',
+        template: 'linear-noir',
+        locale: 'en-US',
+        aspect: '16:9',
+        author: 'Aimake',
+        handle: 'aimake.cc',
+        watermark: false,
+        fps: 30,
+        secondsPerSlide: 4,
+        tags: ['ops'],
+      },
+      slides: [
+        {
+          index: 0,
+          id: 'slide-1',
+          layout: 'cover',
+          title: 'Local Ops',
+          bullets: [],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+        {
+          index: 1,
+          id: 'slide-2',
+          layout: 'bullets',
+          title: 'Screen Stage',
+          imageUrl: '/tmp/sample.png',
+          bullets: ['Real logs'],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+      ],
+    };
+
+    const sb = compileDeckToStoryboardV1(noirDoc);
+    expect(sb.theme).toBe('linear_noir');
+    expect(sb.scenes[0].dark).toBe(true);
+    expect(sb.scenes[0].transition).toBe('cross_dissolve');
+    expect(sb.scenes[1].transition).toBe('paper_slide');
+    expect(sb.scenes[1].camera?.[0].ease).toBe('cubic');
+  });
 });

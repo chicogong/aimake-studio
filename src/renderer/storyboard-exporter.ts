@@ -4,13 +4,15 @@ import type { DeckDocument, DeckSlide, MetricItem } from '../schema/types.js';
 
 export type PromoTheme =
   | 'editorial_light'
+  | 'editorial_ivory'
   | 'apple_light'
   | 'clean_blue'
   | 'warm_paper'
   | 'warm_cream'
   | 'warm_indigo'
   | 'studio_dark'
-  | 'dark_cinema';
+  | 'dark_cinema'
+  | 'linear_noir';
 
 export type PromoStyle = 'cinema' | 'editorial' | 'bento' | 'explainer';
 
@@ -80,8 +82,14 @@ function toProductSlug(raw: string): string {
 
 function inferTheme(template: string): PromoTheme {
   const lower = (template || '').toLowerCase();
+  if (lower.includes('noir') || lower.includes('linear')) {
+    return 'linear_noir';
+  }
   if (lower.includes('dark') || lower.includes('neon') || lower.includes('cinema')) {
     return 'studio_dark';
+  }
+  if (lower.includes('ivory')) {
+    return 'editorial_ivory';
   }
   if (lower.includes('apple') || lower.includes('bento')) {
     return 'apple_light';
@@ -150,7 +158,8 @@ export function compileDeckToStoryboardV1(
   );
   const theme = inferTheme(doc.frontmatter.template);
   const style = inferStyle(doc.frontmatter.template);
-  const darkDefault = theme === 'studio_dark' || theme === 'dark_cinema';
+  const darkDefault =
+    theme === 'studio_dark' || theme === 'dark_cinema' || theme === 'linear_noir';
   const slides = doc.slides.length > 0
     ? doc.slides
     : [
@@ -186,7 +195,7 @@ export function compileDeckToStoryboardV1(
       end,
       kind,
       dark: darkDefault,
-      transition: index === 0 ? 'cut' : 'fade',
+      transition: index === 0 ? 'cross_dissolve' : 'paper_slide',
       ...(slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
       headline: slide.title || doc.frontmatter.title,
       ...(subtitle ? { subtitle } : {}),
@@ -199,8 +208,8 @@ export function compileDeckToStoryboardV1(
     if (slide.imageUrl) {
       scene.image = slide.imageUrl;
       scene.camera = [
-        { t: 0, scale: 1.0, focus: [0.5, 0.5], ease: 'ease_in_out' },
-        { t: roundSec(span), scale: 1.06, focus: [0.5, 0.48], ease: 'ease_in_out' },
+        { t: 0, scale: 1.0, focus: [0.5, 0.5], ease: 'cubic' },
+        { t: roundSec(span), scale: 1.06, focus: [0.5, 0.48], ease: 'cubic' },
       ];
     }
 
