@@ -1,9 +1,11 @@
+import { releaseVersion } from '../version.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
+import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
 import { auditAiSlop, humanizeText } from '../wiki/humanizer.js';
 import {
   compileVaultGraph,
@@ -15,7 +17,7 @@ import {
   verifyDeckCitationsAgainstVault,
 } from '../wiki/wiki-engine.js';
 import {
-  installMarketplaceItem,
+  installMarketSelection, searchMarketResources,
   listMarketplaceCatalog,
   remixDeckWithStyle,
   searchMarketplace,
@@ -23,6 +25,8 @@ import {
 import { sanitizeContentForPR } from '../sanitizer/pr-sanitizer.js';
 import { publishContent } from '../publisher/index.js';
 import { normalizeSource } from '../intake/index.js';
+import { RADAR_SOURCES, generateDeckFromRadarItem, runTrendRadar, type RadarQueryOptions } from '../radar/radar-engine.js';
+import type { RadarItem } from '../schema/types.js';
 import { ingestWorkspaceSource } from '../workspace/index.js';
 import type { ExportFormat, SupportedLocale } from '../schema/types.js';
 
@@ -49,7 +53,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'aimake_market_search',
-    description: 'Search Aimake Template Marketplace by keyword, locale, category, styleFamily, or aspect ratio; also lists versioned industry template packs.',
+    description: 'Search marketplace templates, industry packs and local-ready photographs or editable components with source and licensing links.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,12 +67,12 @@ const MCP_TOOLS = [
   },
   {
     name: 'aimake_market_install',
-    description: 'Install a versioned template or industry pack (e.g. pack-solopreneur-cn@1.0.0) into a workspace with SHA-256 verification.',
+    description: 'Install a photo, editable component, template or industry pack into a workspace with SHA-256 verification. Resource receipts include the local file, source and license for authoring.',
     inputSchema: {
       type: 'object',
       required: ['itemSpec', 'workspaceDir'],
       properties: {
-        itemSpec: { type: 'string', description: 'Template ID or pack ID (optional @version)' },
+        itemSpec: { type: 'string', description: 'Resource, template or pack ID (optional @version)' },
         workspaceDir: { type: 'string', description: 'Target workspace directory' },
       },
     },
@@ -108,6 +112,17 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'aimake_creative_memory',
+    description: 'List the latest 30 saved editorial records in a vault, or read one selected edition with its author decisions, style, original citations and deliverables.',
+    inputSchema: {
+      type: 'object', required: ['vaultDir'],
+      properties: {
+        vaultDir: { type: 'string' },
+        record: { type: 'string', description: 'Exact outputs/...md path returned by the list' },
+      },
+    },
+  },
+  {
     name: 'aimake_wiki_lint',
     description: 'Verify local LLM Wiki health, token budget (<= 3,000 tokens), and @lwc/core graph links.',
     inputSchema: {
@@ -126,7 +141,7 @@ const MCP_TOOLS = [
       required: ['vaultDir', 'focus'],
       properties: {
         vaultDir: { type: 'string' },
-        focus: { type: 'string', description: 'Node ID, relative path, basename, or title' },
+        focus: { type: 'string', description: 'Node ID, relative path, basename, title, or a phrase unique to one wiki note' },
         depth: { type: 'number', default: 1 },
         maxWords: { type: 'number', default: 2000 },
       },
@@ -184,6 +199,7 @@ const MCP_TOOLS = [
         output: { type: 'string', description: 'Output directory (for png/capcut) or file path' },
         template: { type: 'string', description: 'Optional template ID override' },
         vaultDir: { type: 'string', description: 'Optional Wiki vault dir for automatic compound write-back & citation check' },
+        editorNote: { type: 'string', maxLength: 1000, description: 'A decision or follow-up to remember when vaultDir is supplied' },
         installLocal: { type: 'boolean', description: 'Optional flag to auto-install CapCut project into local application library' },
       },
     },
@@ -226,19 +242,21 @@ const MCP_TOOLS = [
   },
   {
     name: 'aimake_publish_content',
-    description: 'Package and cross-post Markdown articles or .deck.md storyboards to WeChat, Zhihu, Juejin, Xiaohongshu, or Wechatsync distribution packs.',
+    description: 'Prepare a local publication kit with editable source, channel files, citations, style, and receipt. A deck includes standalone HTML and Xiaohongshu PNGs when requested. Editor handoff requires browser=true; public posting is completed on the platform.',
     inputSchema: {
       type: 'object',
       required: ['sourceFile'],
       properties: {
         sourceFile: { type: 'string', description: 'Path to Markdown file (.md) or .deck.md storyboard' },
+        editorNote: { type: 'string', maxLength: 1000, description: 'Editorial decision to keep in the workspace creative memory for the next deck' },
+        workspaceDir: { type: 'string', description: 'Workspace root for relative source and output paths and the delivery journal' },
         targets: {
           type: 'array',
           items: { type: 'string', enum: ['wechat', 'zhihu', 'juejin', 'xiaohongshu', 'pack', 'all'] },
           description: 'Target publishing channels',
         },
-        draft: { type: 'boolean', default: true, description: 'Keep as draft in platform draft box' },
-        browser: { type: 'boolean', default: false, description: 'Attempt automated browser injection via local Chrome port 9222' },
+        draft: { type: 'boolean', default: true, description: 'Prepare local channel files; direct posting (false) is unsupported' },
+        browser: { type: 'boolean', default: false, description: 'Open supported editors for handoff via a local Chrome session' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags for Juejin/Xiaohongshu' },
         topics: { type: 'array', items: { type: 'string' }, description: 'Topics for Zhihu' },
         category: { type: 'string', description: 'Category for Juejin' },
@@ -254,6 +272,33 @@ const MCP_TOOLS = [
       required: ['workspaceDir'],
       properties: {
         workspaceDir: { type: 'string', description: 'Path to local Aimake workspace directory' },
+      },
+    },
+  },
+  {
+    name: 'aimake_radar_topics',
+    description: 'Collect selectable, dated news and community leads from the last 30 UTC calendar days. Each result links to a source and includes a discussion URL when available. Pass the chosen record to aimake_radar_draft.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keywords: { type: 'array', items: { type: 'string' } },
+        category: { type: 'string', enum: ['all', 'real-discussion', 'dev', 'prediction', 'social', 'ai-tech'] },
+        sources: { type: 'array', items: { type: 'string', enum: [...RADAR_SOURCES] } },
+        rssUrls: { type: 'array', items: { type: 'string', format: 'uri' } },
+        language: { type: 'string', description: 'Optional ranking preference, e.g. zh-CN' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+      },
+    },
+  },
+  {
+    name: 'aimake_radar_draft',
+    description: 'Turn the exact selected topic into editable .deck.md with source citations. Returns manuscript text for a host to refine and save.',
+    inputSchema: {
+      type: 'object', required: ['item'],
+      properties: {
+        item: { type: 'object', required: ['title', 'url', 'source', 'publishedAt'], description: 'The full record returned by aimake_radar_topics' },
+        template: { type: 'string' },
+        aspectRatio: { type: 'string', enum: ['3:4', '4:5', '9:16', '16:9'] },
       },
     },
   },
@@ -596,7 +641,7 @@ function buildMcpAppPreviewHtml(params: {
               id: msg.id !== undefined ? msg.id : null,
               result: {
                 protocolVersion: '2026-01-26',
-                appInfo: { name: 'aimake-live-preview', version: '2.0.0' },
+                appInfo: { name: 'aimake-live-preview', version: releaseVersion },
                 appCapabilities: { openLink: true }
               }
             }, '*');
@@ -792,7 +837,7 @@ async function inspectWorkspaceStatus(rawWorkspaceDir: string): Promise<Record<s
           { id: 'intake', nameZh: '抓取素材', ready: sources.length > 0, count: sources.length },
           { id: 'distill', nameZh: '萃取知识', ready: wiki.length > 0 || briefs.length > 0, count: wiki.length + briefs.length },
           { id: 'create', nameZh: '创作视觉', ready: activeDecks.length > 0, count: activeDecks.length },
-          { id: 'publish', nameZh: '全渠道发布', ready: exportsList.length > 0, count: exportsList.length },
+          { id: 'publish', nameZh: '渠道交付', ready: exportsList.length > 0, count: exportsList.length },
         ],
       },
     },
@@ -816,7 +861,7 @@ async function inspectWorkspacePipeline(workspaceDir: string): Promise<Record<st
   } else if (flywheel.currentStage === 'create') {
     recommendedAction = 'Run `aimake create <prompt>` or `aimake studio` to compose storyboard deck';
   } else if (flywheel.currentStage === 'publish') {
-    recommendedAction = 'Run `aimake publish <deck>` to render and cross-post to WeChat/Zhihu/Juejin/XHS';
+    recommendedAction = 'Run `aimake publish <deck>` to prepare channel files and a delivery receipt';
   }
 
   return {
@@ -914,7 +959,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         },
         serverInfo: {
           name: 'aimake-mcp',
-          version: '2.0.0',
+          version: releaseVersion,
         },
       },
     };
@@ -1014,12 +1059,13 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         const catalog = args.includePacks !== false ? await listMarketplaceCatalog() : undefined;
         return okTool(req.id, {
           templates: matches,
+          resources: args.category || args.styleFamily || (args.locale && args.locale !== 'zh-CN') ? [] : searchMarketResources(String(args.q || '')),
           packs: catalog?.packs ?? [],
         });
       }
 
       if (toolName === 'aimake_market_install') {
-        const res = await installMarketplaceItem(
+        const res = await installMarketSelection(
           String(args.itemSpec),
           path.resolve(String(args.workspaceDir))
         );
@@ -1045,6 +1091,11 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         return okTool(req.id, res);
       }
 
+      if (toolName === 'aimake_creative_memory') {
+        if (typeof args.vaultDir !== 'string' || !args.vaultDir.trim()) throw new Error('vaultDir is required');
+        return okTool(req.id, typeof args.record === 'string'
+          ? await readCreativeMemory(args.vaultDir, args.record) : await listCreativeMemories(args.vaultDir));
+      }
       if (toolName === 'aimake_wiki_lint') {
         const report = await lintWiki(String(args.vaultDir));
         return okTool(req.id, report);
@@ -1057,7 +1108,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           depth,
           maxWords: Number(args.maxWords ?? 2000),
         });
-        return okTool(req.id, bundle);
+        return okTool(req.id, { bundle: bundle.bundle, markdown: bundle.markdown, estimatedTokens: bundle.estimatedTokens });
       }
 
       if (toolName === 'aimake_wiki_report') {
@@ -1096,7 +1147,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         let compoundedPath: string | undefined;
         let citationReport: unknown;
         if (args.vaultDir) {
-          compoundedPath = await compoundOutputToWiki(String(args.vaultDir), doc, artifacts);
+          compoundedPath = await compoundOutputToWiki(String(args.vaultDir), doc, artifacts, typeof args.editorNote === 'string' ? args.editorNote : undefined);
           citationReport = await verifyDeckCitationsAgainstVault(doc, String(args.vaultDir));
         }
         const previewHtml =
@@ -1141,14 +1192,16 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         if (!args.sourceFile || typeof args.sourceFile !== 'string') {
           throw new Error('sourceFile is required');
         }
-        const res = await publishContent(path.resolve(String(args.sourceFile)), {
+        const res = await publishContent(String(args.sourceFile), {
+          editorNote: typeof args.editorNote === 'string' ? args.editorNote : undefined,
+          workspaceDir: args.workspaceDir ? String(args.workspaceDir) : undefined,
           targets: Array.isArray(args.targets) ? (args.targets as any) : undefined,
           draft: args.draft !== false,
           browser: Boolean(args.browser),
           tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
           topics: Array.isArray(args.topics) ? args.topics.map(String) : undefined,
           category: args.category ? String(args.category) : undefined,
-          outDir: args.outDir ? path.resolve(String(args.outDir)) : undefined,
+          outDir: args.outDir ? String(args.outDir) : undefined,
         });
         return okTool(req.id, res);
       }
@@ -1161,6 +1214,30 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
         return okTool(req.id, pipeRes);
       }
 
+      if (toolName === 'aimake_radar_topics') {
+        const limit = args.limit ?? 10;
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit must be 1–100');
+        for (const field of ['sources', 'keywords', 'rssUrls']) {
+          const value = args[field];
+          if (value !== undefined && (!Array.isArray(value) || !value.every(item => typeof item === 'string'))) {
+            throw new Error(`${field} must be an array of strings`);
+          }
+        }
+        const sources = args.sources as RadarQueryOptions['sources'];
+        if (sources?.some(source => !RADAR_SOURCES.includes(source))) throw new Error('Unknown radar source');
+        return okTool(req.id, await runTrendRadar({
+          sources: sources ?? (args.rssUrls ? ['rss'] : undefined),
+          rssUrls: args.rssUrls as string[] | undefined, keywords: args.keywords as string[] | undefined,
+          language: String(args.language || 'all'), category: String(args.category || 'all'), limit,
+        }));
+      }
+      if (toolName === 'aimake_radar_draft') {
+        if (!args.item || typeof args.item !== 'object') throw new Error('Pass a selected radar item');
+        return okTool(req.id, generateDeckFromRadarItem(args.item as RadarItem, {
+          template: typeof args.template === 'string' ? args.template : undefined,
+          aspectRatio: args.aspectRatio as '3:4' | '16:9' | '4:5' | '9:16' | undefined,
+        }));
+      }
       if (toolName === 'aimake_intake_source') {
         if (!args.source || typeof args.source !== 'string') {
           throw new Error('source is required');

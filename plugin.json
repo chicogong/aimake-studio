@@ -1,20 +1,21 @@
 {
-  "$schema": "https://developer.openai.com/schemas/plugin/2026/plugin.json",
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "aimake",
-  "version": "2.0.0",
-  "display_name": "Aimake — Multimodal Creator & LLM Wiki OS",
-  "description": "Zero-backend local 4-stage creative flywheel (Intake -> Distill -> Create -> Publish), Karpathy LLM Wiki, and parametric HTML-to-Cards/WeChat/PDF/PPTX/MP4 compiler.",
-  "author": "Chico Gong",
+  "version": "2.1.2",
+  "description": "Create illustrated stories from recent news, reuse a publication’s style and sources, and prepare platform drafts in a local workspace.",
+  "author": { "name": "Chico Gong", "url": "https://aimake.cc" },
   "homepage": "https://aimake.cc",
+  "repository": "https://github.com/chicogong/aimake-studio",
   "license": "MIT",
   "extensions": {
     "com.openai": {
-      "presentation": {
-        "color": "#2B6BE6"
-      },
-      "capabilities": {
-        "skills_directory": "./skills",
-        "mcp_config": "./integrations/workbuddy/mcp.json"
+      "interface": {
+        "displayName": "Aimake Studio",
+        "shortDescription": "用本地工作区制作有来源的科技图文",
+        "brandColor": "#215f55",
+        "composerIcon": "./assets/brand/icons/icon-192.png",
+        "logo": "./assets/brand/icons/icon-512.png",
+        "defaultPrompt": ["从近期新闻中选一个题材，沿用上期作品的风格做成可分享的 HTML 图文，并保留来源。"]
       }
     }
   }

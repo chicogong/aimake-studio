@@ -13,7 +13,14 @@ async function main() {
   }
 
   const codexPlugin = JSON.parse(await fs.readFile(path.join(root, 'plugin.json'), 'utf8'));
-  if (codexPlugin.name !== 'aimake') throw new Error('Invalid root plugin.json');
+  const mcp = JSON.parse(await fs.readFile(path.join(root, 'mcp.json'), 'utf8'));
+  if (codexPlugin.name !== 'aimake' || codexPlugin.$schema !== 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json') {
+    throw new Error('Invalid portable plugin manifest');
+  }
+  const server = mcp.mcpServers?.aimake;
+  if (server?.type !== 'stdio' || server.command !== 'node' || server.args.join(' ') !== '${PLUGIN_ROOT}/dist/cli.js mcp') {
+    throw new Error('Portable MCP must launch the bundled Aimake CLI');
+  }
 
   const claudePlugin = JSON.parse(
     await fs.readFile(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')

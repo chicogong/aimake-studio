@@ -1,6 +1,6 @@
 # AGENTS.md — Aimake Studio Repository Instructions
 
-**Aimake (`aimake.cc`)** (`aimake-studio` on npm, [`chicogong/aimake-creator`](https://github.com/chicogong/aimake-creator) on GitHub) is an **MIT-licensed, open-source, zero-backend, local-first multimodal content creation & Karpathy LLM Wiki studio** powered by a deterministic AST layout compiler and 36 built-in parametric design templates.
+**Aimake (`aimake.cc`)** (`aimake-studio` on npm, [`chicogong/aimake-studio`](https://github.com/chicogong/aimake-studio) on GitHub) is an **MIT-licensed, open-source, zero-backend, local-first multimodal content creation & Karpathy LLM Wiki studio** powered by a deterministic AST layout compiler and 36 built-in parametric design templates.
 
 ## Architectural & Content Invariants
 

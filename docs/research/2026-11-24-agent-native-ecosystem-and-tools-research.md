@@ -1,7 +1,7 @@
 # 2026 Agent-Native 生态技术调研与多仓协同报告
 
 > **调研批次**：2026-11-24 专题调研  
-> **归属工程**：`products/aimake`（Aimake Studio）& chicogong 跨仓技术底座  
+> **归属工程**：`products/aimake-studio`（Aimake Studio）
 > **核心对象**：
 > 1. `XiaoYouChR/Ghost-Downloader-3`（全协议高速下载与嗅探器）
 > 2. `mvanhorn/last30days-skill`（社区第一手热度与事实调研 Agent Skill）

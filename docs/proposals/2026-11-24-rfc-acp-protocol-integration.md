@@ -6,7 +6,7 @@
 * **Status**: `PROPOSED`
 * **Created**: 2026-11-24
 * **Target Subsystem**: `area: acp`, `area: agent-integration`, `area: cli`
-* **Related Issues**: [#9 - Support Agent Client Protocol (ACP) for Seamless IDE Integration](https://github.com/chicogong/aimake-creator/issues/9)
+* **Related Issues**: [#9 - Support Agent Client Protocol (ACP) for Seamless IDE Integration](https://github.com/chicogong/aimake-studio/issues/9)
 
 ---
 

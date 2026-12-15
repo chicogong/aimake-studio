@@ -14,12 +14,14 @@ export interface PublishOptions {
   coverImage?: string;
   workspaceDir?: string;
   asJson?: boolean;
+  editorNote?: string;
 }
 
 export interface PlatformPublishResult {
   platform: PublishPlatform;
-  status: 'published' | 'draft_saved' | 'packaged' | 'skipped' | 'failed';
+  status: 'published' | 'draft_saved' | 'editor_opened' | 'partial' | 'packaged' | 'skipped' | 'failed';
   url?: string;
+  editorUrl?: string;
   filePath?: string;
   wordCount?: number;
   message?: string;
@@ -36,8 +38,24 @@ export interface PlatformFormattedContent {
   metadata?: Record<string, unknown>;
 }
 
+export interface DeliveryCitation {
+  url: string;
+  bundledPath?: string;
+  label?: string;
+  slide?: number;
+}
+
 export interface PublishSummary {
   sourceFile: string;
+  sourceSha256: string;
+  receiptPath: string;
+  memoryRecord?: string;
+  memoryError?: string;
+  journalError?: string;
+  /** Paths in the bundle, including the rendered artwork when the source is a storyboard. */
+  artifacts: string[];
+  citations: DeliveryCitation[];
+  style?: { template: string; aspect: string; edition?: string; persona?: string; accentColor?: string; locale: string };
   title: string;
   bundleDir?: string;
   timestamp: string;

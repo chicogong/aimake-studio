@@ -1,7 +1,7 @@
 # AutoClip 深度调研与技术协同方案报告
 
 > **调研对象**：[zhouxiaoka/autoclip](https://github.com/zhouxiaoka/autoclip)（AutoClip｜一个链接，一键出片）  
-> **归属工程**：`products/aimake`（Aimake Studio）& `@aimake/engine`  
+> **归属工程**：`products/aimake-studio`（Aimake Studio）
 > **调研日期**：2026-11-24  
 > **作者**：Aimake 架构实验室  
 > **核心定位**：长视频智能高光切片、AI 包装与全平台内容重塑（Content Repurposing）桌面工坊与 MCP 服务
@@ -132,7 +132,7 @@ flowchart TD
 
 ### 1. 核心能力与定位差异
 
-| 维度 | AutoClip (`zhouxiaoka/autoclip`) | Aimake Studio (`products/aimake`) |
+| 维度 | AutoClip (`zhouxiaoka/autoclip`) | Aimake Studio (`products/aimake-studio`) |
 | :--- | :--- | :--- |
 | **核心命题** | **长视频到高光切片（Long Video to Clips）** | **结构化文本到全介质交付（Text to Deliverables）** |
 | **主要输入** | YouTube / B 站长视频、本地录屏、OBS 直播流 | Markdown 原稿、Karpathy LLM Wiki、推文、研报表格 |

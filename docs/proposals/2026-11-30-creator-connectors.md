@@ -66,7 +66,7 @@ Canva 的企业审批可以配置为必需或可选，发布前核对定稿，�
 
 ## 依次验证与上线
 
-1. **共用作品流程。** 在无账号的本地测试里走完一组素材、两个封面、一次撤销和一次重复确认。复用 [Aimake MCP](../../src/mcp/mcp-server.ts) 的素材摄入、知识上下文和渲染。参照[改稿保护 #41](https://github.com/chicogong/aimake-creator/issues/41)、[快照 #103](https://github.com/chicogong/aimake-creator/issues/103)及[导出隔离 #39](https://github.com/chicogong/aimake-creator/issues/39)加上回归验收。
+1. **共用作品流程。** 在无账号的本地测试里走完一组素材、两个封面、一次撤销和一次重复确认。复用 [Aimake MCP](../../src/mcp/mcp-server.ts) 的素材摄入、知识上下文和渲染。参照[改稿保护 #41](https://github.com/chicogong/aimake-studio/issues/41)、[快照 #103](https://github.com/chicogong/aimake-studio/issues/103)及[导出隔离 #39](https://github.com/chicogong/aimake-studio/issues/39)加上回归验收。
 2. **个人微信与飞书试点。** 用户只用手机发两个来源和一张图，确认封面，收到一份公众号富文本和一组小红书图卡。再用同一测试稿验收 Telegram。微信优先验证重启、游标续接及媒体文件。
 3. **接 RSSHub 和两种已有宿主。** 选一个新闻源、一个项目更新源，验证定时拉取、断网恢复、重复条目与更新保留。用 OpenClaw、AstrBot 各验证一次相同任务，宿主版本和授权写入验收结果。
 4. **接 Postiz 和原生草稿。** 对一组测试账号保存并回读 LinkedIn 与 YouTube 的 Postiz 草稿，再单独验证公众号原生草稿。小红书在平台能力确认前验收图组、顺序和配文交付。每个渠道升级前，重新验证非发布测试账号上的回执。

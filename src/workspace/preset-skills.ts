@@ -1,3 +1,4 @@
+import { releaseVersion } from '../version.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
@@ -18,7 +19,7 @@ import type {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export const PRESET_SKILL_VERSION = '2.0.0';
+export const PRESET_SKILL_VERSION = releaseVersion;
 export const SKILL_MANIFEST_SCHEMA_VERSION = '2.0';
 
 export const CANONICAL_PRESET_SKILL_ORDER = [

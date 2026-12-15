@@ -1,11 +1,11 @@
 ---
 name: aimake-deliver-narrator
-description: "Prepare spoken narration pacing (speech blocks and SRT timing), export finished Aimake .deck.md decks into PNG, WeChat inline HTML, PDF, native editable PPTX, or 60fps MP4 inside exports/, and compound a publishing summary back into wiki/published.md to close the creator loop."
+description: "Prepare spoken narration pacing (speech blocks and SRT timing), export finished Aimake .deck.md decks into PNG, WeChat inline HTML, PDF, native editable PPTX, or 60fps MP4 inside exports/, and save editorial decisions and delivery receipts. Use for an explicitly requested native WeChat draft or Telegram review notification."
 ---
 
 # Aimake Deliver & Narrator — Multimodal Export & Asset Compounding (`exports/` -> `wiki/`)
 
-Turn an approved, humanized `decks/<slug>.deck.md` into ready-to-publish deliverables across 5 native formats inside `exports/`, then write the publishing record back into `wiki/published.md` so every finished piece compounds the workspace's long-term knowledge.
+Turn an approved, humanized `decks/<slug>.deck.md` into ready-to-publish deliverables across 5 native formats inside `exports/`, then save the editorial decisions so the next issue can reuse them.
 
 ## Input & Output Contract
 
@@ -15,7 +15,8 @@ Turn an approved, humanized `decks/<slug>.deck.md` into ready-to-publish deliver
 - **Outputs**:
   - Narration-paced `decks/<slug>.deck.md` (with `::: speech :::` blocks when exporting `mp4` or presentation speaker notes)
   - Rendered artifacts in `exports/<YYYY-MM-DD>-<slug>/` (or `exports/<slug>.<ext>`)
-  - Updated `wiki/published.md` (and `wiki/index.md` if needed) closing the workspace loop
+  - A local bundle receipt at `summary.receiptPath` and an edition record in `outputs/` when using a workspace
+  - Requested platform actions return separate JSON receipts in `.aimake/channel-receipts/`
 
 ## Workflow Steps
 
@@ -28,12 +29,12 @@ Turn an approved, humanized `decks/<slug>.deck.md` into ready-to-publish deliver
      - `ko`: ~3.5–4.2 syllables/sec (15–24 chars per 4–6s slide)
    - Write conversational sentences with natural breath pauses (commas/periods) so TTS synthesis and auto-generated SRT captions align cleanly without cramped 3-line subtitle wraps.
 
-2. **Compile Deliverables to `exports/` & Publish Omni-Channel**:
+2. **Prepare channel files in `exports/`**:
    Use Aimake MCP (`aimake_render_deck`, `aimake_publish_content`) or deterministic Aimake CLI (`aimake render`, `aimake publish`):
 
-   - **Omni-Channel Multi-Platform Distribution** (WeChat Official, Zhihu, Juejin, Xiaohongshu):
+   - **Channel-specific delivery files** (WeChat Official, Zhihu, Juejin, Xiaohongshu):
      `aimake publish decks/<slug>.deck.md --target wechat,zhihu,juejin,xiaohongshu`
-     Or via MCP: `aimake_publish_content({ sourceFile: "decks/<slug>.deck.md", targets: ["all"] })`
+     Or via MCP: `aimake_publish_content({ sourceFile: "decks/<slug>.deck.md", workspaceDir: ".", targets: ["all"], editorNote: "<author-approved decision>" })`
    - **PNG Card Set** (Xiaohongshu / Greenbook / IG / Zukai):
      `aimake_render_deck({ deckPath: "decks/<slug>.deck.md", format: "png", output: "exports/<slug>-png", vaultDir: "." })`
    - **WeChat Inline HTML** (100% inline-CSS copy-paste):
@@ -49,21 +50,19 @@ Turn an approved, humanized `decks/<slug>.deck.md` into ready-to-publish deliver
    - Confirm every expected output file exists inside `exports/` and has non-zero file size.
    - If exporting multiple formats from the same `.deck.md`, list each produced path clearly.
 
-4. **Compound Back Into `wiki/published.md` (Close the Loop)**:
-   Append a structured entry to `wiki/published.md` (create the file with `# Published Deliverables & Compounding Log` if absent):
+4. **Verify the handoff and remember the issue**
 
-   ```markdown
-   ## YYYY-MM-DD — <Deck Title>
-   - **Deck**: `decks/<slug>.deck.md` (`<template>`, `<locale>`, `<slideCount>` slides)
-   - **Exports**: `exports/...`
-   - **Core Thesis / Hook**: 1-sentence summary of the angle that shipped
-   - **Reusable Assets / Remix Ideas**: e.g. Remix into `ppt-consulting-matrix` or `video-kinetic-reel`
-   ```
+   Read `summary.receiptPath` returned by `aimake_publish_content`. Check each requested artifact, the original source links, and the status for each target. `packaged` means local files exist. `editor_opened` means the platform editor opened. Describe any subsequent publication using confirmation from that platform.
 
-## Verification Gate
+   When the creator has an editorial decision worth reusing, pass it in `editorNote` with the workspace directory. Use `aimake_creative_memory` in a new session to select and read the saved edition. For a render-only workflow use `aimake_render_deck` with `vaultDir` and `editorNote`.
 
-Before reporting completion to the user:
-- [ ] If `mp4` was requested, every slide has paced `::: speech :::` narration matching the locale cadence.
-- [ ] Every requested deliverable exists in `exports/` with verified non-zero size.
-- [ ] `wiki/published.md` has been updated with the new publishing record (completing the end-to-end closed loop).
-- [ ] Present exact file paths in `exports/` and suggest one high-leverage One-Click Remix format if useful.
+## When the author chooses a platform action
+
+- A local delivery finishes at the bundle receipt. When the author explicitly chooses a WeChat Official Account and manuscript, use the active workspace and its approved file. For the bundled technology journal, the command is `aimake channel wechat-draft decks/cygnus/xiaohongshu.deck.md --workspace . --account <selected-app-id> --json`. An article with no illustrations needs the chosen account’s permanent cover ID via `--thumb-media-id`.
+- The CLI reads `AIMAKE_WECHAT_APP_ID` and `AIMAKE_WECHAT_APP_SECRET` from the running host. Keep secret values out of chat, commands, files and receipts. Report `draft_saved` with the returned media ID as a verified draft awaiting editorial review.
+- Only when the author separately requests a notification and identifies the intended Telegram chat, run `aimake channel telegram-notify <draft-receipt-id> --workspace . --chat-id=<selected-numeric-id> --json`. The bot token comes from `AIMAKE_TELEGRAM_BOT_TOKEN`. Report `notified` with the returned message ID.
+- Read local state with `aimake channel status <receipt-id> --workspace . --json`. On `draft_unverified`, repeat the original command with the same manuscript revision to read back the known draft. On `unknown`, stop sending and report the receipt. After the author identifies the draft in the account, append `--recover-media-id <confirmed-id>` to the original command for a read-only check.
+
+## Verification
+
+Open the exported work at its intended reading size. Check the crops, line breaks, cited sources, and requested formats. For video, listen to the narration and compare subtitle timings before handing over the files.

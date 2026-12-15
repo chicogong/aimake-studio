@@ -30,7 +30,7 @@ Only the latest major release branch is actively maintained with security patche
 If you discover a potential security vulnerability within Aimake:
 
 1. **Do not disclose publicly**: Please avoid opening public GitHub issues for sensitive security vulnerabilities.
-2. **Private Advisory**: Use [GitHub Private Vulnerability Reporting](https://github.com/chicogong/aimake-creator/security/advisories/new) on the repository.
+2. **Private Advisory**: Use [GitHub Private Vulnerability Reporting](https://github.com/chicogong/aimake-studio/security/advisories/new) on the repository.
 3. **Information to Include**:
    - Description of the vulnerability and its potential impact.
    - Minimal reproduction steps or proof-of-concept deck/template.
