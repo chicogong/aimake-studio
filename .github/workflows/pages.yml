@@ -4,11 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/site/**'
-      - 'src/templates/**'
+      - 'src/**'
+      - 'examples/**'
+      - 'assets/brand/**'
+      - 'pnpm-lock.yaml'
       - 'templates/**'
       - 'package.json'
       - '.github/workflows/pages.yml'
+  schedule:
+    - cron: '17 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -64,3 +68,33 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify the production domain and sample workspace
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "A newer main commit has its own deployment verification."
+              exit 0
+            fi
+            revision=$(curl -fsSL --max-time 10 "https://aimake.cc/api/health.json?revision=$GITHUB_SHA" | jq -r .revision) || revision=''
+            if [[ "$revision" == "$GITHUB_SHA" ]]; then
+              curl -fsSL --retry 2 https://aimake.cc/downloads/aimake-tech-journal.zip -o "$RUNNER_TEMP/journal.zip"
+              unzip -tq "$RUNNER_TEMP/journal.zip"
+              curl -fsSL --retry 2 https://aimake.cc/ -o "$RUNNER_TEMP/home.html"
+              grep -q 'href="/playground/"' "$RUNNER_TEMP/home.html"
+              curl -fsSL --retry 2 https://aimake.cc/playground/ -o "$RUNNER_TEMP/playground.html"
+              grep -q 'id="preview-frame"' "$RUNNER_TEMP/playground.html"
+              curl -fsSL --retry 2 https://aimake.cc/works/cygnus-xl/ -o "$RUNNER_TEMP/work.html"
+              grep -q 'sample=cygnus_xl' "$RUNNER_TEMP/work.html"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::aimake.cc did not serve the expected production commit."
+          exit 1

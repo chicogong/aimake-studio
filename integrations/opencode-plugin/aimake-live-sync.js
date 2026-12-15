@@ -198,4 +198,16 @@ export async function AimakeLiveSyncPlugin(ctx = {}) {
   };
 }
 
-export default AimakeLiveSyncPlugin;
+// OpenCode 2 calls setup once for this workspace and unregisters the hook at unload.
+export default {
+  id: 'aimake.live-sync',
+  async setup(ctx) {
+    const hooks = await AimakeLiveSyncPlugin({ directory: ctx.location.directory });
+    const listener = await ctx.tool.hook('execute.after', event => {
+      if (event.status === 'completed') {
+        return hooks['tool.execute.after']({ tool: event.tool, args: event.input }, event.result);
+      }
+    });
+    return () => listener.dispose();
+  },
+};

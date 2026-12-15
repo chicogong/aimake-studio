@@ -1,4 +1,6 @@
 import matter from 'gray-matter';
+import { marked } from 'marked';
+import path from 'node:path';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import { renderWeChatInlineHtml } from '../renderer/wechat-inliner.js';
 import { renderMermaidSvg } from '../renderer/mermaid-svg.js';
@@ -13,7 +15,7 @@ function esc(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function inlineFormatHtml(text: string, accent = '#2B6BE6'): string {
+function formatInlineText(text: string, accent: string): string {
   return esc(text).replace(
     /\[([^\]\n]+)\]\((https?:\/\/[^\s()<>]+)\)|\*\*([^*]+)\*\*|`([^`]+)`/g,
     (_, label: string, url: string, bold: string, code: string) => {
@@ -24,13 +26,20 @@ function inlineFormatHtml(text: string, accent = '#2B6BE6'): string {
   );
 }
 
+function inlineFormatHtml(text: string, accent = '#2B6BE6'): string {
+  if (!text.includes('![')) return formatInlineText(text, accent);
+  return marked.Lexer.lexInline(text).map(token => {
+    if (token.type === 'image') return `<img src="${esc(token.href)}" alt="${esc(token.text)}" style="max-width:100%;height:auto;" />`;
+    return formatInlineText(token.raw, accent);
+  }).join('');
+}
+
 export function normalizeToCdn(text: string): string {
-  return text
-    // Convert relative figure paths to jsdelivr CDN preview.png
-    .replace(/\(!?(\.\.\/)+figures\/([a-zA-Z0-9_-]+)\/(preview\.png|diagram\.svg)\)/g, '(https://cdn.jsdelivr.net/gh/chicogong/agent-systems@main/figures/$2/preview.png)')
-    // Convert raw.githubusercontent.com to cdn.jsdelivr.net
-    .replace(/https:\/\/raw\.githubusercontent\.com\/chicogong\/agent-systems\/main\//g, 'https://cdn.jsdelivr.net/gh/chicogong/agent-systems@main/')
-    .replace(/https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//g, 'https://cdn.jsdelivr.net/gh/$1/$2@$3/');
+  // Use a CDN only when the author supplied the GitHub image's repository, ref and path.
+  return text.replace(
+    /(!\[[^\]]*\]\()https:\/\/raw\.githubusercontent\.com\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/([^\s)]+)\)/g,
+    '$1https://cdn.jsdelivr.net/gh/$2/$3@$4/$5)',
+  );
 }
 
 /**
@@ -48,6 +57,7 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
       </section>
   `);
 
+  let skippedTitle = false;
   let inCodeBlock = false;
   let codeLang = '';
   let codeBuffer: string[] = [];
@@ -172,14 +182,15 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
     }
 
     // Images: ![alt](url)
-    const imgMatch = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-    if (imgMatch) {
+    const inline = line.trimStart().startsWith('![') ? marked.Lexer.lexInline(line.trim()) : [];
+    const image = inline.length === 1 && inline[0].type === 'image' ? inline[0] : undefined;
+    if (image) {
       if (inList) {
         htmlParts.push(`</ul>`);
         inList = false;
       }
-      const alt = imgMatch[1];
-      const src = imgMatch[2];
+      const alt = image.text;
+      const src = image.href;
       htmlParts.push(`
         <figure style="margin:24px 0;text-align:center;">
           <img src="${esc(src)}" alt="${esc(alt)}" style="display:block;max-width:100%;margin:0 auto;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,0.08);" />
@@ -191,7 +202,13 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
 
     // Headings
     if (line.startsWith('# ')) {
-      continue; // Skip top H1 since rendered in header banner
+      const heading = line.slice(2).trim();
+      if (!skippedTitle && heading === title) {
+        skippedTitle = true;
+      } else {
+        htmlParts.push(`<h2 style="font-size:19px;line-height:1.45;">${esc(heading)}</h2>`);
+      }
+      continue;
     } else if (line.startsWith('## ')) {
       if (inList) {
         htmlParts.push(`</ul>`);
@@ -264,7 +281,7 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
 
   htmlParts.push(`
       <section style="margin:36px 0 12px 0;padding-top:16px;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#94a3b8;">
-        Published via <strong style="color:#0f172a;">Aimake.cc</strong> · Local-First Multimodal Content Studio
+        Created with <strong style="color:#0f172a;">Aimake.cc</strong> · Local-First Multimodal Content Studio
       </section>
     </section>
   `);
@@ -272,37 +289,32 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
   return htmlParts.join('\n');
 }
 
-/**
- * Extracts key highlights for Xiaohongshu / social posts.
- */
-function extractSocialSummary(title: string, markdown: string, tags: string[]): string {
-  const lines = markdown.split('\n').map((l) => l.trim()).filter(Boolean);
-  const takeaways: string[] = [];
+/** Build the caption from the author's own lines so it stays in the same voice. */
+function extractSocialSummary(title: string, markdown: string, tags: string[], deck: DeckDocument | null): string {
+  const lines = deck
+    ? deck.slides.flatMap(slide => [
+        slide.subtitle,
+        slide.bodyParagraphs[0],
+        slide.metrics.map(metric => `${metric.label} · ${metric.value}`).join('　'),
+        slide.quote?.text ? `“${slide.quote.text}”` : undefined,
+        ...slide.bullets.slice(0, 2),
+      ])
+    : markdown.replace(/```[\s\S]*?```/g, '').split('\n').filter(line => !/^\s*[#!|<>]/.test(line));
+  const selected = [...new Set(lines.flatMap(line => {
+    const text = line?.replace(/^\s*(?:[-*]|\d+\.)\s+/, '').replace(/\*\*/g, '').trim();
+    return text && text !== title ? [text] : [];
+  }))];
+  const tagLine = tags.map(tag => '#' + tag.replace(/^#/, '').trim().replace(/\s+/g, '')).join(' ');
+  return [title, ...selected.slice(0, 8), tagLine].filter(Boolean).join('\n\n');
+}
 
-  for (const l of lines) {
-    if (l.startsWith('- ') || l.startsWith('* ') || l.startsWith('1. ') || l.startsWith('2. ') || l.startsWith('3. ')) {
-      const clean = l.replace(/^([-*]|\d+\.)\s+/, '').replace(/\*\*/g, '');
-      if (clean.length > 10 && clean.length < 80 && takeaways.length < 4) {
-        takeaways.push(clean);
-      }
-    }
+export function parsePublicationDeck(raw: string, sourcePath: string): DeckDocument | null {
+  const normalized = raw.replace(/^---[a-zA-Z0-9_-]+\n/, '---\n');
+  const header = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] || '';
+  if (sourcePath.endsWith('.deck.md') || /^---deck\r?\n/.test(raw) || /^template:\s*\S+/m.test(header)) {
+    return parseDeckMarkdown(normalized, sourcePath);
   }
-
-  const tagList = tags.length > 0 ? tags : ['AI开发', '大模型', '软件架构', '技术分享', '工程师日常'];
-  const hashTags = tagList.map((t) => `#${t.replace(/^#/, '')}`).join(' ');
-
-  return [
-    `🔥 ${title}`,
-    '',
-    '大家好！今天深入拆解一个在生产环境下极易被忽视的高频痛点与核心机制：',
-    '',
-    '📌 核心要点速览：',
-    ...takeaways.map((t, idx) => `${idx + 1}️⃣ ${t}`),
-    '',
-    '💡 完整工程解析与零依赖交互式实验已开源，欢迎在评论区或主页直达阅读！',
-    '',
-    hashTags,
-  ].join('\n');
+  return null;
 }
 
 /**
@@ -319,50 +331,41 @@ function safeParseMatter(raw: string) {
 export function adaptContentForPlatforms(
   rawContent: string,
   sourcePath: string,
-  options: PublishOptions = {}
+  options: PublishOptions = {},
+  deckDoc: DeckDocument | null = parsePublicationDeck(rawContent, sourcePath),
 ): Record<PublishPlatform, PlatformFormattedContent> {
-  const normalizedRaw = rawContent.replace(/^---[a-zA-Z0-9_-]+\n/, '---\n');
-  const isDeck = sourcePath.endsWith('.deck.md') || rawContent.includes('---deck') || (rawContent.includes('---') && rawContent.includes('template:'));
-  
   let title = 'Untitled Article';
-  let cleanMarkdown = rawContent;
-  let deckDoc: DeckDocument | null = null;
-  const tags = options.tags || ['人工智能', '架构', 'AI 编程'];
-  const category = options.category || '人工智能';
-  const topics = options.topics || ['人工智能', '大语言模型 (LLM)', '软件架构', '后端开发'];
-
-  if (isDeck) {
-    try {
-      deckDoc = parseDeckMarkdown(normalizedRaw);
-      title = deckDoc.frontmatter.title || deckDoc.slides[0]?.title || 'Untitled Deck';
-      // Build markdown representation from deck slides
-      const slideParts: string[] = [`# ${title}\n`];
-      for (const s of deckDoc.slides) {
-        slideParts.push(`## ${s.title}\n`);
-        if (s.subtitle) slideParts.push(`*${s.subtitle}*\n`);
-        for (const p of s.bodyParagraphs) slideParts.push(`${p}\n`);
-        for (const b of s.bullets) slideParts.push(`- ${b}`);
-        if (s.code) slideParts.push(`\n\`\`\`${s.code.lang}\n${s.code.code}\n\`\`\`\n`);
-        if (s.diagram && s.diagram.engine === 'mermaid') slideParts.push(`\n\`\`\`mermaid\n${s.diagram.code}\n\`\`\`\n`);
-      }
-      cleanMarkdown = slideParts.join('\n');
-    } catch {
-      // Fallback to matter parsing
-    }
-  }
-
-  if (!deckDoc) {
-    const parsedMatter = safeParseMatter(rawContent);
-    cleanMarkdown = parsedMatter.content.trim();
-    if (parsedMatter.data?.title) {
-      title = parsedMatter.data.title;
-    } else {
-      const h1Match = cleanMarkdown.match(/^#\s+(.+)$/m);
-      if (h1Match) {
-        title = h1Match[1].trim();
+  let cleanMarkdown: string;
+  let sourceTags: string[] = [];
+  let sourceCategory: string | undefined;
+  if (deckDoc) {
+    title = deckDoc.frontmatter.title || deckDoc.slides[0]?.title || 'Untitled Deck';
+    sourceTags = deckDoc.frontmatter.tags;
+    const slideParts: string[] = [`# ${title}\n`];
+    for (const slide of deckDoc.slides) {
+      if (slide.title !== title) slideParts.push(`## ${slide.title}\n`);
+      if (slide.subtitle) slideParts.push(`*${slide.subtitle}*\n`);
+      for (const paragraph of slide.bodyParagraphs) slideParts.push(`${paragraph}\n`);
+      for (const metric of slide.metrics) slideParts.push(`- ${metric.label}: ${metric.value}${metric.delta ? ' ' + metric.delta : ''}`);
+      for (const bullet of slide.bullets) slideParts.push(`- ${bullet}`);
+      if (slide.quote) slideParts.push(`> ${slide.quote.text}${slide.quote.author ? ' — ' + slide.quote.author : ''}\n`);
+      if (slide.code) slideParts.push(`\n\`\`\`${slide.code.lang}\n${slide.code.code}\n\`\`\`\n`);
+      if (slide.diagram) slideParts.push(`\n\`\`\`mermaid\n${slide.diagram.code}\n\`\`\`\n`);
+      if (slide.cite && /^https?:\/\//i.test(slide.cite)) {
+        slideParts.push(`\n[${slide.citeLabel || slide.cite}](${slide.cite})\n`);
       }
     }
+    cleanMarkdown = slideParts.join('\n');
+  } else {
+    const parsed = safeParseMatter(rawContent);
+    cleanMarkdown = parsed.content.trim();
+    title = String(parsed.data.title || cleanMarkdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || title);
+    if (Array.isArray(parsed.data.tags)) sourceTags = parsed.data.tags.map(String);
+    if (typeof parsed.data.category === 'string') sourceCategory = parsed.data.category;
   }
+  const tags = options.tags || sourceTags;
+  const category = options.category || sourceCategory;
+  const topics = options.topics || [];
 
   // Normalize all image URLs to fast, reliable CDN (jsdelivr) for domestic access
   cleanMarkdown = normalizeToCdn(cleanMarkdown);
@@ -381,8 +384,7 @@ export function adaptContentForPlatforms(
   const zhihuContent = [
     `# ${title}`,
     '',
-    `> 推荐话题：${topics.join(' / ')}`,
-    '',
+    ...(topics.length ? [`> 推荐话题：${topics.join(' / ')}`, ''] : []),
     platformCleanMarkdown.replace(/^#\s+.+\n+/, ''), // Strip redundant duplicate H1
   ].join('\n');
 
@@ -391,31 +393,29 @@ export function adaptContentForPlatforms(
     '---',
     'theme: juejin',
     'highlight: github',
-    `category: ${category}`,
-    `tags: [${tags.map((t) => `"${t}"`).join(', ')}]`,
+    ...(category ? [`category: ${JSON.stringify(category)}`] : []),
+    `tags: ${JSON.stringify(tags)}`,
     '---',
     '',
     platformCleanMarkdown,
   ].join('\n');
 
   // 4. Xiaohongshu: High-engagement short copy
-  const xhsContent = extractSocialSummary(title, platformCleanMarkdown, tags);
+  const xhsContent = extractSocialSummary(title, platformCleanMarkdown, tags, deckDoc);
 
-  // 5. Cross-post Manifest (Wechatsync / OpenWrite compatible)
+  const channelFiles = { wechat: 'wechat.html', zhihu: 'zhihu.md', juejin: 'juejin.md', xiaohongshu: 'xiaohongshu.txt' };
+  const platforms = Object.keys(channelFiles).filter(channel =>
+    !options.targets?.length || options.targets.includes('all') || options.targets.includes(channel as PublishPlatform)
+  );
   const manifest = {
     title,
     category,
     tags,
     topics,
-    sourcePath,
+    sourcePath: path.basename(sourcePath),
     createdAt: new Date().toISOString(),
-    platforms: ['wechat', 'zhihu', 'juejin', 'xiaohongshu'],
-    files: {
-      wechat: 'wechat.html',
-      zhihu: 'zhihu.md',
-      juejin: 'juejin.md',
-      xiaohongshu: 'xiaohongshu.txt',
-    },
+    platforms,
+    files: Object.fromEntries(platforms.map(platform => [platform, channelFiles[platform as keyof typeof channelFiles]])),
   };
 
   const wordCount = cleanMarkdown.length;

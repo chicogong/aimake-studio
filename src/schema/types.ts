@@ -2,7 +2,16 @@ export type SupportedLocale = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko' | 'es';
 
 export type AspectRatio = '3:4' | '4:5' | '16:9' | '9:16' | '1:1' | 'article';
 
-export type ExportFormat = 'png' | 'wechat' | 'pdf' | 'pptx' | 'mp4' | 'html' | 'capcut';
+export type ExportFormat =
+  | 'png'
+  | 'wechat'
+  | 'pdf'
+  | 'pptx'
+  | 'mp4'
+  | 'html'
+  | 'capcut'
+  | 'cover'
+  | 'storyboard';
 
 export type SlideLayout =
   | 'cover'
@@ -98,7 +107,9 @@ export interface DeckSlide {
   grid?: GridItem[];
   imagePrompt?: string;
   imageUrl?: string;
+  imagePlacement?: 'background' | 'inset';
   cite?: string;
+  citeLabel?: string;
   speech?: string;
 }
 
@@ -107,6 +118,7 @@ export interface DeckFrontmatter {
   template: string;
   locale: SupportedLocale;
   aspect: AspectRatio;
+  edition?: 'photo-essay';
   persona?: string;
   author?: string;
   handle?: string;
@@ -202,6 +214,7 @@ export interface RadarItem {
   source: string;
   title: string;
   url: string;
+  discussionUrl?: string;
   publishedAt: string;
   summary?: string;
   score?: number;

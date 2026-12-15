@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { RadarItem } from '../src/schema/types.js';
+import { parseDeckMarkdown } from '../src/renderer/deck-parser.js';
+import { handleMcpRequest } from '../src/mcp/mcp-server.js';
 import path from 'node:path';
 import {
   isTwitterUrl,
@@ -104,33 +107,51 @@ describe('Multi-Platform Universal Intake & Scrapers', () => {
     expect(res.markdown).toContain('DeepSeek-R1');
   });
 
-  it('runs Aimake Trend Radar and generates production .deck.md with smart templates', async () => {
-    const { runTrendRadar, inferSuggestedTemplate, generateDeckFromRadarItem, CURATED_TREND_FIXTURES } =
-      await import('../src/radar/radar-engine.js');
-
-    // 1. Template recommendation inference
+  it('keeps a selected feed entry and a discussion link through MCP discovery and draft creation', async () => {
+    const { inferSuggestedTemplate, runTrendRadar } = await import('../src/radar/radar-engine.js');
     expect(inferSuggestedTemplate('DeepSeek-R1 Benchmark vs o1').template).toBe('apple-bento-launch');
     expect(inferSuggestedTemplate('Nature Research Paper on Quantum Diffusion').template).toBe('ppt-tech-architecture');
-    expect(inferSuggestedTemplate('深度复盘：超级个体如何利用开源大模型').template).toBe('xhs-paper-editorial');
 
-    // 2. Trend radar querying (with resilient fixtures fallback)
-    const items = await runTrendRadar({ limit: 6, timeoutMs: 1000 });
-    expect(items.length).toBeGreaterThanOrEqual(4);
-    expect(items[0]).toHaveProperty('title');
-    expect(items[0]).toHaveProperty('source');
-    expect(items[0]).toHaveProperty('suggestedTemplate');
-
-    // 3. 1-Click Deck generation
-    const sampleItem = CURATED_TREND_FIXTURES[0];
-    const generated = generateDeckFromRadarItem(sampleItem);
-    expect(generated.deckMarkdown).toContain('---');
-    expect(generated.deckMarkdown).toContain('apple-bento-launch');
-    expect(generated.deckMarkdown).toContain(sampleItem.title);
-    expect(generated.deckMarkdown).toContain('::: speech');
+    const now = new Date();
+    const url = 'https://publisher.example/story';
+    const feed = `<rss><channel><item><title>New release</title><link>${url}</link><pubDate>${now.toUTCString()}</pubDate>
+      <description>&lt;p&gt;The source reports &lt;b&gt;results&lt;/b&gt;.&lt;/p&gt;</description></item></channel></rss>`;
+    vi.stubGlobal('fetch', vi.fn(async (request: string) => {
+      if (request === 'https://publisher.example/rss') return new Response(feed);
+      if (request.includes('hn.algolia.com')) return Response.json({ hits: [{
+        objectID: '321', title: 'New release', url, created_at_i: Math.floor(now.getTime() / 1000), points: 0,
+      }] });
+      return new Response('', { status: 503 });
+    }));
+    try {
+      const result = await handleMcpRequest({
+        jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'aimake_radar_topics', arguments: {
+          sources: ['rss', 'hackernews'], rssUrls: ['https://publisher.example/rss'], keywords: ['release'], limit: 2,
+        } },
+      });
+      const data = (result?.result as { content: Array<{text: string}> }).content;
+      const topics = JSON.parse(data[0].text) as RadarItem[];
+      expect(topics).toHaveLength(1);
+      expect(topics[0]).toMatchObject({ url, discussionUrl: 'https://news.ycombinator.com/item?id=321',
+        sourceKind: 'rss', summary: 'The source reports results.' });
+      const callsBeforeDraft = vi.mocked(fetch).mock.calls.length;
+      const draft = await handleMcpRequest({
+        jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'aimake_radar_draft', arguments: {
+          item: topics[0], template: 'xhs-warm-magazine', aspectRatio: '3:4',
+        } },
+      });
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(callsBeforeDraft);
+      const output = JSON.parse((draft?.result as { content: Array<{text: string}> }).content[0].text);
+      const doc = parseDeckMarkdown(output.deckMarkdown);
+      expect(doc.frontmatter.edition).toBe('photo-essay');
+      expect(doc.slides.map(s => s.cite)).toEqual([url, url, topics[0].discussionUrl]);
+      expect(output.deckMarkdown).not.toMatch(/98.5°C|真实评分|500ms|高关注/);
+      expect(await runTrendRadar({ sources: ['reddit', 'polymarket', 'x'] })).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('calculates anti-SEO authenticity weight scores and filters real-world human signals', async () => {
-    const { calcAuthenticityScore, filterRadarItems, CURATED_TREND_FIXTURES } =
+    const { calcAuthenticityScore, filterRadarItems } =
       await import('../src/radar/radar-engine.js');
 
     // 1. Anti-SEO penalties for clickbait/SEO fluff
@@ -153,11 +174,16 @@ describe('Multi-Platform Universal Intake & Scrapers', () => {
     expect(clickbaitScore).toBeLessThan(50);
 
     // 3. Category filtering for real-discussion and prediction
-    const discussionItems = filterRadarItems(CURATED_TREND_FIXTURES, [], 'real-discussion');
+    const base = { title: 'A topic', url: 'https://example.com/story', publishedAt: '2026-11-30' };
+    const topics: RadarItem[] = [
+      { ...base, id: 'post', source: 'Reddit', sourceKind: 'reddit' },
+      { ...base, id: 'market', source: 'Polymarket', sourceKind: 'polymarket' },
+    ];
+    const discussionItems = filterRadarItems(topics, [], 'real-discussion');
     expect(discussionItems.length).toBeGreaterThanOrEqual(1);
     expect(discussionItems.some((it) => it.sourceKind === 'reddit' || (it.redditComments ?? 0) > 0)).toBe(true);
 
-    const predictionItems = filterRadarItems(CURATED_TREND_FIXTURES, [], 'prediction');
+    const predictionItems = filterRadarItems(topics, [], 'prediction');
     expect(predictionItems.length).toBeGreaterThanOrEqual(1);
     expect(predictionItems.some((it) => it.sourceKind === 'polymarket' || it.polymarketOdds !== undefined)).toBe(true);
   });

@@ -1,6 +1,6 @@
 # Aimake Studio · Development & Contribution Workflow
 
-This document defines the development workflow, issue triage, Pull Request lifecycle, automated Kanban board transitions, and quality standards for **Aimake Studio** (`products/aimake`).
+This document defines the development workflow, issue triage, Pull Request lifecycle, automated Kanban board transitions, and quality standards for **Aimake Studio** (`products/aimake-studio`).
 
 It adopts best practices from high-velocity developer tooling and production open-source teams.
 
@@ -10,12 +10,12 @@ It adopts best practices from high-velocity developer tooling and production ope
 
 | Tool | Purpose | Location / Link |
 | :--- | :--- | :--- |
-| **Issues** | Feature proposals, bug reports, template RFCs, tasks | [GitHub Issues](https://github.com/chicogong/aimake-creator/issues) |
+| **Issues** | Feature proposals, bug reports, template RFCs, tasks | [GitHub Issues](https://github.com/chicogong/aimake-studio/issues) |
 | **Project Board** | Automated Kanban (Todo → In Progress → In Review → Done) | [Aimake Studio 看板 (Project #3)](https://github.com/users/chicogong/projects/3) |
-| **Pull Requests** | Code review, automated quality gate, delivery tracking | [Pull Requests](https://github.com/chicogong/aimake-creator/pulls) |
-| **Milestones** | Version roadmap & tracking (`v2.0.1`, `v2.1.0`, `v2.2.0`, `v2.3.0`) | [Milestones](https://github.com/chicogong/aimake-creator/milestones) |
+| **Pull Requests** | Code review, automated quality gate, delivery tracking | [Pull Requests](https://github.com/chicogong/aimake-studio/pulls) |
+| **Milestones** | Version roadmap & tracking (`v2.0.1`, `v2.1.0`, `v2.2.0`, `v2.3.0`) | [Milestones](https://github.com/chicogong/aimake-studio/milestones) |
 | **Backlog TODO** | Agent-claimable task registry with files, contracts & tests | [`docs/BACKLOG_AND_AGENT_TASKS.md`](../BACKLOG_AND_AGENT_TASKS.md) |
-| **Discussions** | Design systems RFC, showcase sharing, Q&A | [Discussions](https://github.com/chicogong/aimake-creator/discussions) |
+| **Discussions** | Design systems RFC, showcase sharing, Q&A | [Discussions](https://github.com/chicogong/aimake-studio/discussions) |
 
 ---
 
@@ -213,11 +213,11 @@ For contributors preferring direct `gh` CLI commands:
 
 ```bash
 # 1. List active issues on Project Board
-gh issue list --repo chicogong/aimake-creator
+gh issue list --repo chicogong/aimake-studio
 
 # 2. Open a Pull Request linking the issue
 gh pr create \
-  --repo chicogong/aimake-creator \
+  --repo chicogong/aimake-studio \
   --title "feat(publisher): add Zhihu column exporter" \
   --body "Closes #15"
 
@@ -227,3 +227,19 @@ gh project item-list 3 --owner chicogong
 # 4. Merge PR with squash merge and delete feature branch
 gh pr merge <pr-number> --squash --delete-branch
 ```
+
+
+## macOS developer app updates
+
+With Node.js, pnpm, Git and Xcode Command Line Tools installed, run the following from a checkout:
+
+```sh
+python3 scripts/macos-dev-update.py install
+python3 scripts/macos-dev-update.py status
+```
+
+Changes to the default branch go through a pull request. The branch must be up to date, review conversations resolved, and both GitHub Actions checks green (`Typecheck, Test & Audit` and `macOS PR gate`). For changes limited to `docs/` and root READMEs, the macOS check verifies the changed paths. Other changes also run the native build and update tests on macOS. A solo maintainer can merge a checked PR without a second reviewer. [Main branch rules](https://github.com/chicogong/aimake-studio/rules)
+
+A per-user LaunchAgent checks the official main branch every five minutes. It builds changed commits in a separate checkout, verifies the bundle and checks the embedded CLI version. Updates apply to `~/Applications/Aimake Dev.app` after the running app quits. Choosing the developer update and restart action restores the workspace, manuscript or local development URL. The previous bundle is kept in `~/Applications/.aimake-dev-update/previous.app`. For unmerged PRs, build to a temporary directory and quit the test instance when the review is complete.
+
+Use `python3 scripts/macos-dev-update.py sync` to check immediately. The worker logs to `~/Library/Logs/Aimake Dev/update.log`. To disable the LaunchAgent, run `python3 scripts/macos-dev-update.py uninstall`. The installed app and workspaces stay available.

@@ -1,6 +1,6 @@
 {
   "name": "aimake-studio",
-  "version": "2.0.0",
+  "version": "2.1.2",
   "description": "Aimake — Local-first multimodal content creation, 36-template visual studio & Karpathy LLM Wiki CLI for AI Agents and Solopreneurs.",
   "keywords": [
     "aimake",
@@ -22,7 +22,7 @@
   "homepage": "https://aimake.cc",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chicogong/aimake-creator.git"
+    "url": "git+https://github.com/chicogong/aimake-studio.git"
   },
   "license": "MIT",
   "publishConfig": {
@@ -39,7 +39,30 @@
     "templates",
     "skills",
     "integrations",
+    "assets/brand/showcase/cygnus-xl.webp",
+    "assets/brand/showcase/bonsai-27b.webp",
+    "assets/brand/showcase/bonsai-benchmarks.webp",
+    "assets/brand/showcase/genie-4-weather.webp",
+    "assets/brand/showcase/gpt-62-context.webp",
+    "assets/brand/showcase/raster-export.webp",
+    "assets/brand/showcase/safe-ai-edit.webp",
+    "examples/news-bonsai-27b/xiaohongshu.deck.md",
+    "examples/news-bonsai-27b/assets/compression.jpg",
+    "examples/news-bonsai-27b/sources/fact-check.md",
+    "examples/news-cygnus-xl",
+    "examples/market-resources",
+    "examples/workspace-tech-journal",
+    "examples/news-genie-4",
+    "examples/news-gpt-62-context",
+    "examples/creative-tech/raster-export.deck.md",
+    "examples/creative-tech/safe-ai-edit.deck.md",
     "plugin.json",
+    "mcp.json",
+    "docs/guides/LOCAL_AI_PLUGIN.zh-CN.md",
+    "docs/guides/STARTER_WORKSPACE.zh-CN.md",
+    "docs/guides/FEED_WATCH.zh-CN.md",
+    "docs/guides/CHANNEL_DRAFTS.zh-CN.md",
+    "docs/guides/WORKSPACE_RESOURCES.zh-CN.md",
     ".claude-plugin",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
@@ -51,6 +74,9 @@
   "scripts": {
     "aimake": "tsx src/cli.ts",
     "build": "tsc --noEmit && tsup src/cli.ts src/index.ts --format esm --dts --clean",
+    "plugin:pack": "pnpm build && node scripts/build-plugin.mjs",
+    "plugin:verify": "pnpm plugin:pack && node scripts/verify-plugin.mjs",
+    "desktop:dev": "tsx watch src/cli.ts studio --port 4319 --no-open",
     "desktop:build": "pnpm build && node scripts/build-macos-app.mjs",
     "desktop:dmg": "pnpm build && node scripts/build-macos-dmg.mjs",
     "desktop:open": "open dist-desktop/Aimake.app",
@@ -74,20 +100,21 @@
     "fast-glob": "^3.3.3",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.12.0",
+    "image-size": "1.2.1",
+    "jsonc-parser": "^3.3.1",
+    "jszip": "3.10.2",
     "marked": "^15.0.7",
     "picocolors": "^1.1.1",
     "pptxgenjs": "^3.12.0",
+    "proper-lockfile": "^4.1.2",
+    "smol-toml": "^1.9.1",
     "yaml": "^2.7.0"
   },
   "peerDependencies": {
-    "@ffmpeg-installer/ffmpeg": ">=1.1.0",
-    "playwright": ">=1.40.0"
+    "@ffmpeg-installer/ffmpeg": ">=1.1.0"
   },
   "peerDependenciesMeta": {
     "@ffmpeg-installer/ffmpeg": {
-      "optional": true
-    },
-    "playwright": {
       "optional": true
     }
   },
@@ -95,7 +122,7 @@
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@playwright/test": "^1.52.0",
     "@types/node": "^22.13.0",
-    "playwright": "^1.52.0",
+    "@types/proper-lockfile": "^4.1.4",
     "tsup": "^8.4.0",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
@@ -103,5 +130,8 @@
   },
   "engines": {
     "node": ">=22.0.0"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.52.0"
   }
 }

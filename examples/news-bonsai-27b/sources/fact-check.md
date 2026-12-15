@@ -17,3 +17,7 @@ PrismML 于 2026-11-24 发布 Ternary Bonsai 2.5 27B，基于 Qwen3.8 27B。官�
 再预留权重之外的运行空间。KV 缓存、运行缓冲和其他程序都会占内存，长上下文也可能抬高占用。
 最后使用短上下文跑一条真实任务，记录机器、版本、峰值内存和用时。本样稿没有做模型推理测速。
 [运行格式与版本](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF#which-llamacpp-runs-which-file) · [Hugging Face 缓存说明](https://huggingface.co/docs/transformers/main/kv_cache)
+
+## 社区在争论什么
+11 月下旬，社区有人报告用 8 GB 笔记本显卡跑了一组小型任务，有人关心更长的任务是否会循环、工具调用能否保持稳定。应按同一量化文件、推理引擎、上下文长度和任务集对照，再看峰值内存、正确率和用时。
+[小样本运行记录](https://www.reddit.com/r/LocalLLM/comments/1y4v372/ternary_bonsai_25_27b_coding_agent_on_an_8_gb/) · [社区长任务讨论](https://www.reddit.com/r/LocalLLaMA/comments/1y7mgd9/tensary_25_27b_96tps12vram/)

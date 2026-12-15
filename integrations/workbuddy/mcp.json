@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "aimake": {
-      "command": "npx",
-      "args": ["-y", "aimake", "mcp"]
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/cli.js", "mcp"]
     }
   }
 }

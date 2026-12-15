@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 
-const DEFAULT_REPO = 'chicogong/aimake-creator';
+const DEFAULT_REPO = 'chicogong/aimake-studio';
 const DEFAULT_PROJECT_NUMBER = '3';
 const DEFAULT_PROJECT_OWNER = 'chicogong';
 const DEFAULT_MILESTONE = 'v2.1.0 Core Stabilization, CapCut Complete, ACP & CLI-Hub';

@@ -4,7 +4,7 @@
 **文件版本**：v1.0.0  
 **制定日期**：2026-11-24  
 **责任归属**：Aimake Studio 核心架构设计组 (`@agent_video`)  
-**权威索引**：作为 `products/aimake` 与 `aimake-labs/aimake-studio` 关于超级个体数字分身、知识底座与私有资产库演进的直接落地技术规约。
+**权威索引**：作为 `products/aimake-studio` 关于超级个体数字分身、知识底座与私有资产库演进的直接落地技术规约。
 
 ---
 
@@ -239,7 +239,7 @@ my-workspace/
 
 ## 五、技术落地与代码架构草案（针对主产品落地）
 
-为使本方案在 `products/aimake` 中平滑落地，制定如下代码实现规划：
+为使本方案在 `products/aimake-studio` 中平滑落地，制定如下代码实现规划：
 
 ### 1. 核心数据结构与契约拓展 (`src/schema/types.ts`)
 
@@ -306,4 +306,4 @@ export interface CreatorPersonaProfile extends StyleDNA {
 
 ---
 
-*本文档已同步归档至 `products/aimake/docs/research/` 与 `aimake-labs/aimake-studio/docs/research/`，作为后续功能迭代的验收标准。*
+*本文档位于 `products/aimake-studio/docs/research/`，作为后续功能迭代的验收标准。*

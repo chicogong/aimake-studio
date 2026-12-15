@@ -1,7 +1,7 @@
 # 跑完超 1000 亿 Token 后：超级个体的纯本地创作飞轮（全套开源）
 
 > **作者**：Chico Gong · Aimake Labs  
-> **开源地址**：[https://github.com/chicogong/aimake-creator](https://github.com/chicogong/aimake-creator)  
+> **开源地址**：[https://github.com/chicogong/aimake-studio](https://github.com/chicogong/aimake-studio)  
 > **官网与在线工坊**：[https://aimake.cc](https://aimake.cc)  
 > **开源协议**：MIT · 100% Local-First & Zero-Cloud Telemetry  
 
@@ -150,7 +150,7 @@ aimake studio
 👉 **[https://aimake.cc/playground/](https://aimake.cc/playground/)**
 
 ### 3. 项目地址与 Release 下载
-- **GitHub 仓库**：[https://github.com/chicogong/aimake-creator](https://github.com/chicogong/aimake-creator)  
+- **GitHub 仓库**：[https://github.com/chicogong/aimake-studio](https://github.com/chicogong/aimake-studio)  
 - **macOS 原生桌面版**：已在 GitHub Release 提供 `Aimake-macOS-v2.0.0.zip` 下载；
 - **官方主页**：[https://aimake.cc](https://aimake.cc)
 

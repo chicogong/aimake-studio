@@ -1,6 +1,6 @@
 # RFC: 多平台无头浏览器 CDP 草稿自动填充架构 (`Multi-Platform CDP Draft Publisher`)
 
-> **文档状态**：`Proposed`（对应 GitHub Issue [#4](https://github.com/chicogong/aimake-creator/issues/4) · Milestone `v2.3.0`）  
+> **文档状态**：`Proposed`（对应 GitHub Issue [#4](https://github.com/chicogong/aimake-studio/issues/4) · Milestone `v2.3.0`）  
 > **归属模块**：`src/publisher/browser-publisher.ts` · `src/publisher/publisher-engine.ts`  
 > **安全红线**：严格坚持 **Human-in-the-Loop Draft Only（仅填草稿，人工点击最终发布）**
 

@@ -1,7 +1,7 @@
 # 剪映 / CapCut 草稿工程导出与 Video as Code 动效时间轴技术方案
 
 > 文档编号：AIMAKE-RES-20261124-CAPCUT  
-> 归属项目：`products/aimake`（爱创工坊）& `aimake-labs/aimake-studio`（@aimake/engine）  
+> 归属项目：`products/aimake-studio`（爱创工坊）。媒体渲染在本仓 `src/renderer/`。
 > 状态：调研完成 / 实施就绪规范（Ready for Implementation）  
 > 责任团队：动效与渲染管线小组 (@code_motion)
 
@@ -12,11 +12,7 @@
 经多仓物理核对，前期三小组协作产出的第一阶段战略全景调研报告已完整、准确落地并实现双仓强一致同步：
 
 1. **主仓文档位置**：
-   `products/aimake/docs/research/2026-11-23-ai-video-motion-landscape.md`（完整保存，Git 跟踪正常）
-2. **实验室引擎文档位置**：
-   `aimake-labs/aimake-studio/docs/research/2026-11-23-ai-video-motion-landscape.md`（哈希比对 100% 相同，无分叉）
-3. **补充背景索引**：
-   `aimake-labs/aimake-studio/docs/research/sources.md` 等早期基线文献均完好归档。
+   `products/aimake-studio/docs/research/2026-11-23-ai-video-motion-landscape.md`（完整保存，Git 跟踪正常）
 
 本篇调研在此基础上，针对上一阶段确立的“突破生成即定型瓶颈、实现白盒化交付与二次创作自由”关键战略，全面攻坚**剪映/CapCut 桌面端工程逆向生成**与**Video as Code 动效时间轴工程**。
 

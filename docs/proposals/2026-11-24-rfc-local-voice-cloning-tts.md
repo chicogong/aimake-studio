@@ -1,6 +1,6 @@
 # RFC: 本地端侧语音克隆与 TTS 配音合成引擎 (`Local Voice Cloning & TTS`)
 
-> **文档状态**：`Proposed`（对应 GitHub Issue [#3](https://github.com/chicogong/aimake-creator/issues/3) · Milestone `v2.2.0`）  
+> **文档状态**：`Proposed`（对应 GitHub Issue [#3](https://github.com/chicogong/aimake-studio/issues/3) · Milestone `v2.2.0`）  
 > **归属模块**：`src/speech/` · `src/renderer/exporter-media.ts` · `src/renderer/capcut-draft-builder.ts`  
 > **调研基线**：`mlx-audio` · `Kokoro-82M` · `Qwen3-TTS` · `CosyVoice 2` · `Fish Speech` · `mlx-whisper`
 

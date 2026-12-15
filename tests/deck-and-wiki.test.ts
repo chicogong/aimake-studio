@@ -428,8 +428,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
   it('builds 4-language static Programmatic SEO showcase site cleanly', async () => {
     const tmpSite = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-site-'));
     try {
-      const stats = await buildStaticSite(tmpSite);
-      // 4 langs * (1 index + 36 * 2 template pages) + 1 root + playground + studio = 295 HTML files
+      const stats = await buildStaticSite(tmpSite, { asOf: new Date('2026-11-30T12:00:00Z') });
       expect(stats.pagesWritten).toBeGreaterThanOrEqual(293);
       expect(stats.sitemapUrlCount).toBeGreaterThanOrEqual(148);
       const rootHtml = await fs.readFile(path.join(tmpSite, 'index.html'), 'utf8');
@@ -442,6 +441,77 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).not.toContain('Apache-2.0');
       expect(rootHtml).not.toContain('Open-Source');
       expect(rootHtml).not.toContain('爱创星球');
+      expect(rootHtml).toContain('尽管想象，');
+      expect(rootHtml).toContain('自由创作');
+      expect(rootHtml).toContain('从构思到交付，在一个工坊完成。');
+      expect(rootHtml).toContain('用这个样例试做');
+      expect(rootHtml).toContain('sample=bonsai_27b&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
+      expect(rootHtml).toContain('https://github.com/chicogong/aimake-studio/releases/latest');
+      expect(rootHtml).not.toContain('hero-stage-frame');
+      expect(rootHtml).not.toContain('台灯位置自查');
+      expect(rootHtml).toContain('近 30 天的科技讨论');
+      expect(rootHtml).not.toContain('每周一 08:00 自动更新');
+      const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
+      expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual([
+        '2026-11-29', '2026-11-24', '2026-11-18', '2026-11-17',
+      ]);
+      expect(radar.items.every((item: { url: string; discussionUrl: string }) =>
+        item.url.startsWith('https://') && item.discussionUrl.startsWith('https://')
+      )).toBe(true);
+      const sitemap = await fs.readFile(path.join(tmpSite, 'sitemap.xml'), 'utf8');
+      for (const item of radar.items) {
+        const route = new URL(item.workUrl).pathname;
+        expect(sitemap).toContain('<loc>' + item.workUrl + '</loc>');
+        const publication = await fs.readFile(path.join(tmpSite, route, 'index.html'), 'utf8');
+        expect(publication).toContain('<link rel="canonical" href="' + item.workUrl + '">');
+        expect(publication).toContain('sample=' + item.id + '&amp;template=' + item.suggestedTemplate);
+        expect(publication).not.toContain('data:image/jpeg;base64,');
+        expect(publication).not.toContain('"sourcePath":');
+        const notesRoute = route + 'sources/';
+        expect(publication).toContain('href="' + notesRoute + '">编辑核验稿');
+        expect(sitemap).toContain('<loc>https://aimake.cc' + notesRoute + '</loc>');
+        const notes = await fs.readFile(path.join(tmpSite, notesRoute, 'index.html'), 'utf8');
+        expect(notes).toContain('id="L1"');
+        expect(notes).toContain('href="fact-check.md" download');
+        const original = await fs.readFile(path.join(tmpSite, notesRoute, 'fact-check.md'), 'utf8');
+        expect(original.startsWith('# ')).toBe(true);
+        if (item.id === 'bonsai_27b') {
+          expect(notes).toContain('id="L5-L8"');
+          expect(notes).toContain('id="L10-L13"');
+          expect(publication).toContain(notesRoute + '#L5-L8');
+        }
+      }
+      for (const asset of [
+        'brand/showcase/cygnus-xl.webp',
+        'samples/news-cygnus-xl/launch.jpg',
+        'samples/news-cygnus-xl/ohalo.jpg',
+        'brand/showcase/bonsai-27b.webp',
+        'brand/showcase/bonsai-benchmarks.webp',
+        'brand/showcase/genie-4-weather.webp',
+        'brand/showcase/gpt-62-context.webp',
+        'samples/news-bonsai-27b/compression.jpg',
+        'samples/news-genie-4/weather-shift.jpg',
+      ]) {
+        expect((await fs.stat(path.join(tmpSite, asset))).size).toBeGreaterThan(0);
+      }
+      const enHtml = await fs.readFile(path.join(tmpSite, 'en', 'index.html'), 'utf8');
+      expect(enHtml).toContain('Try this sample');
+      expect(enHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(enHtml).toContain('<meta name="twitter:title" content="Aimake Studio · Local-First Markdown to PPTX, Social Cards &amp; Short Video" />');
+      expect(enHtml).toContain('/_vercel/insights/script.js');
+      expect(enHtml).toContain('"@type":"Organization"');
+      expect(enHtml).toContain('"@type":"SoftwareSourceCode"');
+      expect(enHtml).toContain('#organization');
+      expect(rootHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(rootHtml).toContain('<meta name="twitter:description"');
+      expect(rootHtml).toContain('/_vercel/insights/script.js');
+      expect(rootHtml).toContain('"@type":"Organization"');
+
+      const llmsTxt = await fs.readFile(path.join(tmpSite, 'llms.txt'), 'utf8');
+      expect(llmsTxt).toContain('# Aimake Studio (aimake.cc)');
+      expect(llmsTxt).toContain('sitemap.xml');
+      const indexNowTxt = await fs.readFile(path.join(tmpSite, '8d470adea45f876b543ff67d291aa27f.txt'), 'utf8');
+      expect(indexNowTxt).toBe('8d470adea45f876b543ff67d291aa27f');
 
       const playgroundHtml = await fs.readFile(path.join(tmpSite, 'playground', 'index.html'), 'utf8');
       expect(playgroundHtml).toContain('Aimake 爱创工坊');
@@ -451,6 +521,8 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
         'utf8'
       );
       expect(jaZukai).toContain('構造化「図解」ブループリント');
+      expect(jaZukai).toContain('<meta name="twitter:card" content="summary_large_image" />');
+      expect(jaZukai).toContain('/_vercel/insights/script.js');
     } finally {
       await fs.rm(tmpSite, { recursive: true, force: true });
     }

@@ -3,7 +3,7 @@
 > **发布代号**：`Aimake 2.0 "Calm Flywheel"`  
 > **开源协议**：Apache-2.0 · 100% Local-First & Zero-Cloud Telemetry  
 > **官方主页**：[https://aimake.cc](https://aimake.cc)  
-> **代码仓库**：[https://github.com/chicogong/aimake-creator](https://github.com/chicogong/aimake-creator)  
+> **代码仓库**：[https://github.com/chicogong/aimake-studio](https://github.com/chicogong/aimake-studio)  
 > **产品介绍视觉标准**：[promotions/aimake-studio-intro](./promotions/aimake-studio-intro/)（2026-11-28 定稿）  
 
 ---
@@ -179,7 +179,7 @@ Aimake 深度复刻 Andrej Karpathy LLM Wiki 架构：
 项目完全开源，采用 Apache-2.0 协议：
 
 🔗 官网直达（含在线工坊与交互终端）：https://aimake.cc  
-📦 GitHub 源码：https://github.com/chicogong/aimake-creator  
+📦 GitHub 源码：https://github.com/chicogong/aimake-studio  
 
 一行命令立即拉起交互式向导：
 ```bash
@@ -257,7 +257,7 @@ npx aimake wizard
   - 标题：**开源发布 · 现已开放**
   - 交互提示：
     - 官网体验：`aimake.cc`
-    - GitHub：`github.com/chicogong/aimake-creator`
+    - GitHub：`github.com/chicogong/aimake-studio`
     - 终端尝鲜：`npx aimake wizard`
 
 ### 社交平台文案与标签
@@ -298,7 +298,7 @@ npx aimake wizard
 ```text
 Hey HN,
 
-We built and just open-sourced Aimake (https://github.com/chicogong/aimake-creator), a local-first creative flywheel designed for builders, researchers, and technical creators.
+We built and just open-sourced Aimake (https://github.com/chicogong/aimake-studio), a local-first creative flywheel designed for builders, researchers, and technical creators.
 
 Existing tools often require uploading unpublished drafts to cloud databases, lock you into subscriptions, and export static, uneditable flat images.
 

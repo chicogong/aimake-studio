@@ -2,7 +2,7 @@
 
 调研日期：2026-11-23。  
 状态：全局性竞品、开源生态与超级个体战略全景报告。  
-归属与权威索引：作为 `products/aimake`（爱创工坊主仓）及 `aimake-labs` 架构演进与技术选型的权威参考。
+归属与权威索引：作为 `products/aimake-studio`（爱创工坊主仓）的技术选型参考。媒体渲染在本仓 `src/renderer/`。
 
 ---
 
@@ -89,8 +89,8 @@
 ## 五、Aimake 架构策略与技术整合规划
 
 ### 1. 仓库状态定义（不破坏性迁移，转为维护状态）
-- `aimake-labs/*-planet`（6 个少儿星球）以及 `hub`、`ops`：统一标记为 **🟡 维护状态（Maintenance / LTS）**，物理文件留在原位，保障既有在线服务可用，不再开发新特性。
-- `products/aimake`（`chicogong/aimake-creator.git`）：**🟢 核心活跃主仓（Active Primary）**，承担 CLI、桌面客户端、Web Studio、36 套模板及 5 大交付物。
+- 爱创星球各仓：统一标记为 **🟡 维护状态（Maintenance / LTS）**，保障既有在线服务可用，不再开发新特性。
+- `products/aimake-studio`（`chicogong/aimake-studio`）：**🟢 核心活跃主仓（Active Primary）**，承担 CLI、桌面客户端、Web Studio、36 套模板及 5 大交付物。
 - `aimake-labs/aimake-home`：主站逐步演进为 Aimake 2.0 Showcase 社区与 Playground。
 
 ### 2. 落地实施的三大王牌特性

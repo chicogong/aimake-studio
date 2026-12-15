@@ -1,3 +1,4 @@
+import { releaseVersion } from '../src/version.js';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -20,7 +21,7 @@ describe('MCP Server 2.0: SEP-1865 MCP Apps & Workspace Sync Tools', () => {
     };
 
     expect(resp.result.serverInfo.name).toBe('aimake-mcp');
-    expect(resp.result.serverInfo.version).toBe('2.0.0');
+    expect(resp.result.serverInfo.version).toBe(releaseVersion);
     expect(resp.result.capabilities.tools).toBeDefined();
     expect(resp.result.capabilities.resources).toEqual({ listChanged: false });
   });
@@ -240,7 +241,7 @@ aspect: 3:4
       expect(pipePayload.flywheel[0]).toMatchObject({ id: 'intake', nameZh: '抓取素材', ready: true, count: 1 });
       expect(pipePayload.flywheel[1]).toMatchObject({ id: 'distill', nameZh: '萃取知识', ready: true, count: 2 });
       expect(pipePayload.flywheel[2]).toMatchObject({ id: 'create', nameZh: '创作视觉', ready: true, count: 1 });
-      expect(pipePayload.flywheel[3]).toMatchObject({ id: 'publish', nameZh: '全渠道发布', ready: true, count: 1 });
+      expect(pipePayload.flywheel[3]).toMatchObject({ id: 'publish', nameZh: '渠道交付', ready: true, count: 1 });
       expect(pipePayload.recommendedAction).toContain('aimake publish');
     } finally {
       await fs.rm(tmpWorkspace, { recursive: true, force: true });
@@ -363,22 +364,20 @@ aspect: 3:4
 });
 
 describe('macOS Native Shell (AimakeApp.swift) System Appearance & Workspace Bridge', () => {
-  it('syncs system appearance by default and implements setAppearance, pickFolder, launchAgent & self-test contract', async () => {
+  it('restores appearance and implements setAppearance, pickFolder, launchAgent & self-test contract', async () => {
     const swiftPath = path.resolve(process.cwd(), 'desktop', 'macos', 'AimakeApp.swift');
     const source = await fs.readFile(swiftPath, 'utf8');
 
-    // System-synced appearance by default (no forced darkAqua at startup)
-    expect(source).toContain('NSApp.appearance = nil');
-    expect(source).toContain('win.appearance = nil');
-    expect(source).not.toContain('NSApp.appearance = NSAppearance(named: .darkAqua)');
-    expect(source).not.toContain('win.appearance = NSAppearance(named: .darkAqua)');
+    expect(source).toContain('UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "light"');
+    expect(source).toContain('applyNativeAppearance(appearanceMode)');
+    expect(source).toContain('UserDefaults.standard.set(mode, forKey: Self.appearanceKey)');
     expect(source).toContain('win.backgroundColor = NSColor.windowBackgroundColor');
     expect(source).toContain('win.titlebarAppearsTransparent = true');
     expect(source).toContain('Aimake Studio · 爱创工坊');
 
     // Version & shell identifier
     expect(source).toContain('private static let desktopShellId = "appkit-wkwebview"');
-    expect(source).toContain('private static let desktopVersion = "2.0.0"');
+    expect(source).toContain('Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")');
 
     // New native JS bridge actions
     expect(source).toContain('case "setAppearance":');
@@ -459,7 +458,8 @@ describe('macOS Native Shell (AimakeApp.swift) System Appearance & Workspace Bri
     // Must invoke __aimakeInvokeNative or aimakeNative for setAppearance & pickFolder
     expect(scriptSource).toContain('__aimakeInvokeNative');
     expect(scriptSource).toContain('aimakeNative');
-    expect(scriptSource).toContain("action: 'setAppearance'");
+    expect(scriptSource).toContain("__aimakeInvokeNative('setAppearance', { mode: appearance })");
+    expect(scriptSource).toContain("__aimakeInvokeNative('getNativeState')");
     expect(scriptSource).toContain("action: 'pickFolder'");
     expect(scriptSource).toContain('aimake:deeplink');
     expect(scriptSource).toContain('__aimakeHandleDeepLink');

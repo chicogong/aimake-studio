@@ -207,6 +207,15 @@ describe('Milestone M3: Versioned Template Marketplace Search & Verified Install
       const jaEntry = afterTamper.find((r) => r.id === 'ja-note-editorial');
       expect(jaEntry?.integrityOk).toBe(false);
 
+      // An author can keep their own unregistered folder beside installed templates.
+      const ownDir = path.join(workspace, '.aimake', 'installed-templates', 'my-layout');
+      await fs.mkdir(ownDir);
+      await fs.writeFile(path.join(ownDir, 'draft.md'), 'Work in progress');
+      expect((await removeInstalledTemplate('my-layout', workspace)).removed).toBe(false);
+      expect(await fs.readFile(path.join(ownDir, 'draft.md'), 'utf8')).toBe('Work in progress');
+      await expect(removeInstalledTemplate('pack-global-growth@1.0.0', workspace)).rejects.toThrow(/market remove <templateId>/);
+      expect(await listInstalledTemplates(workspace)).toHaveLength(8);
+
       // 6. Remove an installed template cleanly
       const removed = await removeInstalledTemplate('ja-note-editorial', workspace);
       expect(removed.removed).toBe(true);
