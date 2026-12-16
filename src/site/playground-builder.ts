@@ -2693,7 +2693,7 @@ export async function buildWebPlaygroundHtml(
       const frameKey = [tpl.id, locale, slideTheme, aspect, viewMode, photoEssay ? '1' : '0', typeof userZoomScale === 'number' ? userZoomScale : 'auto'].join('|');
       const existingDoc = elFrame.contentDocument;
       const existingRoot = existingDoc && existingDoc.getElementById('aimake-deck-root');
-      if (elFrame.dataset.frameKey === frameKey && existingRoot) {
+      if (existingRoot && existingRoot.dataset.frameKey === frameKey) {
         const prevImgs = new Map();
         existingRoot.querySelectorAll('img[src]').forEach(img => {
           const src = img.getAttribute('src');
@@ -2707,6 +2707,9 @@ export async function buildWebPlaygroundHtml(
           const src = newImg.getAttribute('src');
           const cached = src && prevImgs.get(src);
           if (cached && cached.className === newImg.className && cached.getAttribute('style') === newImg.getAttribute('style')) {
+            const nextAlt = newImg.getAttribute('alt');
+            if (nextAlt === null) cached.removeAttribute('alt');
+            else cached.setAttribute('alt', nextAlt);
             prevImgs.delete(src);
             newImg.replaceWith(cached);
           }
@@ -2717,8 +2720,7 @@ export async function buildWebPlaygroundHtml(
         }
       } else {
         const fullHtml = '<!DOCTYPE html><html lang="' + locale + '" data-theme="' + slideTheme + '"><head><meta charset="utf-8"/><style>' + frameStyles +
-          'html { background: transparent !important; color-scheme: normal; }</style></head><body class="pg-preview" data-width="' + dim.w + '" data-height="' + dim.h + '"><div id="aimake-deck-root">' + slidesHtml + '</div>' + stageScript + '</body></html>';
-        elFrame.dataset.frameKey = frameKey;
+          'html { background: transparent !important; color-scheme: normal; }</style></head><body class="pg-preview" data-width="' + dim.w + '" data-height="' + dim.h + '"><div id="aimake-deck-root" data-frame-key="' + esc(frameKey) + '">' + slidesHtml + '</div>' + stageScript + '</body></html>';
         elFrame.srcdoc = fullHtml;
       }
       elCharCount.textContent = raw.length + ' 字符 · ' + totalSlides + ' 页 · 模板: ' + tpl.id;
