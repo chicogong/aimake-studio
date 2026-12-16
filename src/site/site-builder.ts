@@ -184,11 +184,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: '设计模板',
     navCli: '本地 AI',
 
-    heroTitleMain: '尽管想象，',
-    heroTitleAccent: '自由创作',
+    heroTitleMain: '一份 Markdown，',
+    heroTitleAccent: '编出所有交付',
     heroSub: [
-      '从构思到交付，在一个工坊完成。',
-      'AI 协助起稿、自动排版，做成图文、演示或短视频。',
+      '写完纯文本原稿，不用再手动调排版。',
+      '本机直接编译小红书图卡、公众号排版、可编辑 PPTX 与短视频。',
     ],
     primaryCta: '开始创作',
     downloadCta: '下载 macOS 预览版 (v2.1.2 · Apple Silicon)',
@@ -205,65 +205,65 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       coverAlt: '科技图文封面，钴蓝色叠层玻璃表现模型压缩，标题为「27B 只占 5.9 GB？」',
       checklistAlt: '评测卡，以发布方 SWE-bench Verified 结果比较三种模型',
     },
-    flywheelHeading: '四步工作流 · 从本地素材到多端成品',
+    flywheelHeading: '从素材到发布，四步都在本地完成',
     flywheelSub:
-      '不用在排版软件和格式转换里来回折腾，原稿与成品全部留在本机目录。',
+      '原稿、图片和知识库留在你自己的目录里，不锁云端，也不必在不同排版工具间反复搬运。',
     bentoItems: [
       {
-        stage: 'STAGE 01 · 本地素材摄入',
-        title: 'X 推文、微信长文、表格与音视频字幕，直接转成纯净 Markdown',
-        desc: '支持零凭证提取 X (Twitter) 推文与互动指标、清洗微信公众号防盗链文章、解析 CSV/Excel 表格提炼 Bento 卡片指标，以及聚类带时间戳的音视频字幕，原汁原味留存事实论据至 sources/。',
+        stage: '01 · 收素材',
+        title: '网页、推文、表格与字幕，一键洗成干净原稿',
+        desc: '把 X 推文、公众号长文、CSV 数据和音视频字幕整理进本地 sources/，自动保留原文出处与清晰结构。',
         tag: 'UNIVERSAL INTAKE',
-        badge: '0 凭证 · 格式全保真',
+        badge: '本地沉淀',
         type: 'wide',
         illustration: '/brand/illustrations/feature-visual-layout.svg',
         details: [
-          'X (Twitter) 零凭证指标提取',
-          '微信 / 知乎 / 网页深度清洗',
-          'CSV 表格提取 Bento 卡片指标',
-          '音视频字幕 (VTT/SRT) 智能聚类',
+          'X 推文与互动数据提取',
+          '公众号 / 知乎 / 网页正文清洗',
+          'CSV 表格转结构化指标',
+          'VTT / SRT 字幕按主题聚类',
         ],
       },
       {
-        stage: 'STAGE 02 · 知识复利',
-        title: '把资料、简报和创作风格留在工作区',
-        desc: '把出处存入 Markdown 知识库。外部 AI 可通过 CLI 或 MCP 按任务读取相关页面，再带着原文链接继续创作。',
+        stage: '02 · 留知识',
+        title: '把常用资料和个人风格沉淀在工作区',
+        desc: '在本地 Markdown 知识库里维护参考资料与写作偏好，接入 Claude Code / Codex 等助手时按需读取，不跑偏。',
         tag: 'WIKI COMPLIANCE',
-        badge: '知识按需读取',
+        badge: '按需读取',
         type: 'tall',
         illustration: '/brand/illustrations/feature-ai-copilot.svg',
-        details: ['index.md <= 3,000 Tokens 预算', '概念卡与实体关系图谱', '严格标注事实来源坐标 cite'],
+        details: ['轻量索引按需加载', '概念卡与原文来源引用', '个人文风与版式偏好复用'],
       },
       {
-        stage: 'STAGE 03 · 确定性编译',
-        title: '写一份 .deck.md，同步导出五种原生格式',
-        desc: '减少重复搬运排版：PPTX 导出为原生可双击编辑的微软 OOXML 文本框，公众号导出为无外部样式依赖的纯内联 HTML，视频按逐帧时间戳对齐语音与字幕。',
+        stage: '03 · 一稿编多端',
+        title: '一份 .deck.md，同步输出五种原生成品',
+        desc: '告别截图凑数：PPTX 可在 PowerPoint / Keynote 里直接双击编辑文字，公众号输出纯内联 HTML，视频自动对齐语音与字幕。',
         tag: 'PARAMETRIC COMPILER',
-        badge: '1 原稿 · 5 原生介质',
+        badge: '1 原稿 · 5 介质',
         type: 'wide',
         illustration: '/brand/illustrations/feature-one-source-many-formats.svg',
         details: [
           '3x 高清小红书社交套图',
-          '公众号 100% 内联富文本',
-          '微软 Office 双击可编辑 PPTX',
-          '60fps H.264 逐帧语音视频',
+          '公众号纯内联富文本',
+          '原生可编辑 OOXML PPTX',
+          '60fps 旁白与字幕短视频',
         ],
       },
       {
-        stage: 'STAGE 04 · 发布准备',
-        title: '为各个平台准备可发布的稿件',
-        desc: '一次生成公众号 HTML、小红书文案以及知乎、掘金 Markdown。在平台编辑器里检查排版，确认后发布。',
+        stage: '04 · 准备发布',
+        title: '按平台规格打包好文稿与配图',
+        desc: '一次生成公众号 HTML、小红书文案与配图、知乎 / 掘金 Markdown，进平台编辑器微调即可发布。',
         tag: 'PLATFORM DELIVERY',
-        badge: '多端协同',
+        badge: '多端交付',
         type: 'normal',
-        details: ['微信公众号 HTML', '小红书文案', '知乎 / 掘金 Markdown'],
+        details: ['微信公众号 HTML', '小红书套图与文案', '知乎 / 掘金 Markdown'],
       },
       {
-        stage: '本地工作区',
-        title: '作品和知识库存放在电脑上',
-        desc: '编辑与排版在本机完成。可以接本机模型，也可以用选定的云模型处理当前请求中的材料。',
+        stage: '本地优先',
+        title: '原稿与素材始终留在你的电脑上',
+        desc: '排版和编译全在本机完成，离线也能工作；模型可接本地 Ollama / LM Studio，也可按需使用云端模型。',
         tag: 'LOCAL WORKSPACE',
-        badge: '本地优先',
+        badge: '离线可用',
         type: 'normal',
         details: ['本机保存原稿与素材', '离线排版与编译', '可选 Ollama / LM Studio'],
       },
@@ -321,42 +321,42 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
         desc: '内置 36 套中英日韩系统模板与 7 套版本化行业模板包，看到任意成品可直接套用到自己的 .deck.md，并配合 macOS 客户端与 16+ AI 宿主使用。',
       },
     ],
-    galleryHeading: '模板市场 · 36 套系统预置模板与 7 套行业包',
-    gallerySub: '按语种、平台与视觉风格实时筛选，支持版本化安装与直接套用同款版式',
-    familyHeading: 'Aimake 技术架构与工具链',
-    familySub: '本地优先的内容创作工作台、无头渲染引擎与 Agent 协议栈',
+    galleryHeading: '设计模板 · 36 套排版样式与 7 套场景包',
+    gallerySub: '覆盖小红书图卡、演示文稿、公众号长文与短视频，点击即可在浏览器套用或本地安装。',
+    familyHeading: '一套引擎，三种使用方式',
+    familySub: '浏览器直接试手、本地命令行批处理，或接入你的 AI 编程助手协同创作。',
     designerLabel: '设计维护',
     specLabel: '画布规格与导出介质',
     deliverablesLabel: '支持原生导出',
-    footerLine: 'Aimake 爱创 · 本地优先的创作工作台',
-    tplCtaRemix: '在线做同款 →',
+    footerLine: 'Aimake Studio · 本地优先的 Markdown 排版与交付工坊',
+    tplCtaRemix: '套用此模板',
     tplCtaDetail: '详情',
-    tplCtaDesktop: '在 Aimake 桌面端打开做同款',
-    detailCtaPlayground: '在在线工坊做同款 →',
+    tplCtaDesktop: '在 Aimake 桌面端打开',
+    detailCtaPlayground: '在在线工坊套用 →',
     detailCtaDesktop: '在 Aimake 桌面端打开',
-    tplExpandAll: '展开全部 {total} 套设计系统 (剩余 {rem} 套)',
-    tplCollapse: '收起部分设计系统 (保留精选 {count} 套)',
+    tplExpandAll: '查看全部 {total} 套模板（还有 {rem} 套）',
+    tplCollapse: '收起，仅看精选 {count} 套',
     ecosystemCards: [
       {
         badge: 'WEB STUDIO · aimake.cc',
-        title: 'Aimake Web Studio · 在线工坊',
-        desc: '零安装、纯前端沙盒运行。内置 36 套设计模板、实时参数化排版舞台与四语种排版清洗器，打开浏览器即可导出成品或套用模板。',
+        title: '在线工坊',
+        desc: '打开浏览器就能用。内置全部 36 套模板、实时排版预览与中英日韩标点清洗，写完直接导出成品。',
         cta: '打开在线工坊 →',
         href: '/playground/',
       },
       {
-        badge: 'CORE ENGINE · aimake-studio',
-        title: 'Aimake Engine · 确定性排版内核',
-        desc: '底层无头多模态渲染内核与 CLI 编译器。支持纯本地端到端编译、多介质直出、工作区 Wiki 和本地多平台交付包。',
-        cta: '浏览 Engine 源码 ↗',
+        badge: 'CLI ENGINE · aimake-studio',
+        title: '本地排版引擎与 CLI',
+        desc: '在终端里批量编译 .deck.md，本机直出社交套图、公众号 HTML、可编辑 PPTX 与短视频。',
+        cta: '查看源码 ↗',
         href: 'https://github.com/chicogong/aimake-studio',
         isExternal: true,
       },
       {
-        badge: 'AGENT PROTOCOLS · ACP & MCP',
-        title: 'Aimake Agent Protocols · 智能体协议栈',
-        desc: '外部 AI 通过本机 Model Context Protocol (MCP) 读取知识和调用导出。Agent Client Protocol (ACP) 提供实验性 IDE 会话接入。',
-        cta: '探索 Agent 协议规范 ↗',
+        badge: 'MCP & ACP',
+        title: '接入你的 AI 助手',
+        desc: '通过本机 Model Context Protocol (MCP) 与实验性 Agent Client Protocol (ACP)，让 Claude Code / Codex 直接读写工作区并调用导出。',
+        cta: '了解协议接入 ↗',
         href: 'https://github.com/chicogong/aimake-studio',
         isExternal: true,
       },
@@ -373,11 +373,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: 'Templates',
     navCli: 'Local AI',
 
-    heroTitleMain: 'Imagine freely.',
-    heroTitleAccent: 'Make it real.',
+    heroTitleMain: 'One Markdown file.',
+    heroTitleAccent: 'Every format ready.',
     heroSub: [
-      'From first idea to finished work, all in one studio.',
-      'Draft with AI and use automatic layouts to create social cards, presentations, or short videos.',
+      'Write once in plain text, skip manual layout.',
+      'Compile locally to social cards, inline newsletter HTML, editable PPTX, and short video.',
     ],
     primaryCta: 'Start creating',
     downloadCta: 'Download macOS preview (v2.1.2 · Apple Silicon)',
@@ -562,11 +562,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: 'テンプレート',
     navCli: 'ローカル AI',
 
-    heroTitleMain: '自由に想像して、',
-    heroTitleAccent: '作品にしよう',
+    heroTitleMain: 'ひとつの Markdown から、',
+    heroTitleAccent: 'すべての媒体へ。',
     heroSub: [
-      '構想から完成まで、ひとつの工房で。',
-      'AIで下書きを作り、自動レイアウトでSNSカード、スライド、短い動画に仕上げます。',
+      'プレーンテキストを書くだけで、手作業のレイアウトは不要。',
+      'ローカル環境でSNSカード、記事HTML、編集可能なPPTX、ショート動画を一括出力。',
     ],
     primaryCta: '制作を始める',
     downloadCta: 'macOS プレビュー版 (v2.1.2 · Apple Silicon)',
@@ -743,11 +743,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: '템플릿',
     navCli: '로컬 AI',
 
-    heroTitleMain: '자유롭게 상상하고,',
-    heroTitleAccent: '작품으로',
+    heroTitleMain: '하나의 마크다운으로,',
+    heroTitleAccent: '모든 포맷을 완성.',
     heroSub: [
-      '아이디어부터 완성까지 한곳에서.',
-      'AI로 초안을 만들고 자동 레이아웃으로 소셜 카드, 프레젠테이션, 짧은 영상을 완성하세요.',
+      '플레인 텍스트로 초안만 쓰면 수동 편집은 끝입니다.',
+      '로컬에서 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 컴파일하세요.',
     ],
     primaryCta: '창작 시작하기',
     downloadCta: 'macOS 프리뷰 다운로드 (v2.1.2 · Apple Silicon)',
@@ -1645,8 +1645,8 @@ function sharedSiteCss(): string {
     [data-theme="light"] .hero { --hero-accent: #284a9f; }
     .hero-split {
       display: grid;
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-      gap: clamp(32px, 5.5vw, 86px);
+      grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+      gap: clamp(32px, 5vw, 76px);
       align-items: center;
     }
     .hero-split > :only-child { grid-column: 1 / -1; }
@@ -1670,9 +1670,9 @@ function sharedSiteCss(): string {
     .hero-headline {
       margin: 0 0 22px;
       font-family: var(--font-sans);
-      font-size: clamp(42px, 4.65vw, 66px);
-      line-height: 1.1;
-      letter-spacing: -0.045em;
+      font-size: clamp(36px, 3.65vw, 54px);
+      line-height: 1.12;
+      letter-spacing: -0.04em;
       font-weight: 770;
       color: var(--ink);
       overflow-wrap: anywhere;
@@ -2299,13 +2299,13 @@ function sharedSiteCss(): string {
       font-weight: 600;
     }
 
-    /* Featured works */
+    /* Featured works (asymmetric native-ratio gallery) */
     .works-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: clamp(18px, 2.2vw, 26px);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(20px, 2.4vw, 30px);
     }
-    @media (max-width: 1080px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 860px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .works-grid { grid-template-columns: minmax(0, 1fr); } }
     .featured-work {
       display: flex;
@@ -2313,17 +2313,34 @@ function sharedSiteCss(): string {
       color: var(--ink);
       text-decoration: none;
     }
+    .featured-work.is-landscape {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: clamp(20px, 3vw, 40px);
+      align-items: center;
+      padding-top: 8px;
+    }
+    @media (max-width: 860px) {
+      .featured-work.is-landscape {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        padding-top: 0;
+      }
+    }
     .featured-work-media {
       aspect-ratio: 3 / 4;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: block;
       padding: 0;
       margin-bottom: 14px;
       border-radius: 12px;
       background: #0c0d11;
       border: 1px solid rgba(255, 255, 255, 0.08);
       overflow: hidden;
+    }
+    .featured-work.is-landscape .featured-work-media {
+      aspect-ratio: 16 / 9;
+      margin-bottom: 0;
     }
     [data-theme="light"] .featured-work-media {
       background: #0c0d11;
@@ -2336,23 +2353,16 @@ function sharedSiteCss(): string {
       object-fit: cover;
       transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .featured-work-media.is-landscape {
-      padding: 14px;
-    }
-    .featured-work-media.is-landscape img {
-      width: 100%;
-      height: auto;
-      max-height: 100%;
-      object-fit: contain;
-      border-radius: 6px;
-    }
     .featured-work:hover .featured-work-media img {
       transform: scale(1.03);
     }
-    .featured-work h3 { margin: 5px 0 7px; font-size: clamp(16px, 1.5vw, 18.5px); line-height: 1.38; text-wrap: balance; }
+    .featured-work-body { min-width: 0; }
+    .featured-work h3 { margin: 6px 0 8px; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.35; text-wrap: balance; }
+    .featured-work.is-landscape h3 { font-size: clamp(20px, 2vw, 25px); margin: 8px 0 10px; }
     .featured-work:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
     .featured-work-meta { color: var(--muted); font-size: 12px; font-family: var(--mono); }
-    .featured-work p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.58; }
+    .featured-work p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+    .featured-work.is-landscape p { font-size: 14.5px; line-height: 1.68; max-width: 34em; }
 
     /* Modern 4-Column Software Footer */
     footer {
@@ -2412,78 +2422,64 @@ function sharedSiteCss(): string {
       gap: 12px;
     }
 
-    /* Radar Section Styling */
+    /* Radar Section Styling (compact editorial source index) */
     .radar-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-      margin-top: 20px;
-    }
-    @media (max-width: 760px) { .radar-grid { grid-template-columns: 1fr; } }
-    .radar-card {
-      background: var(--bg-obsidian-surface);
-      border: var(--hairline-dark);
-      border-radius: 14px;
-      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      box-shadow: var(--inset-highlight);
-      transition: border-color var(--duration-fast) ease, transform var(--duration-fast) var(--ease-spring);
+      margin-top: 12px;
+      border-top: var(--hairline-dark);
     }
-    [data-theme="light"] .radar-card {
-      background: #ffffff;
-      border-color: var(--border);
-      box-shadow: var(--shadow-obsidian-card);
+    .radar-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      gap: 8px 24px;
+      padding: 15px 4px;
+      border-bottom: var(--hairline-dark);
     }
-    .radar-card:hover {
-      border-color: var(--hairline-dark-hover);
+    @media (max-width: 720px) {
+      .radar-card { grid-template-columns: 1fr; gap: 8px; }
     }
     .radar-card-head {
-      display: flex;
-      justify-content: space-between;
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 10px;
+      margin-bottom: 4px;
     }
     .radar-card-head time {
       font-family: var(--mono);
       font-size: 12px;
       color: var(--muted);
     }
-    .radar-card-head > span { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+    .radar-card-head > span { color: var(--dim); font-size: 12px; font-family: var(--mono); }
     .radar-title {
-      padding-top: 8px;
-      font-size: 16px;
-      font-weight: 700;
-      line-height: 1.42;
-      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 650;
+      line-height: 1.4;
+      margin: 0 0 3px;
       color: var(--ink);
       letter-spacing: var(--tracking-tight);
     }
     .radar-title a { color: inherit; text-decoration: none; }
     .radar-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .radar-foot > a, #radar .section-head > a { color: var(--ink); text-underline-offset: 3px; }
+    .radar-foot > a, #radar .section-head > a { color: var(--muted); text-decoration: none; font-size: 12.5px; }
+    .radar-foot > a:hover, #radar .section-head > a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
     .radar-summary {
-      font-size: 13.5px;
+      font-size: 13px;
       color: var(--muted);
-      line-height: 1.6;
+      line-height: 1.5;
       margin: 0;
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 1;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
     .radar-foot {
-      display: flex;
-      justify-content: space-between;
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding-top: 12px;
-      border-top: var(--hairline-dark);
+      gap: 16px;
       font-size: 12.5px;
-      flex-wrap: nowrap;
+      white-space: nowrap;
     }
     /* Mobile Nav Strip */
     .mobile-nav-strip {
@@ -2926,26 +2922,26 @@ function renderLandingHtml(
   const promoVideoLabels = {
     zh: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42 秒看懂 Aimake Studio',
-      sub: '从一份 Markdown 原稿出发，在本地工作台直接导出社交图卡、公众号排版、可编辑 PPTX 与短视频。',
-      aria: 'Aimake Studio 产品宣传视频',
+      heading: '42 秒看完整工作流',
+      sub: '从一份本地 .deck.md 原稿出发，直接产出图文、演示稿与旁白短视频。',
+      aria: 'Aimake Studio 产品演示视频',
     },
     en: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: 'Aimake Studio in 42 seconds',
-      sub: 'Write one local Markdown deck and compile native social cards, inline newsletter HTML, editable PPTX, and short video.',
+      heading: 'See the workflow in 42 seconds',
+      sub: 'Start from one local .deck.md file and export social cards, newsletter HTML, editable PPTX, and video.',
       aria: 'Aimake Studio product film',
     },
     ja: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42秒でわかる Aimake Studio',
-      sub: '1つのローカル Markdown 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
+      heading: '42秒で見る制作ワークフロー',
+      sub: 'ローカルの .deck.md 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
       aria: 'Aimake Studio プロダクト紹介動画',
     },
     ko: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42초로 보는 Aimake Studio',
-      sub: '로컬 마크다운 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 완성합니다.',
+      heading: '42초로 보는 전체 워크플로우',
+      sub: '로컬 .deck.md 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 출력합니다.',
       aria: 'Aimake Studio 제품 소개 영상',
     },
   }[lang];
@@ -2956,13 +2952,15 @@ function renderLandingHtml(
     ko: { heading: '추천 작품', cards: '소셜 카드', presentation: '프레젠테이션' },
   }[lang];
   const featuredWorksHtml = featuredWorks.map((work) => `
-    <a class="featured-work" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
-      <div class="featured-work-media${work.aspect === '16:9' ? ' is-landscape' : ''}">
+    <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
+      <div class="featured-work-media">
         <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
       </div>
-      <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
-      <h3>${esc(work.title)}</h3>
-      <p>${esc(work.description[lang])}</p>
+      <div class="featured-work-body">
+        <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
+        <h3>${esc(work.title)}</h3>
+        <p>${esc(work.description[lang])}</p>
+      </div>
     </a>`).join('\n');
 
   return `<!DOCTYPE html>

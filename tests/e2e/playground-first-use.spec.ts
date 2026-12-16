@@ -103,7 +103,7 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   await page.locator('#theme-toggle-btn').click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('header.hero h1')).toHaveText(/尽管想象，\s*自由创作/);
+  await expect(page.locator('header.hero h1')).toHaveText(/一份 Markdown，\s*编出所有交付/);
   await expect(page.locator('header.hero').getByRole('link', { name: '开始创作', exact: true })).toHaveAttribute('href', '/playground/');
   await expect(page.locator('#works .featured-work')).toHaveCount(recentNews(CURATED_TECH_SAMPLES, asOf).length);
   const remix = page.locator('a[href*="sample=bonsai_27b"]').first();
