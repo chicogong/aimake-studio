@@ -199,11 +199,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '没有找到匹配的模板。试试其他关键词或分类。',
     cliCopyNotice: '已复制终端命令至剪贴板',
     heroSample: {
-      title: '27B 只占 5.9 GB？',
+      title: '2027 年度色：水漾青',
       details: '4 张 3:4 社交卡片',
       action: '用这个样例试做',
-      coverAlt: '科技图文封面，钴蓝色叠层玻璃表现模型压缩，标题为「27B 只占 5.9 GB？」',
-      checklistAlt: '评测卡，以发布方 SWE-bench Verified 结果比较三种模型',
+      coverAlt: '设计趋势图文封面，阳光下的水漾青海玻璃砖与釉面砖静物，标题为「2027 年度色：水漾青」',
+      checklistAlt: '色值参数卡，展示 PANTONE 14-4812 Aqua Splash 的 HEX、RGB 与 CMYK 参数',
     },
     flywheelHeading: '从素材到发布，四步都在本地完成',
     flywheelSub:
@@ -388,11 +388,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: 'No matching templates. Try another keyword or category.',
     cliCopyNotice: 'Command copied to clipboard',
     heroSample: {
-      title: 'Can a 27B model fit in 5.9 GB?',
+      title: '2027 Color of the Year: Aqua Splash',
       details: 'Four 3:4 social cards',
       action: 'Try this sample',
-      coverAlt: 'Chinese-language cover with blue layered glass illustrating model compression',
-      checklistAlt: 'Chinese-language benchmark card comparing three models',
+      coverAlt: 'Editorial cover featuring sunlit aqua sea-glass blocks and ceramic tiles on travertine stone',
+      checklistAlt: 'Color specification card showing PANTONE 14-4812 HEX, RGB, and CMYK values',
     },
     flywheelHeading: 'From source material to a publishing bundle',
     flywheelSub:
@@ -577,11 +577,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '該当するテンプレートがありません。検索語またはカテゴリーを変更してください。',
     cliCopyNotice: 'コマンドをクリップボードにコピーしました',
     heroSample: {
-      title: '27Bモデルが5.9 GBに収まる？',
+      title: '2027年の色：Aqua Splash',
       details: '3:4のSNSカード4枚',
       action: 'このサンプルで試す',
-      coverAlt: '青い積層ガラスでモデル圧縮を表現した中国語の表紙',
-      checklistAlt: '3モデルのベンチマークを比較する中国語カード',
+      coverAlt: '自然光の下の水青色ガラスブロックとタイルを配したエディトリアル表紙',
+      checklistAlt: 'PANTONE 14-4812 の HEX・RGB・CMYK 色値カード',
     },
     flywheelHeading: '素材の収集から公開用原稿までの4ステップ',
     flywheelSub:
@@ -758,11 +758,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '일치하는 템플릿이 없습니다. 검색어나 카테고리를 바꿔 보세요.',
     cliCopyNotice: '명령어가 클립보드에 복사되었습니다',
     heroSample: {
-      title: '27B 모델이 5.9 GB에 들어갈까?',
+      title: '2027 올해의 컬러: Aqua Splash',
       details: '3:4 소셜 카드 4장',
       action: '이 예제로 시작하기',
-      coverAlt: '파란 적층 유리로 모델 압축을 표현한 중국어 표지',
-      checklistAlt: '세 모델의 벤치마크를 비교하는 중국어 카드',
+      coverAlt: '자연광 아래 아쿠아 씨글라스 블록과 세라믹 타일을 담은 에디토리얼 표지',
+      checklistAlt: 'PANTONE 14-4812 HEX·RGB·CMYK 컬러 스펙 카드',
     },
     flywheelHeading: '자료 수집부터 게시용 원고 준비까지 네 단계',
     flywheelSub:
@@ -2315,6 +2315,7 @@ function sharedSiteCss(): string {
     }
     .featured-work.is-landscape {
       grid-column: 1 / -1;
+      order: 10;
       display: grid;
       grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
       gap: clamp(20px, 3vw, 40px);
@@ -2850,10 +2851,10 @@ function renderLandingHtml(
     .join('\n');
 
   const newsLabels = {
-    zh: { heading: '近 30 天的科技讨论', source: '发布原文', discussion: '讨论原帖', json: '新闻 JSON', empty: '近 30 天暂无已核验的选题。' },
-    en: { heading: 'Tech discussions from the past 30 days', source: 'Announcement', discussion: 'Discussion', json: 'News JSON', empty: 'No verified stories in the past 30 days.' },
-    ja: { heading: '直近30日間の技術トピック', source: '発表記事', discussion: '議論', json: 'ニュース JSON', empty: '直近30日間に確認済みの記事はありません。' },
-    ko: { heading: '최근 30일의 기술 토론', source: '공식 발표', discussion: '토론 원문', json: '뉴스 JSON', empty: '최근 30일간 확인된 기사가 없습니다.' },
+    zh: { heading: '近 30 天的精选选题', source: '发布原文', discussion: '延伸阅读', json: '选题 JSON', empty: '近 30 天暂无已核验的选题。' },
+    en: { heading: 'Curated stories from the past 30 days', source: 'Source', discussion: 'Further reading', json: 'Topics JSON', empty: 'No verified stories in the past 30 days.' },
+    ja: { heading: '直近30日間の注目トピック', source: '出典記事', discussion: '関連リンク', json: 'トピック JSON', empty: '直近30日間に確認済みの記事はありません。' },
+    ko: { heading: '최근 30일의 큐레이션 주제', source: '원문 출처', discussion: '관련 기사', json: '주제 JSON', empty: '최근 30일간 확인된 기사가 없습니다.' },
   }[lang];
   const radarCardsHtml = featuredWorks.map(work => `
     <article class="radar-card" data-news-expires="${newsExpiresAt(work.news)}">
@@ -3420,7 +3421,7 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
   const [featuredWorks] = await Promise.all([buildFeaturedWorks(PACKAGE_ROOT, outDir), writeJournalDownload(outDir)]);
   const currentWorks = recentNews(featuredWorks, asOf);
   // The showcase is a dated example. Only the radar and the recent-work shelf expire.
-  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'bonsai_27b'
+  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'pantone_2027_aqua'
     && Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOf.toISOString().slice(0, 10));
 
   const urls: string[] = [
