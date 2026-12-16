@@ -1386,10 +1386,6 @@ function sharedSiteCss(): string {
     body {
       margin: 0;
       background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(105, 81, 255, 0.07), transparent 70%),
-        radial-gradient(circle 600px at 90% 20%, rgba(59, 130, 246, 0.035), transparent 60%),
-        radial-gradient(circle 500px at 10% 50%, rgba(16, 185, 129, 0.025), transparent 60%);
       color: var(--ink);
       font-family: var(--sans);
       font-feature-settings: var(--font-features-base);
@@ -1486,32 +1482,27 @@ function sharedSiteCss(): string {
       gap: 6px;
       height: 32px;
       padding: 0 14px;
-      background: #18181b;
-      color: #ffffff !important;
+      background: #f4f4f5;
+      color: #09090b !important;
       font-size: 12.5px;
       font-weight: 600;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      border: 1px solid #f4f4f5;
       text-decoration: none;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-      transition: all var(--duration-fast) var(--ease-spring);
+      transition: opacity var(--duration-fast) ease, transform var(--duration-fast) var(--ease-spring);
       white-space: nowrap;
     }
     .nav-cta-btn:hover {
-      background: #27272a;
-      border-color: rgba(255, 255, 255, 0.32);
+      opacity: 0.88;
       transform: translateY(-1px);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
     }
     [data-theme="light"] .nav-cta-btn {
-      background: #18181b;
-      border-color: #18181b;
+      background: #141413;
+      border-color: #141413;
       color: #ffffff !important;
-      box-shadow: 0 2px 8px rgba(24, 24, 27, 0.18);
     }
     [data-theme="light"] .nav-cta-btn:hover {
-      background: #27272a;
-      border-color: #27272a;
+      opacity: 0.88;
     }
     .theme-toggle-btn {
       background: var(--surface);
@@ -1838,7 +1829,7 @@ function sharedSiteCss(): string {
     /* Promo Video Showcase */
     .promo-video-shell {
       position: relative;
-      max-width: 980px;
+      width: 100%;
       border-radius: 14px;
       overflow: hidden;
       background: var(--bg-obsidian-surface);
@@ -1893,8 +1884,8 @@ function sharedSiteCss(): string {
       gap: 10px;
       margin-bottom: 10px;
     }
-    .bento-stage-tag { font-family: var(--mono); font-size: 11px; color: var(--am-amber); font-weight: 700; letter-spacing: 0.06em; }
-    [data-theme="light"] .bento-stage-tag { color: #b45309; }
+    .bento-stage-tag { font-family: var(--mono); font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.05em; }
+    [data-theme="light"] .bento-stage-tag { color: var(--muted); }
     .bento-card h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.35; font-weight: 700; letter-spacing: var(--tracking-tight); color: var(--ink); }
     .bento-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
     .bento-badge {
@@ -2001,7 +1992,7 @@ function sharedSiteCss(): string {
       color: #cbd5e1;
       font-family: var(--mono);
     }
-    .bento-detail-check { color: var(--am-emerald); font-weight: 700; font-size: 11px; flex-shrink: 0; }
+    .bento-detail-check { color: var(--muted); font-weight: 600; font-size: 11px; flex-shrink: 0; }
     .flywheel-vault-banner {
       margin-top: 22px;
       background: var(--bg-obsidian-surface);
@@ -2209,39 +2200,64 @@ function sharedSiteCss(): string {
       border-radius: 50%;
       border: 1px solid rgba(255, 255, 255, 0.35);
     }
-    .fmt-tag-family { color: var(--am-amber); border-color: rgba(245, 158, 11, 0.35); }
+    .fmt-tag-family { color: var(--ink); border-color: var(--hairline-dark-strong); }
     .tpl-cta-row { display: flex; gap: 7px; align-items: center; margin-top: 14px; }
-    .tpl-cta-main { flex: 1; height: 34px; padding: 0 12px; font-size: 12px; justify-content: center; }
-    .tpl-cta-sub { height: 34px; padding: 0 11px; font-size: 12px; justify-content: center; }
-    .tpl-cta-icon { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; }
+    .tpl-cta-main {
+      flex: 1;
+      height: 34px;
+      padding: 0 12px;
+      font-size: 12px;
+      justify-content: center;
+      background: transparent;
+      color: var(--ink) !important;
+      border: var(--hairline-dark-strong);
+      box-shadow: none;
+    }
+    .tpl-cta-main:hover {
+      background: var(--ink);
+      color: var(--bg) !important;
+      border-color: var(--ink);
+    }
+    [data-theme="light"] .tpl-cta-main {
+      background: transparent;
+      color: #141413 !important;
+      border-color: rgba(20, 20, 19, 0.22);
+      box-shadow: none;
+    }
+    [data-theme="light"] .tpl-cta-main:hover {
+      background: #141413;
+      color: #ffffff !important;
+      border-color: #141413;
+    }
+    .tpl-cta-sub { height: 34px; padding: 0 11px; font-size: 12px; justify-content: center; box-shadow: none; }
+    .tpl-cta-icon { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; box-shadow: none; }
     .formats { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 6px; margin-top: auto; }
-    .fmt-tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: var(--bg); border: var(--hairline-dark); color: #cbd5e1; white-space: nowrap; flex-shrink: 0; }
+    .fmt-tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: transparent; border: var(--hairline-dark); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 
     /* Industry Packs */
-    .pillars-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 18px; }
+    .pillars-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    @media (max-width: 980px) { .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .pillars-grid { grid-template-columns: 1fr; } }
     .pillar-card {
       background: var(--bg-obsidian-surface);
-      backdrop-filter: blur(16px);
       border: var(--hairline-dark);
       border-radius: 12px;
       padding: 22px;
-      box-shadow: var(--shadow-obsidian-card);
-      transition: all var(--duration-fast) var(--ease-spring);
+      transition: border-color var(--duration-fast) ease;
     }
-    .pillar-card:hover { border-color: var(--hairline-dark-hover); transform: translateY(-2px); box-shadow: var(--shadow-obsidian-hover); }
-    .pillar-code { font-family: var(--mono); font-size: 11px; color: var(--am-amber); margin-bottom: 8px; letter-spacing: 0.05em; font-weight: 600; }
-    [data-theme="light"] .pillar-code { color: #b45309; }
-    .pillar-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: var(--tracking-tight); }
+    .pillar-card:hover { border-color: var(--hairline-dark-hover); }
+    .pillar-code { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.03em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-theme="light"] .pillar-code { color: var(--muted); }
+    .pillar-card h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.38; }
     .pillar-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
     .pack-cmd-box {
       font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--code-ink);
+      font-size: 11px;
+      color: var(--ink);
       background: var(--bg);
       padding: 8px 10px;
       border-radius: 6px;
       border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
       overflow-x: auto;
       white-space: nowrap;
       cursor: pointer;
@@ -2251,7 +2267,7 @@ function sharedSiteCss(): string {
       gap: 8px;
       transition: border-color var(--duration-fast) ease;
     }
-    .pack-cmd-box:hover { border-color: var(--am-blue-hairline); }
+    .pack-cmd-box:hover { border-color: var(--hairline-dark-hover); }
 
     /* Family */
     .family-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
@@ -2793,13 +2809,8 @@ function renderLandingHtml(
       const isExtra = idx >= INITIAL_VISIBLE_TEMPLATES;
       const hasPreviewImg = fsSync.existsSync(path.join(PACKAGE_ROOT, 'templates', tpl.id, 'preview.png'));
       const visualHeaderHtml = hasPreviewImg
-        ? `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-box" style="background:${esc(pal.bg)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
+        ? `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-box" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
             <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
-            <span class="tpl-palette-pill" aria-hidden="true">
-              <span class="tpl-palette-dot" style="background:${esc(pal.bg)};"></span>
-              <span class="tpl-palette-dot" style="background:${esc(pal.surface)};"></span>
-              <span class="tpl-palette-dot" style="background:${esc(pal.accent)};"></span>
-            </span>
           </a>`
         : `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-swatch" style="background:${esc(pal.bg)};color:${esc(pal.ink)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
             <span class="tpl-swatch-bar" style="background:${esc(pal.accent)};"></span>
@@ -2864,70 +2875,11 @@ function renderLandingHtml(
       </div>
     </article>`).join('\n');
 
-  const flywheelMicroLabels = {
-    zh: { ingestMeta: '0 凭证提取 · 防盗链清洗 · 事实坐标留存', compileSpeed: '74ms 编译直出' },
-    en: { ingestMeta: 'Zero-auth ingest · Asset wash · Line citations', compileSpeed: '74ms compile' },
-    ja: { ingestMeta: '認証不要抽出 · 画像クリーニング · 出典座標保持', compileSpeed: '74ms コンパイル' },
-    ko: { ingestMeta: '무인증 추출 · 이미지 정제 · 출처 좌표 보존', compileSpeed: '74ms 컴파일' },
-  }[lang];
-
-  const flywheelMicroUiList = [
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="micro-pill">X Thread</span>
-          <span class="micro-pill">WeChat</span>
-          <span class="micro-pill">CSV</span>
-          <span class="micro-pill">SRT/VTT</span>
-        </div>
-        <span class="micro-pill micro-pill-ok">→ sources/raw.md</span>
-      </div>
-      <div class="micro-row" style="font-size:10.5px;color:var(--dim);">
-        <span>${esc(flywheelMicroLabels.ingestMeta)}</span>
-        <span style="color:var(--emerald);font-weight:600;">100% Lossless</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span>wiki/index.md</span>
-        <span class="micro-pill micro-pill-ok">≤ 3,000 tokens</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="micro-pill micro-pill-accent">[[style-dna]]</span>
-        <span class="micro-pill">[[llm-wiki]]</span>
-        <span class="micro-pill">cite:L18</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span class="micro-pill micro-pill-accent">storyboard.deck.md</span>
-        <span style="color:var(--emerald);font-weight:600;">${esc(flywheelMicroLabels.compileSpeed)}</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="micro-pill">3x PNG</span>
-        <span class="micro-pill">WeChat HTML</span>
-        <span class="micro-pill">PDF</span>
-        <span class="micro-pill">OOXML PPTX</span>
-        <span class="micro-pill">60fps MP4</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span>wechat.html · zhihu.md · juejin.md</span>
-        <span class="micro-pill micro-pill-ok">packaged</span>
-      </div>
-      <div class="micro-row" style="font-size:10.5px;">
-        <span style="color:var(--dim);">wiki/published.md</span>
-        <span class="micro-pill micro-pill-accent">xiaohongshu.txt</span>
-      </div>
-    </div>`,
-  ];
-
   const flywheelStages = copy.bentoItems.slice(0, 4);
   const privacyItem = copy.bentoItems[4];
 
   const bentoHtml = flywheelStages
-    .map((item, idx) => {
+    .map((item) => {
       return `
       <div class="bento-card">
         <div>
@@ -2938,12 +2890,11 @@ function renderLandingHtml(
           <h3>${esc(item.title)}</h3>
           <p>${esc(item.desc)}</p>
         </div>
-        ${flywheelMicroUiList[idx] || ''}
         <div class="bento-details">
           ${item.details
             .map(
               (d) =>
-                `<div class="bento-detail-item"><span class="bento-detail-check">✓</span><span>${esc(d)}</span></div>`
+                `<div class="bento-detail-item"><span class="bento-detail-check">·</span><span>${esc(d)}</span></div>`
             )
             .join('')}
         </div>
@@ -2954,19 +2905,14 @@ function renderLandingHtml(
   const vaultBannerHtml = privacyItem
     ? `
       <div class="flywheel-vault-banner">
-        <div style="display:flex;align-items:flex-start;gap:14px;flex:1 1 400px;min-width:0;">
-          <div style="width:38px;height:38px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:var(--emerald);display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-          </div>
-          <div>
-            <div class="bento-stage-tag" style="margin-bottom:4px;">${esc(privacyItem.stage)}</div>
-            <h3 style="margin:0 0 5px;font-size:17px;font-weight:700;letter-spacing:-0.02em;color:var(--ink);">${esc(privacyItem.title)}</h3>
-            <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.58;">${esc(privacyItem.desc)}</p>
-          </div>
+        <div style="flex:1 1 400px;min-width:0;">
+          <div class="bento-stage-tag" style="margin-bottom:4px;">${esc(privacyItem.stage)}</div>
+          <h3 style="margin:0 0 5px;font-size:17px;font-weight:700;letter-spacing:-0.02em;color:var(--ink);">${esc(privacyItem.title)}</h3>
+          <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.58;">${esc(privacyItem.desc)}</p>
         </div>
         <div class="flywheel-vault-pills">
           ${privacyItem.details
-            .map((d) => `<span class="flywheel-vault-pill">✓ ${esc(d)}</span>`)
+            .map((d) => `<span class="flywheel-vault-pill">· ${esc(d)}</span>`)
             .join('')}
         </div>
       </div>`
