@@ -34,7 +34,9 @@ export type LucideIconName =
   | 'quote'
   | 'listOrdered'
   | 'pencil'
-  | 'messageSquare';
+  | 'messageSquare'
+  | 'terminal'
+  | 'plug';
 
 const ICON_PATHS: Record<LucideIconName, string> = {
   panelLeft:
@@ -101,6 +103,10 @@ const ICON_PATHS: Record<LucideIconName, string> = {
     '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   messageSquare:
     '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  terminal:
+    '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  plug:
+    '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
 };
 
 /**

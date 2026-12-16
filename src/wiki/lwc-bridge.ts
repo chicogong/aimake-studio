@@ -451,6 +451,26 @@ export async function compileVaultGraph(
   };
 }
 
+async function resolveKnowledgeSubject(root: string, graph: WikiGraph, query: string): Promise<string> {
+  try {
+    return resolveVaultFocusQuery(graph, query);
+  } catch (err) {
+    if (!(err instanceof Error) || !err.message.startsWith('Focus page not found:')) throw err;
+    const phrase = query.trim().toLocaleLowerCase();
+    const matches: string[] = [];
+    // Only look inside indexed knowledge notes after title and path lookup have both missed.
+    for (const note of graph.nodes) {
+      if (!note.path.startsWith('wiki/') || /(?:^|\/)(?:index|archive-index|log)\.md$/i.test(note.path)) continue;
+      const markdown = await fs.readFile(path.join(root, note.path), 'utf8');
+      const body = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+      if (body.toLocaleLowerCase().includes(phrase)) matches.push(note.path);
+    }
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) throw new Error('Focus page is ambiguous: ' + query + ' matches ' + matches.join(', '));
+    throw err;
+  }
+}
+
 /**
  * Builds a 0–2 hop topology-bounded, SHA-256 cited Markdown context bundle via `@lwc/core`
  * for grounding `.deck.md` generation without scanning an entire vault.
@@ -462,7 +482,7 @@ export async function getVaultContextBundle(
 ): Promise<VaultContextBundleResult> {
   const absRoot = path.resolve(vaultDir);
   const graph = opts?.graph ?? (await buildGraph(absRoot, opts?.now ?? new Date()));
-  const resolvedFocus = resolveVaultFocusQuery(graph, focusQuery);
+  const resolvedFocus = await resolveKnowledgeSubject(absRoot, graph, focusQuery);
 
   const bundle = await buildKnowledgeContext(absRoot, graph, resolvedFocus, {
     depth: opts?.depth ?? 1,

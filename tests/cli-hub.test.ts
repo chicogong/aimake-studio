@@ -118,6 +118,8 @@ locale: "zh-CN"
       expect(parsed.templateCount).toBe(36);
       expect(typeof parsed.nodeVersion).toBe('string');
       expect(Array.isArray(parsed.detectedHosts)).toBe(true);
+      expect(parsed.browser.ready).toBe(parsed.checks.browser);
+      expect(parsed.allPassed).toBe(Object.values(parsed.checks).every(Boolean));
     });
 
     it('emits pristine JSON array on "aimake templates --json"', async () => {
@@ -166,6 +168,30 @@ locale: "zh-CN"
       }
     });
 
+    it('reopens a saved radar shortlist in its original order and creates the chosen draft offline', async () => {
+      const saved = path.join(tmpDir, 'shortlist.json');
+      const first = { id: 'first', title: 'First article', source: 'Test', url: 'https://example.com/a', publishedAt: new Date().toISOString() };
+      const chosen = { ...first, id: 'chosen', title: 'Second article', url: 'https://example.com/b', discussionUrl: 'https://example.com/t/2' };
+      await fs.writeFile(saved, JSON.stringify([{ ...first, publishedAt: '2000-01-01' }, chosen]));
+      const out = path.join(tmpDir, 'selected.deck.md');
+      const res = await runCli(['radar', '2', '--from', saved, '--template', 'xhs-warm-magazine', '--out', out, '--json']);
+      expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
+      expect(JSON.parse(res.stdout)).toMatchObject({ title: chosen.title, url: chosen.url, aspectRatio: '3:4' });
+      const markdown = await fs.readFile(out, 'utf8');
+      expect(markdown).toContain('cite: ' + chosen.discussionUrl);
+      expect(markdown).not.toContain(first.url);
+      const expired = await runCli(['radar', '1', '--from', saved, '--out', out, '--json']);
+      expect(expired.exitCode).toBe(EXIT_CODES.INVALID_ARGUMENTS);
+      expect(await fs.readFile(out, 'utf8')).toBe(markdown);
+    });
+
+    it('shows a matching pack in plain-text marketplace search even when no template matches', async () => {
+      const result = await runCli(['market', 'search', 'pack-solopreneur-cn']);
+      expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+      expect(result.stdout).toContain('pack-solopreneur-cn@1.0.0 [pack');
+      expect(result.stdout).not.toContain('No matching');
+    });
+
     it('emits pristine JSON on "aimake market list --json" and "aimake marketplace list --json"', async () => {
       const res = await runCli(['marketplace', 'list', '--json']);
       expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
@@ -179,9 +205,9 @@ locale: "zh-CN"
   });
 
   describe('Core Storyboard Creation & Rendering Pipeline with --json', () => {
-    it('creates a new deck via "aimake new [topic] --json"', async () => {
+    it('creates an offline metrics skeleton via "aimake new [topic] --json"', async () => {
       const outPath = path.join(tmpDir, 'created-new.deck.md');
-      const res = await runCli(['new', 'CLI-Hub Architecture', '-b', 'offline', '-t', 'xhs-swiss-grid', '-o', outPath, '--json']);
+      const res = await runCli(['new', '为本轮性能复盘插入指标骨架', '-b', 'offline', '-t', 'xhs-swiss-grid', '-o', outPath, '--json']);
       expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
 
       const parsed = JSON.parse(res.stdout);
@@ -191,6 +217,7 @@ locale: "zh-CN"
 
       const fileContent = await fs.readFile(outPath, 'utf8');
       expect(fileContent).toContain('xhs-swiss-grid');
+      expect(fileContent).toContain('```metric');
     }, 20000);
 
     it('compiles storyboard to WeChat HTML via "aimake render -f wechat --json"', async () => {

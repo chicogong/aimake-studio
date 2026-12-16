@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140" role="img" aria-labelledby="title desc">
+<title id="title">Focus mark</title>
+<desc id="desc">Registration corners with a central focus point.</desc>
+<path d="M65 57V36h27m56 0h27v21m0 26v21h-27m-56 0H65V83" fill="none" stroke="#203844" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M102 70h36m-18-18v36" fill="none" stroke="#91a8ac" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="120" cy="70" r="4" fill="#be422e"/>
+</svg>

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { parseFeedXml, rankRecentNews } from '../src/radar/radar-engine.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,6 +9,8 @@ import {
   saveSchedulerState,
   pollSubscription,
   runCatchUpPoll,
+  startFeedPolling,
+  addFeedSubscription,
   type FeedSchedulerState,
 } from '../src/radar/feed-scheduler.js';
 
@@ -53,7 +56,7 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
           category: 'ai-tech',
           title: 'Claude 3.7 & Antigravity 2.0 Integration',
           url: 'https://example.com/item-1',
-          publishedAt: '2026-11-27T00:00:00.000Z',
+          publishedAt: new Date(Date.now() - 86400_000).toISOString(),
           suggestedTemplate: 'apple-bento-launch',
           suggestedAspectRatio: '16:9',
         },
@@ -133,7 +136,7 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
           category: 'ai-tech',
           title: 'Preserved Historical Intelligence Item',
           url: 'https://example.com/cached-1',
-          publishedAt: '2026-11-26T12:00:00.000Z',
+          publishedAt: new Date(Date.now() - 86400_000).toISOString(),
         },
       ],
     };
@@ -149,6 +152,69 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
     expect(after.items[0].title).toBe('Preserved Historical Intelligence Item');
     expect(after.subscriptions[0].lastError).toBeDefined();
     expect(after.subscriptions[0].lastSuccessAt).toBe('2026-11-26T12:00:00.000Z');
+  });
+
+  it('filters the same publication window as radar and archives corrections without duplicating unchanged evidence', async () => {
+    let title = '原始标题';
+    const published = new Date(Date.now() - 60_000).toUTCString();
+    const server = http.createServer((_req, res) => {
+      res.end('<rss><channel>' + [ [title, 'news', published], ['无日期', 'empty', ''],
+        ['未来', 'future', new Date(Date.now() + 86400_000).toUTCString()],
+        ['归档', 'old', new Date(Date.now() - 40 * 86400_000).toUTCString()] ].map(([label, link, date]) =>
+        '<item><title>' + label + '</title><link>https://example.com/' + link + '</link><pubDate>' + date + '</pubDate></item>'
+      ).join('') + '</channel></rss>');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const url = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+      await saveSchedulerState(tmpDir, { version: '2.0.0', subscriptions: [{ id: 'edition', type: 'rss', url,
+        name: '研究周刊', intervalMinutes: 5, itemCount: 0 }], items: [] });
+      const poll = () => pollSubscription(tmpDir, 'edition');
+      expect(await poll()).toMatchObject({ success: true, newItemsCount: 1, updatedItemsCount: 0 });
+      title = '修订标题';
+      expect(await poll()).toMatchObject({ success: true, newItemsCount: 0, updatedItemsCount: 1 });
+      expect(await poll()).toMatchObject({ success: true, newItemsCount: 0, updatedItemsCount: 0 });
+      const { items } = await loadSchedulerState(tmpDir);
+      expect(items.map(item => item.title)).toEqual(['修订标题']);
+      const saved = await Promise.all(items[0].snapshots!.map(file => fs.readFile(path.join(tmpDir, file), 'utf8').then(JSON.parse)));
+      expect(saved.map(item => item.title)).toEqual(['原始标题', '修订标题']);
+
+      await addFeedSubscription(tmpDir, { id: 'mirror', type: 'rss', url, name: '第二订阅', intervalMinutes: 5, itemCount: 0 });
+      await pollSubscription(tmpDir, 'mirror');
+      title = '后续更正';
+      await pollSubscription(tmpDir, 'mirror');
+      title = '修订标题'; // The first subscription still serves its old entry.
+      await poll();
+      const merged = await loadSchedulerState(tmpDir);
+      expect(merged.items.map(item => item.title)).toEqual(['后续更正']);
+      expect(merged.subscriptions.map(sub => sub.itemCount)).toEqual([1, 1]);
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+
+  it('polls at the saved deadline, deduplicates overlapping checks and stops with the workspace', async () => {
+    let requests = 0;
+    const server = http.createServer((_req, res) => {
+      requests++;
+      res.end('<rss><channel><item><title>Observation</title><link>https://example.com/obs</link><pubDate>' +
+        new Date().toUTCString() + '</pubDate></item></channel></rss>');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const sub = { id: 'lab', name: 'Lab', type: 'rss' as const, url: 'http://127.0.0.1:' + (server.address() as { port: number }).port,
+      lastSuccessAt: new Date().toISOString(), nextCheckAt: new Date(Date.now() + 130).toISOString(), intervalMinutes: 0.002, itemCount: 0 };
+    await saveSchedulerState(tmpDir, { version: '2.0.0', subscriptions: [sub], items: [] });
+    const polling = startFeedPolling(tmpDir);
+    try {
+      polling.refresh();
+      polling.refresh();
+      await vi.waitFor(() => expect(requests).toBeGreaterThanOrEqual(2), { timeout: 3500, interval: 20 });
+      await polling.stop();
+      const before = requests;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      expect(requests).toBe(before);
+    } finally {
+      await polling.stop();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 
   it('Issue #81: equal subscription IDs in different workspaces poll independently', async () => {
@@ -196,6 +262,7 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
     <item>
       <title>Article A: Autonomous Multi-Agent Swarms</title>
       <link>https://example.com/article-a</link>
+      <pubDate>${new Date().toUTCString()}</pubDate>
       <description>Summary of Article A</description>
     </item>
   </channel>
@@ -208,6 +275,7 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
     <item>
       <title>Article B: Local-First Publishing Flywheel</title>
       <link>https://example.com/article-b</link>
+      <pubDate>${new Date().toUTCString()}</pubDate>
       <description>Summary of Article B</description>
     </item>
   </channel>
@@ -294,4 +362,34 @@ describe('T-21 / Issue #59: Persistent Feed Scheduler & Catch-Up Poller', () => 
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+});
+
+it('keeps real publication dates and ranks recent Chinese stories first', () => {
+  const now = Date.parse('2026-11-30T09:00:00Z');
+  const stories = parseFeedXml(`
+    <item><title>New phone</title><link>https://www.example.com/en</link><pubDate>2026-11-30T08:00:00Z</pubDate></item>
+    <item><title>中文科技新闻</title><link>https://www.example.com/zh</link><pubDate>2026-11-29T08:00:00Z</pubDate></item>
+    <item><title>无日期</title><link>https://www.example.com/missing</link></item>
+    <item><title>上个月的文章</title><link>https://www.example.com/old</link><pubDate>2026-10-01T08:00:00Z</pubDate></item>
+  `, 'Test feed');
+  expect(stories[2]?.publishedAt).toBe('');
+  expect(rankRecentNews(stories, 'zh-CN', now).map((story) => story.title)).toEqual(['中文科技新闻', 'New phone']);
+  expect(rankRecentNews(stories, 'all', now).map((story) => story.title)).toEqual(['New phone', '中文科技新闻']);
+});
+
+
+it('uses thirty UTC calendar dates and excludes future instants before limiting the list', () => {
+  const now = Date.parse('2026-11-30T11:37:00Z');
+  const dated = (publishedAt: string) => ({ title: publishedAt, id: publishedAt, source: 'RSS',
+    url: 'https://example.com/' + encodeURIComponent(publishedAt), publishedAt });
+  const dates = ['2026-11-30T11:37:00Z', '2026-11-01T00:00:00Z', '2026-10-31T23:59:59Z', '2026-11-30T11:37:01Z', ''];
+  expect(rankRecentNews(dates.map(dated), 'all', now).map(item => item.publishedAt)).toEqual(dates.slice(0, 2));
+});
+
+it('uses Atom article links and keeps an update-only timestamp out of the published shortlist', () => {
+  const feed = parseFeedXml(`<feed><entry><title>Updated copy</title>
+    <link rel="self" href="https://example.org/api/1"/><link rel="alternate" href="https://example.org/read"/>
+    <updated>2026-11-30T00:00:00Z</updated></entry></feed>`);
+  expect(feed[0]).toMatchObject({ url: 'https://example.org/read', publishedAt: '' });
+  expect(rankRecentNews(feed, 'all', Date.parse('2026-11-30T10:00:00Z'))).toEqual([]);
 });

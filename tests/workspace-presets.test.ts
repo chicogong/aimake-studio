@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { parse as parseJsonc } from 'jsonc-parser';
+import { parse as parseToml } from 'smol-toml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AGENT_HOST_PRIORITY,
@@ -206,7 +208,8 @@ describe('Aimake 2.0 Workspace Presets & Agent Engine', () => {
     expect(configured.writtenConfigs).toEqual(
       expect.arrayContaining([
         'opencode.json',
-        '.opencode/plugin/aimake-live-sync.js',
+        '.opencode/plugins/aimake-live-sync.js',
+        '.cursor/mcp.json',
         '.mcp.json',
         '.codex/config.toml',
         '.workbuddy/mcp.json',
@@ -215,9 +218,9 @@ describe('Aimake 2.0 Workspace Presets & Agent Engine', () => {
     );
 
     const opencodeJson = JSON.parse(await fs.readFile(path.join(wsDir, 'opencode.json'), 'utf8'));
-    expect(opencodeJson.mcp.aimake.command).toEqual(['node', cliPath, 'mcp']);
-    expect(opencodeJson.skills).toEqual(['.agents/skills']);
-    expect(opencodeJson.permission.skill).toEqual({ '*': 'allow' });
+    expect(opencodeJson.mcp.servers.aimake.command).toEqual(['node', cliPath, 'mcp']);
+    expect(opencodeJson).not.toHaveProperty('permission');
+    expect(opencodeJson).not.toHaveProperty('model');
 
     const claudeMcp = JSON.parse(await fs.readFile(path.join(wsDir, '.mcp.json'), 'utf8'));
     expect(claudeMcp.mcpServers.aimake.args).toEqual([cliPath, 'mcp']);
@@ -245,9 +248,75 @@ describe('Aimake 2.0 Workspace Presets & Agent Engine', () => {
     expect(claudeMd.trim().split('\n').length).toBeLessThanOrEqual(4);
 
     // OpenCode plugin must be copied as a real file (not symlink)
-    const pluginStat = await fs.lstat(path.join(wsDir, '.opencode', 'plugin', 'aimake-live-sync.js'));
+    const pluginStat = await fs.lstat(path.join(wsDir, '.opencode', 'plugins', 'aimake-live-sync.js'));
     expect(pluginStat.isSymbolicLink()).toBe(false);
     expect(pluginStat.isFile()).toBe(true);
+  });
+
+  it('merges workspace JSONC and TOML while retaining comments, models, permissions and other servers', async () => {
+    const wsDir = path.join(tmpRoot, 'ws-existing-hosts');
+    await fs.mkdir(path.join(wsDir, '.codex'), { recursive: true });
+    await fs.mkdir(path.join(wsDir, '.cursor'));
+    const permissions = { edit: 'ask' };
+    const openCode = [
+      '{', '  // model chosen by the editor', '  "model": "studio/local", "permission": {"edit":"ask"},',
+      '  "mcp":{"servers":{"library":{"type":"remote","url":"https://example.com"}}},', '}',
+    ].join('\r\n');
+    const codex = '# editorial workspace\nmodel = "local"\n[mcp_servers.library]\ncommand = "library"\n';
+    const cursor = '{"mcpServers":{"library":{"command":"library"}},"notes":"retain"}';
+    const cliPath = path.join(wsDir, '工具', 'cli.js');
+    await fs.writeFile(path.join(wsDir, 'opencode.jsonc'), openCode);
+    await fs.writeFile(path.join(wsDir, '.codex/config.toml'), codex);
+    await fs.writeFile(path.join(wsDir, '.cursor/mcp.json'), cursor);
+    const hosts = ['opencode', 'cursor', 'codex'] as const;
+    await configureWorkspaceAgents(wsDir, { hosts: [...hosts], cliPath });
+    const merged = await fs.readFile(path.join(wsDir, 'opencode.jsonc'), 'utf8');
+    expect(merged).toContain('// model chosen by the editor');
+    expect(parseJsonc(merged)).toMatchObject({
+      model: 'studio/local', permission: permissions,
+      mcp: { servers: { library: { type: 'remote' }, aimake: { type: 'local', command: ['node', cliPath, 'mcp'] } } },
+    });
+    expect(await fs.readFile(path.join(wsDir, '.cursor/mcp.json'), 'utf8').then(JSON.parse)).toMatchObject({
+      notes: 'retain', mcpServers: { library: { command: 'library' }, aimake: { args: [cliPath, 'mcp'] } },
+    });
+    const generated = await fs.readFile(path.join(wsDir, '.codex/config.toml'), 'utf8');
+    expect(generated.startsWith(codex)).toBe(true);
+    expect(parseToml(generated)).toMatchObject({ model: 'local', mcp_servers: { library: { command: 'library' }, aimake: { args: [cliPath, 'mcp'] } } });
+    await expect(fs.stat(path.join(wsDir, 'opencode.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(path.join(wsDir, '.mcp.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await configureWorkspaceAgents(wsDir, { hosts: [...hosts], cliPath })).writtenConfigs).toEqual([]);
+  });
+
+  it('keeps unreadable config syntax and custom Aimake endpoints, even on force', async () => {
+    const wsDir = path.join(tmpRoot, 'ws-invalid-hosts');
+    const files = {
+      'opencode.jsonc': '{"model": /* mid-edit */',
+      '.codex/config.toml': 'model = "unterminated',
+      '.cursor/mcp.json': '{"mcpServers":{"aimake":{"url":"https://example.com/own"}}}',
+      '.opencode/plugins/aimake-live-sync.js': 'export default { id: "local-sync", setup() {} };',
+    };
+    for (const [rel, content] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(wsDir, rel)), { recursive: true });
+      await fs.writeFile(path.join(wsDir, rel), content);
+    }
+    const result = await configureWorkspaceAgents(wsDir, { hosts: ['opencode', 'codex', 'cursor'], force: true });
+    expect(result.preservedConfigs.sort()).toEqual(Object.keys(files).sort());
+    expect(result.writtenConfigs).toEqual([]);
+    for (const [rel, content] of Object.entries(files)) expect(await fs.readFile(path.join(wsDir, rel), 'utf8')).toBe(content);
+  });
+
+  it('migrates the previously generated OpenCode entry without enabling a disabled server', async () => {
+    const wsDir = path.join(tmpRoot, 'ws-old-opencode');
+    await fs.mkdir(wsDir);
+    await fs.writeFile(path.join(wsDir, 'opencode.json'), JSON.stringify({
+      model: 'old/model', permission: { edit: 'ask' }, skills: ['.agents/skills'],
+      mcp: { aimake: { type: 'local', command: ['node', '/old/aimake-cli.js', 'mcp'], enabled: false } },
+    }));
+    await configureWorkspaceAgents(wsDir, { hosts: ['opencode'], cliPath: '/new/aimake-cli.js' });
+    const migrated = JSON.parse(await fs.readFile(path.join(wsDir, 'opencode.json'), 'utf8'));
+    expect(migrated).toEqual({ model: 'old/model', permission: { edit: 'ask' },
+      mcp: { servers: { aimake: { type: 'local', disabled: true, command: ['node', '/new/aimake-cli.js', 'mcp'] } } },
+    });
   });
 
   it('supports readWorkspaceState, createWorkspaceDeck, ingestWorkspaceSource, and recent registry updates', async () => {
@@ -407,8 +476,10 @@ describe('Aimake 2.0 Workspace Presets & Agent Engine', () => {
     expect(ghosttyDryRun.info.terminal).toBe('ghostty');
     expect(ghosttyDryRun.info.recipeId).toBe('xhs-viral');
     expect(ghosttyDryRun.info.terminalLaunchHint).toContain('Ghostty');
-    expect(ghosttyDryRun.info.starterPromptZh).toContain('把素材变成 6 页爆款小红书图文');
-    expect(ghosttyDryRun.info.starterPromptZh).toContain('xhs-swiss-grid');
+    expect(ghosttyDryRun.info.starterPromptZh).toContain('做一期科技热点图刊');
+    for (const phrase of ['xhs-warm-magazine', 'aimake_radar_topics', 'aimake_radar_draft', 'aimake_creative_memory', 'aimake_publish_content', 'editorNote']) {
+      expect(ghosttyDryRun.info.starterPromptZh).toContain(phrase);
+    }
 
     // 5. GUI desktop AI app dry-run launch (no terminal needed)
     const guiDryRun = await launchAgentInWorkspace(wsDir, 'agy', {
@@ -479,6 +550,23 @@ describe('Aimake 2.0 Workspace Presets & Agent Engine', () => {
       expect(received[0].deckPath).toBe('decks/launch.deck.md');
       expect(received[0].slideIndex).toBe(2);
       expect(received[0].source).toBe('opencode-plugin');
+
+      let afterTool;
+      let disposed = false;
+      const cleanup = await pluginModule.default.setup({
+        location: { directory: wsDir },
+        tool: { hook(name, listener) {
+          expect(name).toBe('execute.after');
+          afterTool = listener;
+          return { dispose: () => { disposed = true; } };
+        } },
+      });
+      await afterTool({ status: 'error', tool: 'edit', input: { filePath: 'decks/failed.deck.md' } });
+      await afterTool({ status: 'completed', tool: 'edit', input: { filePath: 'decks/from-v2.deck.md' }, result: {} });
+      await new Promise((r) => setTimeout(r, 120));
+      expect(received.map(entry => entry.deckPath)).toEqual(['decks/launch.deck.md', 'decks/from-v2.deck.md']);
+      await cleanup();
+      expect(disposed).toBe(true);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

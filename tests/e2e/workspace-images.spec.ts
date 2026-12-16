@@ -1,0 +1,99 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { expect, test } from '@playwright/test';
+import { createWorkspaceDeck, initWorkspace } from '../../src/workspace/index.js';
+import { populateJournalStarter, JOURNAL_COVER_DECK } from '../../src/workspace/journal-starter.js';
+import { startStudioServer } from '../../src/studio/studio-server.js';
+
+test('previews credited local assets and applies a selected photo to the chosen manuscript only', async ({ page }) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-image-library-'));
+  const registryPath = path.join(root, '.aimake', 'test-recent.json');
+  await initWorkspace(root, { registryPath, seedStarterDeck: false });
+  await populateJournalStarter(root);
+  const sourcePhoto = path.join(root, 'decks/cygnus/assets/launch.jpg');
+  const original = await fs.readFile(sourcePhoto);
+  const nasaDeck = path.join(root, JOURNAL_COVER_DECK);
+  const nasaSource = await fs.readFile(nasaDeck, 'utf8');
+  const genieDeck = path.join(root, 'decks/genie/xiaohongshu.deck.md');
+  const genieSource = await fs.readFile(genieDeck, 'utf8');
+  const draft = await createWorkspaceDeck(root, { title: '自己的轨道观察', markdown:
+    '---\ntitle: 自己的轨道观察\ntemplate: xhs-swiss-grid\naspect: "3:4"\n---\n\n# 今夜的轨道\n\n---\n\n# 第二页\n\n请保留这段正文。\n' });
+  for (const dir of ['一组', '二组']) {
+    const local = path.join(root, 'sources', dir);
+    await fs.mkdir(local, { recursive: true });
+    const photo = dir === '一组' ? sourcePhoto : path.join(root, 'decks/cygnus/assets/ohalo.jpg');
+    await fs.copyFile(photo, path.join(local, '现场.jpg'));
+  }
+  const studio = await startStudioServer({ workspaceDir: root, deckPath: draft.deckPath, registryPath });
+  const images = page.locator('#polish-panel-images');
+  const rows = page.locator('#source-list');
+  const select = images.locator('#workspace-image-picker');
+  try {
+    await page.goto(studio.url);
+    await expect(rows.locator('[data-workspace-image]')).toHaveCount(5);
+    await expect(rows.locator('[data-source-rel="sources/genie-4.md"]')).toContainText('Genie 4 发布公告与模型卡');
+    await expect(rows.locator('[data-source-rel$=".jpg"]')).toHaveCount(0);
+    await page.locator('#btn-next-slide').click();
+    await rows.locator('[data-workspace-image="decks/genie/assets/weather-shift.jpg"]').click();
+    await expect(images).toContainText('AI 概念图 · Aimake 样稿作者 · ImageGen');
+    await images.getByRole('button', { name: '阅读制作与来源记录' }).click();
+    await expect(page.locator('#source-reader-content')).toContainText('制作提示词');
+
+    await rows.locator('[data-workspace-image="decks/cygnus/assets/launch.jpg"]').click();
+    await expect(images).toContainText('任务实拍 · NASA');
+    await expect(images.getByRole('link', { name: '查看原始图片' })).toHaveAttribute('href', /nasa.gov.*jpg/);
+    await expect(select.locator('option')).toHaveCount(5);
+    await expect(images.getByRole('img')).toHaveJSProperty('complete', true);
+    expect(await images.getByRole('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await images.getByRole('button', { name: '用于第 2 页' }).click();
+    const frame = page.frameLocator('#preview-frame');
+    await expect(frame.locator('.aimake-active-focus img').first()).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+    const changed = await fs.readFile(draft.deckPath, 'utf8');
+    expect(changed).toMatch(/# 第二页[\s\S]*请保留这段正文。[\s\S]*!\[天鹅座 XL 发射 · 任务实拍 · NASA\]/);
+    expect(changed.split('# 第二页')[0]).not.toContain('![');
+    expect(await fs.readFile(path.resolve(path.dirname(draft.deckPath), changed.match(/!\[[^\]]+\]\(([^)]+)\)/)![1]))).toEqual(original);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#btn-toggle-sidebar').click();
+    await rows.locator('[data-workspace-image="decks/genie/assets/weather-shift.jpg"]').click();
+    await expect(images.getByRole('img')).toBeInViewport();
+    await expect(select.locator('option')).toHaveCount(5);
+    await images.getByRole('button', { name: '用于封面' }).click();
+    await expect(frame.locator('.aimake-active-focus img').first()).toHaveAttribute('alt', /AI 概念图/);
+    expect(await fs.readFile(draft.deckPath, 'utf8')).toContain('任务实拍 · NASA');
+    expect(await fs.readFile(nasaDeck, 'utf8')).toBe(nasaSource);
+    expect(await fs.readFile(genieDeck, 'utf8')).toBe(genieSource);
+    expect(await fs.readFile(sourcePhoto)).toEqual(original);
+
+    const clean = await fs.readFile(draft.deckPath, 'utf8');
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+e' : 'Control+e');
+    const editor = page.getByRole('textbox', { name: 'Markdown 源码' });
+    await editor.fill(clean + '\n另一段尚未确认的修改。');
+    await rows.locator('[data-workspace-image="sources/二组/现场.jpg"]').click();
+    await expect(images).toContainText('Ohalo III 种植装置');
+    await images.getByRole('button', { name: '用于封面' }).click();
+    await expect(editor).toBeVisible();
+    await expect(editor).toHaveValue(/Ohalo III 种植装置[\s\S]*另一段尚未确认的修改/);
+    expect(await fs.readFile(draft.deckPath, 'utf8')).toBe(clean);
+    const stale = new URLSearchParams({ workspace: root, deck: JOURNAL_COVER_DECK, asset: 'decks/cygnus/assets/launch.jpg' });
+    expect((await page.request.post(studio.url + '/api/deck/cover-image?' + stale, { data: { slide: 0, markdown: nasaSource } })).status()).toBe(409);
+
+  } finally { await studio.close(); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('a workspace without pictures explains where local images belong', async ({ page }) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-empty-images-'));
+  const registryPath = path.join(root, '.aimake', 'test-recent.json');
+  const ws = await initWorkspace(root, { registryPath });
+  const studio = await startStudioServer({ workspaceDir: root, deckPath: ws.decks[0].absolutePath, registryPath });
+  try {
+    await page.goto(studio.url);
+    await page.locator('[data-loop-step="intake"].nav-group-link').click();
+    await page.locator('[data-polish-tab="images"]').click();
+    await expect(page.locator('#workspace-images-empty')).toContainText('assets 或 sources');
+    await expect(page.locator('#workspace-image-detail')).toBeHidden();
+    await expect(page.locator('#workspace-image-picker')).toBeDisabled();
+  } finally { await studio.close(); await fs.rm(root, { recursive: true, force: true }); }
+});

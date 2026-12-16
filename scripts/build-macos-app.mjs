@@ -2,26 +2,69 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
+import { bundleMacNode } from './bundle-macos-node.mjs';
+import { ensureSparkle } from './sparkle-tools.mjs';
+import { copyPlaywrightRuntime } from './copy-playwright-runtime.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import zlib from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
-function parseCliArgs(argv) {
-  let outDir = path.join(repoRoot, 'dist-desktop');
-  let asJson = false;
-  for (let i = 2; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--out' && argv[i + 1]) {
-      outDir = path.resolve(argv[i + 1]);
-      i += 1;
-    } else if (arg === '--json') {
-      asJson = true;
+// Resolve a specific, usable Developer ID identity to its fingerprint before creating any output.
+export function releaseSigningIdentity() {
+  const requested = process.env.AIMAKE_MACOS_DEVELOPER_ID?.trim();
+  if (!requested) throw new Error('Release signing requires AIMAKE_MACOS_DEVELOPER_ID (Developer ID Application certificate and private key).');
+  const keychain = process.env.AIMAKE_MACOS_KEYCHAIN;
+  const identities = execFileSync('/usr/bin/security', ['find-identity', '-v', '-p', 'codesigning', ...(keychain ? [keychain] : [])], { encoding: 'utf8' });
+  const matches = [...identities.matchAll(/^\s*\d+\) ([A-F0-9]{40}) "(Developer ID Application: [^"]+)"$/gmi)]
+    .filter(([, hash, name]) => hash === requested.toUpperCase() || name === requested);
+  if (matches.length !== 1) throw new Error('A unique valid Developer ID Application identity with its private key is required. Use its full name or SHA-1 fingerprint.');
+  return { hash: matches[0][1], keychain };
+}
+
+export function signMacArtifact(file, identity, options = []) {
+  const signer = identity ? ['--sign', identity.hash, '--timestamp', ...(identity.keychain ? ['--keychain', identity.keychain] : [])] : ['--sign', '-'];
+  execFileSync('/usr/bin/codesign', ['--force', ...signer, ...options, file], { stdio: 'inherit' });
+}
+
+async function signApplication(app, node, identity) {
+  // Sign the V8 runtime inside-out, limiting JIT access to the Node sidecar.
+  // The official Node archive also carries debugging entitlements which are unnecessary in a distributed app.
+  if (node) {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-sign-'));
+    try {
+      const entitlements = path.join(tmp, 'node.plist');
+      await fs.writeFile(entitlements, '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>');
+      signMacArtifact(node, identity, ['--options', 'runtime', '--identifier', 'cc.aimake.runtime.node', '--entitlements', entitlements]);
+      execFileSync('/usr/bin/codesign', ['--verify', '--strict', node]);
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
     }
   }
-  return { outDir, asJson };
+  signMacArtifact(app, identity, identity ? ['--options', 'runtime'] : []);
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
+}
+
+async function embedSparkle(contentsDir, identity) {
+  const sdk = await ensureSparkle();
+  const frameworks = path.join(contentsDir, 'Frameworks');
+  const framework = path.join(frameworks, 'Sparkle.framework');
+  await fs.mkdir(frameworks, { recursive: true });
+  execFileSync('/usr/bin/ditto', [path.join(sdk, 'Sparkle.framework'), framework]);
+  await fs.copyFile(path.join(sdk, 'LICENSE'), path.join(contentsDir, 'Resources', 'Sparkle-LICENSE.txt'));
+  if (identity) {
+    // Outside Xcode's archive/export step, sign the nested helpers before their enclosing framework.
+    const helpers = path.join(framework, 'Versions', 'B');
+    signMacArtifact(path.join(helpers, 'XPCServices', 'Installer.xpc'), identity, ['--options', 'runtime']);
+    signMacArtifact(path.join(helpers, 'XPCServices', 'Downloader.xpc'), identity, ['--options', 'runtime', '--preserve-metadata=entitlements']);
+    signMacArtifact(path.join(helpers, 'Autoupdate'), identity, ['--options', 'runtime']);
+    signMacArtifact(path.join(helpers, 'Updater.app'), identity, ['--options', 'runtime']);
+    signMacArtifact(framework, identity, ['--options', 'runtime']);
+  }
+  return sdk;
 }
 
 // IEEE 802.3 CRC32 for PNG chunk generation
@@ -353,7 +396,7 @@ async function generateAppIconIcns(targetIcnsPath) {
   }
 }
 
-function buildInfoPlistXml(version = '1.0.0') {
+function buildInfoPlistXml(version, appName, bundleId, development, updateKey) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -361,29 +404,41 @@ function buildInfoPlistXml(version = '1.0.0') {
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>Aimake</string>
+  <string>${appName}</string>
   <key>CFBundleExecutable</key>
   <string>Aimake</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>cc.aimake.desktop</string>
+  <string>${bundleId}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Aimake</string>
+  <string>${appName}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
   <string>${version}</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>${version}</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+${development ? '' : `  <key>SUFeedURL</key>
+  <string>https://github.com/chicogong/aimake-studio/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key>
+  <string>${updateKey}</string>
+  <key>SURequireSignedFeed</key>
+  <true/>
+  <key>SUVerifyUpdateBeforeExtraction</key>
+  <true/>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUAutomaticallyUpdate</key>
+  <true/>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
@@ -396,7 +451,7 @@ function buildInfoPlistXml(version = '1.0.0') {
         <string>aimake</string>
       </array>
     </dict>
-  </array>
+  </array>`}
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key>
@@ -429,7 +484,15 @@ async function main() {
     throw new Error(`Aimake.app native build requires macOS (current platform: ${process.platform})`);
   }
 
-  const { outDir, asJson } = parseCliArgs(process.argv);
+  const { values } = parseArgs({ options: {
+    out: { type: 'string' }, json: { type: 'boolean' }, dev: { type: 'boolean' },
+    'bundle-node': { type: 'boolean' }, release: { type: 'boolean' },
+  } });
+  const outDir = path.resolve(values.out ?? path.join(repoRoot, 'dist-desktop'));
+  const asJson = values.json;
+  const development = Boolean(values.dev);
+  const identity = values.release ? releaseSigningIdentity() : null;
+  const bundleNode = values['bundle-node'] || Boolean(identity);
   const pkgJsonPath = path.join(repoRoot, 'package.json');
   const pkg = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8'));
   const appVersion = String(pkg.version || '1.0.0');
@@ -437,7 +500,9 @@ async function main() {
   const swiftSourcePath = path.join(repoRoot, 'desktop', 'macos', 'AimakeApp.swift');
   await fs.access(swiftSourcePath);
 
-  const appBundlePath = path.join(outDir, 'Aimake.app');
+  const appName = development ? 'Aimake Dev' : 'Aimake';
+  const bundleId = development ? 'cc.aimake.desktop.dev' : 'cc.aimake.desktop';
+  const appBundlePath = path.join(outDir, appName + '.app');
   const contentsDir = path.join(appBundlePath, 'Contents');
   const macosDir = path.join(contentsDir, 'MacOS');
   const resourcesDir = path.join(contentsDir, 'Resources');
@@ -470,39 +535,48 @@ async function main() {
 
   // 1c. Bundle standalone assets into Contents/Resources for zero-dependency portability
   await fs.cp(path.join(repoRoot, 'dist'), path.join(resourcesDir, 'dist'), { recursive: true });
-  await fs.cp(path.join(repoRoot, 'templates'), path.join(resourcesDir, 'templates'), { recursive: true });
-  await fs.cp(path.join(repoRoot, 'skills'), path.join(resourcesDir, 'skills'), { recursive: true });
-  await fs.cp(path.join(repoRoot, 'assets'), path.join(resourcesDir, 'assets'), { recursive: true });
+
+  // The Finder-launched CLI resolves packages from the bundle. Reuse an installed
+  // browser via Playwright without relying on a global npm install.
+  await copyPlaywrightRuntime(resourcesDir);
+  if (bundleNode) await bundleMacNode(contentsDir);
+  for (const directory of ['templates', 'skills', 'assets', 'integrations']) {
+    await fs.cp(path.join(repoRoot, directory), path.join(resourcesDir, directory), { recursive: true });
+  }
   await fs.cp(path.join(repoRoot, 'examples'), path.join(resourcesDir, 'examples'), {
     recursive: true,
     filter: (src) => !src.includes('.aimake'),
   });
-  await fs.copyFile(path.join(repoRoot, 'package.json'), path.join(resourcesDir, 'package.json'));
+  for (const file of ['package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+    await fs.copyFile(path.join(repoRoot, file), path.join(resourcesDir, file));
+  }
+
+  const updateKey = development ? '' : (await fs.readFile(path.join(repoRoot, 'desktop/macos/sparkle-public-key.txt'), 'utf8')).trim();
+  if (!development && (!/^[A-Za-z0-9+/]{43}=$/.test(updateKey) || Buffer.from(updateKey, 'base64').length !== 32)) {
+    throw new Error('Expected a 32-byte Sparkle Ed25519 public key.');
+  }
+  const channelArgs = development
+    ? ['-D', 'AIMAKE_DEV', path.join(repoRoot, 'desktop/macos/DevUpdates.swift')]
+    : ['-F', await embedSparkle(contentsDir, identity), '-framework', 'Sparkle', '-Xlinker', '-rpath', '-Xlinker', '@executable_path/../Frameworks'];
 
   // 2. Write & lint Contents/Info.plist
-  await fs.writeFile(infoPlistPath, buildInfoPlistXml(appVersion), 'utf8');
+  await fs.writeFile(infoPlistPath, buildInfoPlistXml(appVersion, appName, bundleId, development, updateKey), 'utf8');
   execFileSync('/usr/bin/plutil', ['-lint', infoPlistPath], { stdio: 'pipe' });
 
   // 3. Compile Swift 6 AppKit + WebKit shell binary
   execFileSync(
     '/usr/bin/swiftc',
-    ['-O', '-framework', 'AppKit', '-framework', 'WebKit', swiftSourcePath, '-o', executablePath],
+    ['-O', '-parse-as-library', ...channelArgs, '-target', (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macos14.0', '-framework', 'AppKit', '-framework', 'WebKit', swiftSourcePath, '-o', executablePath],
     { stdio: 'inherit' }
   );
   await fs.chmod(executablePath, 0o755);
   const binaryStat = await fs.stat(executablePath);
 
-  // 4. Ad-hoc sign and strictly verify Aimake.app bundle
-  execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', appBundlePath], {
-    stdio: 'pipe',
-  });
-  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', appBundlePath], {
-    stdio: 'pipe',
-  });
+  await signApplication(appBundlePath, bundleNode ? path.join(macosDir, 'node') : null, identity);
 
   const result = {
     ok: true,
-    bundleId: 'cc.aimake.desktop',
+    bundleId,
     version: appVersion,
     appBundlePath: path.relative(repoRoot, appBundlePath) || appBundlePath,
     executablePath: path.relative(repoRoot, executablePath) || executablePath,
@@ -510,6 +584,8 @@ async function main() {
     iconBytes: iconStat.size,
     iconSource,
     codesignVerified: true,
+    signing: identity ? 'developer-id' : 'ad-hoc-preview',
+    notarized: false,
   };
 
   if (asJson) {
@@ -522,13 +598,15 @@ async function main() {
         `  Binary   : ${result.executablePath} (${(result.binaryBytes / 1024).toFixed(1)} KB)`,
         `  Icon     : Contents/Resources/AppIcon.icns (${(result.iconBytes / 1024).toFixed(1)} KB, source: ${result.iconSource})`,
         `  Plist    : plutil -lint OK`,
-        `  Codesign : ad-hoc signed & verified (--deep --strict)`,
+        identity ? '  Developer ID signed; use the DMG release builder for notarization.' : '  Ad-hoc signed local preview; Apple notarization has not been performed.',
       ].join('\n') + '\n'
     );
   }
 }
 
-main().catch((err) => {
-  process.stderr.write(`Build failed: ${err instanceof Error ? err.message : String(err)}\n`);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    process.stderr.write(`Build failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exitCode = 1;
+  });
+}

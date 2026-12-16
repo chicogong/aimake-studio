@@ -12,7 +12,8 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-chat-e2e-'));
   const deckPath = path.join(tmpDir, 'deck.md');
   const srcExample = path.resolve(process.cwd(), 'examples/zh-creator-flywheel.deck.md');
-  await fs.copyFile(srcExample, deckPath);
+  const original = await fs.readFile(srcExample, 'utf8');
+  await fs.writeFile(deckPath, original, 'utf8');
 
   // Spin up an isolated local mock OpenAI-compatible server for true end-to-end verification
   const receivedPrompts: string[] = [];
@@ -21,8 +22,7 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(Buffer.from(c));
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const lastMsg = payload.messages?.[payload.messages.length - 1]?.content || '';
-      receivedPrompts.push(lastMsg);
+      receivedPrompts.push(payload.messages.map((message: { content: string }) => message.content).join('\n'));
 
       const reply = [
         'SUMMARY: 重构当前页为实测性能指标对比',
@@ -59,8 +59,13 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
   });
 
   try {
+    const note = '本栏目保留刊尾出处，标题只用一个动词。';
+    const saved = await page.request.post(studio.url + '/api/media/compound', { data: { editorNote: note } });
+    expect(saved.ok()).toBe(true);
+    const { record } = await saved.json();
     await page.goto(studio.url);
     await expect(page.locator('#workspace-name-label')).toBeVisible();
+    await expect(page.locator('#chat-memory option')).toHaveCount(2);
 
     // 1. Verify Stage Auto-Fit scales 3:4 card smoothly inside viewport without clipping header/footer
     const frameBox = await page.locator('#preview-frame').boundingBox();
@@ -71,10 +76,11 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
     // 2. Open In-Studio AI Chat Drawer and Model Settings
     await page.locator('#btn-toggle-chat').click();
     await expect(page.locator('#chat-panel')).not.toHaveClass(/collapsed/);
-    await expect(page.locator('#chat-active-slide-badge')).toContainText('当前页 01');
+    await expect(page.locator('#chat-active-slide-badge')).toContainText('01/03');
 
     await page.locator('#btn-chat-settings').click();
-    await expect(page.locator('#chat-settings-box')).toHaveClass(/open/);
+    await expect(page.locator('#chat-settings-box')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
     await page.locator('#cfg-ai-baseurl').fill(mockBaseUrl);
     await page.locator('#cfg-ai-model').fill('deepseek-chat');
     await page.locator('#cfg-ai-apikey').fill('mock-e2e-token-123');
@@ -95,10 +101,15 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
 
     await expect(page.locator('.chat-diff-card')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.chat-diff-lines')).toBeVisible();
-    await expect(page.locator('.chat-rollback-btn')).toBeVisible();
+    await expect(page.locator('.chat-rollback-btn')).toBeHidden();
+    await expect(page.getByText('待确认', { exact: true })).toBeVisible();
+    expect(await fs.readFile(deckPath, 'utf8')).toBe(original);
     expect(receivedPrompts.length).toBe(1);
     expect(receivedPrompts[0]).toContain('把当前页改成实测性能指标对比');
+    expect(receivedPrompts[0]).not.toContain(note);
 
+    await page.getByRole('button', { name: '应用改稿', exact: true }).click();
+    await expect(page.locator('.chat-rollback-btn')).toBeVisible();
     const savedAfterAi = await fs.readFile(deckPath, 'utf8');
     expect(savedAfterAi).toContain('纯本地工作台真实效能实测');
     expect(savedAfterAi).toContain('120ms');
@@ -107,12 +118,13 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
     await page.locator('.chat-rollback-btn').click();
     await expect(page.locator('#toast')).toContainText('已成功回滚变更', { timeout: 10_000 });
     const restoredMd = await fs.readFile(deckPath, 'utf8');
-    expect(restoredMd).not.toContain('纯本地工作台真实效能实测');
+    expect(restoredMd).toBe(original);
 
     // 5. Test Offline Quick Tools: add_slide + Aspect Ratio Switcher
     await page.locator('#chat-mode-selector').selectOption('offline');
     await page.locator('#chat-input').fill('加一页关于具身智能大模型');
     await page.locator('#btn-chat-send').click();
+    await page.getByRole('button', { name: '应用改稿', exact: true }).click();
     await expect(page.locator('#chat-active-slide-badge')).toContainText('02/04', { timeout: 10_000 });
 
     await page.locator('#btn-dock-aspect').click();
@@ -122,6 +134,11 @@ test('Aimake Studio: Real AI API Chat Config, Live Diff/Rollback, Non-Overlappin
 
     await page.locator('#btn-next-slide').click();
     await expect(page.locator('#chat-active-slide-badge')).toContainText('03/04');
+    await page.locator('#chat-mode-selector').selectOption('api');
+    await page.locator('#chat-memory').selectOption(record);
+    await page.locator('#chat-input').fill('请参考上一期的编辑决定，重写这一页的标题。');
+    await page.locator('#btn-chat-send').click();
+    await expect.poll(() => receivedPrompts.at(-1)).toContain(note);
   } finally {
     await studio.close();
     await new Promise<void>((resolve) => mockLlmServer.close(() => resolve()));
@@ -142,7 +159,7 @@ test('Aimake Web Playground: Single-Row Header, Clean Metric Rendering & Paginat
     const { execSync } = await import('node:child_process');
     execSync('pnpm site:build', { stdio: 'inherit' });
   }
-  await page.goto(`file://${playgroundFile}`);
+  await page.goto(`file://${playgroundFile}?sample=agent`);
 
   // 1. Verify Topbar buttons never wrap into two lines (single-row height check)
   await expect(page.locator('.pg-brand strong')).toContainText('Aimake 爱创工坊');

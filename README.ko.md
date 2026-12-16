@@ -7,8 +7,8 @@
 웹 플레이그라운드: **[https://aimake.cc/playground/](https://aimake.cc/playground/)**
 
 ```bash
-# 대화형 온보딩 마법사 실행 (`aimake` / `aimake-studio` 명령 모두 지원)
-npx aimake-studio
+# Node.js 22 이상에서 GitHub Releases의 CLI 설치
+npm install -g https://github.com/chicogong/aimake-studio/releases/download/v2.1.2/aimake-studio-2.1.2.tgz
 
 # 워크스페이스 초기화 · Studio 실행 · Marp/Slidev 가져오기 · 렌더링
 aimake workspace init ./my-space

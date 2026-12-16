@@ -1,7 +1,18 @@
+import { readHandoffPage, writeHandoffPage } from '../workspace/draft-handoff.js';
 import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { MarketplaceTemplateEntry } from '../marketplace/index.js';
+import { WORKSPACE_INTERACTION_CSS, WORKSPACE_THEME_CSS } from '../studio/calm-ui/theme.js';
 import { lucideIcon } from '../studio/calm-ui/icons.js';
+import { embeddedCoverPattern, maxEmbeddedCoverLength } from '../renderer/embedded-cover.js';
+import { readerCss, readerScript, readerViewport } from '../renderer/html-reader.js';
+import { readerCitation, readerCitationElement } from '../renderer/reader-citation.js';
+import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from '../renderer/photo-essay.js';
+import type { FeaturedWork } from './featured-works.js';
+import { newsExpiresAt, recentNews } from '../samples/catalog.js';
+
+declare const __JSZIP_BROWSER_SOURCE__: string;
 
 export interface PlaygroundBundleData {
   templates: Array<{
@@ -40,46 +51,211 @@ export function extractTemplatePaletteFromCss(css: string): {
 
 const STARTER_SAMPLES: Record<string, string> = {
   agent: `---
-title: "Andrej Karpathy: 'Vibe Coding' 与个人软件的全面觉醒"
+title: "Next Craft: 2026 工业美学与极简触觉交互"
 template: apple-bento-launch
 locale: zh-CN
 aspect: 16:9
-author: Andrej Karpathy (@karpathy)
-handle: "@karpathy"
+author: Aimake Studio
+handle: "@aimake"
 ---
 
-<!-- scene: intro | layout: metrics | eyebrow: 编程范式大迁徙 | cite: @karpathy on X (Feb 2025) -->
-# Andrej Karpathy: 'Vibe Coding' 与个人软件的全面觉醒
-## 敲击代码行数归零，跟随机感对话：每个人都成为专属软件造物主
+<!-- scene: intro | layout: metrics | eyebrow: INDUSTRIAL DESIGN 2026 | cite: Next Craft Keynote -->
+# Next Craft: 2026 工业美学与极简触觉交互
+## 少，但更好：重构数字硬件与物理世界的触感连接
 
 \`\`\`metric
-- 手工编写语法: 0% (完全依赖 LLM 即时生成)
-- 个人软件交付速度: 20 分钟 (从灵感闪现到浏览器可用)
-- 软件受众规模: 仅限 1 人 (Personal Software 爆发)
-- X 社区共鸣度: 4.8M+ 浏览 · 4.2万点赞
+- 极窄机身轮廓: 0.8 mm (航空铝精密 CNC 切削)
+- 微米触觉回馈: 120 Hz (超低延迟微震引擎)
+- 黄金分割比例: 1:1.618 (永恒留白视觉呼吸)
+- 沉浸阅读续航: 36 小时 (超低功耗端侧常驻)
 \`\`\`
 
 ---
 
-<!-- scene: compare | layout: comparison | eyebrow: PARADIGM SHIFT -->
-# 传统重型协作 vs Vibe Coding 个人软件
+<!-- scene: compare | layout: comparison | eyebrow: DESIGN PHILOSOPHY -->
+# 繁杂冗余的塑料外壳 vs 纯粹克制的金属一体成型
 
 \`\`\`compare
-传统重型开发 :: 论证商业 ROI 与规模化需求 | 数周搭建 CI/CD 与脚手架 | 70% 精力消耗在语法与环境
-个人软件觉醒 :: 仅为满足当下 1 个微小需求 | 单份 Markdown 即刻拉起应用 | 100% 精力聚焦在审美与直觉
+繁杂冗余的过去 :: 无意义的炫技式参数拼凑 | 繁重杂乱的视觉装饰 | 违背直觉的学习门槛
+纯粹克制的未来 :: 专注核心功能的本质提炼 | 沉稳内敛的触觉微交互 | 零门槛的自然使用体验
 \`\`\`
 
 ---
 
-<!-- scene: code | layout: code | eyebrow: ONE COMMAND -->
-# 一行命令驱动全生态 AI 助手
+<!-- scene: code | layout: code | eyebrow: ONE-CLICK EXPORT -->
+# 原生交付物一键直出
 
-- 原生兼容 OpenCode、WorkBuddy、Codex、AGY 与 Claude Code
-- 预设 7 大闭环 Skill，实体化沉淀在工作区，零全局污染
+- 微软原生可编辑 OOXML .pptx
+- 微信公众号纯内联富文本，样式零丢失
+- 3x 超清无损视网膜图卡与 60fps 动效短视频
 
 \`\`\`bash
-aimake render decks/karpathy-vibe-coding.deck.md -f pptx -o launch.pptx
-aimake render decks/karpathy-vibe-coding.deck.md -f png -o dist/
+aimake render decks/next-craft.deck.md -f pptx -o NextCraft.pptx
+aimake render decks/next-craft.deck.md -f png -o dist/
+\`\`\`
+`,
+
+  next_craft: `---
+title: "Next Craft: 2026 工业美学与极简触觉交互"
+template: apple-bento-launch
+locale: zh-CN
+aspect: 16:9
+author: Aimake Studio
+handle: "@aimake"
+---
+
+<!-- scene: intro | layout: metrics | eyebrow: INDUSTRIAL DESIGN 2026 | cite: Next Craft Keynote -->
+# Next Craft: 2026 工业美学与极简触觉交互
+## 少，但更好：重构数字硬件与物理世界的触感连接
+
+\`\`\`metric
+- 极窄机身轮廓: 0.8 mm (航空铝精密 CNC 切削)
+- 微米触觉回馈: 120 Hz (超低延迟微震引擎)
+- 黄金分割比例: 1:1.618 (永恒留白视觉呼吸)
+- 沉浸阅读续航: 36 小时 (超低功耗端侧常驻)
+\`\`\`
+
+---
+
+<!-- scene: compare | layout: comparison | eyebrow: DESIGN PHILOSOPHY -->
+# 繁杂冗余的塑料外壳 vs 纯粹克制的金属一体成型
+
+\`\`\`compare
+繁杂冗余的过去 :: 无意义的炫技式参数拼凑 | 繁重杂乱的视觉装饰 | 违背直觉的学习门槛
+纯粹克制的未来 :: 专注核心功能的本质提炼 | 沉稳内敛的触觉微交互 | 零门槛的自然使用体验
+\`\`\`
+`,
+
+  bauhaus: `---
+title: "无印之物：包豪斯百年回响与触感设计哲学"
+template: xhs-swiss-grid
+locale: zh-CN
+aspect: 3:4
+author: Aimake Design Lab
+handle: "@aimake"
+---
+
+<!-- scene: intro | layout: metrics | eyebrow: SWISS GRID · 3:4 | cite: Bauhaus Centenary -->
+# 无印之物：包豪斯百年回响与触感设计哲学
+## 形式追随功能，触觉重返物理世界：写给严肃创作者的静心读本
+
+\`\`\`metric
+- 经典网格比例: 1958 (严谨版面数学)
+- 纯质纸张肌理: 120g (天然书写触感)
+- 裸脊锁线装订: 180° (完全平摊阅读)
+- 视觉减法法则: 100% (剔除浮夸多余修饰)
+\`\`\`
+
+- **形式追随功能**：一件作品的优美，取决于它是否诚实地服务于其核心功能，而非繁复空洞的修辞。
+- **物理世界的触觉重塑**：在像素闪烁的时代，墨香与纸纤维的温润触感，依然是人类深层专注的锚点。
+
+---
+
+<!-- scene: quote | layout: quote | eyebrow: DIETER RAMS -->
+# 少，但更好 (Weniger, aber besser)
+
+> “好的设计是创新的，好的设计是实用的，好的设计是美学的，好的设计是使产品易于理解的，好的设计是克制的。”
+> —— 迪特·拉姆斯 (Dieter Rams)
+`,
+
+  digital_declutter: `---
+title: "数字断联指南：在过度互联的时代重获深度专注"
+template: wechat-editorial-article
+locale: zh-CN
+aspect: 16:9
+author: Aimake Studio
+handle: "@aimake"
+---
+
+<!-- scene: hook | layout: metrics | eyebrow: CULTURE & ESSAY | cite: Deep Focus -->
+# 数字断联指南：在过度互联的时代重获深度专注
+## 关闭无休止的信息轰炸，在纸页与晨光间重新安放内心的秩序
+
+\`\`\`metric
+- 每日弹窗轰炸: 120+ 次 (深度注意力粉碎)
+- 晨间无屏幕实践: 2 小时 (重获掌控感)
+- 深度专注提升: 3.5 倍 (心流状态回归)
+\`\`\`
+
+- **信息肥胖症的反思**：我们被海量的推送、群聊和碎片热点包围，大脑习惯了即时刺激，却失去了深入思考的能力。
+- **建立物理边界**：将手机置于视线之外，准备一本实体纸质笔记本，给自己的晨间与入睡前留出完整的静默时光。
+
+---
+
+<!-- scene: guide | layout: comparison | eyebrow: THREE RULES -->
+# 深度断联的三个实用法则
+
+\`\`\`compare
+规则一：物理隔离 :: 工作台只保留单一任务书与笔 | 手机与社交软件常态静音
+规则二：批量处理 :: 每日仅固定两次查阅邮件与通讯 | 告别随叫随到的焦虑反射
+规则三：纸质输出 :: 在开始敲击键盘前，先用纸笔手绘思维骨架与逻辑流
+\`\`\`
+`,
+
+  mental_models: `---
+title: "高维思考：5 个终身受用的物理学决策模型"
+template: x-zukai-quad
+locale: zh-CN
+aspect: 1:1
+author: Aimake Thinking Lab
+handle: "@aimake"
+---
+
+<!-- scene: intro | layout: metrics | eyebrow: MENTAL MODELS 2026 | cite: Physics of Thinking -->
+# 高维思考：5 个终身受用的物理学决策模型
+## 从第一性原理到负熵架构，用客观世界的本质规律指导关键抉择
+
+\`\`\`metric
+- 底层公理化: 0 假设 (从物理原点推导)
+- 负熵注入率: +85% (持续建立系统秩序)
+- 反脆弱增益: 3.2x (在不确定性中获益)
+\`\`\`
+
+- **第一性原理**：打破类比与从众心理，把问题剥离到最基础的物理事实，再从底层往上推演解法。
+- **系统的负熵流**：任何封闭系统都会自发走向混乱（熵增），只有持续引入外部高质量输入，才能维持秩序与生命力。
+
+---
+
+<!-- scene: matrix | layout: comparison | eyebrow: DECISION FRAMEWORK -->
+# 传统盲从思维 vs 物理学决策模型
+
+\`\`\`compare
+传统经验主义 :: 别人怎么做我就怎么做 | 停留在表面现象的修修补补 | 害怕波动与变化
+底层本质思维 :: 追问底层物理规律与因果链 | 建立抗脆弱与自我进化的负熵闭环 | 在波动中持续受益
+\`\`\`
+`,
+
+  solopreneur: `---
+title: "单人独角兽：极简主义者的商业增长飞轮"
+template: linkedin-exec-carousel
+locale: zh-CN
+aspect: 4:5
+author: Aimake Growth
+handle: "@aimake"
+---
+
+<!-- scene: intro | layout: metrics | eyebrow: SOLOPRENEUR FLYWHEEL | cite: Modern Business -->
+# 单人独角兽：极简主义者的商业增长飞轮
+## 现金流第一、深度知识资产沉淀、确定性交付：单人业务的长期主义法则
+
+\`\`\`metric
+- 团队规模约束: 仅限 1 人 (零管理内耗)
+- 净利润率维持: 85%+ (极轻资产架构)
+- 资产复利周期: 10 年+ (本地私有知识沉淀)
+\`\`\`
+
+- **极简即力量**：不追求盲目的团队扩张与融资烧钱，保持轻资产与高自由度，将精力倾注在不可替代的个人作品中。
+- **作品驱动增长**：每一个高质量交付物都是自动化运转的品牌大使，带来持续且自发的口碑裂变。
+
+---
+
+<!-- scene: steps | layout: comparison | eyebrow: 3 MILESTONES -->
+# 单人独角兽的三个跃升阶段
+
+\`\`\`compare
+阶段 01：打磨锐利单品 :: 解决 1 个真实痛点 | 验证用户付费意愿与极高满意度
+阶段 02：搭建知识资产库 :: 沉淀标准化工作流与设计系统 | 实现端到端自动化直出
+阶段 03：被动现金流闭环 :: 持续复利生长 | 拥有完整的个人时间掌控权
 \`\`\`
 `,
 
@@ -526,200 +702,10 @@ STARTER_SAMPLES['black-friday'] = STARTER_SAMPLES.blackfriday;
 
 
 
-const RADAR_ITEMS = [
-  {
-    id: "radar:agy-gemini4-inflection",
-    source: "Google DeepMind",
-    category: "tech",
-    title: "Google DeepMind Antigravity (AGY) & Gemini 4: 架构演进与自主 Agentic 时代",
-    publishedAt: "2026-11-26",
-    summary: "从被动聊天问答跃升为全自主 Agentic 操作系统。物理隔离沙箱、24h 异步自愈 Swarm 与 100M+ Token 全生命周期记忆。",
-    hotness: "🔥 88.5k Likes · 6.2M Views · @deepmind",
-    sampleKey: "gemini",
-    template: "apple-bento-launch",
-    aspect: "16:9"
-  },
-  {
-    id: "radar:mcp-open-protocol",
-    source: "Anthropic",
-    category: "tech",
-    title: "Anthropic MCP 协议普及：本地数据源与工具调用的开放新标准",
-    publishedAt: "2026-11-25",
-    summary: "彻底终结插件私有孤岛：从 M×N 复杂适配到标准化「AI 界的 USB-C 接口」，一次编写全生态兼容。",
-    hotness: "🔥 52.3k Likes · 5.1M Views · @AnthropicAI",
-    sampleKey: "mcp",
-    template: "x-zukai-quad",
-    aspect: "1:1"
-  },
-  {
-    id: "radar:black-friday-2026",
-    source: "Aimake Studio",
-    category: "social",
-    title: "2026 黑五 AI 算力与订阅终极省钱指南",
-    publishedAt: "2026-11-24",
-    summary: "算力通缩下的超级个体采购清单：告别云端月租杀熟，置办端侧大内存主机与本地数据护城河。",
-    hotness: "🔥 36.4k Likes · 3.8M Views · 瑞士网格",
-    sampleKey: "blackfriday",
-    template: "xhs-swiss-grid",
-    aspect: "3:4"
-  },
-  {
-    id: "radar:x-karpathy-vibe-coding",
-    source: "X / Twitter",
-    category: "social",
-    title: "Andrej Karpathy: 'Vibe Coding' 与个人软件的全面觉醒",
-    publishedAt: "2026-11-23",
-    summary: "完全跟随感觉，让大模型担任全权编程搭档。无需看底层代码，个人软件时代全面觉醒。",
-    hotness: "🔥 42.8k Likes · 4.8M Views · @karpathy",
-    sampleKey: "agent",
-    template: "apple-bento-launch",
-    aspect: "16:9"
-  },
-  {
-    id: "radar:claude-code-terminal",
-    source: "Anthropic Claude",
-    category: "work",
-    title: "Claude Code 终端原生 Agent 编排实战：极速自主调试与本地沙盒治理",
-    publishedAt: "2026-11-23",
-    summary: "开发者终端原生闭环：在本地目录安全授权命令执行与单测自愈，从交互式问答走向全自主交付。",
-    hotness: "🔥 31.2k Likes · 3.4M Views · @babor",
-    sampleKey: "claudecode",
-    template: "linkedin-exec-carousel",
-    aspect: "4:5"
-  },
-  {
-    id: "radar:local-first-renaissance",
-    source: "Ink & Switch",
-    category: "life",
-    title: "Local-First 软件复兴：为一人而做的专属软件",
-    publishedAt: "2026-11-22",
-    summary: "去中心化高密度本地工具：所有数据存储在本地 SQLite/Markdown，离线秒开，隐私绝不上云。",
-    hotness: "🔥 19.8k Likes · 1.8M Views · 纸质人文",
-    sampleKey: "localfirst",
-    template: "xhs-paper-editorial",
-    aspect: "3:4"
-  },
-  {
-    id: "radar:deepseek-distill-inflection",
-    source: "DeepSeek AI",
-    category: "tech",
-    title: "DeepSeek-R1 本地蒸馏与开源推理冲击波",
-    publishedAt: "2026-11-21",
-    summary: "小参数高推理的时代来临：在消费级 Mac 上离线跑满深度思考链，无需依赖闭源 API。",
-    hotness: "🔥 64.9k Likes · 7.4M Views · @deepseek_ai",
-    sampleKey: "deepseek",
-    template: "ppt-linear-dark",
-    aspect: "16:9"
-  },
-  {
-    id: "radar:super-individual-flywheel",
-    source: "Aimake Studio",
-    category: "work",
-    title: "超级个体千亿飞轮：上下文资产沉淀方法论",
-    publishedAt: "2026-11-20",
-    summary: "从单次对话消耗品，沉淀为终身复利的高纯度本地知识库。",
-    hotness: "🔥 28.5k Likes · 2.4M Views · 深度专栏",
-    sampleKey: "token",
-    template: "wechat-editorial-article",
-    aspect: "3:4"
-  }
-];
-
-const WORKS_DATA = [
-  {
-    id: "deck-gemini",
-    title: "Google DeepMind Antigravity & Gemini 4",
-    subtitle: "100M+ Token 持续进化与自主 Agent",
-    badge: "DEEPMIND",
-    category: "tech",
-    template: "apple-bento-launch",
-    aspect: "16:9",
-    pages: 3,
-    sampleKey: "gemini"
-  },
-  {
-    id: "deck-blackfriday",
-    title: "2026 黑五 AI 算力与订阅指南",
-    subtitle: "算力通缩下的超级个体采购清单",
-    badge: "黑五精选",
-    category: "social",
-    template: "xhs-swiss-grid",
-    aspect: "3:4",
-    pages: 3,
-    sampleKey: "blackfriday"
-  },
-  {
-    id: "deck-vibe-coding",
-    title: "Andrej Karpathy: 'Vibe Coding'",
-    subtitle: "敲击代码行数归零，跟随机感对话",
-    badge: "KARPATHY",
-    category: "social",
-    template: "apple-bento-launch",
-    aspect: "16:9",
-    pages: 3,
-    sampleKey: "agent"
-  },
-  {
-    id: "deck-mcp",
-    title: "Anthropic MCP 协议普及",
-    subtitle: "本地数据与工具调用的开放新标准",
-    badge: "ANTHROPIC",
-    category: "tech",
-    template: "x-zukai-quad",
-    aspect: "1:1",
-    pages: 5,
-    sampleKey: "mcp"
-  },
-  {
-    id: "deck-claudecode",
-    title: "Claude Code 终端原生 Agent",
-    subtitle: "CLI 极速自主调试与本地沙盒治理",
-    badge: "CLAUDE",
-    category: "work",
-    template: "linkedin-exec-carousel",
-    aspect: "4:5",
-    pages: 4,
-    sampleKey: "claudecode"
-  },
-  {
-    id: "deck-localfirst",
-    title: "Local-First 软件复兴",
-    subtitle: "零云端依赖与纯本地私有数据留存",
-    badge: "LOCAL-FIRST",
-    category: "life",
-    template: "xhs-paper-editorial",
-    aspect: "3:4",
-    pages: 3,
-    sampleKey: "localfirst"
-  },
-  {
-    id: "deck-deepseek",
-    title: "DeepSeek-R1 本地蒸馏冲击波",
-    subtitle: "小参数高推理时代的端侧落地指南",
-    badge: "OPEN SOURCE",
-    category: "tech",
-    template: "ppt-linear-dark",
-    aspect: "16:9",
-    pages: 4,
-    sampleKey: "deepseek"
-  },
-  {
-    id: "deck-token",
-    title: "超级个体千亿飞轮",
-    subtitle: "从单次对话到私有知识复利沉淀",
-    badge: "SUPER INDIVIDUAL",
-    category: "work",
-    template: "wechat-editorial-article",
-    aspect: "3:4",
-    pages: 4,
-    sampleKey: "token"
-  }
-];
-
-
 export async function buildWebPlaygroundHtml(
   templates: MarketplaceTemplateEntry[],
-  packageRoot: string
+  packageRoot: string,
+  options: { brandMark?: string; featuredWorks?: FeaturedWork[]; asOf?: Date } = {}
 ): Promise<string> {
   const templatePayloads = await Promise.all(
     templates.map(async (tpl) => {
@@ -755,9 +741,21 @@ export async function buildWebPlaygroundHtml(
   );
 
   const jsonTemplates = JSON.stringify(templatePayloads).replace(/<\/script>/gi, '<\\/script>');
-  const jsonRadar = JSON.stringify(RADAR_ITEMS).replace(/<\/script>/gi, '<\\/script>');
-  const jsonWorks = JSON.stringify(WORKS_DATA).replace(/<\/script>/gi, '<\\/script>');
-  const jsonSamples = JSON.stringify(STARTER_SAMPLES).replace(/<\/script>/gi, '<\\/script>');
+  const featuredWorks = options.featuredWorks ?? [];
+  const works = recentNews(featuredWorks, options.asOf).map((work) => ({
+    sampleKey: work.key,
+    title: work.title,
+    thumbnail: work.thumbnailUrl,
+    meta: work.news.publishedAt.slice(5).replace('-', '.') + ' · ' + (work.format === 'cards' ? '图文' : '演示') + ' · ' + work.pages + ' 页',
+    expiresAt: newsExpiresAt(work.news),
+  }));
+  const jsonWorks = JSON.stringify(works).replace(/<\/script>/gi, '<\\/script>');
+  const samples = {
+    starter: ['---', 'title: 我的第一张卡片', 'template: xhs-swiss-grid', 'aspect: 3:4', '---', '', '# 我的第一张卡片', '', '- 写下你想分享的一件事。'].join('\n'),
+    ...STARTER_SAMPLES,
+    ...Object.fromEntries(featuredWorks.map((work) => [work.key, work.markdown])),
+  };
+  const jsonSamples = JSON.stringify(samples).replace(/<\/script>/gi, '<\\/script>');
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -766,83 +764,25 @@ export async function buildWebPlaygroundHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aimake 在线工坊 · 零安装交互式体验 (Live Web Playground)</title>
   <meta name="description" content="无需下载安装，在浏览器中直接体验 Aimake（爱创）36 套高颜值设计系统与多模态编译排版。写 Markdown，实时编译幻灯片，一键复制微信公众号富文本或导出作品。" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='113' fill='%2317152D'/%3E%3Cg%3E%3Cpath fill='%23745DFF' d='M117 121 L258 79 Q293 69 286 103 L231 370 Q226 394 205 394 H117 Q93 394 93 370 V148 Q93 130 117 121 Z'/%3E%3Crect fill='%23FFCB49' x='304' y='98' width='156' height='156' rx='28'/%3E%3Cpath fill='%23B7AAFF' d='M292 273 H346 Q364 273 360 296 L345 379 Q342 395 321 395 H276 Q258 395 263 377 L281 295 Q285 273 292 273 Z'/%3E%3Cpath fill='%23FF6B74' d='M460 282 V368 Q460 395 432 395 H361 Q358 395 359 384 C367 316 399 286 448 282 Z'/%3E%3C/g%3E%3C/svg%3E" />
+  ${options.brandMark ? `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(options.brandMark)}" />` : ''}
+  <script>
+    (function () {
+      var appearance = 'system';
+      try {
+        var saved = localStorage.getItem('aimake-playground-appearance') || localStorage.getItem('aimake-theme');
+        if (['system', 'light', 'paper', 'dark'].includes(saved)) appearance = saved;
+      } catch (_) {}
+      document.documentElement.dataset.theme = appearance;
+    })();
+  </script>
   <style>
-    :root {
-      color-scheme: light dark;
-      --am-violet: #18181b;
-      --am-violet-hover: #27272a;
-      --am-violet-active: #09090b;
-      --am-violet-glow: rgba(24, 24, 27, 0.14);
-      --am-violet-soft: rgba(24, 24, 27, 0.06);
-
-      --am-emerald: #10b981;
-      --am-emerald-soft: rgba(16, 185, 129, 0.12);
-      --am-amber: #f59e0b;
-      --am-amber-soft: rgba(245, 158, 11, 0.12);
-      --am-coral: #ff6b74;
-
-      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'PingFang SC', sans-serif;
-      --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace;
-
-      --topbar-height: 46px;
-      --radius-sm: 8px;
-      --radius-md: 12px;
-      --radius-lg: 16px;
-      --radius-pill: 999px;
-
-      /* Dark Room Default */
-      --bg: #0c0c0e;
-      --stage-bg: #0c0c0e;
-      --stage-bg-gradient: radial-gradient(ellipse 70% 50% at 50% 30%, #16161b 0%, #111115 50%, #0c0c0e 100%);
-      --chrome-bg: rgba(16, 16, 20, 0.88);
-      --sidebar: #111114;
-      --surface: #17171c;
-      --surface-elev: #1e1e24;
-      --surface-subtle: #131317;
-      --surface-hover: rgba(255, 255, 255, 0.05);
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.15);
-      --border-focus: rgba(255, 255, 255, 0.32);
-      --ink: #f5f4f0;
-      --ink-secondary: #9e9b93;
-      --ink-muted: #66635c;
-      --ink-faint: #44423c;
-      --brand: #18181b;
-      --brand-hover: #27272a;
-      --brand-glow: rgba(0, 0, 0, 0.4);
-      --live: #10b981;
-      --danger: #ef4444;
-    }
-
-    [data-theme="light"] {
-      --bg: #eceae4;
-      --stage-bg: #eceae4;
-      --stage-bg-gradient: radial-gradient(circle at 50% 30%, #f5f4ee 0%, #eceae4 65%, #e3e1da 100%);
-      --chrome-bg: rgba(246, 245, 240, 0.88);
-      --sidebar: #f5f4ef;
-      --surface: #ffffff;
-      --surface-elev: #fdfcf9;
-      --surface-subtle: #eeede7;
-      --surface-hover: rgba(20, 20, 19, 0.045);
-      --border: rgba(20, 20, 19, 0.08);
-      --border-strong: rgba(20, 20, 19, 0.15);
-      --border-focus: rgba(24, 24, 27, 0.35);
-      --ink: #141413;
-      --ink-secondary: #57554f;
-      --ink-muted: #8c887f;
-      --ink-faint: #b4b0a6;
-      --brand: #18181b;
-      --brand-hover: #27272a;
-      --brand-glow: rgba(24, 24, 27, 0.16);
-      --live: #0f9d68;
-    }
-
+    ${WORKSPACE_THEME_CSS}
+    :root { --topbar-height: 48px; --workbar-height: 42px; }
     * { box-sizing: border-box; }
     html, body {
       margin: 0; padding: 0; height: 100%;
       background: var(--stage-bg); color: var(--ink);
-      font-family: var(--font-sans); font-size: 13px;
+      font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.45;
       overflow: hidden;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
@@ -857,25 +797,13 @@ export async function buildWebPlaygroundHtml(
     .ic-sm { width: 12px; height: 12px; }
     .ic-lg { width: 16px; height: 16px; }
 
-    /* Outlines & Focus Guard (Zero Purple Artifacts) */
-    *:focus, *:focus-visible {
-      outline: none !important;
-      outline-color: transparent !important;
-      box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.35) !important;
-    }
-    [data-theme="dark"] *:focus, [data-theme="dark"] *:focus-visible {
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) !important;
-    }
-
-    /* 1. Frosted Translucent Studio Topbar (46px) */
+    /* Chrome and shared actions */
     header.pg-topbar {
       height: var(--topbar-height);
       background: var(--chrome-bg);
-      backdrop-filter: blur(24px) saturate(180%);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
       border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+      gap: 8px;
       padding: 0 12px;
       z-index: 60;
       position: relative;
@@ -883,131 +811,78 @@ export async function buildWebPlaygroundHtml(
     }
 
     .topbar-left {
-      display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-width: 0;
+      display: flex; align-items: center; gap: 8px; min-width: 0;
     }
-    .icon-btn {
-      width: 30px; height: 30px; border-radius: var(--radius-sm);
-      border: 1px solid transparent; background: transparent;
-      color: var(--ink-secondary); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center;
-      transition: all 0.15s ease;
+    .plain-action, .icon-btn, .cat-pill, .loop-step {
+      min-height: var(--control-size); padding: 0 var(--space-2); border: 0;
+      background: transparent; border-radius: var(--radius-sm); color: var(--ink-secondary);
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      flex-shrink: 0; cursor: pointer; font-size: var(--text-ui); font-weight: var(--weight-control); white-space: nowrap;
     }
-    .icon-btn:hover {
-      background: var(--surface-hover); color: var(--ink); border-color: var(--border);
+    .plain-action:hover, .icon-btn:hover, .cat-pill:hover, .loop-step:hover {
+      background: var(--surface-hover); color: var(--ink);
     }
+    .plain-action:disabled { opacity: 0.55; cursor: not-allowed; }
+    .plain-action[hidden] { display: none; }
+    .card-image-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .card-image-actions .plain-action { min-height:36px; }
+    @media (pointer: coarse) { .card-image-actions .plain-action { min-height:44px; } }
+    #btn-local-ai, #btn-open-draft { margin-inline-start: auto; }
+    .pg-dialog {
+      width: min(420px, calc(100% - 32px)); padding: 20px;
+      background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); font: inherit;
+    }
+    .pg-dialog::backdrop { background: rgba(0, 0, 0, 0.36); }
+    .pg-dialog form, .pg-dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .pg-dialog form { justify-content: space-between; }
+    .pg-dialog h2 { margin: 0; font-size: 16px; }
+    .pg-dialog p { color: var(--ink-muted); line-height: 1.65; font-size: 13px; }
+    .pg-dialog a { text-decoration: none; }
+    .icon-btn { width: var(--control-size); padding: 0; }
     .pg-brand {
       display: flex; align-items: center; gap: 7px;
       text-decoration: none; color: var(--ink);
-      white-space: nowrap; flex-shrink: 0;
+      white-space: nowrap; min-width: 0;
     }
+    .pg-brand .brand-token { flex: none; }
     .pg-brand strong {
-      font-size: 13.5px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap;
-    }
-    .workspace-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      height: 30px; padding: 0 10px 0 6px;
-      border-radius: var(--radius-sm);
-      background: var(--surface); border: 1px solid var(--border);
-      color: var(--ink); font-size: 12px; font-weight: 550;
-      cursor: pointer; transition: all 0.15s ease;
-    }
-    .workspace-pill:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
-    }
-    .brand-mark-badge {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 18px; height: 18px; border-radius: 4px;
-      background: var(--brand); color: #fff;
+      font-size: 13.5px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em;
+      overflow: hidden; text-overflow: ellipsis;
     }
 
-    /* Center: End-to-End Loop Stepper */
     .loop-stepper {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 8px;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 999px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
     }
-    .loop-step {
-      border: none; background: transparent;
-      color: var(--ink-muted); font-size: 12px; font-weight: 500;
-      cursor: pointer; padding: 3px 10px; border-radius: 999px;
-      transition: all 0.15s ease; white-space: nowrap;
-    }
-    .loop-step:hover { color: var(--ink); }
-    .loop-step.active {
-      background: var(--brand); color: #ffffff !important; font-weight: 600;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
-    }
-    [data-theme="light"] .loop-step.active {
-      background: #18181b; color: #ffffff !important;
-    }
-    .loop-sep {
-      color: var(--ink-faint); font-size: 11px; user-select: none;
+    .loop-step { padding-inline: 10px; }
+    .loop-step.active, .editor-tab-btn.active, .cat-pill.active, .card-slide-pill.active {
+      color: var(--ink); font-weight: 650; background: var(--surface-hover);
     }
 
     /* Right Controls */
     .topbar-right {
-      display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-width: 0;
+      display: flex; align-items: center; gap: 2px; justify-self: end; min-width: 0;
     }
+
     .btn {
-      height: 30px; padding: 0 10px; border-radius: var(--radius-sm);
+      height: var(--control-size); padding: 0 var(--space-3); border-radius: var(--radius-sm);
       border: 1px solid var(--border); background: var(--surface);
-      color: var(--ink); font-size: 12px; font-weight: 500;
+      color: var(--ink); font-size: var(--text-ui); font-weight: var(--weight-control);
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       white-space: nowrap; transition: all 0.15s ease;
     }
     .btn:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
+      background: var(--surface-subtle); border-color: var(--border-strong);
     }
-    .btn-primary {
-      background: #18181b !important; color: #ffffff !important;
-      border: 1px solid rgba(255, 255, 255, 0.18) !important; font-weight: 600;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    .btn-primary, #btn-open-export {
+      background: var(--accent); color: var(--accent-ink); font-weight: var(--weight-strong);
     }
-    .btn-primary:hover {
-      background: #27272a !important; color: #ffffff !important;
+    .btn-primary:hover, #btn-open-export:hover {
+      background: var(--accent-hover); color: var(--accent-ink);
     }
-    [data-theme="light"] .btn-primary {
-      background: #18181b !important; color: #ffffff !important;
-      border: 1px solid #18181b !important;
-    }
-    .btn-radar-trigger {
-      background: var(--surface); border: 1px solid var(--border);
-    }
-    .live-pulse-dot {
-      width: 6.5px; height: 6.5px; border-radius: 50%;
-      background: #10b981; display: inline-block;
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
-      animation: livePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-    }
-    @keyframes livePulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.85); }
-    }
-
-    /* Test Compatibility Toolbar Cluster (Single-row, height <= 36px) */
-    .test-compat-cluster {
-      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-    }
-    .pg-btn {
-      height: 30px; padding: 0 8px; border-radius: var(--radius-sm);
-      border: 1px solid var(--border); background: var(--surface);
-      color: var(--ink); font-size: 11.5px; font-weight: 500;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      white-space: nowrap !important; word-break: keep-all !important; flex-shrink: 0 !important;
-      transition: all 0.15s ease;
-    }
-    .pg-btn:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
-    }
-    [data-theme="light"] .pg-btn {
-      background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.1); color: #18181b;
-    }
-    [data-theme="light"] .pg-btn:hover {
-      background: #f4f3ed; border-color: rgba(0, 0, 0, 0.18);
-    }
-    [data-theme="light"] .pg-btn-primary {
-      background: #18181b !important; color: #ffffff !important; border: 1px solid #18181b !important;
+    .toolbar-shortcuts {
+      display: inline-flex; align-items: center; gap: 1px; flex-shrink: 0;
+      padding-left: 3px; border-left: 1px solid var(--border);
     }
     .pg-select-compat {
       position: absolute !important;
@@ -1021,93 +896,42 @@ export async function buildWebPlaygroundHtml(
       opacity: 0 !important;
       pointer-events: none !important;
     }
-    .status-select-wrap {
-      display: inline-flex; align-items: center; position: relative;
-    }
-    .status-tactile-select {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 999px;
-      color: var(--ink);
-      font-size: 11px;
-      font-weight: 550;
-      padding: 2px 8px;
-      cursor: pointer;
-      outline: none;
-      transition: all 0.14s ease;
-      font-family: inherit;
-    }
-    .status-tactile-select:hover {
-      background: rgba(255, 255, 255, 0.15);
-      border-color: rgba(255, 255, 255, 0.32);
-    }
-    [data-theme="light"] .status-tactile-select {
-      background: rgba(0, 0, 0, 0.04);
-      border-color: rgba(20, 20, 19, 0.16);
-      color: #18181b;
-    }
-    [data-theme="light"] .status-tactile-select:hover {
-      background: rgba(20, 20, 19, 0.08);
-      border-color: rgba(20, 20, 19, 0.3);
-    }
     @media (max-width: 1240px) {
-      .test-compat-cluster .pg-btn .btn-text {
-        display: none !important;
-      }
-      .test-compat-cluster .pg-btn {
-        padding: 0 6px !important;
-        min-width: 30px !important;
-      }
+      .toolbar-shortcuts .btn-text { display: none; }
+      .toolbar-shortcuts .plain-action { min-width: 30px; }
     }
     @media (max-width: 1120px) {
-      .topbar-right .btn-radar-trigger span:not(.live-pulse-dot) {
-        display: none !important;
-      }
-      .topbar-right .btn span {
-        display: none !important;
-      }
-      .topbar-right .btn {
-        padding: 0 8px !important;
-      }
+      .topbar-right > .plain-action:not(#btn-open-export) .btn-text { display: none; }
     }
-    .pg-btn-icon { width: 30px; padding: 0; }
-    .pg-theme-btn {
-      width: 32px; height: 32px; border-radius: 999px;
-      display: inline-flex; align-items: center; justify-content: center;
-      background: var(--surface); border: 1px solid var(--border);
-      color: var(--ink); cursor: pointer; flex-shrink: 0;
-      transition: all 0.16s ease;
+    .pg-workbar {
+      display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center;
+      height: var(--workbar-height); padding-inline: var(--space-3);
+      background: var(--chrome-bg); border-top: 1px solid var(--border);
     }
-    .pg-theme-btn:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
+    .pg-workbar .pg-stage-dock { grid-column: 2; }
+    .pg-workbar .pg-appearance { grid-column: 1; justify-self: start; }
+    .pg-appearance { position: relative; display: inline-grid; place-items: center; }
+    .pg-appearance select {
+      position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
     }
-    [data-theme="light"] .pg-theme-btn {
-      background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.1); color: #18181b;
-    }
-    [data-theme="light"] .pg-theme-btn:hover {
-      background: #f4f3ed; border-color: rgba(0, 0, 0, 0.18);
-    }
-    .pg-theme-btn .icon-moon { display: none; }
-    .pg-theme-btn .icon-sun { display: block; }
-    [data-theme="light"] .pg-theme-btn .icon-sun { display: none; }
-    [data-theme="light"] .pg-theme-btn .icon-moon { display: block; }
-
+    .pg-appearance:has(select:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
     /* 2. Main Studio Shell */
     .shell-body {
       display: flex;
-      height: calc(100% - var(--topbar-height));
+      height: calc(100% - var(--topbar-height) - var(--workbar-height));
       width: 100%; position: relative; overflow: hidden;
     }
 
     /* 2.1 Left Collapsible Sidebar */
     .sidebar {
       width: 256px; flex-shrink: 0;
-      background: var(--sidebar);
+      background: var(--sidebar-bg);
       border-right: 1px solid var(--border);
       display: flex; flex-direction: column; height: 100%;
       transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), margin-left 0.22s cubic-bezier(0.16, 1, 0.3, 1);
       position: relative; z-index: 40; user-select: none;
     }
+    .sidebar.collapsed:not(.mobile-open) { visibility: hidden; }
     .sidebar.collapsed {
       width: 0 !important; margin-left: -256px !important;
       overflow: hidden; border-right: none;
@@ -1120,62 +944,45 @@ export async function buildWebPlaygroundHtml(
     .sidebar-scroll::-webkit-scrollbar-thumb {
       background: rgba(127, 127, 127, 0.2); border-radius: 2px;
     }
-    .sidebar-promos { display: flex; flex-direction: column; gap: 6px; }
-    .trending-promo-btn {
-      width: 100%; padding: 8px 10px; border-radius: var(--radius-sm);
-      background: var(--surface); border: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      cursor: pointer; text-align: left; transition: all 0.15s ease;
-    }
-    .trending-promo-btn:hover {
-      background: var(--surface-elev); border-color: var(--border-strong); transform: translateY(-0.5px);
-    }
-    .sidebar-meta-tag {
-      font-size: 10px; padding: 2px 6px; border-radius: 999px;
-      background: rgba(16, 185, 129, 0.12); color: #10b981; font-weight: 550; white-space: nowrap;
-    }
     .category-pills {
       display: flex; align-items: center; gap: 4px;
       overflow-x: auto; scrollbar-width: none; padding: 2px 0;
     }
     .category-pills::-webkit-scrollbar { display: none; }
-    .cat-pill {
-      padding: 3px 8px; border-radius: 999px; border: 1px solid transparent;
-      background: var(--surface); color: var(--ink-muted);
-      font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap;
-      transition: all 0.15s ease;
-    }
-    .cat-pill:hover { color: var(--ink); border-color: var(--border); }
-    .cat-pill.active {
-      background: var(--brand); color: #ffffff !important; font-weight: 600;
-    }
-    [data-theme="light"] .cat-pill.active {
-      background: #18181b; color: #ffffff !important;
-    }
+    .cat-pill { padding-inline: 6px; }
 
     .nav-group { display: flex; flex-direction: column; gap: 4px; }
     .nav-group-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 4px 6px; font-size: 11px; font-weight: 600; color: var(--ink-faint);
+      padding: 4px 6px; font-size: 11px; font-weight: 600; color: var(--ink-muted);
       text-transform: uppercase; letter-spacing: 0.05em;
     }
     .nav-list { display: flex; flex-direction: column; gap: 3px; }
-    .nav-item {
-      width: 100%; padding: 7px 9px; border-radius: var(--radius-sm);
-      border: 1px solid transparent; background: transparent;
-      cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px;
-      transition: all 0.14s ease;
+    .plain-action.sample-row {
+      width: 100%;
+      min-height: 59px;
+      padding: 7px 5px;
+      justify-content: flex-start;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
     }
-    .nav-item:hover { background: var(--surface); border-color: var(--border); }
-    .nav-item.active {
-      background: var(--surface-elev); border-color: var(--border-strong);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    .sample-row .nav-item-main { min-width: 0; }
+    .sample-row .nav-item-title { white-space: normal; line-height: 1.35; }
+    .sample-row .nav-item-sub { padding-top: 3px; font-size: 11.5px; }
+    .sample-row[aria-current="true"] .nav-item-title { font-weight: 700; }
+    .work-thumbnail {
+      display: block;
+      width: 50px;
+      height: 42px;
+      flex: 0 0 auto;
+      object-fit: cover;
+      border-radius: 4px;
     }
-    .nav-item-header-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    }
+
     .nav-item-title {
-      font-size: 12px; font-weight: 550; color: var(--ink);
+      display: block;
+      font-size: 13px; font-weight: 550; color: var(--ink);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .nav-item-badge {
@@ -1183,11 +990,12 @@ export async function buildWebPlaygroundHtml(
       border-radius: 4px; background: rgba(127, 127, 127, 0.14); color: var(--ink-muted); flex-shrink: 0;
     }
     .nav-item-sub {
+      display: block;
       font-size: 11px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .sidebar-footer {
       padding: 10px 12px; border-top: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; background: var(--sidebar);
+      display: flex; align-items: center; justify-content: space-between; background: var(--sidebar-bg);
     }
     .skill-badge-btn {
       display: inline-flex; align-items: center; gap: 6px;
@@ -1199,36 +1007,17 @@ export async function buildWebPlaygroundHtml(
     /* 2.2 Editor Pane: Card Form First (Zero Intimidation) */
     .editor-pane {
       width: 420px; flex-shrink: 0;
-      background: var(--sidebar); border-right: 1px solid var(--border);
+      background: var(--sidebar-bg); border-right: 1px solid var(--border);
       display: flex; flex-direction: column; height: 100%; min-width: 0;
       transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 30;
     }
-    .editor-pane.hidden-editor { display: none !important; }
     .editor-tabs-bar {
-      height: 38px; padding: 0 12px;
+      min-height: 42px; padding: 0 12px;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      border-bottom: 1px solid var(--border); background: var(--surface);
+      border-bottom: 1px solid var(--border);
     }
-    .editor-segmented {
-      display: inline-flex; padding: 2px; gap: 2px;
-      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
-    }
-    .editor-tab-btn {
-      height: 25px; padding: 0 9px; border: none; border-radius: 6px;
-      background: transparent; color: var(--ink-muted);
-      font-size: 11.5px; font-weight: 500; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-      transition: all 0.15s ease;
-    }
-    .editor-tab-btn:hover { color: var(--ink); }
-    .editor-tab-btn.active {
-      background: var(--surface-elev); color: var(--ink); font-weight: 600;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
-    }
-    [data-theme="light"] .editor-tab-btn.active {
-      background: #ffffff; color: #18181b; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    }
+    .editor-segmented { display: inline-flex; gap: 3px; }
 
     /* Card Mode Form View */
     #card-editor-pane {
@@ -1242,17 +1031,7 @@ export async function buildWebPlaygroundHtml(
       display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
     }
     .card-slide-pills::-webkit-scrollbar { display: none; }
-    .card-slide-pill {
-      height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--ink-muted); font-size: 11px; font-weight: 500;
-      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center;
-    }
-    .card-slide-pill.active {
-      background: var(--brand); color: #fff; font-weight: 600; border-color: var(--brand);
-    }
-    [data-theme="light"] .card-slide-pill.active {
-      background: #18181b; color: #fff; border-color: #18181b;
-    }
+    .card-slide-pill { min-width: 30px; }
     .card-field {
       display: flex; flex-direction: column; gap: 4px;
     }
@@ -1262,7 +1041,7 @@ export async function buildWebPlaygroundHtml(
     .card-input, .card-textarea {
       width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--border);
       background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: 12.5px;
-      outline: none; transition: all 0.14s ease; box-sizing: border-box;
+      transition: border-color 0.14s ease; box-sizing: border-box;
     }
     .card-input:focus, .card-textarea:focus {
       border-color: var(--border-strong); background: var(--surface-elev);
@@ -1278,7 +1057,7 @@ export async function buildWebPlaygroundHtml(
       height: 36px; padding: 0 12px;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
       border-bottom: 1px solid var(--border); font-size: 11px; color: var(--ink-muted);
-      background: var(--sidebar);
+      background: var(--sidebar-bg);
     }
     .editor-head-left { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .editor-head-title { font-weight: 600; color: var(--ink); font-size: 11.5px; }
@@ -1286,131 +1065,65 @@ export async function buildWebPlaygroundHtml(
       display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none;
     }
     .snippet-chips::-webkit-scrollbar { display: none; }
-    .chip-btn {
-      height: 22px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--ink-muted); font-size: 10.5px; font-weight: 500;
-      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
-    }
-    .chip-btn:hover { background: var(--surface-elev); color: var(--ink); }
+    .chip-btn { min-height: 26px; padding-inline: 6px; font-size: 11px; }
     .editor-code-container {
-      flex: 1; display: flex; min-height: 0; position: relative; background: var(--sidebar);
+      flex: 1; display: flex; min-height: 0; position: relative; background: var(--sidebar-bg);
     }
     .editor-gutter {
       width: 40px; padding: 12px 6px 12px 0; text-align: right;
       font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6;
-      color: var(--ink-faint); user-select: none; border-right: 1px solid var(--border);
-      background: var(--sidebar); overflow: hidden;
+      color: var(--ink-muted); user-select: none; border-right: 1px solid var(--border);
+      background: var(--sidebar-bg); overflow: hidden;
     }
     .editor-textarea-wrapper { flex: 1; display: flex; min-height: 0; position: relative; }
     #md-input {
-      width: 100%; height: 100%; padding: 12px 14px; margin: 0; border: none; outline: none;
+      width: 100%; height: 100%; padding: 12px 14px; margin: 0; border: none;
       background: transparent; color: var(--ink); font-family: var(--font-mono);
       font-size: 12.5px; line-height: 1.6; resize: none; white-space: pre; overflow: auto;
     }
     .editor-footer {
       height: 28px; padding: 0 12px; border-top: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
-      font-size: 11px; color: var(--ink-faint); background: var(--sidebar);
+      font-size: 11px; color: var(--ink-muted); background: var(--sidebar-bg);
     }
 
-    /* 2.3 Center 100% Visual Canvas Stage */
+    /* Preview layout */
     .stage-pane {
-      flex: 1; height: 100%; min-width: 0;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: var(--stage-bg); background-image: var(--stage-bg-gradient);
-      position: relative; overflow: hidden; padding: 24px 24px 84px !important;
+      flex: 1; min-width: 0; min-height: 0;
+      display: grid; grid-template-rows: 42px minmax(0, 1fr);
+      background: var(--stage-bg); overflow: hidden; padding: 0 20px;
     }
     .stage-status-bar {
-      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
-      height: 32px; padding: 0 14px; border-radius: 999px;
-      background: rgba(16, 16, 20, 0.82);
-      backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
-      border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 8px;
-      font-size: 12px; color: var(--ink-secondary); z-index: 20;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); user-select: none;
-      white-space: nowrap; max-width: calc(100% - 48px);
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+      font-size: 12px; color: var(--ink-secondary);
     }
     #status-deck-name {
-      max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; color: var(--ink);
     }
-    [data-theme="light"] .stage-status-bar {
-      background: rgba(255, 255, 255, 0.9); border-color: rgba(20, 20, 19, 0.1);
-      box-shadow: 0 8px 24px rgba(20, 20, 19, 0.08);
+    .stage-tools {
+      display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none;
     }
-    .status-indicator-dot {
-      width: 6.5px; height: 6.5px; border-radius: 50%; background: #10b981;
-      display: inline-block; box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
-    }
-    .status-sep { color: var(--ink-faint); }
-    .context-moat-pill {
-      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
-      border-radius: 999px; background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28); color: #10b981; font-size: 11px;
-      font-weight: 550; cursor: pointer; transition: all 0.14s ease;
-    }
-    .context-moat-pill:hover {
-      background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.45);
-    }
+    .status-tactile-select { font: inherit; padding-inline: 4px; }
 
-    .stage-viewport {
-      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-    }
-    #preview-frame {
-      width: 100%; height: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg);
-      background: transparent;
-      box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
-      transition: box-shadow 0.2s ease, border-color 0.2s ease;
-    }
-    [data-theme="light"] #preview-frame {
-      box-shadow: 0 20px 50px -12px rgba(20, 20, 19, 0.12), 0 0 0 1px rgba(20, 20, 19, 0.06);
-    }
+    .stage-viewport { width: 100%; height: 100%; min-height: 0; }
+    #preview-frame { display: block; width: 100%; height: 100%; border: 0; }
 
-    /* Floating Stage Dock Capsule */
     .pg-stage-dock {
-      position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
-      height: 40px; padding: 0 10px; border-radius: 999px;
-      background: rgba(16, 16, 20, 0.88);
-      backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 5px;
-      z-index: 30; box-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.6); user-select: none;
+      justify-self: center; align-self: center;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      user-select: none;
     }
-    [data-theme="light"] .pg-stage-dock {
-      background: rgba(255, 255, 255, 0.92); border-color: rgba(20, 20, 19, 0.12);
-      box-shadow: 0 14px 36px -4px rgba(20, 20, 19, 0.14);
-    }
-    .pg-dock-btn {
-      height: 28px; padding: 0 9px; border-radius: 999px; border: 1px solid transparent;
-      background: transparent; color: var(--ink); font-size: 11.5px; font-weight: 500;
-      cursor: pointer; white-space: nowrap !important; word-break: keep-all !important; flex-shrink: 0 !important;
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      transition: all 0.14s ease;
-    }
-    .pg-dock-btn:hover { background: var(--surface-hover); }
     .pg-slide-indicator {
-      font-family: var(--font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums;
-      color: var(--ink-secondary); padding: 0 8px; white-space: nowrap !important; word-break: keep-all !important; flex-shrink: 0 !important;
-      font-weight: 550;
+      padding: 0 4px; color: var(--ink-secondary); font-size: 11px;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
     }
     .pg-quick-actions, .pg-zoom-actions {
-      display: inline-flex; align-items: center; gap: 2px;
-      background: var(--surface); padding: 2px; border-radius: 999px; flex-shrink: 0;
+      display: flex; align-items: center; flex: none;
     }
-    .pg-dock-icon-btn {
-      width: 24px; height: 24px; border-radius: 999px; border: none;
-      background: transparent; color: var(--ink-muted); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center;
-      transition: all 0.12s ease; flex-shrink: 0;
-    }
-    .pg-dock-icon-btn:hover { background: var(--surface-hover); color: var(--ink); }
-    .pg-dock-icon-btn-danger:hover { background: rgba(239, 68, 68, 0.22) !important; color: #f87171 !important; }
-    .pg-dock-pill-btn {
-      height: 24px; padding: 0 10px; border-radius: 999px; border: none;
-      background: transparent; color: var(--ink-muted); font-size: 11px;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-      font-family: var(--font-mono);
-      white-space: nowrap !important; word-break: keep-all !important; flex-shrink: 0 !important; min-width: 56px !important;
-    }
-    .pg-dock-pill-btn:hover { background: var(--surface-hover); color: var(--ink); }
+    .pg-dock-divider { height: 14px; border-left: 1px solid var(--border-strong); }
+    .pg-dock-icon-btn { width: 26px; padding: 0; }
+    .pg-dock-icon-btn-danger:hover { color: var(--hot); }
 
     /* 3. Drawers & Modals (Radar, Templates, Export, Context) */
     .drawer-backdrop {
@@ -1422,28 +1135,36 @@ export async function buildWebPlaygroundHtml(
 
     .side-drawer {
       position: fixed; top: 0; right: -560px; width: 540px; max-width: 94vw; height: 100%;
-      background: var(--sidebar); border-left: 1px solid var(--border);
+      background: var(--sidebar-bg); border-left: 1px solid var(--border);
       box-shadow: -16px 0 48px -8px rgba(0, 0, 0, 0.65);
       display: flex; flex-direction: column; z-index: 9001;
       transition: right 240ms cubic-bezier(0.16, 1, 0.3, 1);
     }
+    .side-drawer[inert] { visibility: hidden; }
     .side-drawer.show { right: 0; }
     .drawer-header {
       height: 48px; padding: 0 16px; border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
     }
     .drawer-title-group { display: flex; align-items: center; gap: 8px; }
-    .drawer-title { font-size: 13.5px; font-weight: 650; color: var(--ink); }
+    .drawer-title { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--ink); }
     .drawer-body {
       flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
     }
+    .source-list { margin: 0; padding-top: 4px; list-style: none; gap: 0; }
+    .source-list li { display: grid; gap: 4px; padding: 14px 0; overflow-wrap: anywhere; }
+    .source-list li + li { border-top: 1px solid var(--border); }
+    .source-list strong { font-size: 12px; font-weight: 650; }
+    .source-list span, .source-list a { font-size: 12px; color: var(--ink-secondary); }
+    .source-list a { text-underline-offset: 3px; }
+    .source-list a:hover { color: var(--ink); }
     .drawer-search-box {
       position: relative; width: 100%; margin-bottom: 4px;
     }
     .drawer-search-input {
       width: 100%; height: 32px; padding: 0 10px 0 32px; border-radius: var(--radius-sm);
       border: 1px solid var(--border); background: var(--surface); color: var(--ink);
-      font-size: 12px; outline: none; box-sizing: border-box;
+      font-size: 12px; box-sizing: border-box;
     }
     .drawer-search-icon {
       position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
@@ -1455,17 +1176,11 @@ export async function buildWebPlaygroundHtml(
       display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
     }
     .drawer-card {
-      border: 1px solid var(--border); border-radius: var(--radius-md);
-      background: var(--surface); padding: 10px; text-align: left; cursor: pointer;
-      display: flex; flex-direction: column; gap: 6px; transition: all 0.16s ease;
+      border: 0; border-radius: 5px; background: transparent; padding: 5px;
+      text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
     }
-    .drawer-card:hover {
-      border-color: var(--border-strong); transform: translateY(-1px);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-    }
-    .drawer-card.active {
-      border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand);
-    }
+    .drawer-card:hover, .drawer-card.active { background: var(--surface-hover); }
+    .drawer-card.active .drawer-card-title { text-decoration: underline; text-underline-offset: 3px; }
     .drawer-thumb-box {
       height: 110px; border-radius: 8px; overflow: hidden; position: relative;
       display: flex; align-items: center; justify-content: center;
@@ -1478,53 +1193,21 @@ export async function buildWebPlaygroundHtml(
     }
     .drawer-card-title { font-size: 12px; font-weight: 600; color: var(--ink); }
     .drawer-card-aspect {
-      font-size: 10px; font-family: var(--font-mono); padding: 1px 5px;
-      border-radius: 4px; background: rgba(127, 127, 127, 0.14); color: var(--ink-muted);
+      font-size: 10px; font-variant-numeric: tabular-nums; color: var(--ink-secondary);
     }
     .drawer-card-desc { font-size: 11px; color: var(--ink-muted); line-height: 1.4; }
 
-    /* Radar Items in Drawer */
-    .radar-item-card {
-      padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
-      background: var(--surface); display: flex; flex-direction: column; gap: 6px;
-      transition: all 0.15s ease;
-    }
-    .radar-item-card:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
-    }
-    .radar-item-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    }
-    .radar-item-source {
-      font-size: 11px; font-weight: 600; color: #10b981;
-    }
-    .radar-item-hotness {
-      font-size: 10.5px; color: var(--ink-muted); font-family: var(--font-mono);
-    }
-    .radar-item-title {
-      font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.4;
-    }
-    .radar-item-summary {
-      font-size: 11.5px; color: var(--ink-secondary); line-height: 1.45;
-    }
-    .radar-item-footer {
-      display: flex; align-items: center; justify-content: space-between; margin-top: 4px;
-    }
-
     /* Export Drawer Option Cards */
     .export-option-card {
-      padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border);
-      background: var(--surface); display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; cursor: pointer; transition: all 0.15s ease;
-    }
-    .export-option-card:hover {
-      background: var(--surface-elev); border-color: var(--border-strong);
+      padding: 6px 0 14px; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; border-bottom: 1px solid var(--border);
     }
     .export-option-left {
       display: flex; align-items: center; gap: 10px;
     }
     .export-option-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
     .export-option-desc { font-size: 11px; color: var(--ink-muted); }
+    #png-download-link, #png-zip-link { color: var(--ink); font-size: 11px; text-decoration: underline; }
 
     /* 4. Global Toast Notification */
     #toast {
@@ -1543,82 +1226,114 @@ export async function buildWebPlaygroundHtml(
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
       border: none; border-radius: 0; z-index: 9999;
     }
-    .fullscreen-mode .pg-stage-dock { z-index: 10001; }
+    .fullscreen-mode .pg-stage-dock {
+      position: fixed; z-index: 10001; bottom: 12px; left: 50%;
+      transform: translateX(-50%); padding: 0 6px; background: var(--sidebar-bg);
+    }
     .spin { animation: spin 0.8s linear infinite; }
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+    .playground-note { color: var(--ink-secondary); font-size: 11px; }
+    #shell-body[data-pane="preview"] .editor-pane { display: none; }
+    @media (max-width: 1040px) {
+      .toolbar-shortcuts { display: none; }
+    }
+    @media (max-width: 760px) {
+      :root { --topbar-height: 92px; }
+      header.pg-topbar {
+        display: grid; grid-template: 45px 38px / minmax(0, 1fr) auto;
+        gap: 2px 6px; padding: 0 8px;
+      }
+      .topbar-left { gap: 5px; }
+      .pg-brand { min-width: 0; flex-shrink: 1; }
+      .pg-brand strong { overflow: hidden; text-overflow: ellipsis; }
+      .topbar-right { grid-column: 2; grid-row: 1; gap: 4px; }
+      .loop-stepper { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+      .loop-step { min-height: 29px; }
+      .playground-note { display: none; }
+      .sidebar {
+        position: absolute; left: 0; top: 0; width: min(280px, 88vw);
+        display: none; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+      }
+      .sidebar.mobile-open { display: flex; }
+      .sidebar.mobile-open.collapsed { width: min(280px, 88vw) !important; margin-left: 0 !important; }
+      .editor-pane { width: 100%; border-right: 0; }
+      #shell-body[data-pane="editor"] .stage-pane { display: none; }
+      .stage-pane { grid-template-rows: 38px minmax(0, 1fr); padding: 0 8px; }
+      .stage-status-bar { gap: 4px; }
+      .stage-tools { gap: 1px; }
+      .pg-workbar { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); }
+      .pg-workbar .pg-stage-dock { gap: 2px; }
+
+      .pg-quick-actions, .pg-zoom-actions, .pg-dock-divider { display: none; }
+      #card-editor-pane { padding: 10px; }
+      .card-pills-row > div { min-width: 0; }
+      .editor-footer { min-height: 28px; height: auto; gap: 6px; }
+      #toast { max-width: calc(100% - 16px); white-space: normal; }
+    }
+
+    @media (max-width: 360px) {
+      #pg-view-mode .pg-dock-label { display: none; }
+    }
+    @media (pointer: coarse) {
+      .pg-workbar .pg-appearance, .pg-topbar :is(.icon-btn,.plain-action,.loop-step), .pg-stage-dock .plain-action,
+      .side-drawer .btn, .pg-dialog .btn { min-height: var(--touch-size); min-width: var(--touch-size); }
+      .card-input, .card-textarea { font-size: 16px; }
+    }
+    @media (max-width: 760px) and (pointer: coarse) {
+      :root { --topbar-height: 96px; --workbar-height: 48px; }
+      header.pg-topbar { grid-template-rows: 46px 46px; }
+      .stage-pane { grid-template-rows: 40px minmax(0, 1fr); }
+    }
+    ${WORKSPACE_INTERACTION_CSS}
   </style>
 </head>
 <body>
   <!-- 1. Top Chrome (46px Frosted Translucent Studio Header) -->
   <header class="pg-topbar">
     <div class="topbar-left">
-      <button class="icon-btn" id="btn-toggle-sidebar" title="收起/展开工作区栏 (⌘\)" aria-label="切换工作区栏">
+      <button class="icon-btn" id="btn-toggle-sidebar" title="收起/展开工作区栏 (⌘\)" aria-label="切换样稿栏" aria-controls="pg-sidebar">
         ${lucideIcon('panelLeft', 'ic ic-lg')}
       </button>
 
-      <a href="/" class="pg-brand" title="返回官网首页">
-        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" style="flex-shrink:0;">
-          <rect width="32" height="32" rx="8" fill="#18181D" stroke="rgba(255,255,255,0.14)"></rect>
-          <path d="M13 6 4 24 20 27Z" fill="#F5F4F0"></path>
-          <path d="M14.5 5.65 21 4 28 25 21.4 26.65Z" fill="#D94E28"></path>
-        </svg>
+      <a href="/" class="pg-brand" aria-label="Aimake 爱创工坊首页">
+        ${options.brandMark ?? ''}
         <strong>Aimake 爱创工坊</strong>
       </a>
 
-      <button class="workspace-pill" id="btn-workspace-switcher" title="切换或新建创作工作区">
-        <span class="brand-mark-badge">${lucideIcon('sparkles', 'ic ic-sm')}</span>
-        <span class="workspace-name">Aimake 创作工作区</span>
-        ${lucideIcon('chevronDown', 'ic ic-sm')}
-      </button>
+      <span class="playground-note">网页试用</span>
+      <button type="button" class="plain-action" id="btn-restore-draft" hidden>恢复上次草稿</button>
     </div>
 
     <!-- Center: Clean End-to-End Closed-Loop Stepper -->
-    <nav class="loop-stepper" aria-label="端到端创作闭环">
-      <button class="loop-step" id="step-intake" title="灵感雷达与素材溯源">素材</button>
-      <span class="loop-sep">·</span>
-      <button class="loop-step" id="step-author" title="卡片可视化编排">创作</button>
-      <span class="loop-sep">·</span>
-      <button class="loop-step active" id="step-stage" title="实时视觉舞台">舞台</button>
-      <span class="loop-sep">·</span>
-      <button class="loop-step" id="step-deliver" title="多模态交付与导出">交付</button>
+    <nav class="loop-stepper" aria-label="工坊导航">
+      <button class="loop-step" id="step-intake" aria-controls="pg-sidebar">样稿</button>
+      <button class="loop-step" id="step-author" title="编辑卡片或 Markdown">编辑</button>
+      <button class="loop-step active" id="step-stage" title="查看画布预览">预览</button>
+      <button class="loop-step" id="step-deliver" title="导出与下载">交付</button>
     </nav>
 
     <!-- Right: Tactile Studio Actions -->
     <div class="topbar-right">
-      <button class="btn btn-radar-trigger" id="btn-open-radar" title="浏览全网实时热点（X/Twitter、知乎、36Kr），一键生成作品">
-        <span class="live-pulse-dot"></span>
-        <span>灵感雷达</span>
-      </button>
-
-      <button class="btn" id="btn-open-templates" title="浏览 36 套高颜值设计系统">
+      <button class="plain-action" id="btn-open-templates" aria-label="选择模板">
         ${lucideIcon('layoutGrid')}
-        <span>36 套模板</span>
+        <span class="btn-text">模板</span>
       </button>
 
-      <button class="btn btn-primary" id="btn-open-export" title="一键导出高清图、公众号、PDF、PPTX 或口播视频">
+      <button class="plain-action" id="btn-open-export" title="导出图片、PDF、Markdown 或复制公众号富文本">
         ${lucideIcon('upload')}
         <span>导出</span>
       </button>
 
-      <!-- Clean Test Compatibility Toolbar Cluster (Single-row, height <= 36px) -->
-      <div class="test-compat-cluster" id="test-compat-cluster">
-        <button class="pg-btn" id="btn-humanize" title="四语种去 AI 套话清洗器">${lucideIcon('wand')} <span class="btn-text">去AI味</span></button>
-        <button class="pg-btn" id="btn-copy-wechat" title="一键复制微信公众号富文本 (支持直粘微信后台)">${lucideIcon('copy')} <span class="btn-text">公众号</span></button>
-        <button class="pg-btn pg-btn-primary" id="btn-export-png" title="将当前页导出为高清 PNG 图片">${lucideIcon('image')} <span class="btn-text">导图</span></button>
-        <button class="pg-btn" id="btn-print-pdf" title="打印 / 另存为 PDF 演示文稿">${lucideIcon('printer')} <span class="btn-text">PDF</span></button>
-        <button class="pg-btn" id="btn-download-md" title="下载 .deck.md 原稿">${lucideIcon('download')} <span class="btn-text">下载</span></button>
-        <button class="pg-btn pg-btn-icon" id="btn-fullscreen" title="全屏演示 (F)">${lucideIcon('maximize')}</button>
+      <div class="toolbar-shortcuts" role="group" aria-label="快捷操作">
+        <button class="plain-action" id="btn-humanize" title="清理常见套话">${lucideIcon('wand')} <span class="btn-text">去套话</span></button>
+        <button class="plain-action" id="btn-copy-wechat" title="复制公众号富文本">${lucideIcon('copy')} <span class="btn-text">公众号</span></button>
+        <button class="plain-action" id="btn-export-png" title="导出当前页 PNG">${lucideIcon('image')} <span class="btn-text">PNG</span></button>
+        <button class="plain-action" id="btn-print-pdf" title="打印或另存为 PDF">${lucideIcon('printer')} <span class="btn-text">PDF</span></button>
+        <button class="plain-action" id="btn-download-md" title="下载 Markdown 原稿">${lucideIcon('download')} <span class="btn-text">下载</span></button>
+        <button class="plain-action" id="btn-fullscreen" title="全屏预览 (F)">${lucideIcon('maximize')}</button>
 
         <select class="pg-select-compat" id="sample-select" title="载入示范原稿">
-          <option value="agent" selected>Karpathy Vibe Coding 个人软件 (16:9)</option>
-          <option value="gemini">Google Antigravity & Gemini 4 (16:9)</option>
-          <option value="blackfriday">2026 黑五 AI 算力与订阅指南 (3:4)</option>
-          <option value="mcp">Anthropic MCP 白皮书 (1:1)</option>
-          <option value="token">超级个体千亿飞轮 (3:4)</option>
-          <option value="claudecode">Claude Code 终端原生 Agent (4:5)</option>
-          <option value="localfirst">Local-First 软件复兴 (3:4)</option>
-          <option value="deepseek">DeepSeek-R1 本地蒸馏 (16:9)</option>
         </select>
 
         <select class="pg-select-compat" id="template-select" title="切换 36 套设计模板">
@@ -1631,129 +1346,22 @@ export async function buildWebPlaygroundHtml(
         </select>
       </div>
 
-      <button type="button" id="theme-toggle-btn" class="icon-btn pg-theme-btn" onclick="togglePlaygroundTheme()" aria-label="切换浅色 / 深色模式" title="切换浅色 / 深色模式">
-        <svg class="icon-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-        <svg class="icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </button>
+
     </div>
   </header>
 
   <!-- 2. Main Studio Shell Body -->
-  <main class="shell-body" id="shell-body">
+  <main class="shell-body" id="shell-body" data-pane="editor">
     <!-- Left Collapsible Workspace Rail -->
     <aside class="sidebar" id="pg-sidebar" aria-label="工作区导航">
       <div class="sidebar-scroll">
-        <!-- Sidebar Promos -->
-        <div class="sidebar-promos">
-          <button class="trending-promo-btn" id="btn-sidebar-radar" title="浏览全网实时热点（X/Twitter、知乎、36Kr），一键生成新作品">
-            <span class="nav-item-main">
-              <span class="nav-item-title">
-                <span class="live-pulse-dot"></span>
-                <span>灵感雷达 · W48</span>
-              </span>
-              <span class="nav-item-sub">16 篇 X 前沿 · 实时更新</span>
-            </span>
-            <span class="sidebar-meta-tag">实时更新</span>
-          </button>
-
-          <button class="trending-promo-btn" id="btn-sidebar-trending" title="浏览 2026 最新科技时事成品，一键做同款">
-            <span class="nav-item-main">
-              <span class="nav-item-title">时事灵感成品</span>
-              <span class="nav-item-sub">6 套高保真热点成品 · 点一下做同款</span>
-            </span>
-            <span class="sidebar-meta-tag">6 套精选</span>
-          </button>
-        </div>
-
-        <!-- Category Filter Pills -->
-        <div class="category-pills" id="category-pills" role="tablist" aria-label="项目分类">
-          <button class="cat-pill active" data-category="all" role="tab" aria-selected="true">全部</button>
-          <button class="cat-pill" data-category="social" role="tab" aria-selected="false">自媒体</button>
-          <button class="cat-pill" data-category="tech" role="tab" aria-selected="false">前沿科技</button>
-          <button class="cat-pill" data-category="work" role="tab" aria-selected="false">工作汇报</button>
-          <button class="cat-pill" data-category="life" role="tab" aria-selected="false">生活复盘</button>
-        </div>
-
-        <!-- Works List -->
         <div class="nav-group">
-          <div class="nav-group-head">
-            <span>作品集 (8)</span>
+          <div class="nav-group-head">近 30 天新闻
+            <button type="button" class="plain-action" id="btn-open-draft">打开原稿</button>
           </div>
           <div class="nav-list" id="pg-deck-list"></div>
+          <input type="file" id="pg-draft-file" accept=".md,.markdown" hidden>
         </div>
-
-        <!-- Knowledge Sources -->
-        <div class="nav-group">
-          <div class="nav-group-head">
-            <span>素材与知识 (4)</span>
-          </div>
-          <div class="nav-list" id="pg-source-list">
-            <button class="nav-item" data-open-wiki="1" data-wiki-entity="token-governance">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">[Wiki] 超级个体 Token 治理</span><span class="nav-item-badge">知识库</span></span>
-                <span class="nav-item-sub">wiki/token-governance.md</span>
-              </span>
-            </button>
-            <button class="nav-item" data-open-wiki="1" data-wiki-entity="gemini-agy">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">Google Antigravity & Gemini 4 架构</span><span class="nav-item-badge">素材</span></span>
-                <span class="nav-item-sub">sources/gemini-agy-deepmind.md</span>
-              </span>
-            </button>
-            <button class="nav-item" data-open-wiki="1" data-wiki-entity="black-friday">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">2026 黑五 AI 算力与订阅指南</span><span class="nav-item-badge">素材</span></span>
-                <span class="nav-item-sub">sources/black-friday-2026-ai-deals.md</span>
-              </span>
-            </button>
-            <button class="nav-item" data-open-wiki="1" data-wiki-entity="karpathy-vibe">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">Andrej Karpathy Vibe Coding 原理</span><span class="nav-item-badge">素材</span></span>
-                <span class="nav-item-sub">sources/karpathy-vibe-coding.x.md</span>
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Ready-made Exports -->
-        <div class="nav-group">
-          <div class="nav-group-head">
-            <span>已导出成品 (5)</span>
-          </div>
-          <div class="nav-list" id="pg-export-list">
-            <button class="nav-item" data-preview-export="png">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">📕 小红书 3:4 超清卡片</span><span class="nav-item-badge">小红书</span></span>
-                <span class="nav-item-sub">slide-01.png · PNG · 246 KB</span>
-              </span>
-            </button>
-            <button class="nav-item" data-preview-export="wechat">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">🟢 微信公众号富文本排版</span><span class="nav-item-badge">公众号</span></span>
-                <span class="nav-item-sub">karpathy-vibe-coding.wechat.html · HTML · 11 KB</span>
-              </span>
-            </button>
-            <button class="nav-item" data-preview-export="pptx">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">📊 微软原生可编辑演示</span><span class="nav-item-badge">PPTX</span></span>
-                <span class="nav-item-sub">karpathy-vibe-coding.pptx · PPTX · 45 KB</span>
-              </span>
-            </button>
-            <button class="nav-item" data-preview-export="mp4">
-              <span class="nav-item-main">
-                <span class="nav-item-header-row"><span class="nav-item-title">🎬 60fps 动效短视频草稿</span><span class="nav-item-badge">短视频</span></span>
-                <span class="nav-item-sub">karpathy-vibe-coding.mp4 · MP4 · 483 KB</span>
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="sidebar-footer">
-        <button class="skill-badge-btn" id="btn-open-skills" title="查看并管理预设的 7 大闭环 Skill">
-          <span class="live-pulse-dot"></span>
-          <span id="preset-skill-summary">7/7 预设 Skill 就绪 · 纯前端零云端</span>
-        </button>
       </div>
     </aside>
 
@@ -1761,36 +1369,44 @@ export async function buildWebPlaygroundHtml(
     <section class="editor-pane" id="editor-pane">
       <div class="editor-tabs-bar">
         <div class="editor-segmented" role="tablist" aria-label="编辑模式">
-          <button class="editor-tab-btn active" id="tab-mode-card" role="tab" aria-selected="true">${lucideIcon('layers')} ✍️ 卡片编辑</button>
-          <button class="editor-tab-btn" id="tab-mode-source" role="tab" aria-selected="false">${lucideIcon('code')} ▤ 源码 (高级)</button>
+          <button class="plain-action editor-tab-btn active" id="tab-mode-card" role="tab" aria-selected="true">卡片</button>
+          <button class="plain-action editor-tab-btn" id="tab-mode-source" role="tab" aria-selected="false">Markdown</button>
         </div>
-        <span style="font-size:11px;color:var(--ink-muted);white-space:nowrap;">纯前端沙盒运行</span>
+        <button type="button" class="plain-action" id="btn-local-ai" aria-haspopup="dialog">${lucideIcon('wand')} 本地 AI 改稿</button>
       </div>
 
-      <!-- 1. Card Mode Form Editor (Active by Default, Zero Intimidation!) -->
       <div id="card-editor-pane" aria-label="卡片可视化编辑">
         <div class="card-pills-row">
           <div class="card-slide-pills" id="card-slide-pills"></div>
-          <button class="chip-btn" id="btn-card-add-slide" type="button">+ 新增页</button>
+          <div style="display:inline-flex;gap:4px;flex-shrink:0;">
+            <button class="plain-action chip-btn" id="btn-card-add-slide" type="button" title="新增一页卡片">+ 新增页</button>
+            <button class="plain-action chip-btn" id="btn-card-dup-slide" type="button" title="复制当前卡片">复制</button>
+            <button class="plain-action chip-btn" id="btn-card-del-slide" type="button" title="删除当前卡片">删除</button>
+          </div>
         </div>
         <div class="card-field">
-          <label for="card-eyebrow">🏷️ 眉题 / 章节标签 (Eyebrow)</label>
-          <input class="card-input" id="card-eyebrow" type="text" placeholder="例如：DEEPMIND 2026 INFLECTION" />
+          <label for="card-eyebrow">章节标签</label>
+          <input class="card-input" id="card-eyebrow" type="text" placeholder="例如：NEXT CRAFT · 01" />
         </div>
         <div class="card-field">
-          <label for="card-title">✍️ 核心标题 (Heading 1)</label>
+          <label for="card-title">标题</label>
           <input class="card-input" id="card-title" type="text" placeholder="输入核心标题..." />
         </div>
         <div class="card-field">
-          <label for="card-subtitle">💬 观点副标题 (Heading 2)</label>
+          <label for="card-subtitle">副标题</label>
           <input class="card-input" id="card-subtitle" type="text" placeholder="补充一句阐述观点..." />
         </div>
         <div class="card-field">
-          <label for="card-bullets">📌 核心论据要点 (每行一条)</label>
+          <label for="card-bullets">正文（每行一条）</label>
           <textarea class="card-textarea" id="card-bullets" rows="4" placeholder="- 第一条论据&#10;- 第二条数据支撑"></textarea>
         </div>
+        <div class="card-image-actions" role="group" aria-label="本页图片">
+          <button type="button" class="plain-action" id="btn-page-image">${lucideIcon('image')} <span>添加本页插图</span></button>
+          <button type="button" class="plain-action" id="btn-cover-background" hidden>用作封面背景</button>
+          <input type="file" id="cover-background-file" accept="image/jpeg,image/png" hidden>
+        </div>
         <div class="card-field">
-          <label for="card-extra">📊 结构化模块 (Mermaid / Metric / Code / Quote)</label>
+          <label for="card-extra">图表与引文</label>
           <textarea class="card-textarea" id="card-extra" rows="6" placeholder="保留或编辑本页的图表、指标、对比或金句模块..."></textarea>
         </div>
       </div>
@@ -1803,13 +1419,13 @@ export async function buildWebPlaygroundHtml(
             <span class="editor-line-indicator" id="cursor-pos-indicator">Ln 1, Col 1</span>
           </div>
           <div class="snippet-chips">
-            <button class="chip-btn" data-insert="metric">+指标</button>
-            <button class="chip-btn" data-insert="mermaid">+流程图</button>
-            <button class="chip-btn" data-insert="compare">+对比</button>
-            <button class="chip-btn" data-insert="code">+代码</button>
-            <button class="chip-btn" data-insert="quote">+金句</button>
-            <button class="chip-btn" data-insert="slide">+加页</button>
-            <button class="chip-btn" id="btn-source-humanize" title="四语种去 AI 套话清洗器">${lucideIcon('wand')} 去AI味</button>
+            <button class="plain-action chip-btn" data-insert="metric">+指标</button>
+            <button class="plain-action chip-btn" data-insert="mermaid">+流程图</button>
+            <button class="plain-action chip-btn" data-insert="compare">+对比</button>
+            <button class="plain-action chip-btn" data-insert="code">+代码</button>
+            <button class="plain-action chip-btn" data-insert="quote">+金句</button>
+            <button class="plain-action chip-btn" data-insert="slide">+加页</button>
+            <button class="plain-action chip-btn" id="btn-source-humanize" title="清理常见套话">${lucideIcon('wand')} 去套话</button>
           </div>
         </div>
         <div class="editor-code-container">
@@ -1822,117 +1438,111 @@ export async function buildWebPlaygroundHtml(
 
       <div class="editor-footer">
         <span id="char-count">0 字符 · 0 页</span>
-        <span>本地即时编译</span>
+        <span id="draft-storage-status">草稿保存在此浏览器</span>
       </div>
     </section>
 
     <!-- Center/Right Live Preview Stage -->
     <section class="stage-pane" id="stage-pane">
-      <!-- Floating Glassmorphism Canvas Status Bar -->
-      <div class="stage-status-bar" id="stage-status-bar" aria-label="画板状态">
-        <span class="status-indicator-dot pulse"></span>
+      <div class="stage-status-bar" id="stage-status-bar" aria-label="预览设置">
         <span class="status-label" id="status-deck-name">作品加载中</span>
-        <span class="status-sep">·</span>
-        <div class="status-select-wrap">
-          <select class="status-tactile-select" id="aspect-select" title="画幅比例">
-            <option value="auto">画幅: 自动</option>
-            <option value="16:9" selected>16:9 宽屏</option>
+        <div class="stage-tools">
+          <select class="plain-action status-tactile-select" id="aspect-select" aria-label="画幅比例">
+            <option value="auto" selected>自动画幅</option>
+            <option value="16:9">16:9 宽屏</option>
             <option value="3:4">3:4 小红书</option>
             <option value="9:16">9:16 竖屏</option>
             <option value="1:1">1:1 方图</option>
             <option value="4:5">4:5 长图</option>
           </select>
-        </div>
-        <span class="status-sep">·</span>
-        <div class="status-select-wrap">
-          <select class="status-tactile-select" id="locale-select" title="语种">
-            <option value="zh-CN" selected>🇨🇳 中文</option>
-            <option value="en-US">🇺🇸 EN</option>
-            <option value="ja-JP">🇯🇵 日本語</option>
-            <option value="ko-KR">🇰🇷 한국어</option>
+          <select class="plain-action status-tactile-select" id="locale-select" aria-label="语种">
+            <option value="zh-CN" selected>中文</option>
+            <option value="en-US">英语</option>
+            <option value="ja-JP">日本語</option>
+            <option value="ko-KR">한국어</option>
           </select>
+          <button type="button" class="plain-action" id="btn-toggle-context-drawer"
+            aria-controls="context-drawer" aria-expanded="false" hidden>来源</button>
         </div>
-        <span class="status-sep">·</span>
-        <span id="status-slide-text">第 01 / 03 页</span>
-        <span class="status-sep">·</span>
-        <button class="context-moat-pill" id="btn-toggle-context-drawer" title="查看当前作品引用的知识库萃取、素材溯源与上下文壁垒 (⌘I)">
-          ${lucideIcon('shield', 'ic ic-sm')}
-          <span id="context-moat-text">资料与上下文壁垒</span>
-        </button>
       </div>
 
       <div class="stage-viewport">
-        <iframe id="preview-frame" title="Aimake 实时视觉舞台"></iframe>
+        <iframe id="preview-frame" title="作品预览"></iframe>
       </div>
 
-      <!-- Refined Floating Stage Dock Capsule -->
-      <div class="pg-stage-dock" role="toolbar" aria-label="幻灯片翻页与舞台控制">
-        <button class="pg-dock-btn" id="pg-prev-slide" title="上一页 (← / PageUp)">
+    </section>
+  </main>
+  <footer class="pg-workbar" aria-label="工坊工具栏">
+      <label class="icon-btn pg-appearance" title="工坊外观">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+        <select id="pg-appearance" aria-label="工坊外观">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="paper">暖纸色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <div class="pg-stage-dock" role="toolbar" aria-label="翻页与预览">
+        <button class="plain-action pg-dock-icon-btn" id="pg-prev-slide" title="上一页 (← / PageUp)">
           ${lucideIcon('chevronLeft')}
         </button>
 
         <span class="pg-slide-indicator" id="pg-slide-indicator">01 / 03</span>
 
-        <button class="pg-dock-btn" id="pg-next-slide" title="下一页 (→ / PageDown)">
+        <button class="plain-action pg-dock-icon-btn" id="pg-next-slide" title="下一页 (→ / PageDown)">
           ${lucideIcon('chevronRight')}
         </button>
 
-        <span class="loop-sep">|</span>
+        <span class="pg-dock-divider" aria-hidden="true"></span>
 
         <!-- Quick Actions -->
         <div class="pg-quick-actions">
-          <button class="pg-dock-icon-btn" id="pg-add-slide" title="在当前位置后新增空白页 (⌘+)">${lucideIcon('plus')}</button>
-          <button class="pg-dock-icon-btn" id="pg-copy-slide" title="复制当前页 (⌘D)">${lucideIcon('copy')}</button>
-          <button class="pg-dock-icon-btn pg-dock-icon-btn-danger" id="pg-del-slide" title="删除当前页">${lucideIcon('trash')}</button>
+          <button class="plain-action pg-dock-icon-btn" id="pg-add-slide" title="在当前页后新增卡片" aria-label="在当前页后新增卡片">${lucideIcon('plus')}</button>
+          <button class="plain-action pg-dock-icon-btn" id="pg-copy-slide" title="复制当前页" aria-label="复制当前页">${lucideIcon('copy')}</button>
+          <button class="plain-action pg-dock-icon-btn pg-dock-icon-btn-danger" id="pg-del-slide" title="删除当前页">${lucideIcon('trash')}</button>
         </div>
 
-        <span class="loop-sep">|</span>
+        <span class="pg-dock-divider" aria-hidden="true"></span>
 
         <!-- Zoom Controls -->
         <div class="pg-zoom-actions">
-          <button class="pg-dock-icon-btn" id="pg-zoom-out" title="缩小视图" aria-label="缩小视图"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-          <button class="pg-dock-pill-btn" id="pg-zoom-level" title="点击重置自适应比例" aria-label="自适应缩放">自适应</button>
-          <button class="pg-dock-icon-btn" id="pg-zoom-in" title="放大视图" aria-label="放大视图">${lucideIcon('plus')}</button>
+          <button class="plain-action pg-dock-icon-btn" id="pg-zoom-out" title="缩小视图" aria-label="缩小视图"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+          <button class="plain-action" id="pg-zoom-level" title="点击重置自适应比例" aria-label="自适应缩放">自适应</button>
+          <button class="plain-action pg-dock-icon-btn" id="pg-zoom-in" title="放大视图" aria-label="放大视图">${lucideIcon('plus')}</button>
         </div>
 
-        <span class="loop-sep">|</span>
+        <span class="pg-dock-divider" aria-hidden="true"></span>
 
         <!-- View Mode Switcher -->
-        <button class="pg-dock-btn" id="pg-view-mode" title="切换单页聚焦 / 全部平铺">
+        <button class="plain-action" id="pg-view-mode" aria-label="平铺全部页面" aria-pressed="false" title="切换单页与全部页面">
           ${lucideIcon('layoutGrid')}
           <span class="pg-dock-label">单页视图</span>
         </button>
 
-        <button class="pg-dock-btn" id="btn-dock-fullscreen" title="全屏演示 (F)">
+        <button class="plain-action pg-dock-icon-btn" id="btn-dock-fullscreen" title="全屏预览 (F)">
           ${lucideIcon('maximize')}
         </button>
       </div>
-    </section>
-  </main>
+  </footer>
+
+  <dialog class="pg-dialog" id="local-ai-dialog" aria-labelledby="local-ai-title">
+    <form method="dialog">
+      <h2 id="local-ai-title">在本地用 AI 改稿</h2>
+      <button type="submit" class="icon-btn" aria-label="关闭">${lucideIcon('x')}</button>
+    </form>
+    <p>把当前稿带到本地工作区，用 OpenCode 等工具改标题、正文或整页。看过改动再应用。</p>
+    <div class="pg-dialog-actions">
+      <button type="button" class="btn btn-primary" id="btn-download-for-ai">下载当前稿</button>
+      <a class="plain-action" href="aimake://pane/import-draft">在桌面端导入 ↗</a>
+    </div>
+    <p>在本地工作台的作品集中点「导入原稿」，选中刚下载的文件。导入后会打开当前页，可直接让 AI 改这一页。</p>
+  </dialog>
 
   <!-- Drawers & Modals -->
   <div class="drawer-backdrop" id="drawer-backdrop"></div>
 
-  <!-- Radar Drawer -->
-  <aside class="side-drawer" id="radar-drawer" aria-label="灵感雷达">
-    <div class="drawer-header">
-      <div class="drawer-title-group">
-        <span class="live-pulse-dot"></span>
-        <span class="drawer-title">灵感雷达 · W48 实时前沿</span>
-      </div>
-      <button class="icon-btn" id="btn-close-radar" title="关闭">${lucideIcon('x')}</button>
-    </div>
-    <div class="drawer-body">
-      <div class="drawer-search-box">
-        <span class="drawer-search-icon"><svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
-        <input class="drawer-search-input" id="radar-search" placeholder="搜索 16 篇 X 前沿与科技时事..." />
-      </div>
-      <div id="radar-items-container" style="display:flex;flex-direction:column;gap:10px;"></div>
-    </div>
-  </aside>
-
   <!-- 36-Template Visual Drawer -->
-  <aside class="side-drawer" id="template-drawer" aria-label="设计系统与模版画廊">
+  <aside class="side-drawer" id="template-drawer" role="dialog" aria-modal="true" inert aria-label="设计系统与模版画廊">
     <div class="drawer-header">
       <div class="drawer-title-group">
         ${lucideIcon('layoutGrid')}
@@ -1958,11 +1568,11 @@ export async function buildWebPlaygroundHtml(
   </aside>
 
   <!-- Export Drawer -->
-  <aside class="side-drawer" id="export-drawer" aria-label="导出与交付">
+  <aside class="side-drawer" id="export-drawer" role="dialog" aria-modal="true" inert aria-label="导出与交付">
     <div class="drawer-header">
       <div class="drawer-title-group">
         ${lucideIcon('upload')}
-        <span class="drawer-title">多模态成品导出</span>
+        <span class="drawer-title">交付</span>
       </div>
       <button class="icon-btn" id="btn-close-export" title="关闭">${lucideIcon('x')}</button>
     </div>
@@ -1982,11 +1592,35 @@ export async function buildWebPlaygroundHtml(
         <div class="export-option-left">
           ${lucideIcon('image', 'ic ic-lg')}
           <div>
-            <div class="export-option-title">导出高清图片 (PNG)</div>
-            <div class="export-option-desc">支持小红书 3:4、朋友圈方图与宽屏超清卡片</div>
+            <div class="export-option-title">导出当前页 PNG</div>
+            <div class="export-option-desc">按画稿尺寸生成 2 倍分辨率图片</div>
+            <a id="png-download-link" hidden>下载已生成的 PNG</a>
           </div>
         </div>
-        <button class="btn">导出</button>
+        <button type="button" class="btn" aria-label="导出当前页 PNG">导出</button>
+      </div>
+
+      <div class="export-option-card" id="btn-drawer-png-zip">
+        <div class="export-option-left">
+          ${lucideIcon('download', 'ic ic-lg')}
+          <div>
+            <div class="export-option-title">下载整套 PNG</div>
+            <div class="export-option-desc" id="png-zip-status" aria-live="polite" aria-atomic="true">所有页面按顺序打包为 ZIP</div>
+            <a id="png-zip-link" hidden>下载已生成的 ZIP</a>
+          </div>
+        </div>
+        <button type="button" class="btn" aria-label="下载整套 PNG（ZIP）">下载 ZIP</button>
+      </div>
+
+      <div class="export-option-card" id="btn-drawer-html">
+        <div class="export-option-left">
+          ${lucideIcon('code', 'ic ic-lg')}
+          <div>
+            <div class="export-option-title">下载 HTML 作品</div>
+            <div class="export-option-desc">一个文件包含全部页面和配图，可离线阅读</div>
+          </div>
+        </div>
+        <button type="button" class="btn" aria-label="下载 HTML 作品">下载</button>
       </div>
 
       <div class="export-option-card" id="btn-drawer-print-pdf">
@@ -2013,34 +1647,12 @@ export async function buildWebPlaygroundHtml(
     </div>
   </aside>
 
-  <!-- Context Moat Drawer -->
-  <aside class="side-drawer" id="context-drawer" aria-label="资料与上下文壁垒">
+  <aside class="side-drawer" id="context-drawer" role="dialog" aria-modal="true" aria-labelledby="sources-title" inert>
     <div class="drawer-header">
-      <div class="drawer-title-group">
-        ${lucideIcon('shield')}
-        <span class="drawer-title">资料与上下文壁垒</span>
-      </div>
-      <button class="icon-btn" id="btn-close-context-drawer" title="关闭">${lucideIcon('x')}</button>
+      <h2 class="drawer-title" id="sources-title">作品来源</h2>
+      <button type="button" class="icon-btn" id="btn-close-context-drawer" aria-label="关闭作品来源">${lucideIcon('x')}</button>
     </div>
-    <div class="drawer-body">
-      <div class="radar-item-card">
-        <div class="radar-item-head">
-          <span class="radar-item-source">知识库萃取 · Wiki</span>
-          <span class="nav-item-badge">私有留存</span>
-        </div>
-        <div class="radar-item-title">[[token-governance]]</div>
-        <div class="radar-item-summary">3000 Token 上下文路由与防幻觉实体地图，构建超级个体创作私有数据壁垒。</div>
-      </div>
-
-      <div class="radar-item-card">
-        <div class="radar-item-head">
-          <span class="radar-item-source">一线情报与时事 · Radar</span>
-          <span class="nav-item-badge">实时核验</span>
-        </div>
-        <div class="radar-item-title">Andrej Karpathy Vibe Coding 原理</div>
-        <div class="radar-item-summary">告别笨重云端 RAG，在本地维护纯文本 Markdown 概念维基，实现 0 KB 敏感数据上云。</div>
-      </div>
-    </div>
+    <ol class="drawer-body source-list" id="source-list"></ol>
   </aside>
 
   <!-- Toast Element -->
@@ -2051,8 +1663,17 @@ export async function buildWebPlaygroundHtml(
     const TEMPLATES_DATA = ${jsonTemplates};
     const TEMPLATE_MAP = new Map(TEMPLATES_DATA.map(t => [t.id, t]));
     const SAMPLES = ${jsonSamples};
-    const RADAR_ITEMS_LIST = ${jsonRadar};
-    const WORKS_LIST = ${jsonWorks};
+    const readerCitation = ${readerCitation.toString()};
+    const readerCitationElement = ${readerCitationElement.toString()};
+    const isPhotoEssay = ${isPhotoEssay.toString()};
+    const composePhotoEssayPage = ${composePhotoEssayPage.toString()};
+    const PHOTO_ESSAY_CSS = ${JSON.stringify(photoEssayCss)};
+    const SAMPLE_NOTES = new Set(${JSON.stringify(featuredWorks.flatMap(work => work.notes ? [work.notes.url] : []))});
+    const SAMPLE_PHOTOS = new Set(${JSON.stringify(featuredWorks.flatMap(work => work.photoUrls))});
+    const COVER_DATA = new RegExp(${JSON.stringify(embeddedCoverPattern.source)});
+    const MAX_COVER_SIZE = ${maxEmbeddedCoverLength};
+    const WORKS_LIST = ${jsonWorks}.filter(work => Date.now() < work.expiresAt);
+    const DEFAULT_SAMPLE = WORKS_LIST[0]?.sampleKey ?? 'starter';
 
     // DOM Elements
     const elFrame = document.getElementById('preview-frame');
@@ -2066,23 +1687,32 @@ export async function buildWebPlaygroundHtml(
     const elCursorPos = document.getElementById('cursor-pos-indicator');
     const elToast = document.getElementById('toast');
     const elZoomLevel = document.getElementById('pg-zoom-level');
-    const elEditorPane = document.getElementById('editor-pane');
     const elStageStatusName = document.getElementById('status-deck-name');
-    const elStageStatusAspect = document.getElementById('status-aspect-val');
-    const elStageStatusSlide = document.getElementById('status-slide-text');
+    const sourceToggle = document.getElementById('btn-toggle-context-drawer');
+    const draftStatus = document.getElementById('draft-storage-status');
+    const restoreDraftButton = document.getElementById('btn-restore-draft');
+    const draftKey = 'aimake_playground_draft';
+    const allowedAspects = ['16:9', '3:4', '9:16', '1:1', '4:5'];
 
     let currentSlideIdx = 0;
+    let imageSelectionVersion = 0;
     let totalSlides = 1;
     let viewMode = 'single';
     let userZoomScale = 'auto';
     let isApplyingFromCard = false;
-    let activeCategory = 'all';
+    let activeSampleKey = DEFAULT_SAMPLE;
+    let draftContext = '';
+    let lastDraftText = '';
+    let manuscriptLineEnding = '\\n';
+    let recoveryDraft = null;
+    let toastTimeout;
 
     function showToast(msg) {
       if (!elToast) return;
+      clearTimeout(toastTimeout);
       elToast.textContent = msg;
       elToast.classList.add('show');
-      setTimeout(() => elToast.classList.remove('show'), 2600);
+      toastTimeout = setTimeout(() => elToast.classList.remove('show'), 3600);
     }
     window.showToast = showToast;
 
@@ -2100,24 +1730,84 @@ export async function buildWebPlaygroundHtml(
         .replace(/\`([^\`]+)\`/g, '<code style="font-family:var(--mono);background:rgba(127,127,127,0.16);padding:2px 8px;border-radius:5px;">$1</code>');
     }
 
-    // Theme Switcher
-    function togglePlaygroundTheme() {
-      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
-      const next = cur === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      document.documentElement.style.colorScheme = next;
-      try { localStorage.setItem('aimake-theme', next); } catch (_) {}
-
-      try {
-        if (elFrame && elFrame.contentWindow) {
-          elFrame.contentWindow.postMessage({ type: 'aimake:theme', theme: next }, '*');
-        }
-      } catch (_) {}
-
-      compileNow();
-      showToast(next === 'light' ? '已切换至工作室明亮模式' : '已切换至暗黑剧场模式');
+    // The iframe covers the canvas, so paint its surround with the workspace palette.
+    // The exported styles and the colors on the slides still come from the manuscript.
+    function syncPreviewSurround() {
+      const root = elFrame.contentDocument?.documentElement;
+      const color = getComputedStyle(document.documentElement).getPropertyValue('--stage-bg');
+      root?.style.setProperty('background-color', color, 'important');
     }
-    window.togglePlaygroundTheme = togglePlaygroundTheme;
+    elFrame.addEventListener('load', syncPreviewSurround);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncPreviewSurround);
+    const appearanceSelect = document.getElementById('pg-appearance');
+    appearanceSelect.value = document.documentElement.dataset.theme;
+    appearanceSelect.addEventListener('change', () => {
+      document.documentElement.dataset.theme = appearanceSelect.value;
+      syncPreviewSurround();
+      try { localStorage.setItem('aimake-playground-appearance', appearanceSelect.value); } catch (_) {}
+    });
+
+    function readDraft() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(draftKey) || 'null');
+        if (stored && typeof stored.markdown === 'string') return stored;
+        const previous = localStorage.getItem('aimake_playground_md');
+        if (previous && !Object.values(SAMPLES).includes(previous)) {
+          return { markdown: previous, sample: 'agent', page: 0 };
+        }
+      } catch (_) {
+        draftStatus.textContent = '草稿无法保存在此浏览器，请下载原稿';
+      }
+      return null;
+    }
+
+    function storeDraft(draft) {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(draft));
+      } catch (_) {
+        draftStatus.textContent = '草稿无法保存在此浏览器，请下载原稿';
+      }
+    }
+
+    function withOriginalLineEndings(markdown) {
+      return manuscriptLineEnding === '\\n' ? markdown : markdown.replaceAll('\\n', manuscriptLineEnding);
+    }
+
+    function rememberDraft() {
+      const markdown = elInput.value;
+      if (markdown === lastDraftText) return;
+      lastDraftText = markdown;
+      storeDraft({ markdown: withOriginalLineEndings(markdown), sample: activeSampleKey, page: currentSlideIdx, context: draftContext });
+    }
+
+    function setManuscript(markdown, sample, page) {
+      imageSelectionVersion++;
+      activeSampleKey = sample === 'imported' || Object.hasOwn(SAMPLES, sample) ? sample : DEFAULT_SAMPLE;
+      currentSlideIdx = Number.isInteger(page) ? Math.max(0, page) : 0;
+      manuscriptLineEnding = markdown.match(/\\r\\n|\\r|\\n/)?.[0] || '\\n';
+      elInput.value = markdown;
+      lastDraftText = elInput.value;
+      if (!Array.from(elSample.options).some(option => option.value === activeSampleKey)) {
+        const title = parseClientMarkdown(markdown).fm.title || '导入作品';
+        elSample.add(new Option(title, activeSampleKey));
+      }
+      elSample.value = activeSampleKey;
+      renderSidebarWorks();
+      compileNow(true);
+    }
+
+    function offerDraft(draft) {
+      recoveryDraft = draft && draft.markdown !== withOriginalLineEndings(elInput.value) ? draft : null;
+      restoreDraftButton.hidden = !recoveryDraft;
+    }
+
+    restoreDraftButton.addEventListener('click', () => {
+      if (!recoveryDraft) return;
+      setManuscript(recoveryDraft.markdown, recoveryDraft.sample, recoveryDraft.page);
+      storeDraft({ ...recoveryDraft, context: draftContext });
+      offerDraft(null);
+      showToast('已恢复上次草稿');
+    });
 
     // Gutter Line Numbers
     function updateGutter() {
@@ -2136,6 +1826,7 @@ export async function buildWebPlaygroundHtml(
       });
       elInput.addEventListener('input', () => {
         updateGutter();
+        rememberDraft();
         scheduleCompile();
       });
       elInput.addEventListener('keyup', updateCursorPos);
@@ -2154,64 +1845,75 @@ export async function buildWebPlaygroundHtml(
     // Sidebar Toggle
     const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
     const sidebarEl = document.getElementById('pg-sidebar');
-    if (btnToggleSidebar && sidebarEl) {
-      btnToggleSidebar.addEventListener('click', () => {
+    const narrowViewport = window.matchMedia('(max-width: 760px)');
+    const shellBody = document.getElementById('shell-body');
+
+    function toggleSidebar() {
+      if (narrowViewport.matches) {
+        sidebarEl.classList.toggle('mobile-open');
+      } else {
         sidebarEl.classList.toggle('collapsed');
-      });
+      }
     }
 
+    btnToggleSidebar.addEventListener('click', toggleSidebar);
     window.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.code === 'Backslash') {
         e.preventDefault();
-        if (sidebarEl) sidebarEl.classList.toggle('collapsed');
+        toggleSidebar();
       }
     });
 
-    // Render Sidebar Works List
+    // The rail presents the same editorial samples as the public gallery.
     const deckListEl = document.getElementById('pg-deck-list');
+    const sampleEntries = [...WORKS_LIST,
+      { sampleKey: 'starter', title: '从空白卡片开始', meta: '瑞士网格 · 3:4' }
+    ];
+    sampleEntries.forEach(work => elSample.add(new Option(work.title, work.sampleKey)));
+
     function renderSidebarWorks() {
-      if (!deckListEl) return;
-      const filtered = activeCategory === 'all'
-        ? WORKS_LIST
-        : WORKS_LIST.filter(w => w.category === activeCategory);
-
-      deckListEl.innerHTML = filtered.map(w => {
-        const isCur = w.sampleKey === elSample.value;
-        return '<button type="button" class="nav-item' + (isCur ? ' active' : '') + '" data-sample-key="' + esc(w.sampleKey) + '">' +
-          '<span class="nav-item-main">' +
-            '<span class="nav-item-header-row">' +
-              '<span class="nav-item-title">' + esc(w.title) + '</span>' +
-              '<span class="nav-item-badge">' + esc(w.badge || w.aspect) + '</span>' +
-            '</span>' +
-            '<span class="nav-item-sub">' + esc(w.subtitle) + '</span>' +
-          '</span>' +
-        '</button>';
+      deckListEl.innerHTML = sampleEntries.map(work => {
+        const current = work.sampleKey === activeSampleKey;
+        const thumbnail = work.thumbnail
+          ? '<img class="work-thumbnail" src="' + esc(work.thumbnail) + '" alt="" width="50" height="42" loading="lazy">'
+          : '';
+        return '<button type="button" class="plain-action sample-row' +
+          '" data-sample-key="' + esc(work.sampleKey) + '" aria-current="' + current + '">' + thumbnail +
+          '<span class="nav-item-main"><span class="nav-item-title">' + esc(work.title) +
+          '</span><span class="nav-item-sub">' + esc(work.meta) + '</span></span></button>';
       }).join('');
-
-      deckListEl.querySelectorAll('.nav-item').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const key = btn.getAttribute('data-sample-key');
-          loadSampleKey(key);
-        });
-      });
     }
-
-    // Category Filter Pills
-    const catPills = document.querySelectorAll('#category-pills .cat-pill');
-    catPills.forEach(pill => {
-      pill.addEventListener('click', () => {
-        catPills.forEach(p => {
-          p.classList.remove('active');
-          p.setAttribute('aria-selected', 'false');
-        });
-        pill.classList.add('active');
-        pill.setAttribute('aria-selected', 'true');
-        activeCategory = pill.getAttribute('data-category') || 'all';
-        renderSidebarWorks();
-      });
+    deckListEl.addEventListener('click', (event) => {
+      const key = event.target.closest('[data-sample-key]')?.dataset.sampleKey;
+      if (key) loadSampleKey(key);
     });
 
-    // Stepper Navigation
+    const readTransfer = ${readHandoffPage.toString()};
+    const writeTransfer = ${writeHandoffPage.toString()};
+    const draftFileInput = document.getElementById('pg-draft-file');
+    document.getElementById('btn-open-draft').addEventListener('click', () => draftFileInput.click());
+    draftFileInput.addEventListener('change', async () => {
+      const file = draftFileInput.files[0];
+      draftFileInput.value = '';
+      if (!file) return;
+      if (!/\\.(?:md|markdown)$/i.test(file.name) || file.size > 8 * 1024 * 1024) {
+        showToast('请选择 8 MB 以内的 Markdown 原稿');
+        return;
+      }
+      try {
+        const { markdown, index } = readTransfer(await file.text());
+        if (!markdown.trim() || markdown.includes(String.fromCharCode(0))) throw new Error();
+        const previousDraft = readDraft();
+        setManuscript(markdown, 'imported', index);
+        storeDraft({ markdown, sample: 'imported', page: currentSlideIdx, context: draftContext });
+        offerDraft(previousDraft);
+        sidebarEl.classList.remove('mobile-open');
+        showToast('已打开原稿');
+      } catch (_) {
+        showToast('原稿无法读取');
+      }
+    });
+
     const stepIntake = document.getElementById('step-intake');
     const stepAuthor = document.getElementById('step-author');
     const stepStage = document.getElementById('step-stage');
@@ -2243,18 +1945,23 @@ export async function buildWebPlaygroundHtml(
     window.addEventListener('resize', triggerStageResize);
 
     function setLoopStep(step) {
-      [stepIntake, stepAuthor, stepStage, stepDeliver].forEach(s => s && s.classList.remove('active'));
+      [stepIntake, stepAuthor, stepStage, stepDeliver].forEach(el => {
+        el.classList.remove('active');
+        if (el.id === 'step-' + step) el.setAttribute('aria-current', 'step');
+        else el.removeAttribute('aria-current');
+      });
+      sidebarEl.classList.remove('mobile-open');
       if (step === 'intake') {
         stepIntake && stepIntake.classList.add('active');
-        openRadarDrawer();
+        if (narrowViewport.matches) sidebarEl.classList.add('mobile-open');
+        else sidebarEl.classList.remove('collapsed');
       } else if (step === 'author') {
         stepAuthor && stepAuthor.classList.add('active');
-        if (elEditorPane) elEditorPane.classList.remove('hidden-editor');
-        switchEditorTab('card');
+        shellBody.dataset.pane = 'editor';
         triggerStageResize();
       } else if (step === 'stage') {
         stepStage && stepStage.classList.add('active');
-        if (elEditorPane) elEditorPane.classList.add('hidden-editor');
+        shellBody.dataset.pane = 'preview';
         triggerStageResize();
       } else if (step === 'deliver') {
         stepDeliver && stepDeliver.classList.add('active');
@@ -2298,19 +2005,15 @@ export async function buildWebPlaygroundHtml(
 
     // Load Sample Key
     function loadSampleKey(key) {
-      if (!SAMPLES[key]) return;
-      elSample.value = key;
-      elInput.value = SAMPLES[key];
-      currentSlideIdx = 0;
-
-      const matchedWork = WORKS_LIST.find(w => w.sampleKey === key);
-      if (matchedWork) {
-        if (matchedWork.template) elTemplate.value = matchedWork.template;
-        if (matchedWork.aspect) elAspect.value = matchedWork.aspect;
+      if (!Object.hasOwn(SAMPLES, key)) return;
+      const draft = readDraft();
+      if (draftContext && draft?.context === draftContext) {
+        storeDraft({ ...draft, context: '' });
       }
-
-      compileNow();
-      renderSidebarWorks();
+      draftContext = '';
+      setManuscript(SAMPLES[key], key, 0);
+      offerDraft(draft);
+      sidebarEl.classList.remove('mobile-open');
     }
     window.loadSampleKey = loadSampleKey;
 
@@ -2323,14 +2026,25 @@ export async function buildWebPlaygroundHtml(
     const btnResetSample = document.getElementById('btn-reset-sample');
     if (btnResetSample) {
       btnResetSample.addEventListener('click', () => {
-        loadSampleKey(elSample.value || 'agent');
+        loadSampleKey(elSample.value || DEFAULT_SAMPLE);
         showToast('已重置当前示范原稿');
       });
     }
 
+    function setFrontmatter(markdown, key, value) {
+      const line = key + ': ' + value;
+      const field = new RegExp('^' + key + ':[^\\n]*$', 'm');
+      const header = markdown.match(/^---\\n([\\s\\S]*?)\\n---(?:\\n|$)/);
+      if (!header) return '---\\n' + line + '\\n---\\n\\n' + markdown;
+      const fields = field.test(header[1])
+        ? header[1].replace(field, () => line) : header[1] + '\\n' + line;
+      return '---\\n' + fields + '\\n---\\n' + markdown.slice(header[0].length);
+    }
+
     // Markdown Parser
     function parseClientMarkdown(mdText) {
-      let fm = { title: 'Untitled', template: 'apple-bento-launch', locale: 'zh-CN', aspect: '16:9', author: 'Aimake Studio', handle: '@aimake.cc' };
+      const fm = { title: '', template: '', locale: 'zh-CN', aspect: '', edition: '', author: 'Aimake Studio', handle: '@aimake.cc' };
+      mdText = mdText.replace(/\\r\\n/g, '\\n');
       let bodyText = mdText;
 
       const fmMatch = mdText.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);
@@ -2341,20 +2055,24 @@ export async function buildWebPlaygroundHtml(
           const m = line.match(/^([a-zA-Z0-9_-]+):\\s*(.*)$/);
           if (m) {
             const k = m[1].trim();
-            const v = m[2].trim().replace(/^['"]|['"]$/g, '');
-            fm[k] = v;
+          const v = m[2].trim();
+          let value = v.replace(/^['"]|['"]$/g, '');
+          if (v.startsWith('"') && v.endsWith('"')) {
+            try { value = JSON.parse(v); } catch (_) {}
+          }
+          if (Object.hasOwn(fm, k) || k === 'theme' || k === 'watermark') fm[k] = value;
           }
         }
       }
 
-      const T3 = String.fromCharCode(96, 96, 96);
       const rawSlides = [];
       let curSlideLines = [];
-      let splitFence = false;
-      for (const ln of bodyText.replace(/\\\\r\\n/g, '\\n').split('\\n')) {
+      let splitFence = '';
+      for (const ln of bodyText.split('\\n')) {
         const trim = ln.trim();
-        if (trim.startsWith(T3)) {
-          splitFence = !splitFence;
+        const fence = trim.match(/^([~\\x60]{3,})/);
+        if (fence && (!splitFence || trim === splitFence)) {
+          splitFence = splitFence ? '' : fence[1];
           curSlideLines.push(ln);
           continue;
         }
@@ -2367,22 +2085,33 @@ export async function buildWebPlaygroundHtml(
       }
       if (curSlideLines.join('\\n').trim()) rawSlides.push(curSlideLines.join('\\n').trim());
 
+      let sourceCursor = mdText.length - bodyText.length;
       const slides = rawSlides.map((raw, idx) => {
+        const sourceStart = mdText.indexOf(raw, sourceCursor);
+        sourceCursor = sourceStart + raw.length;
+        const fields = { title: [], subtitle: [], bullets: [], extra: [] };
         let eyebrow = '';
         let layout = 'bullets';
         let cite = '';
+        let citeLabel = '';
         let title = '';
         let subtitle = '';
         let bullets = [];
+        const bodyParagraphs = [];
         let metrics = [];
         let comparison = null;
         let diagram = null;
         let code = null;
         let quote = null;
         let speech = '';
-        const extraChunks = [];
+        let image = null;
+        let imageSlot = null;
+        let imagePlacement = '';
+        let table = null;
 
-        const commentMatch = raw.match(/<!--\\s*([\\s\\S]*?)\\s*-->/);
+
+        const commentMatch = [...raw.matchAll(/<!--\\s*([\\s\\S]*?)\\s*-->/g)]
+          .find(match => /(?:^|\\|)\\s*(?:scene|layout|cite|eyebrow|image-placement)\\s*:/i.test(match[1]));
         if (commentMatch) {
           const parts = commentMatch[1].split('|');
           for (const p of parts) {
@@ -2393,6 +2122,8 @@ export async function buildWebPlaygroundHtml(
               if (k === 'eyebrow') eyebrow = v;
               if (k === 'layout') layout = v;
               if (k === 'cite') cite = v;
+              if (k === 'cite-label') citeLabel = v;
+              if (k === 'image-placement') imagePlacement = v;
             }
           }
         }
@@ -2400,22 +2131,31 @@ export async function buildWebPlaygroundHtml(
         const speechMatch = raw.match(/:::\\s*speech\\s*\\n([\\s\\S]*?)\\n:::/);
         if (speechMatch) speech = speechMatch[1].trim();
 
+        // Mask hidden metadata without shifting the source offsets used by the card form.
+        const masked = text => text.replace(/[^\\n]/g, ' ');
         const cleanedRaw = raw
-          .replace(/<!--\\s*[\\s\\S]*?\\s*-->/g, '')
-          .replace(/:::\\s*speech\\s*\\n[\\s\\S]*?\\n:::/g, '');
+          .replace(/<!--\\s*[\\s\\S]*?\\s*-->/g, masked)
+          .replace(/:::\\s*speech\\s*\\n[\\s\\S]*?\\n:::/g, masked);
 
         const plainLines = [];
         const slideLines = cleanedRaw.split('\\n');
-        let inBlock = false;
+        let fenceMarker = '';
+        let blockStart = 0;
         let blockLang = '';
         let blockBuf = [];
+        let offset = 0;
 
         for (const ln of slideLines) {
+          const start = offset;
+          const end = start + ln.length;
+          offset = end + 1;
           const trim = ln.trim();
-          if (trim.startsWith(T3)) {
-            if (!inBlock) {
-              inBlock = true;
-              blockLang = trim.slice(3).trim().toLowerCase().split(/\\s+/)[0] || '';
+          const fence = trim.match(/^([~\\x60]{3,})/);
+          if (fence && (!fenceMarker || trim === fenceMarker)) {
+            if (!fenceMarker) {
+              fenceMarker = fence[1];
+              blockStart = start;
+              blockLang = trim.slice(fenceMarker.length).trim().toLowerCase().split(/\\s+/)[0] || '';
               blockBuf = [];
             } else {
               if (blockLang === 'metric' || blockLang === 'metrics') {
@@ -2442,56 +2182,112 @@ export async function buildWebPlaygroundHtml(
               } else {
                 code = { lang: blockLang || 'bash', code: blockBuf.join('\\n').trim() };
               }
-              extraChunks.push(T3 + blockLang + '\\n' + blockBuf.join('\\n') + '\\n' + T3);
-              inBlock = false;
+              fields.extra.push({ start: blockStart, end });
+              fenceMarker = '';
               blockLang = '';
               blockBuf = [];
             }
             continue;
           }
-          if (inBlock) {
-            blockBuf.push(ln);
+          if (fenceMarker) {
+            blockBuf.push(raw.slice(start, end));
           } else {
-            plainLines.push(ln);
+            plainLines.push({ text: ln, start, end });
           }
         }
 
-        for (const line of plainLines) {
-          const trim = line.trim();
+        for (let lineIndex = 0; lineIndex < plainLines.length; lineIndex++) {
+          const line = plainLines[lineIndex];
+          const trim = line.text.trim();
           if (!trim) continue;
-          if (trim.startsWith('# ')) {
-            if (!title) title = trim.slice(2).trim();
-          } else if (trim.startsWith('## ')) {
-            if (!subtitle) subtitle = trim.slice(3).trim();
+          const illustration = trim.match(/^!\\[([^\\]]*)\\]\\(([^\\s)]+)\\)$/);
+          if (illustration) {
+            const src = illustration[2];
+            const builtIn = SAMPLE_PHOTOS.has(src) ? new URL(src, window.location.href).href : '';
+            const embedded = src.length <= MAX_COVER_SIZE && COVER_DATA.test(src) ? src : '';
+            const safeImage = builtIn || embedded;
+            const start = line.start + line.text.indexOf(trim);
+            const slot = { start, end: start + trim.length };
+            if (safeImage) image = { url: safeImage, alt: illustration[1], slot };
+            imageSlot = slot;
+            continue;
+          }
+          const separator = plainLines[lineIndex + 1]?.text.trim() || '';
+          if (trim.startsWith('|') && trim.endsWith('|') && /^\\|(?:\\s*:?-{3,}:?\\s*\\|)+$/.test(separator)) {
+            const cells = row => row.trim().slice(1, -1).split('|').map(value => value.trim());
+            const head = cells(trim);
+            const rows = [];
+            const start = lineIndex++;
+            while (plainLines[lineIndex + 1]?.text.trim().startsWith('|') && plainLines[lineIndex + 1].text.trim().endsWith('|')) {
+              rows.push(cells(plainLines[++lineIndex].text));
+            }
+            table = { head, rows };
+            fields.extra.push({ start: plainLines[start].start, end: plainLines[lineIndex].end });
+            continue;
+          }
+          const valueRange = value => {
+            const start = line.start + line.text.lastIndexOf(value);
+            return { start, end: start + value.length };
+          };
+          const heading = /^([ \\t]*)(#{1,2})(?:([ \\t]+)(.*?)[ \\t]*|$)$/.exec(line.text);
+          if (heading) {
+            const key = heading[2] === '#' ? 'title' : 'subtitle';
+            if (!fields[key].length) {
+              const value = heading[4] || '';
+              const start = line.start + heading[1].length + heading[2].length + (heading[3] || '').length;
+              fields[key].push({ start, end: start + value.length, bare: !heading[3] });
+              if (key === 'title') title = value;
+              else subtitle = value;
+            }
           } else if (trim.startsWith('> ')) {
             if (!quote) {
               const qRaw = trim.slice(2).trim();
               const parts = qRaw.split(/\\s+[—–-]\\s+/);
               quote = { text: parts[0].trim(), author: parts[1] ? parts[1].trim() : '' };
-              extraChunks.push(trim);
+              fields.extra.push(valueRange(trim));
             }
           } else if (trim.startsWith('- ') || trim.startsWith('* ')) {
-            bullets.push(trim.slice(2).trim());
+            const value = trim.slice(2).trim();
+            bullets.push(value);
+            fields.bullets.push({ ...valueRange(value), marker: line.start + line.text.indexOf(trim) });
+          } else {
+            bodyParagraphs.push(trim);
+            fields.extra.push(valueRange(trim));
           }
         }
 
+        // Keep source order and authored whitespace inside adjacent editable blocks.
+        const extra = [];
+        for (const part of fields.extra.sort((a, b) => a.start - b.start)) {
+          const previous = extra.at(-1);
+          if (previous && !raw.slice(previous.end, part.start).trim()) previous.end = part.end;
+          else extra.push(part);
+        }
+        fields.extra = extra;
         return {
           index: idx,
           raw,
+          commentStart: commentMatch?.index,
           commentRaw: commentMatch ? commentMatch[0] : '',
           eyebrow,
           layout,
           cite,
+          citeLabel,
           title: title || fm.title || ('第 ' + (idx + 1) + ' 页'),
           subtitle,
           bullets,
+          bodyParagraphs,
           metrics,
           comparison,
           diagram,
           code,
           quote,
           speech,
-          rawExtra: extraChunks.join('\\n\\n').trim()
+          image,
+          imagePlacement,
+          imageSlot: image?.slot || imageSlot,
+          table,
+          sourceStart, fields
         };
       });
 
@@ -2680,16 +2476,32 @@ export async function buildWebPlaygroundHtml(
       return isWide ? 46 : 42;
     }
 
-    function renderNativeSlideHtml(slide, idx, total, tpl, aspect, fm) {
+    function renderNativeSlideHtml(slide, idx, total, tpl, aspect, fm, animate, photoEssay) {
       const isWide = aspect === '16:9';
       const isCover = idx === 0 || slide.layout === 'cover';
       const titlePx = autoTitleFontSize(slide.title, isCover, isWide);
       const hiddenStyle = (viewMode === 'single' && idx !== currentSlideIdx) ? ' style="display:none;"' : '';
+      const photoBackground = tpl.id === 'xhs-warm-magazine' && isCover && slide.image && slide.imagePlacement === 'background';
+      const intro = animate && viewMode === 'single' && idx === currentSlideIdx;
+      const photo = slide.image ? '<img src="' + esc(slide.image.url) + '" alt="' + esc(slide.image.alt) +
+        '"' + (photoBackground ? ' class="cover-backdrop"' : '') + '>' : '';
 
-      let bodyHtml = '';
+      let bodyHtml = slide.bodyParagraphs.map(text =>
+        '<p class="slide-subtitle anim-item">' + formatInline(text) + '</p>').join('');
 
       if (slide.diagram) {
         bodyHtml += '<div class="aimake-diagram-box">' + renderClientMermaidSvg(slide.diagram.code) + '</div>';
+      }
+
+      if (photo && !photoBackground) {
+        bodyHtml += '<figure class="pg-slide-figure">' + photo + '</figure>';
+      }
+
+      if (slide.table) {
+        const header = slide.table.head.map(cell => '<th scope="col">' + formatInline(cell) + '</th>').join('');
+        const rows = slide.table.rows.map(row => '<tr>' + slide.table.head.map((_, col) =>
+          '<td>' + formatInline(row[col]) + '</td>').join('') + '</tr>').join('');
+        bodyHtml += '<table class="pg-slide-table"><thead><tr>' + header + '</tr></thead><tbody>' + rows + '</tbody></table>';
       }
 
       if (slide.metrics && slide.metrics.length > 0) {
@@ -2734,12 +2546,16 @@ export async function buildWebPlaygroundHtml(
         bodyHtml += '<div class="quote-box anim-item" style="font-size:24px;line-height:1.6;font-style:italic;"><div>“' + formatInline(slide.quote.text) + '”</div></div>';
       }
 
-      const citeLabel = slide.cite ? esc(slide.cite) : esc(fm.author || 'Aimake Studio');
+      const citation = readerCitation(slide.cite, slide.citeLabel, fm.locale);
+      const citeLabel = citation ? readerCitationElement(citation).outerHTML : esc(fm.author || 'Aimake Studio');
       const wmLabel = 'Made with Aimake.cc · #' + esc(tpl.id);
       const slideNum = String(idx + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
       const progressScale = ((idx + 1) / Math.max(1, total)).toFixed(3);
 
-      return '<section class="aimake-slide layout-' + esc(slide.layout || 'bullets') + '" id="slide-' + idx + '" data-slide-idx="' + idx + '"' + hiddenStyle + '>' +
+      const markup = '<section class="aimake-slide layout-' + esc(slide.layout || 'bullets') +
+        (photoBackground ? ' photo-background' : '') + (intro ? ' pg-enter' : '') +
+        '" id="slide-' + idx + '" data-slide-idx="' + idx + '"' + hiddenStyle + '>' +
+        (photoBackground ? photo : '') +
         '<div class="progress-track" style="transform:scaleX(' + progressScale + ');"></div>' +
         '<div class="top-bar">' +
           '<span class="eyebrow">' + esc(slide.eyebrow || (tpl.category || 'DECK').toUpperCase()) + '</span>' +
@@ -2752,48 +2568,51 @@ export async function buildWebPlaygroundHtml(
         '</div>' +
         '<div class="footer-bar">' +
           '<span>' + citeLabel + '</span>' +
-          '<span>' + wmLabel + '</span>' +
+          (fm.watermark === 'false' ? '' : '<span>' + wmLabel + '</span>') +
         '</div>' +
       '</section>';
+      if (!photoEssay) return markup;
+      const fragment = document.createElement('template');
+      fragment.innerHTML = markup;
+      const section = fragment.content.firstElementChild;
+      composePhotoEssayPage(section, slide.image?.url, slide.image?.alt, slide.imagePlacement);
+      return section.outerHTML;
     }
 
     let compileTimeout = null;
+    let previewOutput;
     function scheduleCompile() {
       if (compileTimeout) clearTimeout(compileTimeout);
       compileTimeout = setTimeout(compileNow, 80);
     }
 
-    function compileNow() {
+    function compileNow(animate = false) {
       const raw = elInput.value;
-      try { localStorage.setItem('aimake_playground_md', raw); } catch (_) {}
       updateGutter();
 
       const parsed = parseClientMarkdown(raw);
       totalSlides = Math.max(1, parsed.slides.length);
       currentSlideIdx = Math.max(0, Math.min(totalSlides - 1, currentSlideIdx));
+      syncPageActions();
+      rememberDraft();
 
-      let tplId = parsed.fm.template || elTemplate.value || 'apple-bento-launch';
-      if (!TEMPLATE_MAP.has(tplId)) tplId = 'apple-bento-launch';
+      const tplId = TEMPLATE_MAP.has(parsed.fm.template) ? parsed.fm.template : 'apple-bento-launch';
       const tpl = TEMPLATE_MAP.get(tplId);
-      if (elTemplate && elTemplate.value !== tplId) {
-        elTemplate.value = tplId;
-      }
+      elTemplate.value = tplId;
 
-      let aspect = elAspect.value === 'auto' ? (parsed.fm.aspect || tpl.aspect || '16:9') : elAspect.value;
-      if (!['16:9', '3:4', '9:16', '1:1', '4:5'].includes(aspect)) aspect = tpl.aspect || '16:9';
+      const sourceAspect = allowedAspects.includes(parsed.fm.aspect) ? parsed.fm.aspect : 'auto';
+      const aspect = sourceAspect === 'auto' ? tpl.aspect : sourceAspect;
+      elAspect.value = sourceAspect;
+      const locale = Array.from(elLocale.options).some(option => option.value === parsed.fm.locale)
+        ? parsed.fm.locale : 'zh-CN';
+      elLocale.value = locale;
 
       const curTitle = parsed.fm.title || parsed.slides[0]?.title || '未命名作品';
       if (elStageStatusName) elStageStatusName.textContent = curTitle;
-      if (elAspect && elAspect.value !== aspect && elAspect.value !== 'auto') {
-        elAspect.value = aspect;
-      }
-      if (elStageStatusSlide) elStageStatusSlide.textContent = '第 ' + String(currentSlideIdx + 1).padStart(2, '0') + ' / ' + String(totalSlides).padStart(2, '0') + ' 页';
 
-      const citedSlides = parsed.slides.filter(s => s.cite && s.cite.trim().length > 0);
-      const elMoatText = document.getElementById('context-moat-text');
-      if (elMoatText) {
-        elMoatText.textContent = citedSlides.length > 0 ? (citedSlides.length + ' 条引用 · 上下文壁垒') : '资料与上下文壁垒';
-      }
+      const sourceCount = parsed.slides.filter(slide => slide.cite).length;
+      sourceToggle.hidden = sourceCount === 0;
+      sourceToggle.textContent = '来源 (' + sourceCount + ')';
 
       const isWide = aspect === '16:9';
       const nativeDims = {
@@ -2805,13 +2624,12 @@ export async function buildWebPlaygroundHtml(
       };
       const dim = nativeDims[aspect] || { w: 1920, h: 1080 };
 
-      const slidesHtml = parsed.slides
-        .map((s, idx) => renderNativeSlideHtml(s, idx, totalSlides, tpl, aspect, parsed.fm))
-        .join('');
+      const photoEssay = isPhotoEssay(parsed.fm.edition, tpl.id, aspect);
+      const slides = parsed.slides.map((s, idx) => renderNativeSlideHtml(s, idx, totalSlides, tpl, aspect, parsed.fm, animate, photoEssay));
+      const slidesHtml = slides.join('') ||
+        '<section class="aimake-slide"><div class="content-zone"><h1 class="slide-title">写下第一张卡片的标题</h1></div></section>';
 
-      const curTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-      const slideTheme = parsed.fm.theme || curTheme;
-      const frameBg = slideTheme === 'light' ? '#eceae4' : '#0c0c0e';
+      const slideTheme = ['light', 'dark'].includes(parsed.fm.theme) ? parsed.fm.theme : 'template';
 
       const stageScript = '<script>' +
         'var NATIVE_W = ' + dim.w + '; var NATIVE_H = ' + dim.h + '; var VIEW_MODE = "' + viewMode + '"; var USER_ZOOM = ' + (typeof userZoomScale === 'number' ? userZoomScale : '"auto"') + ';' +
@@ -2827,28 +2645,34 @@ export async function buildWebPlaygroundHtml(
         '    ? Math.min(1, (vw - padX) / NATIVE_W, (vh - padY) / NATIVE_H)' +
         '    : Math.min(0.68, (vw - padX) / NATIVE_W);' +
         '  var appliedScale = USER_ZOOM === "auto" ? autoScale : USER_ZOOM;' +
-        '  root.style.zoom = String(Math.max(0.16, appliedScale).toFixed(4));' +
+        '  root.style.zoom = String(Math.max(0.05, appliedScale).toFixed(4));' +
         '}' +
         'window.fitPgStage = fitPgStage;' +
         'window.addEventListener("resize", fitPgStage);' +
         'window.addEventListener("DOMContentLoaded", fitPgStage);' +
         'window.addEventListener("message", function(ev) {' +
-        '  if (ev.data && ev.data.type === "aimake:theme") {' +
-        '    document.documentElement.setAttribute("data-theme", ev.data.theme);' +
-        '    document.body.style.background = ev.data.theme === "light" ? "#eceae4" : "#0c0c0e";' +
+        '  if (ev.data && ev.data.type === "aimake:pg-zoom") {' +
+        '    USER_ZOOM = ev.data.zoom; fitPgStage();' +
         '  }' +
         '});' +
         'fitPgStage(); setTimeout(fitPgStage, 40);' +
         '<' + '/script>';
 
-      const fullHtml = '<!DOCTYPE html><html data-theme="' + slideTheme + '"><head><meta charset="utf-8"/><style>' +
-        tpl.css +
+      const frameStyles = tpl.css +
         '\\nhtml { width:100%; height:100%; margin:0; padding:0; }\\n' +
-        'body { width:100%; margin:0; padding:' + (viewMode === 'single' ? '0' : '24px 0 48px') + '; min-height:100vh; height:' + (viewMode === 'single' ? '100vh' : 'auto') + '; background:' + frameBg + ' !important; display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:' + (viewMode === 'single' ? 'center' : 'flex-start') + ' !important; box-sizing:border-box; overflow:' + (viewMode === 'single' ? 'hidden' : 'auto') + '; }\\n' +
+        'body { width:100%; margin:0; padding:' + (viewMode === 'single' ? '0' : '24px 0 48px') + '; min-height:100vh; height:' + (viewMode === 'single' ? '100vh' : 'auto') + '; background:transparent !important; display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:' + (viewMode === 'single' ? 'center' : 'flex-start') + ' !important; box-sizing:border-box; overflow:' + (viewMode === 'single' ? 'hidden' : 'auto') + '; }\\n' +
         '#aimake-deck-root { display:flex !important; flex-direction:column !important; gap:40px !important; align-items:center !important; }\\n' +
         '.aimake-slide { width:' + dim.w + 'px !important; height:' + dim.h + 'px !important; flex-shrink:0; }\\n' +
+        '@media screen and (prefers-reduced-motion: no-preference) { .pg-preview .pg-enter .slide-title { animation: pg-heading-in 240ms ease-out; } .pg-preview .pg-enter .cover-backdrop { animation: pg-photo-settle 650ms ease-out; } }\\n' +
+        '@keyframes pg-heading-in { from { transform:translateY(12px); opacity:0.65; } } @keyframes pg-photo-settle { from { transform:scale(1.035); } }\\n' +
+        (photoEssay ? PHOTO_ESSAY_CSS :
         '/* Metric KPI cards nowrap, fluid clamp, and balance formatting */\\n' +
         '.content-zone { flex: 1 !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; gap: 28px !important; min-height: 0 !important; overflow: hidden !important; margin-top: 16px !important; }\\n' +
+        '.pg-slide-figure { margin:0; width:100%; min-height:0; flex:1; overflow:hidden; }\\n' +
+        '.pg-slide-figure img { display:block; width:100%; height:100%; object-fit:contain; }\\n' +
+        '.pg-slide-table { width:100%; border-collapse:collapse; font-size:' + (isWide ? '26px' : '29px') + '; line-height:1.5; color:var(--ink); background:var(--surface); }\\n' +
+        '.pg-slide-table th, .pg-slide-table td { border-bottom:1px solid var(--border); padding:20px 24px; text-align:start; }\\n' +
+        '.pg-slide-table th { font-weight:700; color:var(--accent); }\\n' +
         '.aimake-metrics-grid { display: grid !important; gap: 24px !important; margin-top: 12px !important; }\\n' +
         '.aimake-metrics-grid:has(.metric-card:nth-child(4)) { grid-template-columns: 1fr 1fr !important; }\\n' +
         '.aimake-metrics-grid:has(.metric-card:nth-child(3)):not(:has(.metric-card:nth-child(4))) { grid-template-columns: repeat(3, 1fr) !important; }\\n' +
@@ -2863,9 +2687,11 @@ export async function buildWebPlaygroundHtml(
         '.compare-col h3 { margin: 0 !important; font-size: 20px !important; font-weight: 700 !important; }\\n' +
         '.compare-col p { margin: 0 !important; font-size: 16px !important; line-height: 1.5 !important; color: var(--muted) !important; }\\n' +
         '.compare-col.highlight { border-color: var(--accent) !important; background: var(--accent-soft, rgba(0, 113, 227, 0.06)) !important; }\\n' +
-        '.compare-col.highlight p { color: var(--ink) !important; }\\n' +
-        '@media print { @page { size: landscape; margin: 10mm; } body { background:#fff !important; padding:0 !important; height:auto !important; overflow:visible !important; } #aimake-deck-root { zoom: 0.5 !important; } .aimake-slide { display:flex !important; break-after:page; page-break-after:always; box-shadow:none !important; } }\\n' +
-        '</style></head><body><div id="aimake-deck-root">' + slidesHtml + '</div>' + stageScript + '</body></html>';
+        '.compare-col.highlight p { color: var(--ink) !important; }\\n') +
+        '@media print { @page { size:' + (dim.w / 96) + 'in ' + (dim.h / 96) + 'in; margin:0; } body { background:#fff !important; padding:0 !important; height:auto !important; overflow:visible !important; } #aimake-deck-root { zoom:1 !important; gap:0 !important; } .aimake-slide { display:flex !important; break-after:page; box-shadow:none !important; print-color-adjust:exact; } }\\n';
+      previewOutput = { dim, frameStyles, slides, locale, slideTheme };
+      const fullHtml = '<!DOCTYPE html><html lang="' + locale + '" data-theme="' + slideTheme + '"><head><meta charset="utf-8"/><style>' + frameStyles +
+        'html { background: transparent !important; color-scheme: normal; }</style></head><body class="pg-preview" data-width="' + dim.w + '" data-height="' + dim.h + '"><div id="aimake-deck-root">' + slidesHtml + '</div>' + stageScript + '</body></html>';
 
       elFrame.srcdoc = fullHtml;
       elCharCount.textContent = raw.length + ' 字符 · ' + totalSlides + ' 页 · 模板: ' + tpl.id;
@@ -2882,6 +2708,10 @@ export async function buildWebPlaygroundHtml(
     // Card Form Bi-directional Sync
     const cardEyebrow = document.getElementById('card-eyebrow');
     const cardTitle = document.getElementById('card-title');
+    const imageInput = document.getElementById('cover-background-file');
+    const imageButton = document.getElementById('btn-page-image');
+    const placementButton = document.getElementById('btn-cover-background');
+    let pickerSelection;
     const cardSubtitle = document.getElementById('card-subtitle');
     const cardBullets = document.getElementById('card-bullets');
     const cardExtra = document.getElementById('card-extra');
@@ -2889,76 +2719,250 @@ export async function buildWebPlaygroundHtml(
     function syncCardFormFromMarkdown() {
       const parsed = parseClientMarkdown(elInput.value);
       const slide = parsed.slides[currentSlideIdx] || parsed.slides[0];
+      const cover = parsed.fm.template === 'xhs-warm-magazine' && (currentSlideIdx === 0 || slide?.layout === 'cover');
+      const background = cover && slide?.imagePlacement === 'background';
+      imageButton.dataset.placement = background ? 'background' : 'inset';
+      imageButton.querySelector('span').textContent = background ? '替换封面背景图' : slide?.imageSlot ? '替换本页插图' : '添加本页插图';
+      placementButton.hidden = !cover;
+      placementButton.textContent = background ? '改为本页插图' : slide?.image ? '用作封面背景' : '选择封面背景图';
       if (!slide) return;
-      const elE = document.getElementById('card-eyebrow');
-      const elT = document.getElementById('card-title');
-      const elS = document.getElementById('card-subtitle');
-      const elB = document.getElementById('card-bullets');
-      const elX = document.getElementById('card-extra');
-      if (document.activeElement !== elE) elE.value = slide.eyebrow || '';
-      if (document.activeElement !== elT) elT.value = slide.title || '';
-      if (document.activeElement !== elS) elS.value = slide.subtitle || '';
-      if (document.activeElement !== elB) elB.value = (slide.bullets || []).join('\\n');
-      if (document.activeElement !== elX) elX.value = slide.rawExtra || '';
-    }
-
-    function applyCardFormToMarkdown() {
-      isApplyingFromCard = true;
-      try {
-        const raw = elInput.value;
-        const fmMatch = raw.match(/^(---\\n[\\s\\S]*?\\n---\\n?)([\\s\\S]*)$/);
-        const fmHeader = fmMatch ? fmMatch[1] : '';
-        const parsed = parseClientMarkdown(raw);
-        const slidesArr = parsed.rawSlides.slice();
-        while (slidesArr.length <= currentSlideIdx) {
-          slidesArr.push('# 第 ' + (slidesArr.length + 1) + ' 页');
-        }
-        const prevSlide = parsed.slides[currentSlideIdx] || {};
-        const eye = document.getElementById('card-eyebrow').value.trim();
-        let commentLine = prevSlide.commentRaw || '';
-        if (commentLine) {
-          const inner = commentLine.replace(/^<!--\\s*|\\s*-->$/g, '');
-          const parts = inner.split('|').map(p => p.trim()).filter(Boolean).filter(p => !/^eyebrow\\s*:/i.test(p));
-          if (eye) parts.push('eyebrow: ' + eye);
-          commentLine = parts.length ? '<!-- ' + parts.join(' | ') + ' -->' : '';
-        } else if (eye) {
-          commentLine = '<!-- scene: card-' + (currentSlideIdx + 1) + ' | layout: default | eyebrow: ' + eye + ' -->';
-        }
-        const lines = [];
-        if (commentLine) lines.push(commentLine.trim());
-        lines.push('# ' + (document.getElementById('card-title').value.trim() || ('第 ' + (currentSlideIdx + 1) + ' 页')));
-        const sub = document.getElementById('card-subtitle').value.trim();
-        if (sub) lines.push('## ' + sub);
-        const bulletLines = document.getElementById('card-bullets').value
-          .split('\\n').map(s => s.trim()).filter(Boolean)
-          .map(s => (s.startsWith('- ') || s.startsWith('* ') ? s : '- ' + s));
-        if (bulletLines.length) lines.push('', ...bulletLines);
-        const ext = document.getElementById('card-extra').value.trim();
-        if (ext) lines.push('', ext);
-
-        slidesArr[currentSlideIdx] = lines.join('\\n');
-        elInput.value = (fmHeader ? fmHeader.trimEnd() + '\\n\\n' : '') + slidesArr.join('\\n\\n---\\n\\n') + '\\n';
-        compileNow();
-      } finally {
-        setTimeout(() => { isApplyingFromCard = false; }, 160);
+      if (document.activeElement !== cardEyebrow) cardEyebrow.value = slide.eyebrow || '';
+      if (document.activeElement !== cardTitle) cardTitle.value = slide.title || '';
+      if (document.activeElement !== cardSubtitle) cardSubtitle.value = slide.subtitle || '';
+      if (document.activeElement !== cardBullets) cardBullets.value = (slide.bullets || []).join('\\n');
+      if (document.activeElement !== cardExtra) {
+        cardExtra.value = slide.fields.extra.map(part => slide.raw.slice(part.start, part.end)).join('\\n\\n');
       }
     }
 
-    for (const id of ['card-eyebrow', 'card-title', 'card-subtitle', 'card-bullets', 'card-extra']) {
-      const el = document.getElementById(id);
-      if (el) el.addEventListener('input', applyCardFormToMarkdown);
+    function patchExtraField(slide, value) {
+      const ranges = slide.fields.extra;
+      const previous = ranges.map(part => slide.raw.slice(part.start, part.end)).join('\\n\\n');
+      if (value === previous) return [];
+      if (!ranges.length) return [{ start: slide.raw.length, end: slide.raw.length, text: '\\n\\n' + value }];
+
+      let left = 0;
+      while (left < previous.length && left < value.length && previous[left] === value[left]) left++;
+      let right = previous.length;
+      let nextRight = value.length;
+      while (right > left && nextRight > left && previous[right - 1] === value[nextRight - 1]) {
+        right--;
+        nextRight--;
+      }
+      // The form joins editable blocks with blank lines. Keep intervening images, speech and metadata in place.
+      const edits = [];
+      let position = 0;
+      let inserted = false;
+      for (const part of ranges) {
+        const size = part.end - part.start;
+        const start = Math.max(0, Math.min(left - position, size));
+        const end = Math.max(0, Math.min(right - position, size));
+        const insertHere = !inserted && left <= position + size;
+        const text = insertHere ? value.slice(left, nextRight) : '';
+        if (end > start || text) edits.push({ start: part.start + start, end: part.start + end, text });
+        if (insertHere) inserted = true;
+        position += size + 2;
+      }
+      return edits;
     }
 
-    const btnCardAdd = document.getElementById('btn-card-add-slide');
-    if (btnCardAdd) {
-      btnCardAdd.addEventListener('click', () => {
-        const newSlide = '\\n\\n---\\n\\n<!-- scene: card-new | eyebrow: NEW SCENE -->\\n# 新增卡片标题\\n## 简短阐述核心论点\\n\\n- 要点一：事实与数据支撑\\n- 要点二：落地执行建议\\n';
-        elInput.value = elInput.value.trimEnd() + newSlide;
-        currentSlideIdx = totalSlides;
-        compileNow();
-        showToast('已新增卡片，可直接填写表单');
-      });
+    function patchBulletField(slide, value) {
+      const parts = slide.fields.bullets;
+      const before = parts.map(part => slide.raw.slice(part.start, part.end));
+      const after = value.split('\\n').map(line => line.trim().replace(/^[-*]\\s+/, '')).filter(Boolean);
+      let first = 0;
+      while (first < before.length && first < after.length && before[first] === after[first]) first++;
+      let oldEnd = before.length;
+      let newEnd = after.length;
+      while (oldEnd > first && newEnd > first && before[oldEnd - 1] === after[newEnd - 1]) {
+        oldEnd--; newEnd--;
+      }
+      const edits = [];
+      const shared = Math.min(oldEnd, newEnd);
+      for (let i = first; i < shared; i++) edits.push({ ...parts[i], text: after[i] });
+      for (let i = shared; i < oldEnd; i++) edits.push({ start: parts[i].marker, end: parts[i].end, text: '' });
+      if (newEnd > shared) {
+        const rows = after.slice(shared, newEnd).map(line => '- ' + line).join('\\n');
+        const next = parts[oldEnd];
+        const at = next ? next.marker : parts.at(-1)?.end ?? slide.raw.length;
+        edits.push({ start: at, end: at, text: next ? rows + '\\n' : '\\n' + rows });
+      }
+      return edits;
     }
+
+    function patchCardField(slide, field, value) {
+      if (field === 'extra') return patchExtraField(slide, value);
+      if (field === 'bullets') return patchBulletField(slide, value);
+      if (field === 'eyebrow') {
+        const comment = slide.commentRaw;
+        const pair = /(?:<!--|\\|)(\\s*eyebrow\\s*:\\s*)([^|]*?)(?=\\s*(?:\\||-->))/.exec(comment);
+        if (pair) {
+          const start = slide.commentStart + pair.index + pair[0].length - pair[2].length;
+          return [{ start, end: start + pair[2].length, text: value }];
+        }
+        if (!value) return [];
+        if (comment) {
+          const at = slide.commentStart + comment.lastIndexOf('-->');
+          return [{ start: at, end: at, text: '| eyebrow: ' + value + ' ' }];
+        }
+        return [{ start: 0, end: 0, text: '<!-- eyebrow: ' + value + ' -->\\n\\n' }];
+      }
+      const part = slide.fields[field][0];
+      if (part) return [{ ...part, text: part.bare && value ? ' ' + value : value }];
+      if (!value) return [];
+      const after = field === 'subtitle' ? slide.fields.title[0]?.end : undefined;
+      const at = after ?? (slide.commentRaw ? slide.commentStart + slide.commentRaw.length : 0);
+      return [{ start: at, end: at, text: (at ? '\\n' : '') + (field === 'subtitle' ? '## ' : '# ') + value + '\\n' }];
+    }
+
+    function applySlideEdits(manuscript, slide, edits) {
+      let updated = slide.raw;
+      for (const edit of edits.sort((a, b) => b.start - a.start)) {
+        updated = updated.slice(0, edit.start) + edit.text + updated.slice(edit.end);
+      }
+      const separator = !slide.raw && manuscript && !manuscript.endsWith('\\n') ? '\\n\\n' : '';
+      elInput.value = manuscript.slice(0, slide.sourceStart) + separator + updated + manuscript.slice(slide.sourceStart + slide.raw.length);
+    }
+
+    function applyCardFormToMarkdown(event) {
+      const manuscript = elInput.value;
+      const slide = parseClientMarkdown(manuscript).slides[currentSlideIdx]
+        || { raw: '', sourceStart: manuscript.length, commentRaw: '', fields: { title: [], subtitle: [], bullets: [], extra: [] } };
+      const field = event.target.id.slice('card-'.length);
+      const edits = patchCardField(slide, field, event.target.value);
+      if (!edits.length) return;
+      applySlideEdits(manuscript, slide, edits);
+      isApplyingFromCard = true;
+      try { compileNow(); } finally { isApplyingFromCard = false; }
+    }
+
+    for (const control of [cardEyebrow, cardTitle, cardSubtitle, cardBullets, cardExtra]) {
+      control.addEventListener('input', applyCardFormToMarkdown);
+    }
+
+    function writePageImage(mode, data, alt) {
+      const manuscript = elInput.value;
+      const { slides } = parseClientMarkdown(manuscript);
+      const slide = slides[currentSlideIdx] || { raw: '', sourceStart: manuscript.length };
+      const edits = [];
+      if (data) {
+        const markdown = '![' + alt + '](' + data + ')';
+        const slot = slide.imageSlot;
+        edits.push(slot ? { ...slot, text: markdown } : {
+          start: slide.raw.length, end: slide.raw.length, text: (slide.raw ? '\\n\\n' : '') + markdown
+        });
+      }
+      // Magazine photography fills its spread. A chosen inset preserves the illustration's edges.
+      const before = slide.commentRaw;
+      const placement = mode === 'background' ? 'background' : 'inset';
+      if (!before) {
+        edits.push({ start: 0, end: 0, text: '<!-- image-placement: ' + placement + ' -->\\n\\n' });
+      } else {
+        const field = /((?:<!--|\\|)\\s*image-placement\\s*:\\s*)[^|]*?(?=\\s*(?:\\||-->))/i;
+        const after = field.test(before)
+          ? before.replace(field, (_, prefix) => prefix + placement)
+          : before.replace(/(\\s*-->)$/, ' | image-placement: ' + placement + '$1');
+        edits.push({ start: slide.commentStart, end: slide.commentStart + before.length, text: after });
+      }
+      applySlideEdits(manuscript, slide, edits);
+      compileNow(true);
+    }
+
+    function selectPageImage(mode) {
+      pickerSelection = { mode, manuscript: elInput.value, page: currentSlideIdx, version: ++imageSelectionVersion };
+      imageInput.click();
+    }
+    imageButton.addEventListener('click', () => selectPageImage(imageButton.dataset.placement));
+    placementButton.addEventListener('click', () => {
+      const slide = parseClientMarkdown(elInput.value).slides[currentSlideIdx];
+      if (!slide?.image) return selectPageImage('background');
+      writePageImage(slide.imagePlacement === 'background' ? 'inset' : 'background');
+    });
+
+    // Preserve transparency and the original bytes of small diagrams. Bound larger images for portable drafts.
+    async function readPageImage(file) {
+      const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const signature = file.type === 'image/png' ? [137, 80, 78, 71, 13, 10, 26, 10] : [255, 216, 255];
+      if (!signature.every((byte, i) => header[i] === byte)) throw new Error();
+      const bitmap = await createImageBitmap(file);
+      try {
+        let scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height));
+        if (scale === 1 && file.size * 4 / 3 + 32 <= MAX_COVER_SIZE) {
+          const data = await asDataUrl(file);
+          if (COVER_DATA.test(data)) return data;
+        }
+        const canvas = document.createElement('canvas');
+        do {
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const data = canvas.toDataURL(file.type, 0.87);
+          if (data.length <= MAX_COVER_SIZE && COVER_DATA.test(data)) return data;
+          scale *= 0.75;
+        } while (Math.max(canvas.width, canvas.height) > 1);
+        throw new Error();
+      } finally { bitmap.close(); }
+    }
+    imageInput.addEventListener('cancel', () => { pickerSelection = null; });
+    imageInput.addEventListener('change', async () => {
+      const file = imageInput.files[0];
+      const target = pickerSelection || {
+        mode: imageButton.dataset.placement, manuscript: elInput.value,
+        page: currentSlideIdx, version: ++imageSelectionVersion
+      };
+      pickerSelection = null;
+      imageInput.value = '';
+      if (!file) return;
+      if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 16 * 1024 * 1024) {
+        showToast('请选择 16 MB 以内的 JPG 或 PNG');
+        return;
+      }
+      try {
+        const data = await readPageImage(file);
+        if (target.version !== imageSelectionVersion || target.manuscript !== elInput.value || target.page !== currentSlideIdx) {
+          showToast('页面或原稿已改变，请在目标页重新选图');
+          return;
+        }
+        const alt = target.mode === 'background' ? '封面背景图' :
+          file.name.replace(/\\.(?:png|jpe?g)$/i, '').replace(/[\\[\\]\\x00-\\x1f]/g, '').trim().slice(0, 120) || '本页插图';
+        writePageImage(target.mode, data, alt);
+      } catch (_) { showToast('图片无法读取，请换一张 JPG 或 PNG'); }
+    });
+
+    function editSlideSequence(action) {
+      const manuscript = elInput.value;
+      const { slides } = parseClientMarkdown(manuscript);
+      const slide = slides[currentSlideIdx];
+      if (action === 'delete' && slides.length <= 1) {
+        showToast('至少保留一页卡片');
+        return;
+      }
+      imageSelectionVersion++;
+      if (action === 'delete') {
+        const next = slides[currentSlideIdx + 1];
+        const start = next ? slide.sourceStart : slides[currentSlideIdx - 1].sourceStart + slides[currentSlideIdx - 1].raw.length;
+        const end = next ? next.sourceStart : slide.sourceStart + slide.raw.length;
+        elInput.value = manuscript.slice(0, start) + manuscript.slice(end);
+        currentSlideIdx = Math.min(currentSlideIdx, slides.length - 2);
+      } else {
+        const text = action === 'copy' && slide ? slide.raw : '# 新卡片';
+        const end = slide ? slide.sourceStart + slide.raw.length : manuscript.length;
+        elInput.value = manuscript.slice(0, end) + (slide ? '\\n\\n---\\n\\n' : '\\n') + text + manuscript.slice(end);
+        currentSlideIdx = slide ? currentSlideIdx + 1 : 0;
+      }
+      compileNow();
+      showToast({ add: '已新增一页', copy: '已复制当前页', delete: '已删除当前页' }[action]);
+    }
+    [
+      ['add', 'btn-card-add-slide', 'pg-add-slide'],
+      ['copy', 'btn-card-dup-slide', 'pg-copy-slide'],
+      ['delete', 'btn-card-del-slide', 'pg-del-slide'],
+    ].forEach(([action, ...ids]) => {
+      ids.forEach(id => document.getElementById(id).addEventListener('click', () => editSlideSequence(action)));
+    });
+
+    // Inspiration Chips Handler
+
 
     function renderCardSlidePills() {
       const container = document.getElementById('card-slide-pills');
@@ -2966,24 +2970,35 @@ export async function buildWebPlaygroundHtml(
       let html = '';
       for (let i = 0; i < totalSlides; i++) {
         const isCur = i === currentSlideIdx;
-        html += '<button type="button" class="card-slide-pill' + (isCur ? ' active' : '') + '" onclick="goToSlide(' + i + ')">' +
+        html += '<button type="button" class="plain-action card-slide-pill' + (isCur ? ' active' : '') + '" onclick="goToSlide(' + i + ')">' +
           String(i + 1).padStart(2, '0') +
         '</button>';
       }
       container.innerHTML = html;
     }
 
+    function syncPageActions() {
+      document.getElementById('pg-prev-slide').disabled = currentSlideIdx === 0;
+      document.getElementById('pg-next-slide').disabled = currentSlideIdx >= totalSlides - 1;
+      document.getElementById('pg-del-slide').disabled = totalSlides < 2;
+      document.getElementById('btn-card-del-slide').disabled = totalSlides < 2;
+    }
+
     function goToSlide(idx) {
+      const previous = currentSlideIdx;
       currentSlideIdx = Math.max(0, Math.min(totalSlides - 1, idx));
+      if (previous !== currentSlideIdx) imageSelectionVersion++;
+      syncPageActions();
+      rememberDraft();
       const ind = document.getElementById('pg-slide-indicator');
       if (ind) ind.textContent = String(currentSlideIdx + 1).padStart(2, '0') + ' / ' + String(totalSlides).padStart(2, '0');
-      if (elStageStatusSlide) elStageStatusSlide.textContent = '第 ' + String(currentSlideIdx + 1).padStart(2, '0') + ' / ' + String(totalSlides).padStart(2, '0') + ' 页';
 
       try {
         const fDoc = elFrame.contentDocument || elFrame.contentWindow.document;
         if (fDoc && viewMode === 'single') {
           fDoc.querySelectorAll('.aimake-slide').forEach((sl, sIdx) => {
             sl.style.display = sIdx === currentSlideIdx ? '' : 'none';
+            if (previous !== currentSlideIdx) sl.classList.toggle('pg-enter', sIdx === currentSlideIdx);
           });
           if (elFrame.contentWindow && elFrame.contentWindow.fitPgStage) {
             elFrame.contentWindow.fitPgStage();
@@ -3064,37 +3079,39 @@ export async function buildWebPlaygroundHtml(
 
     // Template Selector
     if (elTemplate) {
-      elTemplate.addEventListener('change', () => {
-        const val = elTemplate.value;
-        let raw = elInput.value;
-        if (raw.includes('template:')) {
-          raw = raw.replace(/template:\\s*([^\\n]+)/, 'template: ' + val);
-        } else if (raw.startsWith('---')) {
-          raw = raw.replace(/^---\\n/, '---\\ntemplate: ' + val + '\\n');
-        } else {
-          raw = '---\\ntemplate: ' + val + '\\n---\\n\\n' + raw;
-        }
-        elInput.value = raw;
-        scheduleCompile();
-      });
+      elTemplate.addEventListener('change', () => applyTemplateFromDrawer(elTemplate.value));
     }
 
     if (elAspect) {
       elAspect.addEventListener('change', () => {
-        scheduleCompile();
-        showToast('已切换画幅为 ' + elAspect.value);
+        elInput.value = setFrontmatter(elInput.value, 'aspect', elAspect.value);
+        compileNow();
       });
     }
     if (elLocale) {
       elLocale.addEventListener('change', () => {
-        showToast('已切换语种为 ' + elLocale.options[elLocale.selectedIndex].text);
+        elInput.value = setFrontmatter(elInput.value, 'locale', elLocale.value);
+        compileNow();
       });
     }
 
-    // Robust Copy WeChat Rich Text
     const btnCopyWechat = document.getElementById('btn-copy-wechat');
     async function copyWechatRichText() {
-      showToast('正在生成公众号排版...');
+      const clipboard = navigator.clipboard;
+      if (!clipboard?.write || !window.ClipboardItem) {
+        if (!clipboard?.writeText) {
+          showToast('当前浏览器无法访问剪贴板，可在导出菜单下载原稿');
+          return;
+        }
+        try {
+          await clipboard.writeText(elInput.value);
+          showToast('已复制 Markdown 原稿，当前浏览器仅支持纯文本');
+        } catch {
+          showToast('复制失败，请检查浏览器的剪贴板权限或下载原稿');
+        }
+        return;
+      }
+      showToast('正在生成公众号排版…');
       let deckRoot = null;
       for (let retry = 0; retry < 12; retry++) {
         try {
@@ -3106,7 +3123,7 @@ export async function buildWebPlaygroundHtml(
       }
 
       if (!deckRoot) {
-        showToast('复制失败: 画布尚未完成渲染');
+        showToast('画布还在渲染，请稍后再复制');
         return;
       }
 
@@ -3131,20 +3148,20 @@ export async function buildWebPlaygroundHtml(
           }
         }
 
-        const htmlStr = '<section data-tool="aimake-studio">' + cloned.innerHTML + '</section>';
-        const textStr = elInput.value;
-        if (navigator.clipboard && window.ClipboardItem) {
-          const blobHtml = new Blob([htmlStr], { type: 'text/html' });
-          const blobText = new Blob([textStr], { type: 'text/plain' });
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'text/html': blobHtml, 'text/plain': blobText })
-          ]);
-        } else if (navigator.clipboard) {
-          await navigator.clipboard.writeText(htmlStr);
+        // The single-slide preview hides the other pages. Include all pages in the pasted article.
+        const slides = [...cloned.querySelectorAll('.aimake-slide')];
+        const layout = slides.find(slide => slide.style.display !== 'none')?.style.display || 'block';
+        for (const slide of slides) {
+          if (slide.style.display === 'none') slide.style.display = layout;
         }
-        showToast('已复制微信公众号富文本 (支持直粘微信后台)');
-      } catch (err) {
-        showToast('复制成功: 已写入系统剪贴板');
+        const htmlStr = '<section data-tool="aimake-studio">' + cloned.innerHTML + '</section>';
+        await clipboard.write([new ClipboardItem({
+          'text/html': new Blob([htmlStr], { type: 'text/html' }),
+          'text/plain': new Blob([elInput.value], { type: 'text/plain' }),
+        })]);
+        showToast('已复制微信公众号富文本，可粘贴到编辑器预览');
+      } catch {
+        showToast('复制失败，请检查浏览器的剪贴板权限或下载原稿');
       }
     }
 
@@ -3161,42 +3178,273 @@ export async function buildWebPlaygroundHtml(
 
     // Export PNG, PDF, MD Download
     const btnExportPng = document.getElementById('btn-export-png');
-    if (btnExportPng) {
-      btnExportPng.addEventListener('click', () => {
-        showToast('正在导出高清 PNG...');
-        setTimeout(() => showToast('已成功导出 slide-01.png'), 600);
+    const btnDrawerPng = document.querySelector('#btn-drawer-export-png button');
+    const pngDownloadLink = document.getElementById('png-download-link');
+    let lastPngUrl;
+
+    function asDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
       });
     }
 
-    const btnPrintPdf = document.getElementById('btn-print-pdf');
-    if (btnPrintPdf) {
-      btnPrintPdf.addEventListener('click', () => {
-        try {
-          if (elFrame.contentWindow) elFrame.contentWindow.print();
-        } catch (_) {
-          showToast('已调起打印 / 另存为 PDF');
-        }
-      });
+    async function embedArtworkImages(root) {
+      const sources = new Map();
+      async function fetchDataUrl(src) {
+        const response = await fetch(src);
+        if (!response.ok) throw new Error('作品配图无法读取');
+        return asDataUrl(await response.blob());
+      }
+      await Promise.all(Array.from(root.querySelectorAll('img'), async image => {
+        const src = image.src;
+        if (src.startsWith('data:')) return;
+        if (!sources.has(src)) sources.set(src, fetchDataUrl(src));
+        image.src = await sources.get(src);
+      }));
     }
+
+    const htmlButton = document.querySelector('#btn-drawer-html button');
+    htmlButton.addEventListener('click', async () => {
+      htmlButton.disabled = true;
+      try {
+        compileNow();
+        const { frameStyles, slides, locale, slideTheme } = previewOutput;
+        const title = parseClientMarkdown(elInput.value).fm.title || 'Aimake';
+        const reader = document.implementation.createHTMLDocument(title);
+        reader.documentElement.lang = locale;
+        reader.documentElement.dataset.theme = slideTheme;
+        reader.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8">' + ${JSON.stringify(readerViewport)});
+        const style = reader.createElement('style');
+        style.textContent = frameStyles + ${JSON.stringify(readerCss)};
+        reader.head.append(style);
+        const root = reader.createElement('main');
+        root.id = 'aimake-deck-root';
+        root.innerHTML = slides.join('');
+        for (const slide of root.children) slide.style.removeProperty('display');
+        await embedArtworkImages(root);
+        const fit = reader.createElement('script');
+        fit.textContent = ${JSON.stringify(readerScript)};
+        reader.body.append(root, fit);
+        const blob = new Blob(['<!doctype html>', reader.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = downloadBasename(title) + '.html';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('已下载 HTML 作品');
+      } catch (error) {
+        showToast(error.message || 'HTML 导出失败');
+      } finally {
+        htmlButton.disabled = false;
+      }
+    });
+
+    async function renderSlidePng(preview, page) {
+      const { dim, frameStyles, slides, locale, slideTheme } = preview;
+      const slideHtml = slides[page];
+      if (!slideHtml) throw new Error('请先添加卡片');
+      const svgNs = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNs, 'svg');
+      const foreignObject = document.createElementNS(svgNs, 'foreignObject');
+      svg.setAttribute('width', dim.w * 2);
+      svg.setAttribute('height', dim.h * 2);
+      svg.setAttribute('viewBox', '0 0 ' + dim.w + ' ' + dim.h);
+      svg.setAttribute('data-theme', slideTheme);
+      foreignObject.setAttribute('width', dim.w);
+      foreignObject.setAttribute('height', dim.h);
+
+      const artboard = document.createElement('div');
+      artboard.lang = locale;
+      artboard.dataset.theme = slideTheme;
+      artboard.style.cssText = 'margin:0;font-family:var(--font),sans-serif;color:var(--ink);';
+      artboard.innerHTML = slideHtml;
+      const slide = artboard.firstElementChild;
+      slide.style.removeProperty('display');
+      const styles = document.createElement('style');
+      styles.textContent = frameStyles + '\\n.aimake-slide { margin:0 !important; box-shadow:none !important; }';
+      artboard.prepend(styles);
+      await embedArtworkImages(artboard);
+      foreignObject.append(artboard);
+      svg.append(foreignObject);
+
+      const image = new Image();
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      await image.decode();
+
+      const canvas = document.createElement('canvas');
+      canvas.width = dim.w * 2;
+      canvas.height = dim.h * 2;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('浏览器画布不可用');
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      try {
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法编码图片')), 'image/png');
+        });
+        return { blob, title: slide.querySelector('h1')?.textContent };
+      } finally {
+        canvas.width = canvas.height = 0;
+      }
+    }
+
+    async function exportCurrentPng() {
+      btnExportPng.disabled = btnDrawerPng.disabled = true;
+      showToast('正在生成当前页 PNG…');
+      try {
+        clearTimeout(compileTimeout);
+        compileNow();
+        const page = currentSlideIdx;
+        const { blob } = await renderSlidePng(previewOutput, page);
+        const name = 'slide-' + String(page + 1).padStart(2, '0') + '.png';
+        if (lastPngUrl) URL.revokeObjectURL(lastPngUrl);
+        lastPngUrl = URL.createObjectURL(blob);
+        pngDownloadLink.href = lastPngUrl;
+        pngDownloadLink.download = name;
+        pngDownloadLink.textContent = '下载 ' + name;
+        pngDownloadLink.hidden = false;
+        pngDownloadLink.click();
+        showToast('已生成 ' + name + '，可在「交付」中再次下载');
+      } catch (error) {
+        if (error.message === '请先添加卡片') {
+          showToast(error.message);
+        } else {
+          showToast('未能生成 PNG，可在「交付」中另存为 PDF');
+        }
+      } finally {
+        btnExportPng.disabled = btnDrawerPng.disabled = false;
+      }
+    }
+
+    btnExportPng.addEventListener('click', exportCurrentPng);
+    btnDrawerPng.addEventListener('click', exportCurrentPng);
+
+    function createPngArchive() {
+      // The packaged CLI includes this browser build. Initialize it on the first ZIP export.
+      if (!window.JSZip) {
+        ${typeof __JSZIP_BROWSER_SOURCE__ === 'string' ? __JSZIP_BROWSER_SOURCE__ : await fs.readFile(createRequire(import.meta.url).resolve('jszip/dist/jszip.min.js'), 'utf8')}
+      }
+      return new window.JSZip();
+    }
+
+    const zipButton = document.querySelector('#btn-drawer-png-zip button');
+    const zipStatus = document.getElementById('png-zip-status');
+    const zipLink = document.getElementById('png-zip-link');
+    zipButton.addEventListener('click', async () => {
+      if (zipButton.disabled) return;
+      zipButton.disabled = true;
+      zipLink.hidden = true;
+      if (zipLink.hasAttribute('href')) {
+        URL.revokeObjectURL(zipLink.href);
+        zipLink.removeAttribute('href');
+      }
+      let pageNumber = 0;
+      try {
+        clearTimeout(compileTimeout);
+        compileNow();
+        const preview = previewOutput;
+        const count = preview.slides.length;
+        if (!count) throw new Error('请先添加卡片');
+        const archive = createPngArchive();
+        const archiveName = downloadBasename(elStageStatusName.textContent, 50) + '-PNG图集.zip';
+        const digits = Math.max(2, String(count).length);
+        for (let page = 0; page < count; page++) {
+          pageNumber = page + 1;
+          zipStatus.textContent = '正在生成第 ' + pageNumber + ' / ' + count + ' 页…';
+          const { blob, title } = await renderSlidePng(preview, page);
+          const number = String(pageNumber).padStart(digits, '0');
+          const name = '第' + number + '页-' + downloadBasename(title || '卡片', 50) + '.png';
+          archive.file(name, await blob.arrayBuffer());
+        }
+        pageNumber = 0;
+        zipStatus.textContent = '正在打包 ' + count + ' 张 PNG…';
+        const zip = await archive.generateAsync({ type: 'blob', compression: 'STORE' });
+        zipLink.href = URL.createObjectURL(zip);
+        zipLink.download = archiveName;
+        zipLink.hidden = false;
+        zipLink.click();
+        zipStatus.textContent = '已生成 ' + count + ' 张 PNG，可再次下载';
+        showToast('已生成 ' + archiveName);
+      } catch (error) {
+        zipStatus.textContent = (pageNumber ? '第 ' + pageNumber + ' 页导出失败。' : '图集导出失败。') + (error.message || '请重试');
+        showToast(zipStatus.textContent);
+      } finally {
+        zipButton.disabled = false;
+      }
+    });
+
+    function printDeck() {
+      elFrame.contentWindow.print();
+    }
+    document.getElementById('btn-print-pdf').addEventListener('click', printDeck);
+    document.querySelector('#btn-drawer-print-pdf button').addEventListener('click', printDeck);
 
     const btnDownloadMd = document.getElementById('btn-download-md');
-    if (btnDownloadMd) {
-      btnDownloadMd.addEventListener('click', () => {
-        const blob = new Blob([elInput.value], { type: 'text/markdown' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'deck.deck.md';
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast('已下载 deck.deck.md');
-      });
+    function downloadBasename(title, maxLength = 90) {
+      const clean = title.replace(/[<>:"/\\\\|?*\\x00-\\x1F]/g, '-').trim();
+      return Array.from(clean).slice(0, maxLength).join('') || 'deck';
     }
+    async function downloadMarkdown(handoff = false) {
+      const index = currentSlideIdx;
+      const original = elInput.value;
+      let markdown = original;
+      for (const url of SAMPLE_NOTES) {
+        markdown = markdown.replaceAll('cite: ' + url, 'cite: ' + new URL(url, location.href).href);
+      }
+      let photoUnavailable = false;
+      const photos = [...SAMPLE_PHOTOS].filter(src => original.includes('](' + src + ')'));
+      for (const src of photos) {
+        try {
+          const response = await fetch(src);
+          if (!response.ok) throw new Error('样稿图片无法读取');
+          const data = await asDataUrl(await response.blob());
+          if (data.length > MAX_COVER_SIZE || !COVER_DATA.test(data)) throw new Error('无法内嵌样稿图片');
+          markdown = markdown.replaceAll('](' + src + ')', '](' + data + ')');
+        } catch (_) {
+          photoUnavailable = true;
+        }
+      }
+
+      if (handoff === true) markdown = writeTransfer(markdown, index);
+      const blob = new Blob([withOriginalLineEndings(markdown)], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = downloadBasename(parseClientMarkdown(original).fm.title) + '.deck.md';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(photoUnavailable ? '已下载原稿，样稿图片需要另存' : '已请求下载 ' + a.download);
+    }
+    btnDownloadMd.addEventListener('click', downloadMarkdown);
+    document.querySelector('#btn-drawer-download-md button').addEventListener('click', downloadMarkdown);
+    const localAiDialog = document.getElementById('local-ai-dialog');
+    document.getElementById('btn-local-ai').addEventListener('click', () => localAiDialog.showModal());
+    document.getElementById('btn-download-for-ai').addEventListener('click', () => downloadMarkdown(true));
 
     // Fullscreen Toggle
     function toggleFullscreen() {
-      document.body.classList.toggle('fullscreen-mode');
+      const active = document.body.classList.toggle('fullscreen-mode');
+      if (active) setLoopStep('stage');
+      ['btn-fullscreen','btn-dock-fullscreen'].forEach(id => document.getElementById(id).setAttribute('aria-pressed', String(active)));
     }
+    function stageShortcut(event) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"], dialog, .side-drawer')) return;
+      if (document.querySelector('dialog[open], .side-drawer.show')) return;
+      if (event.key === 'Escape' && document.body.classList.contains('fullscreen-mode')) toggleFullscreen();
+      else if (event.key === 'f' || event.key === 'F') toggleFullscreen();
+      else if (event.key === 'ArrowLeft' || event.key === 'PageUp') goToSlide(currentSlideIdx - 1);
+      else if (event.key === 'ArrowRight' || event.key === 'PageDown') goToSlide(currentSlideIdx + 1);
+      else return;
+      event.preventDefault();
+    }
+    document.addEventListener('keydown', stageShortcut);
+    elFrame.addEventListener('load', () => elFrame.contentDocument?.addEventListener('keydown', stageShortcut));
     const btnFullscreen = document.getElementById('btn-fullscreen');
     if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreen);
     const btnDockFullscreen = document.getElementById('btn-dock-fullscreen');
@@ -3240,6 +3488,7 @@ export async function buildWebPlaygroundHtml(
     if (btnViewMode) {
       btnViewMode.addEventListener('click', () => {
         viewMode = viewMode === 'single' ? 'grid' : 'single';
+        btnViewMode.setAttribute('aria-pressed', String(viewMode !== 'single'));
         const label = btnViewMode.querySelector('.pg-dock-label');
         if (label) label.textContent = viewMode === 'single' ? '单页视图' : '全部平铺';
         compileNow();
@@ -3248,87 +3497,66 @@ export async function buildWebPlaygroundHtml(
 
     // Drawer Management
     const backdrop = document.getElementById('drawer-backdrop');
-    const radarDrawer = document.getElementById('radar-drawer');
     const templateDrawer = document.getElementById('template-drawer');
     const exportDrawer = document.getElementById('export-drawer');
     const contextDrawer = document.getElementById('context-drawer');
 
+    const drawerBackground = [document.querySelector('.pg-topbar'), shellBody, document.querySelector('.pg-workbar')];
+    let activeDrawer;
+    let drawerTrigger;
+
     function closeAllDrawers() {
-      [radarDrawer, templateDrawer, exportDrawer, contextDrawer].forEach(d => d && d.classList.remove('show'));
-      if (backdrop) backdrop.classList.remove('show');
+      if (!activeDrawer) return;
+      activeDrawer.classList.remove('show');
+      activeDrawer.inert = true;
+      activeDrawer = null;
+      backdrop.classList.remove('show');
+      drawerBackground.forEach(el => { el.inert = false; });
+      sourceToggle.setAttribute('aria-expanded', 'false');
+      drawerTrigger?.focus({ preventScroll: true });
+      drawerTrigger = null;
     }
-    if (backdrop) backdrop.addEventListener('click', closeAllDrawers);
 
-    function openRadarDrawer() {
+    function openDrawer(drawer) {
       closeAllDrawers();
-      renderRadarItems();
-      if (radarDrawer) radarDrawer.classList.add('show');
-      if (backdrop) backdrop.classList.add('show');
+      drawerTrigger = document.activeElement;
+      activeDrawer = drawer;
+      drawer.inert = false;
+      drawer.classList.add('show');
+      backdrop.classList.add('show');
+      drawerBackground.forEach(el => { el.inert = true; });
+      drawer.querySelector('button').focus({ preventScroll: true });
     }
+
+    backdrop.addEventListener('click', closeAllDrawers);
     function openTemplateDrawer() {
-      closeAllDrawers();
       renderTemplateDrawer();
-      if (templateDrawer) templateDrawer.classList.add('show');
-      if (backdrop) backdrop.classList.add('show');
+      openDrawer(templateDrawer);
     }
-    function openExportDrawer() {
-      closeAllDrawers();
-      if (exportDrawer) exportDrawer.classList.add('show');
-      if (backdrop) backdrop.classList.add('show');
-    }
-    function renderContextDrawer() {
-      const drawerBody = contextDrawer?.querySelector('.drawer-body');
-      if (!drawerBody) return;
-      const raw = elInput.value;
-      const parsed = parseClientMarkdown(raw);
-      const citedSlides = parsed.slides
-        .map((s, idx) => ({ ...s, slideIndex: idx }))
-        .filter(s => s.cite && s.cite.trim().length > 0);
-
-      let html = '';
-      if (citedSlides.length === 0) {
-        html = '<div class="radar-item-card" style="text-align:center;padding:20px 14px;">' +
-          '<div style="font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:6px;">0 条引用 · 暂无出处锚点</div>' +
-          '<div style="font-size:11.5px;color:var(--ink-muted);line-height:1.6;">当前作品各页暂未标注 <code>cite:</code> 出处。<br/>在 Markdown 页面底部添加 <code>cite: wiki/...</code> 或引入灵感雷达素材，即可建立商业级事实溯源。</div>' +
-          '</div>';
-      } else {
-        html = citedSlides.map(s => {
-          return '<div class="radar-item-card">' +
-            '<div class="radar-item-head">' +
-              '<span class="radar-item-source">第 ' + (s.slideIndex + 1) + ' 页 · ' + esc(s.title || '未命名分镜') + '</span>' +
-              '<span class="nav-item-badge" style="color:#10b981;background:rgba(16,185,129,0.12);">已引用出处</span>' +
-            '</div>' +
-            '<div class="radar-item-title" style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink);">' + esc(s.cite) + '</div>' +
-            '<div class="radar-item-summary">此页核心断言与事实溯源已锚定，本地与离线导出可信核验。</div>' +
-          '</div>';
-        }).join('');
+    function openExportDrawer() { openDrawer(exportDrawer); }
+    function createSourceLink(citation, label) {
+      if (SAMPLE_NOTES.has(citation.split('#')[0])) {
+        const url = new URL(citation, location.href);
+        const range = url.hash.slice(1).replace('-L', '–');
+        return readerCitationElement({ href: url.href, text: label || '编辑核验稿' + (range ? ' · ' + range : '') });
       }
-
-      html += '<div class="radar-item-card" style="margin-top:16px;">' +
-        '<div class="radar-item-head">' +
-          '<span class="radar-item-source">私有知识库沉淀 · Vault</span>' +
-          '<span class="nav-item-badge">Local-First</span>' +
-        '</div>' +
-        '<div class="radar-item-title">防幻觉实体地图与个人软件共识</div>' +
-        '<div class="radar-item-summary">本地 Markdown 知识库与创作成果双向互引，0 KB 敏感数据离线留存，避免大模型幻觉污染。</div>' +
-      '</div>';
-
-      drawerBody.innerHTML = html;
+      return readerCitationElement(readerCitation(citation, label));
     }
 
-    function openContextDrawer() {
-      closeAllDrawers();
-      renderContextDrawer();
-      if (contextDrawer) contextDrawer.classList.add('show');
-      if (backdrop) backdrop.classList.add('show');
+    function openSourcesDrawer() {
+      const items = parseClientMarkdown(elInput.value).slides.flatMap((slide, index) => {
+        if (!slide.cite) return [];
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = '第 ' + (index + 1) + ' 页 · ' + slide.title;
+        item.append(title, createSourceLink(slide.cite, slide.citeLabel));
+        return [item];
+      });
+      if (!items.length) return;
+      document.getElementById('source-list').replaceChildren(...items);
+      openDrawer(contextDrawer);
+      sourceToggle.setAttribute('aria-expanded', 'true');
     }
-
-    const btnOpenRadar = document.getElementById('btn-open-radar');
-    if (btnOpenRadar) btnOpenRadar.addEventListener('click', openRadarDrawer);
-    const btnSidebarRadar = document.getElementById('btn-sidebar-radar');
-    if (btnSidebarRadar) btnSidebarRadar.addEventListener('click', openRadarDrawer);
-    const btnCloseRadar = document.getElementById('btn-close-radar');
-    if (btnCloseRadar) btnCloseRadar.addEventListener('click', closeAllDrawers);
 
     const btnOpenTemplates = document.getElementById('btn-open-templates');
     if (btnOpenTemplates) btnOpenTemplates.addEventListener('click', openTemplateDrawer);
@@ -3340,41 +3568,23 @@ export async function buildWebPlaygroundHtml(
     const btnCloseExport = document.getElementById('btn-close-export');
     if (btnCloseExport) btnCloseExport.addEventListener('click', closeAllDrawers);
 
-    const btnToggleContext = document.getElementById('btn-toggle-context-drawer');
-    if (btnToggleContext) btnToggleContext.addEventListener('click', openContextDrawer);
-    const btnCloseContext = document.getElementById('btn-close-context-drawer');
-    if (btnCloseContext) btnCloseContext.addEventListener('click', closeAllDrawers);
-
-    // Render Radar Drawer
-    function renderRadarItems() {
-      const container = document.getElementById('radar-items-container');
-      if (!container) return;
-      const searchInput = document.getElementById('radar-search');
-      const searchVal = (searchInput?.value || '').toLowerCase().trim();
-
-      const filtered = RADAR_ITEMS_LIST.filter(item => {
-        if (!searchVal) return true;
-        return (item.title + ' ' + item.summary + ' ' + item.source).toLowerCase().includes(searchVal);
-      });
-
-      container.innerHTML = filtered.map(item =>
-        '<div class="radar-item-card">' +
-          '<div class="radar-item-head">' +
-            '<span class="radar-item-source">● ' + esc(item.source) + '</span>' +
-            '<span class="radar-item-hotness">' + esc(item.hotness) + '</span>' +
-          '</div>' +
-          '<div class="radar-item-title">' + esc(item.title) + '</div>' +
-          '<div class="radar-item-summary">' + esc(item.summary) + '</div>' +
-          '<div class="radar-item-footer">' +
-            '<span class="nav-item-badge">' + esc(item.aspect || '16:9') + '</span>' +
-            '<button type="button" class="btn btn-primary" data-radar-load="' + esc(item.sampleKey) + '" data-radar-title="' + esc(item.title.slice(0, 16)) + '">⚡️ 载入创作</button>' +
-          '</div>' +
-        '</div>'
-      ).join('');
-    }
-
-    const radarSearch = document.getElementById('radar-search');
-    if (radarSearch) radarSearch.addEventListener('input', renderRadarItems);
+    sourceToggle.addEventListener('click', openSourcesDrawer);
+    document.getElementById('btn-close-context-drawer').addEventListener('click', closeAllDrawers);
+    document.addEventListener('keydown', event => {
+      if (!activeDrawer) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAllDrawers();
+      } else if (event.key === 'Tab') {
+        const targets = Array.from(activeDrawer.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled)'))
+          .filter(el => el.getClientRects().length);
+        const edge = event.shiftKey ? targets[0] : targets.at(-1);
+        if (document.activeElement === edge) {
+          event.preventDefault();
+          (event.shiftKey ? targets.at(-1) : targets[0]).focus();
+        }
+      }
+    });
 
     // Render Template Drawer
     let drawerCategory = 'all';
@@ -3396,7 +3606,7 @@ export async function buildWebPlaygroundHtml(
         const pal = t.palette || { bg: '#17171c', surface: '#22222a', ink: '#fff', accent: '#18181b' };
         return '<button type="button" class="drawer-card' + (isCur ? ' active' : '') + '" data-drawer-apply="' + esc(t.id) + '">' +
           '<div class="drawer-thumb-box" style="background:' + esc(pal.bg) + ';">' +
-            '<img class="drawer-thumb-img" src="../templates/' + esc(t.id) + '/preview.png" loading="lazy" alt="' + esc(zh) + '" />' +
+            '<img class="drawer-thumb-img" src="../templates/' + esc(t.id) + '/preview.png" loading="lazy" alt="" />' +
           '</div>' +
           '<div class="drawer-card-top">' +
             '<span class="drawer-card-title">' + esc(zh) + '</span>' +
@@ -3406,6 +3616,10 @@ export async function buildWebPlaygroundHtml(
       }).join('');
     }
 
+    document.getElementById('drawer-grid').addEventListener('click', event => {
+      const option = event.target.closest('[data-drawer-apply]');
+      if (option) applyTemplateFromDrawer(option.dataset.drawerApply);
+    });
     const drawerSearch = document.getElementById('drawer-search');
     if (drawerSearch) drawerSearch.addEventListener('input', renderTemplateDrawer);
 
@@ -3420,40 +3634,55 @@ export async function buildWebPlaygroundHtml(
     });
 
     function applyTemplateFromDrawer(tplId) {
-      if (elTemplate) elTemplate.value = tplId;
-      let raw = elInput.value;
-      if (raw.includes('template:')) {
-        raw = raw.replace(/template:\\s*([^\\n]+)/, 'template: ' + tplId);
-      } else if (raw.startsWith('---')) {
-        raw = raw.replace(/^---\\n/, '---\\ntemplate: ' + tplId + '\\n');
-      } else {
-        raw = '---\\ntemplate: ' + tplId + '\\n---\\n\\n' + raw;
-      }
-      elInput.value = raw;
+      if (!TEMPLATE_MAP.has(tplId)) return;
+      elInput.value = setFrontmatter(elInput.value, 'template', tplId);
       closeAllDrawers();
       compileNow();
       showToast('已切换设计模板: ' + tplId);
     }
     window.applyTemplateFromDrawer = applyTemplateFromDrawer;
 
-    // Initialize
-    const savedMd = null;
-    try {
-      const local = localStorage.getItem('aimake_playground_md');
-      // Only use if valid
-    } catch (_) {}
+    const params = new URLSearchParams(window.location.search);
+    const sample = params.get('sample');
+    const template = params.get('template');
+    const linkedAspect = params.get('aspect');
+    const linkedTitle = (params.get('title') || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 180);
+    const linkedPreview = params.get('mode') === 'play';
+    const savedDraft = readDraft();
 
-    try {
-      const savedTheme = localStorage.getItem('aimake-theme');
-      if (savedTheme === 'light' || savedTheme === 'dark') {
-        document.documentElement.setAttribute('data-theme', savedTheme);
-        document.documentElement.style.colorScheme = savedTheme;
+    if (sample || template || linkedAspect || linkedTitle || linkedPreview) {
+      const key = Object.hasOwn(SAMPLES, sample) ? sample : DEFAULT_SAMPLE;
+      draftContext = JSON.stringify([key, template, linkedAspect, linkedTitle]);
+      const isReload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+      if (isReload && savedDraft?.context === draftContext) {
+        setManuscript(savedDraft.markdown, savedDraft.sample, savedDraft.page);
+        showToast('已恢复此链接的草稿');
+      } else {
+        let markdown = SAMPLES[key];
+        if (TEMPLATE_MAP.has(template)) {
+          markdown = setFrontmatter(markdown, 'template', template);
+          const templateAspect = TEMPLATE_MAP.get(template).aspect;
+          if (allowedAspects.includes(templateAspect)) {
+            markdown = setFrontmatter(markdown, 'aspect', templateAspect);
+          }
+        }
+        if (allowedAspects.includes(linkedAspect)) {
+          markdown = setFrontmatter(markdown, 'aspect', linkedAspect);
+        }
+        if (linkedTitle && (!sample || sample === key)) {
+          markdown = setFrontmatter(markdown, 'title', JSON.stringify(linkedTitle));
+        }
+        setManuscript(markdown, key, 0);
+        offerDraft(savedDraft);
+        if (sample && sample !== key) showToast('找不到链接中的样稿，已打开入门样稿');
       }
-    } catch (_) {}
-
-    elInput.value = SAMPLES['agent'];
-    renderSidebarWorks();
-    compileNow();
+    } else if (savedDraft) {
+      setManuscript(savedDraft.markdown, savedDraft.sample, savedDraft.page);
+      showToast('已恢复此浏览器中的草稿');
+    } else {
+      setManuscript(SAMPLES[DEFAULT_SAMPLE], DEFAULT_SAMPLE, 0);
+    }
+    setLoopStep(linkedPreview || narrowViewport.matches ? 'stage' : 'author');
 
   </script>
 </body>

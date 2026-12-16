@@ -1,11 +1,14 @@
 {
   "name": "aimake",
-  "version": "2.0.0",
-  "description": "Zero-backend 4-stage multimodal creative flywheel (Intake -> Distill -> Create -> Publish) & Karpathy LLM Wiki OS (Xiaohongshu, WeChat, LinkedIn PDF, Zukai, Card News, Editable PPTX, 60fps Video).",
-  "author": {
-    "name": "Chico Gong",
-    "url": "https://aimake.cc"
-  },
+  "version": "2.1.2",
+  "description": "Create illustrated news stories, keep cited sources and style decisions in the workspace, and prepare drafts for publication.",
+  "author": { "name": "Chico Gong", "url": "https://aimake.cc" },
   "license": "MIT",
-  "skills": ["./skills/aimake"]
+  "mcpServers": {
+    "aimake": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/cli.js", "mcp"]
+    }
+  }
 }

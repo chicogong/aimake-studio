@@ -15,6 +15,8 @@ import {
   getVaultGovernanceStatus,
   INDEX_TOKEN_BUDGET,
   initWikiVault,
+  ingestSource,
+  sha256Hex,
   lintWiki,
   PERSONA_TOKEN_BUDGET,
   reviewAndApplyVaultProposal,
@@ -96,6 +98,72 @@ describe('@lwc/core & Qingyan Vault Integration', () => {
       expect(lint.graphStats.brokenLinks).toBeGreaterThanOrEqual(1);
     } finally {
       await fs.rm(tmpVault, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps each same-title revision and deduplicates repeated simultaneous imports', async () => {
+    const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-snapshot-revisions-'));
+    try {
+      const source = path.join(vault, 'original.md');
+      const revision = path.join(vault, 'revised.md');
+      const original = '# Market report\n\nThe original estimate was 100 million CNY.\n';
+      const revised = '# Market report\n\nThe revised estimate was 120 million CNY.\n';
+      await fs.writeFile(source, original);
+      await fs.writeFile(revision, revised);
+      const [a, b, duplicate] = await Promise.all([
+        ingestSource(vault, source), ingestSource(vault, revision), ingestSource(vault, source),
+      ]);
+      expect(a.rawPath).not.toBe(b.rawPath);
+      expect(duplicate.rawPath).toBe(a.rawPath);
+      const page = await fs.readFile(a.wikiPath, 'utf8');
+      expect(page.match(/### Source Snapshot/g)).toHaveLength(2);
+      for (const [result, markdown] of [[a, original], [b, revised]] as const) {
+        const link = `../raw/${path.basename(result.rawPath)}`;
+        expect(page).toContain(`\`${sha256Hex(markdown)}\` · Raw: [[${link}|`);
+        const saved = await fs.readFile(path.resolve(path.dirname(a.wikiPath), link), 'utf8');
+        expect(saved.endsWith(markdown)).toBe(true);
+      }
+      const snapshot = await fs.readFile(a.rawPath, 'utf8');
+      await ingestSource(vault, source, { tags: ['later-import'] });
+      expect(await fs.readFile(a.rawPath, 'utf8')).toBe(snapshot);
+      expect(await fs.readFile(a.wikiPath, 'utf8')).toBe(page);
+      expect(await fs.readdir(path.join(vault, 'raw'))).toHaveLength(2);
+    } finally {
+      await fs.rm(vault, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves valid legacy links and restores an overwritten citation when its original is reimported', async () => {
+    const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-snapshot-legacy-'));
+    try {
+      await initWikiVault(vault);
+      const filename = '2026-06-01-market-report.md';
+      const legacy = path.join(vault, 'raw', filename);
+      const concept = path.join(vault, 'wiki', 'market-report.md');
+      const first = '# Market report\n\nRevenue was estimated at 100 million CNY.';
+      const second = '# Market report\n\nRevenue was revised to 120 million CNY.';
+      const source = path.join(vault, 'report.md');
+      const link = `[[../raw/${filename}|${filename}]]`;
+      const legacyCitation = (body: string) => `- **SHA-256**: \`${sha256Hex(body).slice(0, 16)}\` · Raw: ${link}`;
+      const oldSnapshot = `---\nsha256: "${sha256Hex(second)}"\n---\n\n${second}\n`;
+      const oldPage = ['# Market report', '', legacyCitation(first), first.split('\n').at(-1),
+        '', legacyCitation(second), second.split('\n').at(-1), ''].join('\n');
+      await fs.writeFile(legacy, oldSnapshot);
+      await fs.writeFile(concept, oldPage);
+      await fs.writeFile(source, second);
+      expect((await ingestSource(vault, source)).rawPath).toBe(legacy);
+      expect(await fs.readFile(concept, 'utf8')).toBe(oldPage);
+      await fs.writeFile(source, first);
+      const repaired = await ingestSource(vault, source);
+      expect(repaired.rawPath).not.toBe(legacy);
+      expect(await fs.readFile(legacy, 'utf8')).toBe(oldSnapshot);
+      const repairedPage = await fs.readFile(concept, 'utf8');
+      expect(repairedPage).toContain(legacyCitation(second));
+      expect(repairedPage).not.toContain(legacyCitation(first));
+      expect(repairedPage).toContain(`[[../raw/${path.basename(repaired.rawPath)}|`);
+      expect(await fs.readFile(repaired.rawPath, 'utf8')).toContain(first);
+    } finally {
+      await fs.rm(vault, { recursive: true, force: true });
     }
   });
 

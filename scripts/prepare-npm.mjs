@@ -30,7 +30,10 @@ async function main() {
     throw new Error(`Expected package.json license "MIT", found "${pkg.license}"`);
   }
   if (pkg.dependencies?.playwright || pkg.dependencies?.['@ffmpeg-installer/ffmpeg']) {
-    throw new Error('playwright and @ffmpeg-installer/ffmpeg must be optional peerDependencies/devDependencies so npx aimake-studio stays slim');
+    throw new Error('Browser and video drivers must stay optional for text-only installations.');
+  }
+  if (!pkg.optionalDependencies?.playwright) {
+    throw new Error('The default installation must include the Playwright browser driver for PNG, PDF and video.');
   }
   if (!pkg.bin || !pkg.bin.aimake || !pkg.bin['aimake-studio']) {
     throw new Error('package.json missing bin.aimake or bin["aimake-studio"]');

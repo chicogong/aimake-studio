@@ -5,7 +5,7 @@ cli-hub:
   spec_version: "1.0.0"
   standard: "HKUDS/CLI-Anything"
   binary: "aimake"
-  version: "2.1.0"
+  version: "2.1.2"
   license: "MIT"
   runtime: "node>=18"
   flags:
@@ -32,7 +32,7 @@ Every high-leverage piece of content flows through four deterministic, local sta
 ```
 
 1. **Stage ① 抓取 Intake (`aimake intake` / `aimake radar`)**:
-   - Ingest live trends with anti-SEO authenticity scoring (Polymarket odds, Reddit comments, GitHub stars, HN points) and parse research URLs, audio transcripts, or CSV metrics.
+   - Discover dated items with source links. Keep reported engagement separate from evidence for the story. Import the original research, transcripts, or CSV metrics into the workspace.
 2. **Stage ② 萃取 Distill (`aimake distill` / `aimake wiki` / `aimake persona`)**:
    - Distills raw facts into grounded Karpathy LLM Wiki cards ($\le 3,000$ tokens budget) and structured briefs in `briefs/` with strict `cite:` coordinates.
 3. **Stage ③ 创作 Create (`aimake create` / `aimake new` / `aimake studio`)**:
@@ -41,6 +41,14 @@ Every high-leverage piece of content flows through four deterministic, local sta
    - Compiles `.deck.md` into 6 native formats: **CapCut / 剪映 6-track video drafts**, 3x Retina PNG cards, WeChat inline rich articles, PDF carousels, native editable PPTX, and MP4 video.
 
 ---
+
+### Make a new issue in an existing series
+
+1. Call `aimake_radar_topics` with the topic keywords. Choose a dated item, open its source, and follow its discussion link when one exists. Keep primary claims and reader reactions separate.
+2. Use `aimake_intake_source` with the original source and project directory. Use `aimake_wiki_context` with the current vault, a relevant focus, and a small word budget to collect the evidence for this issue.
+3. Call `aimake_creative_memory` with the same vault, then pass a selected `record` to read its visual decisions, source deck and editorial note. Past issue facts belong to their original reporting dates.
+4. Pass the chosen complete radar `item` to `aimake_radar_draft`. Save and edit the returned Markdown in `decks/` with the host’s file tools. Give each image its own credit and caption. To carry a previous design forward, call `aimake_remix_deck` with the saved `snapshot` as `sourceDeckPath`, the new `targetDeckPath`, and a distinct `outDeckPath`. Inspect the new issue's text, photographs, and citations.
+5. Render with `aimake_render_deck` for a visual proof. Call `aimake_publish_content` with the finished `sourceFile`, `workspaceDir`, requested `targets`, and the author's `editorNote`. Check the files in `summary.receiptPath`. The receipt describes local preparation and any editor handoff. An actual platform publication needs a platform confirmation.
 
 ## 2. Machine-Readable JSON Contract & Exit Codes (`--json`)
 

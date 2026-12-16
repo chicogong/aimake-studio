@@ -8,7 +8,7 @@ accentColor: "#254ac5"
 watermark: false
 ---
 
-<!-- scene: cover | layout: cover | eyebrow: 11.24 AI 新模型 -->
+<!-- scene: cover | layout: cover | eyebrow: 11.24 AI 新模型 | image-placement: background -->
 
 # 27B 只占 5.9 GB？
 

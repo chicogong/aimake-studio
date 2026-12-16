@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140" role="img" aria-labelledby="title desc">
+<title id="title">Callout leader</title>
+<desc id="desc">A two-level leader line for a diagram or annotated screenshot.</desc>
+<path d="M23 87h85l16-26h93" fill="none" stroke="#203844" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="23" cy="87" r="4" fill="#be422e"/><path d="M123 65l10 0" fill="none" stroke="#be422e" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

@@ -3,6 +3,9 @@ import Darwin
 import Foundation
 import UniformTypeIdentifiers
 import WebKit
+#if !AIMAKE_DEV
+import Sparkle
+#endif
 
 struct LaunchOptions {
     var url: String?
@@ -85,11 +88,14 @@ private func findEphemeralLoopbackPort() -> Int {
     return Int(UInt16(bigEndian: boundAddr.sin_port))
 }
 
-private func resolveNodeBinary() -> String {
+private func resolveNodeBinary() -> String? {
     let fm = FileManager.default
     let env = ProcessInfo.processInfo.environment
-    if let explicit = env["NODE_BINARY"], fm.isExecutableFile(atPath: explicit) {
-        return explicit
+    if let explicit = env["NODE_BINARY"], !explicit.isEmpty {
+        return fm.isExecutableFile(atPath: explicit) ? explicit : nil
+    }
+    if let node = Bundle.main.url(forAuxiliaryExecutable: "node"), fm.isExecutableFile(atPath: node.path) {
+        return node.path
     }
     let home = NSHomeDirectory()
     var candidates = [
@@ -117,7 +123,7 @@ private func resolveNodeBinary() -> String {
     for candidate in candidates where fm.isExecutableFile(atPath: candidate) {
         return candidate
     }
-    return "/usr/bin/env"
+    return nil
 }
 
 private func slugifyClipTitle(_ raw: String) -> String {
@@ -156,23 +162,39 @@ private func jsonObjectLiteral(_ dict: [String: Any]) -> String {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSWindowDelegate {
-    private let options: LaunchOptions
+    private var options: LaunchOptions
     private var window: NSWindow!
     private var webView: WKWebView!
     private var statusItem: NSStatusItem?
+    private var checkingTermination = false
+    #if AIMAKE_DEV
+    var devLaunchURL: String? { options.url }
+    #else
+    private lazy var updaterController = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+    #endif
 
     private var childProcess: Process?
+    private var readinessTask: Task<Void, Never>?
+    private var studioNavigation: WKNavigation?
+    private var startupErrorVisible = false
     private var studioOrigin: String?
     private var hasNavigatedToStudio = false
     private var hasFinishedInitialLoad = false
     private var selfTestStarted = false
     private var pendingDeepLinks: [String] = []
     private var selfTestWatchdog: DispatchWorkItem?
-    private var appearanceMode: String = "system"
+    private var selfTestPhase = ""
+    private var appearanceMode = "light"
+    private static let appearanceKey = "studioAppearance"
+    private static let studioPreferencesKey = "studioPreferences"
+
+    private var isDevelopmentBuild: Bool {
+        Bundle.main.bundleIdentifier == "cc.aimake.desktop.dev"
+    }
 
     private static let defaultWindowTitle = "Aimake Studio · 爱创工坊"
     private static let desktopShellId = "appkit-wkwebview"
-    private static let desktopVersion = "2.0.0"
+    private static let desktopVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
 
     init(options: LaunchOptions) {
         self.options = options
@@ -184,14 +206,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.appearance = nil
+        let stored = UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "light"
+        if ["system", "light", "paper", "dark"].contains(stored) {
+            appearanceMode = stored
+        }
         setupMainMenu()
         setupStatusBarItem()
         setupMainWindowAndWebView()
+        #if !AIMAKE_DEV
+        if !isSelfTestMode { updaterController.startUpdater() }
+        #endif
 
-        if isSelfTestMode {
-            scheduleSelfTestWatchdog()
-        }
+        scheduleSelfTestWatchdog(for: "local server startup", after: 20)
 
         startTargetSession()
     }
@@ -206,7 +232,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return isSelfTestMode
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard hasFinishedInitialLoad, !isSelfTestMode else { return .terminateNow }
+        guard !checkingTermination else { return .terminateLater }
+        checkingTermination = true
+        Task {
+            let snapshot = try? await webView.callAsyncJavaScript("""
+                return await Promise.race([
+                    window.__aimakePrepareToQuit(),
+                    new Promise(resolve => setTimeout(() => resolve({reason: '工作区保存超时。'}), 5000))
+                ]);
+                """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
+            var ready = snapshot?["ready"] as? Bool == true
+            if ready {
+                #if AIMAKE_DEV
+                DevUpdateMenu.preserveSession(workspace: snapshot?["workspace"] as? String, deck: snapshot?["deck"] as? String)
+                #endif
+                if options.url == nil, let workspace = snapshot?["workspace"] as? String,
+                   let deck = snapshot?["deck"] as? String {
+                    UserDefaults.standard.set(["workspace": workspace, "deck": deck], forKey: "lastStudioDocument")
+                }
+            } else {
+                #if AIMAKE_DEV
+                DevUpdateMenu.cancelRequestedRelaunch()
+                #endif
+                let alert = NSAlert()
+                alert.messageText = "退出前检查工作区"
+                alert.informativeText = (snapshot?["reason"] as? String ?? "暂时无法确认草稿是否已保存。") + " 仍然退出可能丢失未保存的修改。"
+                alert.addButton(withTitle: "返回工作台")
+                alert.addButton(withTitle: "仍然退出")
+                ready = alert.runModal() == .alertSecondButtonReturn
+            }
+            checkingTermination = false
+            sender.reply(toApplicationShouldTerminate: ready)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        #if AIMAKE_DEV
+        DevUpdateMenu.commitRequestedRelaunch()
+        #endif
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimakeNative")
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimake")
         terminateStudioChildProcess()
@@ -218,11 +284,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let mainMenu = NSMenu()
 
         // 1. Aimake menu
-        let appMenuItem = NSMenuItem(title: "Aimake", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Aimake")
-        appMenu.addItem(withTitle: "About Aimake", action: #selector(orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let appName = isDevelopmentBuild ? "Aimake Dev" : "Aimake"
+        let appMenuItem = NSMenuItem(title: appName, action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: appName)
+        appMenu.addItem(withTitle: "About \(appName)", action: #selector(orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openStudioSettings(_:)), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        #if AIMAKE_DEV
+        let updates = NSMenuItem(title: "检查开发版更新…", action: #selector(confirmDevUpdate(_:)), keyEquivalent: "")
+        updates.target = self
+        if !isSelfTestMode { DevUpdateMenu.observe(updates) }
+        #else
+        let updates = NSMenuItem(title: "检查更新…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+        updates.target = updaterController
+        #endif
+        appMenu.addItem(updates)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Aimake", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(
             withTitle: "Hide Others",
             action: #selector(NSApplication.hideOtherApplications(_:)),
@@ -231,7 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Aimake", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
@@ -312,25 +391,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func setupStatusBarItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            if let iconUrl = Bundle.main.url(forResource: "TrayIcon", withExtension: "png"),
-               let img = NSImage(contentsOf: iconUrl) {
-                img.size = NSSize(width: 18, height: 18)
-                img.isTemplate = true
-                button.image = img
-                button.imagePosition = .imageOnly
-                button.title = ""
-            } else if let altIconUrl = Bundle.main.url(forResource: "TrayIcon@2x", withExtension: "png"),
-                      let img = NSImage(contentsOf: altIconUrl) {
-                img.size = NSSize(width: 18, height: 18)
-                img.isTemplate = true
-                button.image = img
+            let iconSize = NSSize(width: 18, height: 18)
+            let icon = NSImage(size: iconSize)
+            // Register both densities at the same point size so AppKit can select one for the display.
+            for resource in ["TrayIcon", "TrayIcon@2x"] {
+                if let url = Bundle.main.url(forResource: resource, withExtension: "png"),
+                   let data = try? Data(contentsOf: url),
+                   let bitmap = NSBitmapImageRep(data: data) {
+                    bitmap.size = iconSize
+                    icon.addRepresentation(bitmap)
+                }
+            }
+
+            if !icon.representations.isEmpty {
+                icon.isTemplate = true
+                button.image = icon
                 button.imagePosition = .imageOnly
                 button.title = ""
             } else {
                 button.title = "✦ Aimake"
                 button.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
             }
+            #if AIMAKE_DEV
+            button.toolTip = DevUpdateMenu.isInstalledCopy ? "Aimake Dev" : "Aimake Dev · 临时构建"
+            #else
             button.toolTip = "Aimake Studio · 爱创工坊"
+            #endif
         }
 
         let trayMenu = NSMenu(title: "Aimake Studio")
@@ -369,7 +455,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           window.__AIMAKE_DESKTOP__ = {
             platform: "macos",
             shell: "\(Self.desktopShellId)",
-            version: "\(Self.desktopVersion)"
+            version: "\(Self.desktopVersion)",
+            appearance: "\(appearanceMode)"
           };
           window.__aimakePendingReplies = window.__aimakePendingReplies || new Map();
           window.__aimakeLastReply = null;
@@ -427,8 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             defer: false
         )
         win.isRestorable = false
-        win.title = Self.defaultWindowTitle
-        win.appearance = nil
+        win.title = isDevelopmentBuild ? "Aimake Dev" : Self.defaultWindowTitle
         win.backgroundColor = NSColor.windowBackgroundColor
         win.titlebarAppearsTransparent = true
         win.contentMinSize = NSSize(width: 1080, height: 720)
@@ -440,6 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         self.webView = webView
         self.window = win
+        applyNativeAppearance(appearanceMode)
 
         if isSelfTestMode {
             win.orderFrontRegardless()
@@ -494,210 +581,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: - Studio Target Connection / Child Process Lifecycle
 
+    private func prepareDevelopmentWorkspace() throws -> String {
+        let files = FileManager.default
+        let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let workspace = support.appendingPathComponent("Aimake Dev/Workspace", isDirectory: true)
+        try files.createDirectory(at: workspace, withIntermediateDirectories: true)
+        return workspace.path
+    }
+
     private func startTargetSession() {
+        startupErrorVisible = false
+        studioOrigin = nil
+        hasNavigatedToStudio = false
+        hasFinishedInitialLoad = false
+
         if let rawUrl = options.url, let parsed = URL(string: rawUrl) {
-            setStudioOrigin(from: parsed)
-            hasNavigatedToStudio = true
-            webView.load(URLRequest(url: parsed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
+            openStudio(parsed)
             return
         }
 
-        if let resolvedCli = resolveCliAndDeck() {
-            spawnStudioProcess(
-                cliPath: resolvedCli.cliPath,
-                deckPath: resolvedCli.deckPath,
-                workspaceDir: resolvedCli.workspaceDir,
-                includeWorkspaceFlag: resolvedCli.workspaceDir != nil,
-                includeNoOpenFlag: true
+        if options.workspaceDir == nil, options.deckPath == nil, !isSelfTestMode,
+           let last = UserDefaults.standard.dictionary(forKey: "lastStudioDocument") as? [String: String],
+           let workspace = last["workspace"], workspace.hasPrefix("/"),
+           let deck = last["deck"], !deck.hasPrefix("/") {
+            let root = URL(fileURLWithPath: workspace).resolvingSymlinksInPath().standardizedFileURL
+            let file = root.appendingPathComponent(deck).resolvingSymlinksInPath().standardizedFileURL
+            if file.path.hasPrefix(root.path + "/"), FileManager.default.isReadableFile(atPath: file.path) {
+                options.workspaceDir = root.path
+                options.deckPath = file.path
+            }
+        }
+        if isDevelopmentBuild && options.workspaceDir == nil {
+            do {
+                options.workspaceDir = try prepareDevelopmentWorkspace()
+            } catch {
+                showStartupFailure(
+                    code: "workspace-unavailable",
+                    title: "无法准备测试工作区",
+                    message: "检查 Aimake Dev 工作区的写入权限，或用 --workspace 指定测试目录。"
+                )
+                return
+            }
+        }
+
+        guard let resolvedCli = resolveCliAndDeck() else {
+            showStartupFailure(
+                code: "bundle-incomplete",
+                title: "安装包缺少启动文件",
+                message: "请从 Aimake 的 GitHub Releases 重新下载安装包。"
             )
             return
         }
 
-        // Offline welcome fallback if launched directly with neither --url nor discoverable dist/cli.js
-        let fallbackHtml = """
-        <!DOCTYPE html>
-        <html lang="zh-CN">
-        <head>
-          <meta charset="UTF-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <title>Aimake Studio · 爱创工坊</title>
-          <style>
-            :root {
-              --bg: #0B0D12;
-              --card: rgba(23, 27, 36, 0.88);
-              --border: rgba(255, 255, 255, 0.08);
-              --fg: #F4F8FF;
-              --muted: #8E9BAE;
-              --accent: #6951FF;
-              --accent-glow: rgba(105, 81, 255, 0.25);
-            }
-            body {
-              margin: 0;
-              height: 100vh;
-              display: grid;
-              place-items: center;
-              background: var(--bg);
-              background-image:
-                radial-gradient(circle at 50% 25%, rgba(105, 81, 255, 0.14) 0%, transparent 60%),
-                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-              background-size: 100% 100%, 32px 32px, 32px 32px;
-              color: var(--fg);
-              font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
-              user-select: none;
-              -webkit-user-select: none;
-            }
-            .atelier-card {
-              max-width: 580px;
-              padding: 40px;
-              background: var(--card);
-              border: 1px solid var(--border);
-              border-radius: 20px;
-              backdrop-filter: blur(24px);
-              -webkit-backdrop-filter: blur(24px);
-              box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
-              text-align: center;
-            }
-            .logo-badge {
-              width: 64px;
-              height: 64px;
-              margin: 0 auto 20px;
-              background: rgba(105, 81, 255, 0.1);
-              border: 1px solid rgba(105, 81, 255, 0.25);
-              border-radius: 16px;
-              display: grid;
-              place-items: center;
-            }
-            h1 {
-              margin: 0 0 8px;
-              font-size: 24px;
-              font-weight: 700;
-              letter-spacing: -0.02em;
-            }
-            .badge {
-              display: inline-block;
-              padding: 3px 10px;
-              background: rgba(105, 81, 255, 0.15);
-              border: 1px solid rgba(105, 81, 255, 0.3);
-              border-radius: 999px;
-              color: #B7AAFF;
-              font-size: 12px;
-              font-weight: 600;
-              margin-bottom: 16px;
-            }
-            p {
-              margin: 0 0 24px;
-              color: var(--muted);
-              line-height: 1.6;
-              font-size: 14px;
-            }
-            .action-grid {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 12px;
-              margin-bottom: 24px;
-            }
-            .btn {
-              padding: 12px 16px;
-              background: rgba(255, 255, 255, 0.05);
-              border: 1px solid var(--border);
-              border-radius: 10px;
-              color: var(--fg);
-              font-size: 13px;
-              font-weight: 500;
-              cursor: pointer;
-              transition: all 0.15s ease;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              gap: 8px;
-            }
-            .btn:hover {
-              background: rgba(255, 255, 255, 0.1);
-              border-color: rgba(255, 255, 255, 0.2);
-              transform: translateY(-1px);
-            }
-            .btn-primary {
-              background: var(--accent);
-              border-color: var(--accent);
-              color: #FFFFFF;
-              box-shadow: 0 4px 14px var(--accent-glow);
-            }
-            .btn-primary:hover {
-              background: #7A65FF;
-              border-color: #7A65FF;
-            }
-            .status-note {
-              font-size: 12px;
-              color: var(--muted);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              gap: 8px;
-            }
-            .status-dot {
-              width: 8px;
-              height: 8px;
-              border-radius: 50%;
-              background: #10B981;
-              box-shadow: 0 0 8px #10B981;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="atelier-card">
-            <div class="logo-badge">
-              <svg width="36" height="36" viewBox="0 0 512 512" fill="none">
-                <path fill="#6951FF" d="M117 121 L258 79 Q293 69 286 103 L231 370 Q226 394 205 394 H117 Q93 394 93 370 V148 Q93 130 117 121 Z"/>
-                <rect fill="#FFCB49" x="304" y="98" width="156" height="156" rx="28"/>
-                <path fill="#B7AAFF" d="M292 273 H346 Q364 273 360 296 L345 379 Q342 395 321 395 H276 Q258 395 263 377 L281 295 Q285 273 292 273 Z"/>
-                <path fill="#FF6B74" d="M460 282 V368 Q460 395 432 395 H361 Q358 395 359 384 C367 316 399 286 448 282 Z"/>
-              </svg>
-            </div>
-            <div class="badge">Aimake Studio v2.0</div>
-            <h1>Aimake Studio · 爱创工坊</h1>
-            <p>本地优先 · 参数化多模态创作工坊 · 36 套设计系统与 Karpathy LLM Wiki</p>
-            <div class="action-grid">
-              <button class="btn btn-primary" onclick="window.__aimakeInvokeNative && window.__aimakeInvokeNative('pickFolder', {})">
-                <span>📂 打开工作区目录</span>
-              </button>
-              <button class="btn" onclick="location.reload()">
-                <span>⚡ 重新连接引擎</span>
-              </button>
-            </div>
-            <div class="status-note">
-              <span class="status-dot"></span>
-              <span>本地创作内核就绪 · 零云端隐私上传</span>
-            </div>
-          </div>
-        </body>
-        </html>
-        """
-        hasNavigatedToStudio = true
-        webView.loadHTMLString(fallbackHtml, baseURL: URL(string: "http://127.0.0.1/"))
+        spawnStudioProcess(
+            cliPath: resolvedCli.cliPath,
+            deckPath: resolvedCli.deckPath,
+            workspaceDir: resolvedCli.workspaceDir,
+            includeWorkspaceFlag: resolvedCli.workspaceDir != nil,
+            includeNoOpenFlag: true
+        )
     }
 
-    private func resolveCliAndDeck() -> (cliPath: String, deckPath: String, workspaceDir: String?)? {
+    private func resolveCliAndDeck() -> (cliPath: String, deckPath: String?, workspaceDir: String?)? {
         let fm = FileManager.default
         let cwd = fm.currentDirectoryPath
 
         var candidateCli = options.cliPath
         if candidateCli == nil {
             let resourceCli = Bundle.main.resourceURL?.appendingPathComponent("dist/cli.js").path
-            let bundleParent = Bundle.main.bundleURL
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .path
-            let envDevCli = ProcessInfo.processInfo.environment["AIMAKE_DEV_CLI"]
-            let guesses = [
-                envDevCli,
-                resourceCli,
-                "\(cwd)/dist/cli.js",
-                "\(bundleParent)/dist/cli.js",
-                "/usr/local/bin/aimake",
-                "/opt/homebrew/bin/aimake",
-            ].compactMap { $0 }
-            candidateCli = guesses.first { fm.fileExists(atPath: $0) }
+            let candidates = isDevelopmentBuild
+                ? [ProcessInfo.processInfo.environment["AIMAKE_DEV_CLI"], resourceCli]
+                : [resourceCli]
+            candidateCli = candidates.compactMap { $0 }.first { fm.fileExists(atPath: $0) }
         }
         guard let cli = candidateCli else { return nil }
         let absCli = cli.hasPrefix("/") ? cli : URL(fileURLWithPath: cwd).appendingPathComponent(cli).standardized.path
@@ -716,64 +671,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             effectiveWorkspace = userDocs.path
         }
 
-        var candidateDeck = options.deckPath
-        if candidateDeck == nil {
-            // Prioritize opening an active or first existing .deck.md from the workspace
-            if let ws = effectiveWorkspace {
-                let decksDir = URL(fileURLWithPath: ws).appendingPathComponent("decks").path
-                if let items = try? fm.contentsOfDirectory(atPath: decksDir) {
-                    let validDecks = items.filter { $0.hasSuffix(".deck.md") && !$0.hasPrefix(".") }.sorted()
-                    if let picked = validDecks.first(where: { $0.contains("gemini-agy") })
-                        ?? validDecks.first(where: { $0.contains("black-friday") })
-                        ?? validDecks.first(where: { $0.contains("vibe-coding") })
-                        ?? validDecks.first {
-                        candidateDeck = URL(fileURLWithPath: decksDir).appendingPathComponent(picked).path
-                    }
-                }
-            }
-
-            if candidateDeck == nil {
-                let resourceDeck = Bundle.main.resourceURL?.appendingPathComponent("examples/zh-creator-flywheel.deck.md").path
-                let repoGuess = URL(fileURLWithPath: absCli)
-                    .deletingLastPathComponent()
-                    .deletingLastPathComponent()
-                    .path
-                let deckGuesses = [
-                    effectiveWorkspace.map { "\($0)/deck.deck.md" },
-                    resourceDeck,
-                    "\(cwd)/examples/zh-creator-flywheel.deck.md",
-                    "\(repoGuess)/examples/zh-creator-flywheel.deck.md",
-                ].compactMap { $0 }
-                candidateDeck = deckGuesses.first { fm.fileExists(atPath: $0) }
-            }
+        let absDeck = options.deckPath.map { raw in
+            raw.hasPrefix("/") ? raw : URL(fileURLWithPath: cwd).appendingPathComponent(raw).standardized.path
         }
-        guard let deck = candidateDeck else { return nil }
-        let absDeck = deck.hasPrefix("/") ? deck : URL(fileURLWithPath: cwd).appendingPathComponent(deck).standardized.path
-
         return (absCli, absDeck, effectiveWorkspace)
     }
 
     private func spawnStudioProcess(
         cliPath: String,
-        deckPath: String,
+        deckPath: String?,
         workspaceDir: String?,
         includeWorkspaceFlag: Bool,
         includeNoOpenFlag: Bool
     ) {
         terminateStudioChildProcess()
-        let port = findEphemeralLoopbackPort()
-        let nodeBin = resolveNodeBinary()
-
-        let proc = Process()
-        var args: [String] = []
-        if nodeBin == "/usr/bin/env" {
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            args.append("node")
-        } else {
-            proc.executableURL = URL(fileURLWithPath: nodeBin)
+        guard let nodeBin = resolveNodeBinary() else {
+            showStartupFailure(
+                code: "node-unavailable",
+                title: "找不到 Node.js",
+                message: "安装 Node.js 22 或更高版本，然后重试。使用版本管理器时，可用 NODE_BINARY 指定 Node.js 的可执行文件。"
+            )
+            return
         }
 
-        args.append(contentsOf: [cliPath, "studio", deckPath, "--port", String(port)])
+        let port = findEphemeralLoopbackPort()
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: nodeBin)
+        var args = [cliPath, "studio"]
+        if let deckPath { args.append(deckPath) }
+        args.append(contentsOf: ["--port", String(port)])
         if includeWorkspaceFlag, let ws = workspaceDir {
             args.append(contentsOf: ["--workspace", ws])
         }
@@ -785,159 +711,124 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         var env = ProcessInfo.processInfo.environment
         if let ws = workspaceDir {
             env["AIMAKE_WORKSPACE"] = ws
+            if isDevelopmentBuild {
+                env["AIMAKE_REGISTRY_PATH"] = URL(fileURLWithPath: ws).appendingPathComponent(".aimake/dev-recent-workspaces.json").path
+            }
         }
         proc.environment = env
 
-        let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        proc.standardOutput = stdoutPipe
+        proc.standardOutput = FileHandle.nullDevice
         proc.standardError = stderrPipe
 
-        final class OutputAccumulator: @unchecked Sendable {
+        final class StartupDiagnostics: @unchecked Sendable {
             private let lock = NSLock()
-            private var _stdout = ""
-            private var _stderr = ""
-            private var _matchedUrl: String?
+            private var buffer = Data()
 
-            var matchedUrl: String? {
+            func append(_ bytes: Data) {
                 lock.lock()
                 defer { lock.unlock() }
-                return _matchedUrl
-            }
-
-            var stderrText: String {
-                lock.lock()
-                defer { lock.unlock() }
-                return _stderr
-            }
-
-            func appendStdout(_ text: String) -> String? {
-                lock.lock()
-                defer { lock.unlock() }
-                _stdout += text
-                if _matchedUrl == nil, let found = AppDelegate.extractStudioUrl(from: _stdout) {
-                    _matchedUrl = found
-                    return found
+                buffer.append(bytes)
+                if buffer.count > 16_384 {
+                    buffer = Data(buffer.suffix(16_384))
                 }
-                return nil
             }
 
-            func appendStderr(_ text: String) {
+            var text: String {
                 lock.lock()
                 defer { lock.unlock() }
-                _stderr += text
-            }
-
-            func setMatchedUrlIfNil(_ url: String) -> Bool {
-                lock.lock()
-                defer { lock.unlock() }
-                if _matchedUrl == nil {
-                    _matchedUrl = url
-                    return true
-                }
-                return false
+                return String(decoding: buffer, as: UTF8.self)
             }
         }
-        let acc = OutputAccumulator()
-
-        stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            if let urlStr = acc.appendStdout(chunk) {
-                DispatchQueue.main.async {
-                    self?.connectToSpawnedStudio(urlStr)
-                }
-            }
-        }
+        let diagnostics = StartupDiagnostics()
 
         stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            acc.appendStderr(chunk)
+            let bytes = handle.availableData
+            if bytes.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                diagnostics.append(bytes)
+            }
         }
 
         proc.terminationHandler = { [weak self] finished in
-            stdoutPipe.fileHandleForReading.readabilityHandler = nil
             stderrPipe.fileHandleForReading.readabilityHandler = nil
-            let errText = acc.stderrText
-            let alreadyConnected = acc.matchedUrl != nil
-
-            if !alreadyConnected && finished.terminationStatus != 0 && errText.contains("unknown option") {
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if includeWorkspaceFlag {
-                        self.spawnStudioProcess(
-                            cliPath: cliPath,
-                            deckPath: deckPath,
-                            workspaceDir: workspaceDir,
-                            includeWorkspaceFlag: false,
-                            includeNoOpenFlag: includeNoOpenFlag
-                        )
-                    } else if includeNoOpenFlag {
-                        self.spawnStudioProcess(
-                            cliPath: cliPath,
-                            deckPath: deckPath,
-                            workspaceDir: workspaceDir,
-                            includeWorkspaceFlag: false,
-                            includeNoOpenFlag: false
-                        )
-                    } else if self.isSelfTestMode {
-                        self.failSelfTest(reason: "Studio CLI exited with status \(finished.terminationStatus): \(errText)")
-                    }
-                }
-            } else if !alreadyConnected && finished.terminationStatus != 0 {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    if self.isSelfTestMode {
-                        self.failSelfTest(reason: "Studio CLI exited before ready (\(finished.terminationStatus)): \(errText)")
-                    } else {
-                        self.showErrorRecoveryScreen(
-                            title: "本地创作内核启动异常",
-                            message: errText.isEmpty ? "进程异常退出 (退出码 \(finished.terminationStatus))" : errText
-                        )
-                    }
+            let diagnostic = diagnostics.text
+            DispatchQueue.main.async {
+                guard let self, self.childProcess === finished else { return }
+                if !self.hasNavigatedToStudio, self.options.cliPath != nil || self.isDevelopmentBuild,
+                   diagnostic.contains("unknown option"), includeWorkspaceFlag || includeNoOpenFlag {
+                    self.spawnStudioProcess(
+                        cliPath: cliPath,
+                        deckPath: deckPath,
+                        workspaceDir: workspaceDir,
+                        includeWorkspaceFlag: false,
+                        includeNoOpenFlag: includeWorkspaceFlag && includeNoOpenFlag
+                    )
+                } else if diagnostic.contains("ERR_MODULE_NOT_FOUND") || diagnostic.contains("MODULE_NOT_FOUND") {
+                    self.showStartupFailure(
+                        code: "runtime-incomplete",
+                        title: "安装包缺少运行组件",
+                        message: "请从 Aimake 的 GitHub Releases 重新下载安装包。"
+                    )
+                } else {
+                    self.showStartupFailure(
+                        code: "runtime-exited",
+                        title: "本地创作内核已停止",
+                        message: "确认已安装 Node.js 22 或更高版本，并检查工作区的读写权限。退出码：\(finished.terminationStatus)"
+                    )
                 }
             }
         }
 
         do {
             try proc.run()
-            self.childProcess = proc
-
-            let expectedUrl = "http://127.0.0.1:\(port)"
-            Task { [weak self] in
-                for _ in 0..<60 {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                    guard let self else { return }
-                    if acc.matchedUrl != nil { break }
-
-                    if let probeUrl = URL(string: expectedUrl),
-                       let (data, response) = try? await URLSession.shared.data(from: probeUrl),
-                       let httpRes = response as? HTTPURLResponse,
-                       httpRes.statusCode == 200, !data.isEmpty {
-                        let shouldNavigate = acc.setMatchedUrlIfNil(expectedUrl)
-                        if shouldNavigate {
-                            await MainActor.run {
-                                self.connectToSpawnedStudio(expectedUrl)
-                            }
-                        }
-                        break
+            childProcess = proc
+            let url = URL(string: "http://127.0.0.1:\(port)")!
+            readinessTask = Task { [weak self] in
+                let deadline = ContinuousClock.now.advanced(by: .seconds(12))
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1)
+                request.setValue("text/html", forHTTPHeaderField: "Accept")
+                while ContinuousClock.now < deadline {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard let self, !Task.isCancelled, self.childProcess === proc, proc.isRunning else { return }
+                    if let (data, response) = try? await URLSession.shared.data(for: request),
+                       (response as? HTTPURLResponse)?.statusCode == 200,
+                       !data.isEmpty {
+                        guard !Task.isCancelled, self.childProcess === proc, proc.isRunning else { return }
+                        self.openStudio(url)
+                        return
                     }
                 }
-            }
-        } catch {
-            if isSelfTestMode {
-                failSelfTest(reason: "Failed to spawn Studio CLI: \(error.localizedDescription)")
-            } else {
-                showErrorRecoveryScreen(
-                    title: "无法启动本地创作内核",
-                    message: error.localizedDescription
+                guard let self, !Task.isCancelled, self.childProcess === proc else { return }
+                self.showStartupFailure(
+                    code: "runtime-timeout",
+                    title: "本地创作内核启动超时",
+                    message: "请检查工作区的读写权限，再重试。"
                 )
             }
+        } catch {
+            stderrPipe.fileHandleForReading.readabilityHandler = nil
+            showStartupFailure(
+                code: "node-launch-failed",
+                title: "无法运行 Node.js",
+                message: "确认 Node.js 22 或更高版本可以运行，然后重试。"
+            )
         }
     }
 
-    private func showErrorRecoveryScreen(title: String, message: String) {
+    private func showStartupFailure(code: String, title: String, message: String) {
+        studioNavigation = nil
+        studioOrigin = nil
+        hasNavigatedToStudio = false
+        hasFinishedInitialLoad = false
+        terminateStudioChildProcess()
+        if isSelfTestMode {
+            failSelfTest(reason: "\(code): \(title)")
+            return
+        }
+
+        startupErrorVisible = true
         let errorHtml = """
         <!DOCTYPE html>
         <html lang="zh-CN">
@@ -977,7 +868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           <div class="card">
             <h2>\(title)</h2>
             <p>\(message)</p>
-            <button onclick="location.reload()">重新启动引擎</button>
+            <button onclick="window.__aimakeInvokeNative('retryStudio')">重试启动</button>
           </div>
         </body>
         </html>
@@ -985,29 +876,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         webView.loadHTMLString(errorHtml, baseURL: nil)
     }
 
-    nonisolated private static func extractStudioUrl(from output: String) -> String? {
-        let patterns = [
-            #"Aimake Studio (?:running at|listening on)\s+(https?://127\.0\.0\.1:\d+[^\s]*)"#,
-            #"(https?://127\.0\.0\.1:\d+[^\s]*)"#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern),
-               let match = regex.firstMatch(in: output, range: NSRange(output.startIndex..., in: output)),
-               match.numberOfRanges > 1,
-               let range = Range(match.range(at: 1), in: output) {
-                return String(output[range]).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-        return nil
-    }
-
-    private func connectToSpawnedStudio(_ urlString: String) {
-        guard !hasNavigatedToStudio, let parsed = URL(string: urlString) else { return }
-        setStudioOrigin(from: parsed)
+    private func openStudio(_ url: URL) {
+        setStudioOrigin(from: url)
         hasNavigatedToStudio = true
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
-        webView.load(URLRequest(url: parsed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
+        scheduleSelfTestWatchdog(for: "WKWebView navigation", after: 45)
+        studioNavigation = webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
     }
 
     private func setStudioOrigin(from url: URL) {
@@ -1021,6 +896,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     private func terminateStudioChildProcess() {
+        readinessTask?.cancel()
+        readinessTask = nil
         guard let proc = childProcess else { return }
         childProcess = nil
         if proc.isRunning {
@@ -1047,7 +924,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func reloadStudioWebView(_ sender: Any?) {
-        webView.reloadFromOrigin()
+        if startupErrorVisible {
+            startTargetSession()
+        } else if hasNavigatedToStudio {
+            studioNavigation = webView.reloadFromOrigin()
+        }
     }
 
     @objc private func triggerQuickClipMenu(_ sender: Any?) {
@@ -1062,6 +943,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             showMainWindow(sender)
         }
         dispatchDeepLink("aimake://pane/radar")
+    }
+
+    @objc private func openStudioSettings(_ sender: Any?) {
+        showMainWindow(sender)
+        dispatchDeepLink("aimake://pane/settings")
     }
 
     @objc private func switchStepIntake(_ sender: Any?) {
@@ -1131,9 +1017,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let js = """
         (function(u) {
           window.__aimakeLastDeepLink = u;
-          if (typeof window.__aimakeHandleDeepLink === "function") {
-            try { window.__aimakeHandleDeepLink(u); } catch (e) {}
-          }
           window.dispatchEvent(new CustomEvent("aimake:deeplink", { detail: { url: u } }));
         })(\(encodedUrl));
         """
@@ -1161,6 +1044,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let payload = (parsedDict["payload"] as? [String: Any]) ?? [:]
 
         switch action {
+        case "retryStudio":
+            guard startupErrorVisible, message.frameInfo.isMainFrame,
+                  message.frameInfo.request.url?.scheme == "about" || message.frameInfo.request.url == nil else { return }
+            startTargetSession()
+
         case "ping":
             replyToWeb(id: requestId, payload: [
                 "ok": true,
@@ -1181,14 +1069,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 "menuCount": menuCount,
                 "windowTitle": window.title,
                 "appearance": appearanceMode,
+                "studioPreferences": UserDefaults.standard.dictionary(forKey: Self.studioPreferencesKey) ?? [:],
             ])
+
+        case "setStudioPreference":
+            let key = payload["key"] as? String ?? ""
+            let value = payload["value"] as? String ?? ""
+            let valid: Bool
+            switch key {
+            case "terminal":
+                valid = value.utf8.count <= 64 && value.range(of: #"^[a-zA-Z0-9_-]*$"#, options: .regularExpression) != nil
+            case "radarLanguage":
+                valid = ["zh-CN", "all"].contains(value)
+            case "videoFps":
+                valid = ["24", "30", "60"].contains(value)
+            case "videoSeconds":
+                valid = Int(value).map { (1...15).contains($0) } ?? false
+            default:
+                valid = false
+            }
+            if valid {
+                var preferences = UserDefaults.standard.dictionary(forKey: Self.studioPreferencesKey) ?? [:]
+                preferences[key] = value
+                if !isSelfTestMode {
+                    UserDefaults.standard.set(preferences, forKey: Self.studioPreferencesKey)
+                }
+            }
+            replyToWeb(id: requestId, payload: ["ok": valid])
 
         case "setWindowTitle":
             let nextTitle = (payload["title"] as? String)
                 ?? (parsedDict["payload"] as? String)
                 ?? ""
             if !nextTitle.isEmpty {
-                window.title = nextTitle
+                window.title = isDevelopmentBuild ? "Aimake Dev · \(nextTitle)" : nextTitle
             }
             replyToWeb(id: requestId, payload: [
                 "ok": true,
@@ -1294,40 +1208,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    private func handleSetAppearance(requestId: String, mode: String) {
+    private func applyNativeAppearance(_ mode: String) {
+        let appearance: NSAppearance?
         switch mode {
-        case "system":
-            NSApp.appearance = nil
-            window.appearance = nil
-            appearanceMode = "system"
-            replyToWeb(id: requestId, payload: [
-                "ok": true,
-                "mode": "system",
-            ])
-        case "light":
-            let light = NSAppearance(named: .aqua)
-            NSApp.appearance = light
-            window.appearance = light
-            appearanceMode = "light"
-            replyToWeb(id: requestId, payload: [
-                "ok": true,
-                "mode": "light",
-            ])
+        case "light", "paper":
+            appearance = NSAppearance(named: .aqua)
         case "dark":
-            let dark = NSAppearance(named: .darkAqua)
-            NSApp.appearance = dark
-            window.appearance = dark
-            appearanceMode = "dark"
-            replyToWeb(id: requestId, payload: [
-                "ok": true,
-                "mode": "dark",
-            ])
+            appearance = NSAppearance(named: .darkAqua)
         default:
+            appearance = nil
+        }
+        NSApp.appearance = appearance
+        window.appearance = appearance
+        appearanceMode = mode
+    }
+
+    private func handleSetAppearance(requestId: String, mode: String) {
+        guard ["system", "light", "paper", "dark"].contains(mode) else {
             replyToWeb(id: requestId, payload: [
                 "ok": false,
-                "error": "Unsupported appearance mode: \(mode). Expected system, light, or dark.",
+                "error": "Unsupported appearance mode: \(mode). Expected system, light, paper, or dark.",
             ])
+            return
         }
+        applyNativeAppearance(mode)
+        if !isSelfTestMode {
+            UserDefaults.standard.set(mode, forKey: Self.appearanceKey)
+        }
+        replyToWeb(id: requestId, payload: ["ok": true, "mode": mode])
     }
 
     private func handlePickFolder(requestId: String, title: String?, prompt: String?, defaultPath: String?) {
@@ -1832,6 +1740,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webView(
         _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil,
+           navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url,
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           url.host != nil {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
@@ -1853,6 +1777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let navigation, navigation === studioNavigation else { return }
         hasFinishedInitialLoad = true
         if !pendingDeepLinks.isEmpty {
             let queued = pendingDeepLinks
@@ -1864,6 +1789,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         if isSelfTestMode && !selfTestStarted {
             selfTestStarted = true
+            scheduleSelfTestWatchdog(for: "bridge, canvas and snapshot checks", after: 20)
             Task { @MainActor in
                 await runAutomatedSelfTest()
             }
@@ -1871,25 +1797,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if isSelfTestMode && !selfTestStarted {
-            failSelfTest(reason: "Navigation failed: \(error.localizedDescription)")
-        }
+        handleStudioNavigationFailure(navigation)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if isSelfTestMode && !selfTestStarted {
-            failSelfTest(reason: "Provisional navigation failed: \(error.localizedDescription)")
-        }
+        handleStudioNavigationFailure(navigation)
     }
 
-    private func scheduleSelfTestWatchdog() {
+    private func handleStudioNavigationFailure(_ navigation: WKNavigation?) {
+        guard let navigation, navigation === studioNavigation else { return }
+        showStartupFailure(
+            code: "studio-connection-failed",
+            title: "无法连接工作台",
+            message: "确认本地工作台仍在运行，然后重试。"
+        )
+    }
+
+    private func scheduleSelfTestWatchdog(for phase: String, after seconds: TimeInterval) {
+        guard isSelfTestMode else { return }
+        selfTestWatchdog?.cancel()
+        selfTestPhase = phase
         let item = DispatchWorkItem { [weak self] in
             Task { @MainActor in
-                self?.failSelfTest(reason: "Timed out waiting for WKWebView self-test completion")
+                guard let self, self.selfTestPhase == phase else { return }
+                self.failSelfTest(reason: "Timed out waiting for \(phase)")
             }
         }
         selfTestWatchdog = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
     }
 
     private func evalJS(_ script: String) async throws -> Any? {
@@ -1965,9 +1900,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             // 2. Dispatch simulated aimake://pane/wiki deep link
             dispatchDeepLink("aimake://pane/wiki")
 
-            // 3. Poll up to 2s for asynchronous native bridge reply & deep link event
+            // Wait for the native bridge, deep link and rendered deck before testing Settings.
             var nativeReplyOk = false
             var deepLinkTested = false
+            var canvasReady = false
             var pageTitle = (initialInfo["title"] as? String) ?? ""
 
             for _ in 0..<40 {
@@ -1975,18 +1911,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 ({
                   nativeOk: Boolean(window.__selfTestNativeState && window.__selfTestNativeState.ok === true && window.__selfTestNativeState.hasStatusItem === true),
                   deepLinkUrl: String(window.__selfTestDeepLinkUrl || ""),
+                  canvasReady: Boolean(
+                    document.getElementById("status-deck-name")?.textContent !== "作品加载中" &&
+                    document.getElementById("preview-frame")?.contentDocument?.querySelector(".aimake-slide")?.textContent?.trim()
+                  ),
                   title: String(document.title || "")
                 })
                 """)) as? [String: Any]) ?? [:]
 
                 nativeReplyOk = (probe["nativeOk"] as? Bool) ?? false
                 deepLinkTested = ((probe["deepLinkUrl"] as? String) == "aimake://pane/wiki")
+                canvasReady = (probe["canvasReady"] as? Bool) ?? false
                 if let latestTitle = probe["title"] as? String, !latestTitle.isEmpty {
                     pageTitle = latestTitle
                 }
-                if nativeReplyOk && deepLinkTested {
+                if nativeReplyOk && deepLinkTested && canvasReady {
                     break
                 }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+
+            openStudioSettings(nil)
+            var settingsVisible = false
+            for _ in 0..<40 {
+                settingsVisible = (try? await evalJS("""
+                Boolean(document.getElementById('settings-title')?.offsetHeight &&
+                  document.querySelector('#workspace-tabs-list [aria-selected="true"]'))
+                """)) as? Bool ?? false
+                if settingsVisible { break }
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
 
@@ -2000,13 +1952,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let windowWidth = Int( contentSize.width.rounded() )
             let windowHeight = Int( contentSize.height.rounded() )
             let menuCount = NSApp.mainMenu?.items.count ?? 0
+            #if AIMAKE_DEV
+            let hasUpdateMenu = NSApp.mainMenu?.items.first?.submenu?.items.contains(where: { $0.action == #selector(confirmDevUpdate(_:)) && $0.target === self }) == true
+            #else
+            let hasUpdateMenu = NSApp.mainMenu?.items.first?.submenu?.items.contains(where: { $0.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:)) && $0.target === updaterController }) == true
+            #endif
             let hasStatus = (statusItem != nil)
+            let statusIcon = statusItem?.button?.image
+            let retinaStatusIcon = statusIcon?.representations.contains {
+                $0.pixelsWide == 36 && $0.pixelsHigh == 36 && $0.size == NSSize(width: 18, height: 18)
+            } ?? false
 
             let allChecksPassed = (
                 detectedShell == Self.desktopShellId &&
                 nativeReplyOk &&
                 deepLinkTested &&
-                hasStatus &&
+                canvasReady &&
+                settingsVisible &&
+                hasStatus && hasUpdateMenu &&
                 menuCount >= 4 &&
                 pngData.count > 1000
             )
@@ -2017,10 +1980,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 "windowHeight": windowHeight,
                 "menuCount": menuCount,
                 "hasStatusItem": hasStatus,
+                "hasRetinaStatusIcon": retinaStatusIcon,
+                "hasUpdateMenu": hasUpdateMenu,
                 "pageTitle": pageTitle,
                 "desktopShell": detectedShell,
                 "nativeBridgeVerified": nativeReplyOk,
                 "deepLinkTested": deepLinkTested,
+                "canvasReady": canvasReady,
+                "settingsVisible": settingsVisible,
                 "snapshotBytes": pngData.count,
                 "snapshotPath": pngPath,
             ]
@@ -2065,12 +2032,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 }
 
-MainActor.assumeIsolated {
-    let options = LaunchOptions.parse(CommandLine.arguments)
-    let app = NSApplication.shared
-    app.setActivationPolicy(.regular)
-    let delegate = AppDelegate(options: options)
-    app.delegate = delegate
-    app.run()
+@main
+private struct AimakeLauncher {
+    @MainActor static func main() {
+        let options = LaunchOptions.parse(CommandLine.arguments)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        let delegate = AppDelegate(options: options)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
 }
 

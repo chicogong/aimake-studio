@@ -9,7 +9,7 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
 
 ```text
 ① 抓取 Intake  ──>  ② 萃取 Distill  ──>  ③ 创作 Create  ──>  ④ 发布 Publish
-  (sources/)           (wiki/ & briefs/)     (decks/ & studio)      (exports/ & wiki/published.md)
+  (sources/)           (wiki/ & briefs/)     (decks/ & studio)      (exports/ & outputs/)
       |                       |                     |                      |
 [aimake-intake]     [aimake-wiki-synth]    [aimake-brief-architect]  [aimake-deliver-narrator]
                     [aimake-humanizer]     [aimake-deck-composer]    (aimake publish)
@@ -29,7 +29,7 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
 
 1. **Inspect Workspace State First**:
    - Check `.aimake/workspace.json` and `.aimake/brand-kit.json` if present.
-   - Scan `sources/`, `wiki/index.md`, `briefs/`, `decks/`, and `exports/`.
+   - Scan `sources/`, `wiki/index.md`, `briefs/`, `decks/`, `exports/`, and recent issue records via `aimake_creative_memory`.
    - Tell the user in 2-3 crisp lines what artifacts already exist and which step you are starting from.
 
 2. **Route Across the 4-Stage Creative Flywheel Skills**:
@@ -40,7 +40,7 @@ You are the orchestrator of an Aimake 2.0 local-first creator workspace. Every f
    | **Stage ② 萃取 Distill** | Audience & slide plan needed for content | `aimake-brief-architect` | `briefs/<slug>.brief.md` (hook, thesis, slide plan, template choice) |
    | **Stage ③ 创作 Create** | Brief ready, or edit / One-Click Remix existing deck | `aimake-deck-composer` | Valid `decks/<slug>.deck.md` synced live to Aimake Studio (`aimake create`) |
    | **Stage ③ 创作 Create** | Draft `.deck.md` needs pre-delivery anti-AI polish | `aimake-humanizer` | Humanized & density-checked `decks/<slug>.deck.md` |
-   | **Stage ④ 发布 Publish** | Approved deck ready for multimodal delivery & publishing | `aimake-deliver-narrator` | Deliverables in `exports/`, multi-platform posting (`aimake publish`), & `wiki/published.md` |
+   | **Stage ④ 发布 Publish** | Approved deck ready for multimodal delivery & publishing | `aimake-deliver-narrator` | Channel files in `exports/`, a local delivery receipt, and an editorial memory in `outputs/` |
 
 3. **Respect Fast-Path Requests Without Breaking Quality Gates**:
    - If the user asks to **One-Click Remix** an existing deck into a new platform or template, jump directly to `aimake-deck-composer` -> `aimake-humanizer` -> `aimake-deliver-narrator`.
@@ -53,5 +53,5 @@ Before concluding any routed task, verify:
 - [ ] Every factual claim in `decks/` traces back to `sources/` or `wiki/` via `cite:` coordinates (or was explicitly provided by the user).
 - [ ] `briefs/<slug>.brief.md` exists before writing a brand-new multi-slide deck.
 - [ ] `decks/<slug>.deck.md` passed `aimake-humanizer` (zero robotic clichés, zero visual text overflow).
-- [ ] All generated files live strictly inside this workspace (`sources/`, `wiki/`, `briefs/`, `decks/`, `exports/`).
+- [ ] All generated files live strictly inside this workspace (`sources/`, `wiki/`, `briefs/`, `decks/`, `exports/`, `outputs/`).
 - [ ] User receives a concise summary of created/updated files and the exact next optional step.

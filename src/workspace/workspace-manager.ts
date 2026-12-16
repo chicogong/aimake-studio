@@ -5,8 +5,10 @@ import path from 'node:path';
 import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parser.js';
 import { listTemplates } from '../renderer/html-compiler.js';
 import type { AspectRatio, DeckDocument, SupportedLocale } from '../schema/types.js';
+import { rememberDeckName } from './deck-output-name.js';
 import { ingestSource, sha256Hex, slugify } from '../wiki/wiki-engine.js';
 import { configureWorkspaceAgents } from './agent-connector.js';
+import { JOURNAL_COVER_DECK, populateJournalStarter } from './journal-starter.js';
 import { inspectWorkspaceSkills, PRESET_SKILL_VERSION } from './preset-skills.js';
 import type {
   CreateWorkspaceDeckOptions,
@@ -540,9 +542,49 @@ export async function registerRecentWorkspace(
  * Initializes an Aimake 2.0 end-to-end creator workspace with standard state-machine folders,
  * metadata, starter deck, materialized preset skills (zero symlinks), and workspace-local AI configs.
  */
+export class WorkspaceStarterConflict extends Error {
+  constructor() { super('此文件夹已有内容。请选择空文件夹，或从「打开工作区」进入已有项目。'); }
+}
+
 export async function initWorkspace(
   workspaceDir: string,
   options: InitWorkspaceOptions = {}
+): Promise<WorkspaceSummary> {
+  if (!options.starter) return initializeWorkspaceFiles(workspaceDir, options);
+  if (options.starter !== 'blank' && options.starter !== 'tech-journal') throw new Error('未知工作区内容类型');
+  const target = path.resolve(workspaceDir);
+  const entry = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (entry && (!entry.isDirectory() || (await fs.readdir(target)).length)) throw new WorkspaceStarterConflict();
+
+  const parent = path.dirname(target);
+  await fs.mkdir(parent, { recursive: true });
+  const staging = await fs.mkdtemp(path.join(parent, '.aimake-workspace-'));
+  try {
+    await initializeWorkspaceFiles(staging, {
+      ...options, name: options.name || path.basename(target), seedStarterDeck: false,
+      registerRecent: false, registryPath: undefined,
+    }, target);
+    if (options.starter === 'tech-journal') await populateJournalStarter(staging);
+    // rename publishes only into a missing or still-empty destination on the same volume.
+    await fs.rename(staging, target).catch((error: NodeJS.ErrnoException) => {
+      if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code || '')) throw new WorkspaceStarterConflict();
+      throw error;
+    });
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
+  }
+  const summary = await readWorkspaceState(target);
+  if (options.registerRecent || options.registryPath) {
+    await registerRecentWorkspace(target, summary.config.name, options.registryPath, summary.config.scenario);
+  }
+  return summary;
+}
+
+async function initializeWorkspaceFiles(
+  workspaceDir: string, options: InitWorkspaceOptions, identityDir = workspaceDir
 ): Promise<WorkspaceSummary> {
   const absWorkspace = path.resolve(workspaceDir);
   const scenario: WorkspaceScenarioPreset = options.scenario ?? 'creator-growth';
@@ -551,6 +593,10 @@ export async function initWorkspace(
   const workspaceName = options.name?.trim() || path.basename(absWorkspace);
   const includeClaude = options.includeClaude ?? true;
   const nowIso = new Date().toISOString();
+
+  const configPath = path.join(absWorkspace, '.aimake', 'workspace.json');
+  const existingConfig = await readJsonSafe<WorkspaceConfig>(configPath);
+  const starter = existingConfig?.starter || options.starter;
 
   // 1. Create standard closed-loop directory layout
   const subdirs = ['sources', 'wiki', 'briefs', 'decks', 'exports', '.aimake'];
@@ -589,13 +635,14 @@ export async function initWorkspace(
     await fs.writeFile(
       wikiIndexPath,
       [
-        `# ${workspaceName} — Wiki Index`,
+        locale === 'zh-CN' ? '# ' + workspaceName + ' · 知识索引' : `# ${workspaceName} — Wiki Index`,
         '',
+        locale === 'zh-CN' ? '记录可供下一份作品引用的结论、来源与待核实的问题。' :
         '> Token-bounded workspace knowledge map (`<= 3,000 tokens`). Drop raw materials into `sources/` and distill grounded entity cards here.',
         '',
-        '## Active Knowledge Pages',
+        locale === 'zh-CN' ? '## 已整理的知识' : '## Active Knowledge Pages',
         '',
-        '- [[published|Published Deliverables Log]] — Compounding record of finished exports in this workspace.',
+        locale === 'zh-CN' ? '- [[published|交付记录]]' : '- [[published|Published Deliverables Log]] — Compounding record of finished exports in this workspace.',
         '',
       ].join('\n'),
       'utf8'
@@ -607,9 +654,9 @@ export async function initWorkspace(
     await fs.writeFile(
       wikiPublishedPath,
       [
-        '# Published Deliverables & Compounding Log',
+        locale === 'zh-CN' ? '# 交付记录' : '# Published Deliverables & Compounding Log',
         '',
-        '> Automatically records finished decks and exports so each release compounds future creations.',
+        locale === 'zh-CN' ? '作品交付后，在这里记录成品与编辑决定，供下一期创作参考。' : '> Automatically records finished decks and exports so each release compounds future creations.',
         '',
       ].join('\n'),
       'utf8'
@@ -621,7 +668,7 @@ export async function initWorkspace(
   const existingDecks = (await fs.readdir(decksDir)).filter((f) => f.endsWith('.deck.md'));
   let activeDeckRel: string | undefined = existingDecks[0] ? `decks/${existingDecks[0]}` : undefined;
 
-  if (existingDecks.length === 0 && options.seedStarterDeck !== false) {
+  if (!starter && existingDecks.length === 0 && options.seedStarterDeck !== false) {
     const starterFilename = `${preset.starterDeckSlug}.deck.md`;
     const starterPath = path.join(decksDir, starterFilename);
     const starterMd = preset.buildStarterDeck({
@@ -635,11 +682,9 @@ export async function initWorkspace(
   }
 
   // 6. Write / merge .aimake/workspace.json
-  const configPath = path.join(absWorkspace, '.aimake', 'workspace.json');
-  const existingConfig = await readJsonSafe<WorkspaceConfig>(configPath);
   const config: WorkspaceConfig = {
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
-    id: existingConfig?.id || `ws-${crypto.createHash('sha256').update(absWorkspace).digest('hex').slice(0, 10)}`,
+    id: existingConfig?.id || `ws-${crypto.createHash('sha256').update(path.resolve(identityDir)).digest('hex').slice(0, 10)}`,
     name: existingConfig?.name || workspaceName,
     scenario: existingConfig?.scenario || scenario,
     locale: existingConfig?.locale || locale,
@@ -648,7 +693,8 @@ export async function initWorkspace(
     updatedAt: nowIso,
     presetSkillVersion: PRESET_SKILL_VERSION,
     includeClaudeSkills: includeClaude,
-    activeDeckRel: existingConfig?.activeDeckRel || activeDeckRel,
+    starter,
+    activeDeckRel: existingConfig?.activeDeckRel || (starter === 'tech-journal' ? JOURNAL_COVER_DECK : activeDeckRel),
   };
   await fs.writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
 
@@ -793,7 +839,7 @@ function computePipelineState(counts: {
   const publishStage: WorkspacePipelineStage = {
     id: 'publish',
     name: 'Publish',
-    nameZh: '全渠道发布',
+    nameZh: '渠道交付',
     count: deliverCount,
     status: deliverCount > 0 ? 'ready' : currentStage === 'deliver' ? 'active' : 'empty',
     detail: `${counts.exports} exported deliverables`,
@@ -942,6 +988,12 @@ export async function createWorkspaceDeck(
   const absWorkspace = path.resolve(workspaceDir);
   const decksDir = path.join(absWorkspace, 'decks');
   await fs.mkdir(decksDir, { recursive: true });
+  if (options.markdown !== undefined) {
+    const relative = path.relative(await fs.realpath(absWorkspace), await fs.realpath(decksDir));
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      throw new Error('作品文件夹需要位于当前工作区内');
+    }
+  }
 
   const config = await readJsonSafe<WorkspaceConfig>(
     path.join(absWorkspace, '.aimake', 'workspace.json')
@@ -957,15 +1009,8 @@ export async function createWorkspaceDeck(
   const handle = options.handle || brandKit?.handle || `@${slugify(author)}`;
 
   const baseSlug = slugify(options.slug || options.title);
-  let finalSlug = baseSlug;
-  let counter = 2;
-  while (await fileExists(path.join(decksDir, `${finalSlug}.deck.md`))) {
-    finalSlug = `${baseSlug}-${counter}`;
-    counter++;
-  }
-
   const isEn = locale === 'en';
-  const deck: DeckDocument = {
+  const deck: DeckDocument = options.markdown === undefined ? {
     frontmatter: {
       title: options.title.trim(),
       template,
@@ -1026,11 +1071,23 @@ export async function createWorkspaceDeck(
         metrics: [],
       },
     ],
-  };
+  } : parseDeckMarkdown(options.markdown);
 
-  const deckPath = path.join(decksDir, `${finalSlug}.deck.md`);
+  const markdown = options.markdown ?? serializeDeckMarkdown(deck);
+  let finalSlug = baseSlug;
+  let deckPath = path.join(decksDir, `${finalSlug}.deck.md`);
+  for (let counter = 2; ; counter++) {
+    try {
+      await fs.writeFile(deckPath, markdown, { encoding: 'utf8', flag: 'wx' });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      finalSlug = `${baseSlug}-${counter}`;
+      deckPath = path.join(decksDir, `${finalSlug}.deck.md`);
+    }
+  }
+  await rememberDeckName(absWorkspace, finalSlug, Boolean(options.automaticTitle && !options.slug));
   const relativePath = `decks/${finalSlug}.deck.md`;
-  await fs.writeFile(deckPath, serializeDeckMarkdown(deck), 'utf8');
 
   if (config) {
     config.activeDeckRel = relativePath;
