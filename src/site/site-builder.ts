@@ -2314,40 +2314,40 @@ function sharedSiteCss(): string {
       text-decoration: none;
     }
     .featured-work-media {
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 3 / 4;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 14px;
+      padding: 0;
       margin-bottom: 14px;
-      border-radius: 14px;
-      background: var(--bg-obsidian-surface);
-      border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
+      border-radius: 12px;
+      background: #0c0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
       overflow: hidden;
-      transition: transform var(--duration-normal) var(--ease-spring),
-                  border-color var(--duration-fast) ease,
-                  box-shadow var(--duration-normal) ease;
     }
     [data-theme="light"] .featured-work-media {
-      background: #ffffff;
-      border-color: var(--border);
-      box-shadow: var(--shadow-obsidian-card);
-    }
-    .featured-work:hover .featured-work-media {
-      transform: translateY(-3px);
-      border-color: var(--border-hover);
-      box-shadow: var(--shadow-obsidian-hover);
+      background: #0c0d11;
+      border-color: rgba(20, 20, 19, 0.1);
     }
     .featured-work-media img {
-      width: auto;
-      height: auto;
-      max-width: 100%;
-      max-height: 100%;
+      width: 100%;
+      height: 100%;
       display: block;
+      object-fit: cover;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .featured-work-media.is-landscape {
+      padding: 14px;
+    }
+    .featured-work-media.is-landscape img {
+      width: 100%;
+      height: auto;
+      max-height: 100%;
       object-fit: contain;
       border-radius: 6px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+    }
+    .featured-work:hover .featured-work-media img {
+      transform: scale(1.03);
     }
     .featured-work h3 { margin: 5px 0 7px; font-size: clamp(16px, 1.5vw, 18.5px); line-height: 1.38; text-wrap: balance; }
     .featured-work:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
@@ -2957,7 +2957,7 @@ function renderLandingHtml(
   }[lang];
   const featuredWorksHtml = featuredWorks.map((work) => `
     <a class="featured-work" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
-      <div class="featured-work-media">
+      <div class="featured-work-media${work.aspect === '16:9' ? ' is-landscape' : ''}">
         <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
       </div>
       <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
