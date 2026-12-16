@@ -13,6 +13,7 @@ export interface PublishOptions {
   author?: string;
   coverImage?: string;
   workspaceDir?: string;
+  noJournal?: boolean;
   asJson?: boolean;
   editorNote?: string;
 }

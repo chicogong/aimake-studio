@@ -1570,6 +1570,7 @@ program
   .option('--port <n>', 'Local Chrome remote debugging port', '9222')
   .option('-w, --workspace <dir>', 'Workspace for the manuscript, delivery files and journal')
   .option('--out <dir>', 'Output directory, relative to the workspace when specified')
+  .option('--no-journal', 'Skip appending to wiki/published.md and creative memory')
   .option('--editor-note <text>', 'Remember an editorial decision for the next deck in this workspace')
   .option('--tags <tags>', 'Comma-separated tags for Juejin/XHS')
   .option('--category <category>', 'Article category')
@@ -1582,6 +1583,7 @@ program
     port?: string;
     out?: string;
     workspace?: string;
+    journal?: boolean;
     editorNote?: string;
     tags?: string;
     category?: string;
@@ -1596,6 +1598,7 @@ program
     const res = await publishContent(file, {
       targets,
       workspaceDir: opts.workspace,
+      noJournal: opts.journal === false,
       editorNote: opts.editorNote,
       draft: opts.draft,
       browser: opts.browser,

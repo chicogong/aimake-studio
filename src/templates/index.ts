@@ -313,8 +313,8 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
         "ko": "샤오홍슈 · 웜 에디토리얼 매거진"
       },
       "description": {
-        "zh": "陶土红与奶油棉纸搭配复古刊头、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。",
-        "en": "Terracotta & sunlit cream magazine cover with masthead stripe, editorial serif display, and framed pull-quotes.",
+        "zh": "陶土红与奶油棉纸搭配复古刊头（受 watermark 控制，设为 false 自动隐藏）、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。",
+        "en": "Terracotta & sunlit cream magazine cover with optional masthead stripe (hidden when watermark: false), editorial serif display, and framed pull-quotes.",
         "ja": "テラコッタとクリーム紙が調和する雑誌カバー風エディトリアル。",
         "ko": "테라코타와 크림 톤의 매거진 커버 감성 에디토리얼 카드."
       },
@@ -387,7 +387,7 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
         "gridLine": "rgba(0, 0, 0, 0.06)"
       }
     },
-    "sampleDeckMd": "---\ntitle: 小红书 · 暖阳杂志画报封面 · 2026 旗舰排版样本\ntemplate: xhs-warm-magazine\nlocale: zh-CN\naspect: 3:4\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - 2026-Trending\n  - xiaohongshu\n---\n\n<!-- scene: cover | layout: metrics | eyebrow: XIAOHONGSHU | cite: aimake.cc/templates/xhs-warm-magazine -->\n\n# 小红书 · 暖阳杂志画报封面：高质量内容呈现规范\n\n## 陶土红与奶油棉纸搭配复古刊头、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。\n\n```metric\n- 上下文节省率: 95% (确定性 AST 编译)\n- 云端数据上传: 0 KB (100% 本地隐私安全)\n- 多端介质直出: 5 种 (图集 · PDF · PPTX · 视频)\n```\n\n- **结构化排版原则**：字距、行高与留白严格遵循黄金比例视觉节奏\n- **原生支持暗黑与明亮双主题**：根据阅读场景与载体自由切换\n\n---\n\n<!-- scene: breakdown | layout: comparison | eyebrow: 核心框架对比 -->\n\n# 传统创作流 vs Aimake 多模态编译飞轮\n\n```compare\n传统繁琐排版 :: 各平台手动粘贴格式错乱 | 素材分散各处难以归档 | 隐私存在泄露风险\nAimake 确定性体系 :: 单一 Markdown 原稿秒级编译 | 36 套旗舰视觉系统开箱即用 | 资产沉淀在本地工作区\n```\n\n- **一稿多出生态兼容**：无缝打通 OpenCode、WorkBuddy、Codex 与 Claude Code\n- **Mermaid 向量图表离线直出**：高保真流程图与时序图，零网络依赖\n\n---\n\n<!-- scene: quote | layout: quote | eyebrow: 创作者宣言 -->\n\n# 让每一次思考都自带多模态传播力\n\n> “最好的排版不是堆砌花哨特效，而是用清晰的物理秩序，让思想的重力自然下沉。” — Aimake 设计宣言\n"
+    "sampleDeckMd": "---\ntitle: 小红书 · 暖阳杂志画报封面 · 2026 旗舰排版样本\ntemplate: xhs-warm-magazine\nlocale: zh-CN\naspect: 3:4\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - 2026-Trending\n  - xiaohongshu\n---\n\n<!-- scene: cover | layout: metrics | eyebrow: XIAOHONGSHU | cite: aimake.cc/templates/xhs-warm-magazine -->\n\n# 小红书 · 暖阳杂志画报封面：高质量内容呈现规范\n\n## 陶土红与奶油棉纸搭配复古刊头（受 watermark 控制，设为 false 自动隐藏）、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。\n\n```metric\n- 上下文节省率: 95% (确定性 AST 编译)\n- 云端数据上传: 0 KB (100% 本地隐私安全)\n- 多端介质直出: 5 种 (图集 · PDF · PPTX · 视频)\n```\n\n- **结构化排版原则**：字距、行高与留白严格遵循黄金比例视觉节奏\n- **原生支持暗黑与明亮双主题**：根据阅读场景与载体自由切换\n\n---\n\n<!-- scene: breakdown | layout: comparison | eyebrow: 核心框架对比 -->\n\n# 传统创作流 vs Aimake 多模态编译飞轮\n\n```compare\n传统繁琐排版 :: 各平台手动粘贴格式错乱 | 素材分散各处难以归档 | 隐私存在泄露风险\nAimake 确定性体系 :: 单一 Markdown 原稿秒级编译 | 36 套旗舰视觉系统开箱即用 | 资产沉淀在本地工作区\n```\n\n- **一稿多出生态兼容**：无缝打通 OpenCode、WorkBuddy、Codex 与 Claude Code\n- **Mermaid 向量图表离线直出**：高保真流程图与时序图，零网络依赖\n\n---\n\n<!-- scene: quote | layout: quote | eyebrow: 创作者宣言 -->\n\n# 让每一次思考都自带多模态传播力\n\n> “最好的排版不是堆砌花哨特效，而是用清晰的物理秩序，让思想的重力自然下沉。” — Aimake 设计宣言\n"
   },
   {
     "manifest": {
@@ -1827,8 +1827,8 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
         "ko": "쇼츠 / 릴스 · 9:16 시네마 블랙&골드 스테이지"
       },
       "description": {
-        "zh": "电影感宽银幕遮幅黑金视觉，内置摄影机取景框角标、香槟金主标题与底部安全区影院字幕条。",
-        "en": "Cinematic obsidian & champagne-gold letterbox commentary stage with viewfinder corners, bold gold headline, and safe-zone caption bar.",
+        "zh": "电影感宽银幕遮幅黑金视觉，内置动态帧率取景框、香槟金主标题与底部安全区影院字幕条；口播请用 ::: speech，导出 mp4/capcut 时自动驱动旁白与字幕。",
+        "en": "Cinematic obsidian & champagne-gold letterbox commentary stage with live FPS HUD, bold gold headline, and safe-zone caption bar; use ::: speech blocks for mp4/capcut narration and subtitles.",
         "ja": "レターボックスとシャンパンゴールド見出しが際立つ映画風コメンタリー縦型動画。",
         "ko": "레터박스 프레임과 샴페인 골드 타이틀, 안전 영역 자막을 갖춘 시네마틱 숏폼 템플릿."
       },
@@ -1900,7 +1900,7 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
         "gridLine": "rgba(0, 0, 0, 0.06)"
       }
     },
-    "sampleDeckMd": "---\ntitle: 短视频口播 · 9:16 电影感黑金影院评述舞台 · 2026 旗舰排版样本\ntemplate: video-cinema-talk\nlocale: zh-CN\naspect: 9:16\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - 2026-Trending\n  - short-video\n---\n\n<!-- scene: cover | layout: metrics | eyebrow: SHORT-VIDEO | cite: aimake.cc/templates/video-cinema-talk -->\n\n# 短视频口播 · 9:16 电影感黑金影院评述舞台：高质量内容呈现规范\n\n## 电影感宽银幕遮幅黑金视觉，内置摄影机取景框角标、香槟金主标题与底部安全区影院字幕条。\n\n```metric\n- 上下文节省率: 95% (确定性 AST 编译)\n- 云端数据上传: 0 KB (100% 本地隐私安全)\n- 多端介质直出: 5 种 (图集 · PDF · PPTX · 视频)\n```\n\n- **结构化排版原则**：字距、行高与留白严格遵循黄金比例视觉节奏\n- **原生支持暗黑与明亮双主题**：根据阅读场景与载体自由切换\n\n---\n\n<!-- scene: breakdown | layout: comparison | eyebrow: 核心框架对比 -->\n\n# 传统创作流 vs Aimake 多模态编译飞轮\n\n```compare\n传统繁琐排版 :: 各平台手动粘贴格式错乱 | 素材分散各处难以归档 | 隐私存在泄露风险\nAimake 确定性体系 :: 单一 Markdown 原稿秒级编译 | 36 套旗舰视觉系统开箱即用 | 资产沉淀在本地工作区\n```\n\n- **一稿多出生态兼容**：无缝打通 OpenCode、WorkBuddy、Codex 与 Claude Code\n- **Mermaid 向量图表离线直出**：高保真流程图与时序图，零网络依赖\n\n---\n\n<!-- scene: quote | layout: quote | eyebrow: 创作者宣言 -->\n\n# 让每一次思考都自带多模态传播力\n\n> “最好的排版不是堆砌花哨特效，而是用清晰的物理秩序，让思想的重力自然下沉。” — Aimake 设计宣言\n"
+    "sampleDeckMd": "---\ntitle: 短视频口播 · 9:16 电影感黑金影院评述样本\ntemplate: video-cinema-talk\nlocale: zh-CN\naspect: 9:16\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 4\ntags:\n  - short-video\n  - cinema-talk\n  - speech\n---\n\n<!-- scene: hook | layout: metrics | eyebrow: CINEMA TALK | cite: aimake.cc/templates/video-cinema-talk -->\n\n# 为什么顶级口播都先写 ::: speech？\n\n## 单一 Markdown 稿件，同步驱动画面、旁白音轨与可编辑字幕\n\n```metric\n- 剪辑装配耗时: -80% (旁白与字幕自动对齐)\n- 导出格式直通: MP4 + CapCut (含独立 SRT 与可改字轨)\n```\n\n- **口播即时间轴**：每页 ::: speech 自动计算镜头时长与字幕切分\n- **所见即所得**：HUD 帧率与安全区同步贴合实际导出参数\n\n::: speech\n很多创作者做口播最怕改一版台词，就要把剪辑软件里的音频和字幕全部重对一遍。用 speech 围栏，改完文案直接重出成片和剪映草稿。\n:::\n\n---\n\n<!-- scene: compare | layout: comparison | eyebrow: 工作流对比 -->\n\n# 传统手工剪辑 vs Aimake 口播编译\n\n```compare\n手工逐轨对齐 :: 改一句台词重拖音频字幕 | 换风格重做全套花字 | 难以复用成图文\nAimake 口播流 :: 文本驱动音画与 SRT 同步 | 一键切换 9:16 视觉舞台 | 同稿直出小红书与公众号\n```\n\n- **旁白与画面解耦**：先把观点写透，再决定视觉模板与配音音色\n- **无损二次精剪**：导出 CapCut 草稿后仍可逐条微调字幕与转场\n\n::: speech\n不需要在时间线上反复拖拽。先把结构化的卡片和口播词定下来，渲染器会自动把每一镜的画面、旁白和字幕编排好。\n:::\n\n---\n\n<!-- scene: outro | layout: quote | eyebrow: 立即开拍 -->\n\n# 把精力留给观点，把对齐交给工具\n\n> “好口播的核心是节奏和信息密度，而不是重复性的拉轨与上字幕。” — Aimake Studio\n\n::: speech\n复制这份样例，把每一页的 speech 换成你的真实口播词，一条命令就能同时拿到成片和可编辑剪映草稿。\n:::\n"
   },
   {
     "manifest": {

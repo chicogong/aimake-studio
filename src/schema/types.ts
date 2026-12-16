@@ -111,6 +111,7 @@ export interface DeckSlide {
   imagePrompt?: string;
   imageUrl?: string;
   imagePlacement?: 'background' | 'inset';
+  badge?: string;
   cite?: string;
   citeLabel?: string;
   speech?: string;
@@ -126,6 +127,7 @@ export interface DeckFrontmatter {
   author?: string;
   handle?: string;
   accentColor?: string;
+  badge?: string;
   watermark: boolean;
   fps: number;
   secondsPerSlide: number;

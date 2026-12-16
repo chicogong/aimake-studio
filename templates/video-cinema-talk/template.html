@@ -298,7 +298,7 @@
           padding: 170px 76px 260px 76px !important;
         }
         .aimake-slide::before {
-          content: 'REC ●  24FPS · CINEMA STAGE';
+          content: attr(data-cinema-hud);
           position: absolute;
           top: 0;
           left: 0;
@@ -362,7 +362,7 @@
 <body data-template-id="video-cinema-talk" data-style-variant="video-cinema-talk">
   <div id="aimake-deck-root"></div>
   <script>
-    const EMBEDDED_MANIFEST = {"id":"video-cinema-talk","name":{"zh":"短视频口播 · 9:16 电影感黑金影院评述舞台","en":"Shorts / Reels · 9:16 Cinema Obsidian & Gold Stage","ja":"ショート動画 · 9:16 シネマ黒金コメンタリー","ko":"쇼츠 / 릴스 · 9:16 시네마 블랙&골드 스테이지"},"description":{"zh":"电影感宽银幕遮幅黑金视觉，内置摄影机取景框角标、香槟金主标题与底部安全区影院字幕条。","en":"Cinematic obsidian & champagne-gold letterbox commentary stage with viewfinder corners, bold gold headline, and safe-zone caption bar.","ja":"レターボックスとシャンパンゴールド見出しが際立つ映画風コメンタリー縦型動画。","ko":"레터박스 프레임과 샴페인 골드 타이틀, 안전 영역 자막을 갖춘 시네마틱 숏폼 템플릿."},"category":"short-video","defaultLocale":"zh-CN","aspect":"9:16","width":1080,"height":1920,"supportedFormats":["mp4","png","html"],"supportsMotion":true,"contributor":{"name":"Aimake Core","handle":"@chicogong","url":"https://aimake.cc"},"tags":["douyin","shorts","reels","9x16","video","cinema","gold","talk"]};
+    const EMBEDDED_MANIFEST = {"id":"video-cinema-talk","name":{"zh":"短视频口播 · 9:16 电影感黑金影院评述舞台","en":"Shorts / Reels · 9:16 Cinema Obsidian & Gold Stage","ja":"ショート動画 · 9:16 シネマ黒金コメンタリー","ko":"쇼츠 / 릴스 · 9:16 시네마 블랙&골드 스테이지"},"description":{"zh":"电影感宽银幕遮幅黑金视觉，内置动态帧率取景框、香槟金主标题与底部安全区影院字幕条；口播请用 ::: speech，导出 mp4/capcut 时自动驱动旁白与字幕。","en":"Cinematic obsidian & champagne-gold letterbox commentary stage with live FPS HUD, bold gold headline, and safe-zone caption bar; use ::: speech blocks for mp4/capcut narration and subtitles.","ja":"レターボックスとシャンパンゴールド見出しが際立つ映画風コメンタリー縦型動画。","ko":"레터박스 프레임과 샴페인 골드 타이틀, 안전 영역 자막을 갖춘 시네마틱 숏폼 템플릿."},"category":"short-video","defaultLocale":"zh-CN","aspect":"9:16","width":1080,"height":1920,"supportedFormats":["mp4","png","html"],"supportsMotion":true,"contributor":{"name":"Aimake Core","handle":"@chicogong","url":"https://aimake.cc"},"tags":["douyin","shorts","reels","9x16","video","cinema","gold","talk"]};
 
     function autoTitleFontSize(text, isCover, isWide) {
       const len = (text || '').length;
@@ -450,6 +450,9 @@
       const total = deck.slides.length;
       const isWide = manifest.aspect === '16:9';
       const showSpeechCaption = manifest.aspect === '9:16';
+      const showWatermark = !deck.frontmatter || deck.frontmatter.watermark !== false;
+      const effectiveFps = (deck.frontmatter && deck.frontmatter.fps) || 30;
+      document.body.dataset.watermark = showWatermark ? 'true' : 'false';
 
       deck.slides.forEach((slide, idx) => {
         if (opts && opts.singleSlideIndex !== null && opts.singleSlideIndex !== undefined && opts.singleSlideIndex !== idx) {
@@ -458,6 +461,12 @@
         const el = document.createElement('section');
         el.className = 'aimake-slide layout-' + (slide.layout || 'bullets');
         el.dataset.slideIdx = String(idx);
+        el.dataset.watermark = showWatermark ? 'true' : 'false';
+        el.dataset.cinemaHud = 'REC ●  ' + effectiveFps + 'FPS · CINEMA STAGE';
+        const badgeText = (slide.badge !== undefined ? slide.badge : (deck.frontmatter && deck.frontmatter.badge)) || '';
+        if (badgeText) {
+          el.dataset.badge = badgeText;
+        }
         if (slide.theme || (deck.frontmatter && deck.frontmatter.theme)) {
           el.setAttribute('data-theme', slide.theme || deck.frontmatter.theme);
         }
@@ -558,6 +567,9 @@
       let holdUntilNextSlide = true;
 
       slides.forEach((slideEl, idx) => {
+        if (Number.isFinite(fps) && fps > 0) {
+          slideEl.dataset.cinemaHud = 'REC ●  ' + fps + 'FPS · CINEMA STAGE';
+        }
         if (idx !== activeIdx) {
           slideEl.style.display = 'none';
           return;
