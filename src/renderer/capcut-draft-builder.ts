@@ -91,6 +91,7 @@ export interface CapCutSegment {
 
 export interface CapCutTrack {
   id: string;
+  name?: string;
   type: 'video' | 'audio' | 'text' | 'effect' | 'filter';
   flag: number; // 0: normal, 1: hidden/muted
   segments: CapCutSegment[];
@@ -138,6 +139,9 @@ export interface BuildCapCutDraftOptions {
   installLocal?: boolean;
   targetApp?: 'capcut' | 'jianying' | 'auto';
   audioTrackPath?: string;
+  bgmTrackPath?: string;
+  bgmVolume?: number;
+  subtitlesSrtPath?: string;
   slideDurationsMs?: number[];
   slideImages?: string[];
   fps?: number;
@@ -354,12 +358,12 @@ export async function buildCapCutDraft(
   };
 
   // Six-Track Standard Timeline
-  const trackVideoCards: CapCutTrack = { id: 'track_video_main', type: 'video', flag: 0, segments: [] };
-  const trackVideoPip: CapCutTrack = { id: 'track_video_pip', type: 'video', flag: 0, segments: [] };
-  const trackTextTitles: CapCutTrack = { id: 'track_text_titles', type: 'text', flag: 0, segments: [] };
-  const trackTextSubtitles: CapCutTrack = { id: 'track_text_subtitles', type: 'text', flag: 0, segments: [] };
-  const trackAudioVoice: CapCutTrack = { id: 'track_audio_voice', type: 'audio', flag: 0, segments: [] };
-  const trackAudioBgm: CapCutTrack = { id: 'track_audio_bgm', type: 'audio', flag: 0, segments: [] };
+  const trackVideoCards: CapCutTrack = { id: 'track_video_main', name: 'Video', type: 'video', flag: 0, segments: [] };
+  const trackVideoPip: CapCutTrack = { id: 'track_video_pip', name: 'PIP', type: 'video', flag: 0, segments: [] };
+  const trackTextTitles: CapCutTrack = { id: 'track_text_titles', name: 'Title', type: 'text', flag: 0, segments: [] };
+  const trackTextSubtitles: CapCutTrack = { id: 'track_text_subtitles', name: 'Caption', type: 'text', flag: 0, segments: [] };
+  const trackAudioVoice: CapCutTrack = { id: 'track_audio_voice', name: 'Narration', type: 'audio', flag: 0, segments: [] };
+  const trackAudioBgm: CapCutTrack = { id: 'track_audio_bgm', name: 'BGM', type: 'audio', flag: 0, segments: [] };
 
   let currentUs = 0;
   const defaultSeconds = doc.frontmatter.secondsPerSlide || 4;
@@ -463,32 +467,74 @@ export async function buildCapCutDraft(
       });
     }
 
-    // 3. Subtitle / Spoken Narration Material & Segment (Track 3)
-    const narrationText = getSlideNarrationText(slide);
-    if (narrationText) {
-      const subMatId = `mat_txt_sub_${String(idx + 1).padStart(3, '0')}`;
-      materials.texts.push({
-        id: subMatId,
-        typesetting: 0,
-        font_size: 7.5,
-        font_path: '',
-        text_color: '#FFCC00',
-        content: serializeCapCutTextContent(narrationText, 7.5, '#FFCC00'),
-      });
+    // 3. Subtitle / Spoken Narration Material & Segment (Track 3 — populated per-slide when no SRT cues)
+    if (!options.subtitlesSrtPath || !fsSync.existsSync(options.subtitlesSrtPath)) {
+      const narrationText = getSlideNarrationText(slide);
+      if (narrationText) {
+        const subMatId = `mat_txt_sub_${String(idx + 1).padStart(3, '0')}`;
+        materials.texts.push({
+          id: subMatId,
+          typesetting: 0,
+          font_size: 7.5,
+          font_path: '',
+          text_color: '#FFCC00',
+          content: serializeCapCutTextContent(narrationText, 7.5, '#FFCC00'),
+        });
 
-      trackTextSubtitles.segments.push({
-        id: `seg_txt_sub_${String(idx + 1).padStart(3, '0')}`,
-        material_id: subMatId,
-        target_timerange: { start: currentUs, duration: sceneDurationUs },
-        source_timerange: { start: 0, duration: sceneDurationUs },
-      });
+        trackTextSubtitles.segments.push({
+          id: `seg_txt_sub_${String(idx + 1).padStart(3, '0')}`,
+          material_id: subMatId,
+          target_timerange: { start: currentUs, duration: sceneDurationUs },
+          source_timerange: { start: 0, duration: sceneDurationUs },
+        });
+      }
     }
 
     // 4. Advance timeline cursor
     currentUs += sceneDurationUs;
   }
 
-  // Bind Master Audio to Track 4 if present
+  // Populate Track 3 (Caption) per SRT cue when subtitlesSrtPath is provided
+  if (options.subtitlesSrtPath && fsSync.existsSync(options.subtitlesSrtPath)) {
+    const srtRaw = await fs.readFile(options.subtitlesSrtPath, 'utf8');
+    const blocks = srtRaw.replace(/\r\n?/g, '\n').trim().split(/\n{2,}/);
+    let cueIdx = 0;
+    for (const block of blocks) {
+      const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      const timeIdx = lines.findIndex((l) => l.includes('-->'));
+      if (timeIdx < 0) continue;
+      const [startRaw, endRaw] = lines[timeIdx].split('-->');
+      const parseUs = (raw: string) => {
+        const m = raw.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+        if (!m) return 0;
+        return (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * US_PER_SECOND + Number(m[4].padEnd(3, '0')) * US_PER_MS;
+      };
+      const startUs = parseUs(startRaw || '');
+      const endUs = parseUs(endRaw || '');
+      const cueText = lines.slice(timeIdx + 1).join('\n').trim();
+      if (!cueText || endUs <= startUs) continue;
+      cueIdx += 1;
+      const cueDurUs = Math.max(100_000, Math.min(endUs, currentUs) - startUs);
+      if (cueDurUs <= 0) continue;
+      const subMatId = `mat_txt_cue_${String(cueIdx).padStart(3, '0')}`;
+      materials.texts.push({
+        id: subMatId,
+        typesetting: 0,
+        font_size: 7.5,
+        font_path: '',
+        text_color: '#FFCC00',
+        content: serializeCapCutTextContent(cueText, 7.5, '#FFCC00'),
+      });
+      trackTextSubtitles.segments.push({
+        id: `seg_txt_cue_${String(cueIdx).padStart(3, '0')}`,
+        material_id: subMatId,
+        target_timerange: { start: startUs, duration: cueDurUs },
+        source_timerange: { start: 0, duration: cueDurUs },
+      });
+    }
+  }
+
+  // Bind Master Audio to Track 4 (Narration) if present
   if (masterAudioId) {
     const audioMat = materials.audios.find((a) => a.id === masterAudioId);
     const audioDurationUs = masterAudioDurationUs ?? currentUs;
@@ -505,6 +551,51 @@ export async function buildCapCutDraft(
       speed: 1.0,
       extra_material_refs: ['mat_spd_norm'],
     });
+  }
+
+  // Bind BGM Audio to Track 5 (BGM) if provided
+  if (options.bgmTrackPath && fsSync.existsSync(options.bgmTrackPath)) {
+    const bgmMatId = `mat_aud_bgm_${draftId.slice(0, 6)}`;
+    const srcBgm = path.resolve(options.bgmTrackPath);
+    const draftBgmPath = path.join(draftDir, path.basename(srcBgm));
+    if (path.resolve(srcBgm) !== path.resolve(draftBgmPath)) {
+      await fs.copyFile(srcBgm, draftBgmPath);
+    }
+    let bgmDurationUs = currentUs;
+    try {
+      const bgmBytes = await fs.readFile(draftBgmPath);
+      const parsedBgm = parsePcmWav(bgmBytes);
+      if (parsedBgm.durationMs > 0) {
+        bgmDurationUs = Math.round(parsedBgm.durationMs * US_PER_MS);
+      }
+    } catch {
+      // Non-WAV BGM; default to timeline duration
+    }
+    materials.audios.push({
+      id: bgmMatId,
+      type: 'music',
+      path: draftBgmPath,
+      duration: bgmDurationUs,
+      material_name: path.basename(draftBgmPath),
+    });
+    const bgmVol = Math.max(0.02, Math.min(0.8, options.bgmVolume ?? 0.18));
+    let bgmCursor = 0;
+    let bgmSegIdx = 0;
+    const chunkCapUs = Math.max(100_000, bgmDurationUs);
+    while (bgmCursor < currentUs) {
+      bgmSegIdx += 1;
+      const segDur = Math.min(chunkCapUs, currentUs - bgmCursor);
+      trackAudioBgm.segments.push({
+        id: `seg_aud_bgm_${String(bgmSegIdx).padStart(3, '0')}`,
+        material_id: bgmMatId,
+        target_timerange: { start: bgmCursor, duration: segDur },
+        source_timerange: { start: 0, duration: segDur },
+        volume: bgmVol,
+        speed: 1.0,
+        extra_material_refs: ['mat_spd_norm'],
+      });
+      bgmCursor += segDur;
+    }
   }
 
   const tracks: CapCutTrack[] = [

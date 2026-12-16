@@ -1110,8 +1110,8 @@ program
   .option('--editor-note <text>', 'Editorial decision or follow-up to save with --vault')
   .option('--fps <n>', 'Frames per second for mp4 export')
   .option('--seconds-per-slide <n>', 'Seconds per slide for mp4 export')
-  .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut: offline-fixture | tencent-tccli')
-  .option('--bgm <path>', 'Optional background music audio file for mp4 export (auto sidechain-ducked under narration)')
+  .option('--narrate <provider>', 'Synthesize audio narration & SRT for mp4/capcut/storyboard: offline-fixture | tencent-tccli')
+  .option('--bgm <path>', 'Optional background music audio file for mp4/capcut export (auto sidechain-ducked under narration)')
   .option('--bgm-volume <n>', 'Background music base volume (0.02–0.8, default: 0.18)')
   .option('--no-burn-subtitles', 'Disable frosted-pill burned-in subtitles on mp4 export (keeps soft mov_text track)')
   .option('--safe-zone-guide', 'Overlay 9:16 social HUD safe-zone guide frame during mp4 export')
@@ -1203,7 +1203,7 @@ program
       const hasSpeech = doc.slides.some((s) => s.speech && s.speech.trim().length > 0);
       const shouldNarrate = opts.narrate || ((opts.format === 'mp4' || opts.format === 'capcut') && hasSpeech);
 
-      if ((opts.format === 'mp4' || opts.format === 'capcut') && shouldNarrate) {
+      if ((opts.format === 'mp4' || opts.format === 'capcut' || (opts.format === 'storyboard' && Boolean(opts.narrate))) && shouldNarrate) {
         const speechRunDir = path.join(path.dirname(outAbs), `${path.basename(outAbs, path.extname(outAbs))}-speech`);
         const provider =
           opts.narrate === 'tencent-tccli'

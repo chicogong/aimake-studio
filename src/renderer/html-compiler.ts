@@ -325,6 +325,9 @@ export async function compileDeckToHtml(
       : '';
   const subtitleOverlayCss = options.burnSubtitles
     ? `
+  .aimake-slide .speech-caption {
+    display: none !important;
+  }
   .aimake-subtitle-stage {
     position: fixed;
     left: 0;

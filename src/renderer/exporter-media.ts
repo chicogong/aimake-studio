@@ -86,8 +86,10 @@ export function buildAudioMixArgs(params: {
   audioInputIdx: number | null;
   bgmInputIdx: number | null;
   bgmVolume?: number;
+  useShortest?: boolean;
 }): string[] {
-  const { audioInputIdx, bgmInputIdx, bgmVolume = 0.18 } = params;
+  const { audioInputIdx, bgmInputIdx, bgmVolume = 0.18, useShortest = true } = params;
+  const shortestArg = useShortest ? ['-shortest'] : [];
 
   if (audioInputIdx !== null && bgmInputIdx !== null) {
     const vol = Math.max(0.02, Math.min(0.6, bgmVolume));
@@ -108,7 +110,7 @@ export function buildAudioMixArgs(params: {
       '48000',
       '-b:a',
       '192k',
-      '-shortest',
+      ...shortestArg,
     ];
   }
 
@@ -124,7 +126,7 @@ export function buildAudioMixArgs(params: {
       '48000',
       '-b:a',
       '192k',
-      '-shortest',
+      ...shortestArg,
     ];
   }
 
@@ -141,7 +143,7 @@ export function buildAudioMixArgs(params: {
       '48000',
       '-b:a',
       '192k',
-      '-shortest',
+      ...shortestArg,
     ];
   }
 
@@ -969,16 +971,21 @@ export async function exportDeckToMp4(
     }
 
     ffArgs.push('-map', '0:v:0');
+    const hasSoftSubtitles = subtitleInputIdx !== null;
     ffArgs.push(
       ...buildAudioMixArgs({
         audioInputIdx,
         bgmInputIdx,
         bgmVolume: options?.bgmVolume,
+        useShortest: !hasSoftSubtitles,
       })
     );
-    if (subtitleInputIdx !== null) {
+    if (hasSoftSubtitles) {
       const subLang = options?.subtitleLanguage ?? 'zho';
       ffArgs.push('-map', `${subtitleInputIdx}:s:0`, '-c:s', 'mov_text', `-metadata:s:s:0`, `language=${subLang}`);
+      if (bgmInputIdx !== null && audioInputIdx === null) {
+        ffArgs.push('-t', (totalFrames / fps).toFixed(3));
+      }
     }
 
     ffArgs.push(
@@ -1429,6 +1436,9 @@ export async function exportDeckBundle(
       installLocal: options?.installLocal,
       targetApp: options?.targetApp,
       audioTrackPath: options?.audioTrackPath,
+      bgmTrackPath: options?.bgmTrackPath,
+      bgmVolume: options?.bgmVolume,
+      subtitlesSrtPath: options?.subtitlesSrtPath,
       slideDurationsMs: options?.slideDurationsMs,
       slideImages,
       fps: options?.fps,

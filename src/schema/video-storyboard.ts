@@ -136,8 +136,8 @@ export const VERTICAL_SAFE_ZONE = {
   topClearPx: 210,
   bottomClearPx: 450,
   rightClearPx: 100,
-  subtitleBandTopPx: 1378,
-  subtitleBandBottomPx: 1448,
+  subtitleBandTopPx: 1278,
+  subtitleBandBottomPx: 1348,
 } as const;
 
 export const VIDEO_DELIVERY_GATE = {

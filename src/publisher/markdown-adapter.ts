@@ -331,13 +331,30 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
     const slide = deck.slides[i];
     const parts: string[] = [];
     const slideTitle = normalizeCaptionLine(slide.title);
+    const firstPara = normalizeCaptionLine(slide.bodyParagraphs[0]);
+    const stripPunct = (s: string) => s.replace(/[。！？.!?;；:：\s]+$/g, '');
+    const titleBase = stripPunct(slideTitle);
+    const paraStartsWithTitle = Boolean(
+      titleBase &&
+      firstPara &&
+      (firstPara === slideTitle ||
+        stripPunct(firstPara) === titleBase ||
+        firstPara.startsWith(`${titleBase}。`) ||
+        firstPara.startsWith(`${titleBase}：`) ||
+        firstPara.startsWith(`${titleBase}:`) ||
+        firstPara.startsWith(`${titleBase} `) ||
+        firstPara.startsWith(`${titleBase}，`) ||
+        firstPara.startsWith(`${titleBase},`))
+    );
     if (i > 0 && slideTitle && !seen.has(slideTitle)) {
       seen.add(slideTitle);
-      parts.push(`▸ ${slideTitle}`);
+      if (!paraStartsWithTitle) {
+        parts.push(`▸ ${slideTitle}`);
+      }
     }
     pushUnique(parts, slide.subtitle);
     if (slide.bodyParagraphs[0]) {
-      pushUnique(parts, slide.bodyParagraphs[0]);
+      pushUnique(parts, slide.bodyParagraphs[0], i > 0 && paraStartsWithTitle ? '▸ ' : '');
     }
     if (slide.metrics.length > 0) {
       const metricsLine = slide.metrics.map(m => `${m.label} ${m.value}`).join(' · ');
