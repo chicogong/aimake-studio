@@ -7,8 +7,8 @@
     "ko": "쇼츠 / 릴스 · 9:16 시네마 블랙&골드 스테이지"
   },
   "description": {
-    "zh": "电影感宽银幕遮幅黑金视觉，内置摄影机取景框角标、香槟金主标题与底部安全区影院字幕条。",
-    "en": "Cinematic obsidian & champagne-gold letterbox commentary stage with viewfinder corners, bold gold headline, and safe-zone caption bar.",
+    "zh": "电影感宽银幕遮幅黑金视觉，内置动态帧率取景框、香槟金主标题与底部安全区影院字幕条；口播请用 ::: speech，导出 mp4/capcut 时自动驱动旁白与字幕。",
+    "en": "Cinematic obsidian & champagne-gold letterbox commentary stage with live FPS HUD, bold gold headline, and safe-zone caption bar; use ::: speech blocks for mp4/capcut narration and subtitles.",
     "ja": "レターボックスとシャンパンゴールド見出しが際立つ映画風コメンタリー縦型動画。",
     "ko": "레터박스 프레임과 샴페인 골드 타이틀, 안전 영역 자막을 갖춘 시네마틱 숏폼 템플릿."
   },

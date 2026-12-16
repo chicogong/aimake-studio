@@ -299,8 +299,8 @@
           border: 8px solid #0E0E11;
           padding: 66px 64px 58px 64px !important;
         }
-        .aimake-slide::after {
-          content: '⚡ 2026 必看干货';
+        .aimake-slide[data-badge]:not([data-badge=""])::after {
+          content: attr(data-badge);
           position: absolute;
           top: 26px;
           right: -14px;
@@ -324,8 +324,10 @@
         .top-bar {
           border-bottom: 4px solid #0E0E11;
           padding-bottom: 16px;
-          padding-right: 210px;
           margin-bottom: 22px;
+        }
+        .aimake-slide[data-badge]:not([data-badge=""]) .top-bar {
+          padding-right: 210px;
         }
         .eyebrow {
           background: #0E0E11;
@@ -500,6 +502,9 @@
       const total = deck.slides.length;
       const isWide = manifest.aspect === '16:9';
       const showSpeechCaption = manifest.aspect === '9:16';
+      const showWatermark = !deck.frontmatter || deck.frontmatter.watermark !== false;
+      const effectiveFps = (deck.frontmatter && deck.frontmatter.fps) || 30;
+      document.body.dataset.watermark = showWatermark ? 'true' : 'false';
 
       deck.slides.forEach((slide, idx) => {
         if (opts && opts.singleSlideIndex !== null && opts.singleSlideIndex !== undefined && opts.singleSlideIndex !== idx) {
@@ -508,6 +513,12 @@
         const el = document.createElement('section');
         el.className = 'aimake-slide layout-' + (slide.layout || 'bullets');
         el.dataset.slideIdx = String(idx);
+        el.dataset.watermark = showWatermark ? 'true' : 'false';
+        el.dataset.cinemaHud = 'REC ●  ' + effectiveFps + 'FPS · CINEMA STAGE';
+        const badgeText = (slide.badge !== undefined ? slide.badge : (deck.frontmatter && deck.frontmatter.badge)) || '';
+        if (badgeText) {
+          el.dataset.badge = badgeText;
+        }
         if (slide.theme || (deck.frontmatter && deck.frontmatter.theme)) {
           el.setAttribute('data-theme', slide.theme || deck.frontmatter.theme);
         }
@@ -608,6 +619,9 @@
       let holdUntilNextSlide = true;
 
       slides.forEach((slideEl, idx) => {
+        if (Number.isFinite(fps) && fps > 0) {
+          slideEl.dataset.cinemaHud = 'REC ●  ' + fps + 'FPS · CINEMA STAGE';
+        }
         if (idx !== activeIdx) {
           slideEl.style.display = 'none';
           return;

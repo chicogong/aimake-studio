@@ -493,6 +493,7 @@ function parseSingleSlide(rawChunk: string, index: number, total: number): DeckS
     imagePrompt,
     imageUrl,
     ...(placement === 'background' || placement === 'inset' ? { imagePlacement: placement } : {}),
+    ...(meta.badge ? { badge: meta.badge } : {}),
     cite: meta.cite,
     ...(meta['cite-label'] ? { citeLabel: meta['cite-label'] } : {}),
     speech,
@@ -513,6 +514,7 @@ export function parseDeckMarkdown(markdown: string, sourcePath?: string): DeckDo
     author: typeof data.author === 'string' ? data.author : undefined,
     handle: typeof data.handle === 'string' ? data.handle : undefined,
     accentColor: typeof data.accentColor === 'string' ? data.accentColor : undefined,
+    badge: typeof data.badge === 'string' ? data.badge : undefined,
     watermark: typeof data.watermark === 'boolean' ? data.watermark : true,
     fps: typeof data.fps === 'number' ? data.fps : 30,
     secondsPerSlide: typeof data.secondsPerSlide === 'number' ? data.secondsPerSlide : 4,
@@ -555,6 +557,7 @@ export function serializeDeckMarkdown(doc: DeckDocument): string {
   if (doc.frontmatter.author) fmObj.author = doc.frontmatter.author;
   if (doc.frontmatter.handle) fmObj.handle = doc.frontmatter.handle;
   if (doc.frontmatter.accentColor) fmObj.accentColor = doc.frontmatter.accentColor;
+  if (doc.frontmatter.badge) fmObj.badge = doc.frontmatter.badge;
   fmObj.watermark = doc.frontmatter.watermark;
   if (doc.frontmatter.fps !== 30) fmObj.fps = doc.frontmatter.fps;
   if (doc.frontmatter.secondsPerSlide !== 4) fmObj.secondsPerSlide = doc.frontmatter.secondsPerSlide;
@@ -565,6 +568,7 @@ export function serializeDeckMarkdown(doc: DeckDocument): string {
     const parts: string[] = [];
     const metaPairs = [`scene: ${s.id}`, `layout: ${s.layout}`];
     if (s.eyebrow) metaPairs.push(`eyebrow: ${s.eyebrow}`);
+    if (s.badge) metaPairs.push(`badge: ${s.badge}`);
     if (s.citeLabel) metaPairs.push(`cite-label: ${s.citeLabel}`);
     if (s.cite) metaPairs.push(`cite: ${s.cite}`);
     if (s.imagePlacement) metaPairs.push(`image-placement: ${s.imagePlacement}`);

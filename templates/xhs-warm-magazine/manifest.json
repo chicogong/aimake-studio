@@ -7,8 +7,8 @@
     "ko": "샤오홍슈 · 웜 에디토리얼 매거진"
   },
   "description": {
-    "zh": "陶土红与奶油棉纸搭配复古刊头、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。",
-    "en": "Terracotta & sunlit cream magazine cover with masthead stripe, editorial serif display, and framed pull-quotes.",
+    "zh": "陶土红与奶油棉纸搭配复古刊头（受 watermark 控制，设为 false 自动隐藏）、粗细双线与精致引言框，适合生活方式、品牌故事与审美向深度内容。",
+    "en": "Terracotta & sunlit cream magazine cover with optional masthead stripe (hidden when watermark: false), editorial serif display, and framed pull-quotes.",
     "ja": "テラコッタとクリーム紙が調和する雑誌カバー風エディトリアル。",
     "ko": "테라코타와 크림 톤의 매거진 커버 감성 에디토리얼 카드."
   },

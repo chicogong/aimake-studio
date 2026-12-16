@@ -251,8 +251,13 @@ export async function publishContent(sourceFile: string, options: PublishOptions
       ...receipt, bundleDir: path.relative(workspace, directory), receiptPath: path.relative(workspace, path.join(directory, 'receipt.json')),
       results: results.map(result => ({ ...result, filePath: path.join(directory, result.filePath!) })),
     };
-    const hasWorkspace = options.workspaceDir || options.editorNote ||
-      await fs.access(path.join(workspace, 'wiki', 'index.md')).then(() => true, () => false);
+    const outputInsideWorkspace = isInside(workspace, directory);
+    const shouldJournal = !options.noJournal && (Boolean(options.workspaceDir) || Boolean(options.editorNote) || outputInsideWorkspace);
+    const hasWorkspace = !options.noJournal && (
+      options.workspaceDir ||
+      options.editorNote ||
+      (outputInsideWorkspace && await fs.access(path.join(workspace, 'wiki', 'index.md')).then(() => true, () => false))
+    );
     if (deck && hasWorkspace) {
       try {
         const files = [...artifacts, 'receipt.json'].map(file => path.join(directory, file));
@@ -262,10 +267,12 @@ export async function publishContent(sourceFile: string, options: PublishOptions
         summary.memoryError = '交付包已生成，写入作品记忆失败。';
       }
     }
-    try {
-      await journalDelivery(workspace, summary);
-    } catch {
-      summary.journalError = '交付包已生成，写入工作区交付日志失败。';
+    if (shouldJournal) {
+      try {
+        await journalDelivery(workspace, summary);
+      } catch {
+        summary.journalError = '交付包已生成，写入工作区交付日志失败。';
+      }
     }
     return summary;
   } finally {

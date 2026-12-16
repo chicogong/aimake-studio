@@ -289,23 +289,76 @@ export function convertStandardMarkdownToWechatHtml(rawMd: string, title: string
   return htmlParts.join('\n');
 }
 
+function normalizeCaptionLine(line: string | undefined): string {
+  return (line || '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Build the caption from the author's own lines so it stays in the same voice. */
 function extractSocialSummary(title: string, markdown: string, tags: string[], deck: DeckDocument | null): string {
-  const lines = deck
-    ? deck.slides.flatMap(slide => [
-        slide.subtitle,
-        slide.bodyParagraphs[0],
-        slide.metrics.map(metric => `${metric.label} · ${metric.value}`).join('　'),
-        slide.quote?.text ? `“${slide.quote.text}”` : undefined,
-        ...slide.bullets.slice(0, 2),
-      ])
-    : markdown.replace(/```[\s\S]*?```/g, '').split('\n').filter(line => !/^\s*[#!|<>]/.test(line));
-  const selected = [...new Set(lines.flatMap(line => {
-    const text = line?.replace(/^\s*(?:[-*]|\d+\.)\s+/, '').replace(/\*\*/g, '').trim();
-    return text && text !== title ? [text] : [];
-  }))];
+  const cleanTitle = normalizeCaptionLine(title);
   const tagLine = tags.map(tag => '#' + tag.replace(/^#/, '').trim().replace(/\s+/g, '')).join(' ');
-  return [title, ...selected.slice(0, 8), tagLine].filter(Boolean).join('\n\n');
+
+  if (!deck) {
+    const lines = markdown.replace(/```[\s\S]*?```/g, '').split('\n').filter(line => !/^\s*[#!|<>]/.test(line));
+    const seen = new Set<string>(cleanTitle ? [cleanTitle] : []);
+    const selected: string[] = [];
+    for (const raw of lines) {
+      const text = normalizeCaptionLine(raw);
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      selected.push(text);
+      if (selected.length >= 8) break;
+    }
+    return [cleanTitle, ...selected, tagLine].filter(Boolean).join('\n\n');
+  }
+
+  const seen = new Set<string>(cleanTitle ? [cleanTitle] : []);
+  const pushUnique = (target: string[], raw: string | undefined, prefix = ''): boolean => {
+    const text = normalizeCaptionLine(raw);
+    if (!text || seen.has(text)) return false;
+    seen.add(text);
+    target.push(prefix ? `${prefix}${text}` : text);
+    return true;
+  };
+
+  const sections: string[] = [];
+  for (let i = 0; i < deck.slides.length; i++) {
+    const slide = deck.slides[i];
+    const parts: string[] = [];
+    const slideTitle = normalizeCaptionLine(slide.title);
+    if (i > 0 && slideTitle && !seen.has(slideTitle)) {
+      seen.add(slideTitle);
+      parts.push(`▸ ${slideTitle}`);
+    }
+    pushUnique(parts, slide.subtitle);
+    if (slide.bodyParagraphs[0]) {
+      pushUnique(parts, slide.bodyParagraphs[0]);
+    }
+    if (slide.metrics.length > 0) {
+      const metricsLine = slide.metrics.map(m => `${m.label} ${m.value}`).join(' · ');
+      pushUnique(parts, metricsLine);
+    }
+    for (const bullet of slide.bullets.slice(0, 3)) {
+      pushUnique(parts, bullet, '• ');
+    }
+    if (slide.quote?.text) {
+      const quoteText = slide.quote.author ? `“${slide.quote.text}” — ${slide.quote.author}` : `“${slide.quote.text}”`;
+      pushUnique(parts, quoteText);
+    }
+    if (parts.length <= (i > 0 && slideTitle ? 1 : 0) && slide.speech) {
+      pushUnique(parts, slide.speech);
+    }
+    if (parts.length > 0) {
+      sections.push(parts.join('\n'));
+    }
+  }
+
+  return [cleanTitle, ...sections, tagLine].filter(Boolean).join('\n\n');
 }
 
 export function parsePublicationDeck(raw: string, sourcePath: string): DeckDocument | null {
