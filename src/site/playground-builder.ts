@@ -3298,8 +3298,9 @@ export async function buildWebPlaygroundHtml(
         clearTimeout(compileTimeout);
         compileNow();
         const page = currentSlideIdx;
-        const { blob } = await renderSlidePng(previewOutput, page);
-        const name = 'slide-' + String(page + 1).padStart(2, '0') + '.png';
+        const { blob, title } = await renderSlidePng(previewOutput, page);
+        const number = String(page + 1).padStart(2, '0');
+        const name = '第' + number + '页-' + downloadBasename(title || '卡片', 50) + '.png';
         if (lastPngUrl) URL.revokeObjectURL(lastPngUrl);
         lastPngUrl = URL.createObjectURL(blob);
         pngDownloadLink.href = lastPngUrl;

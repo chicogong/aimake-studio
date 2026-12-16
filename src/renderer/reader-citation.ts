@@ -18,7 +18,7 @@ export function readerCitation(raw: string | undefined, label?: string, locale =
       if (!url.username && !url.password && !loopback) return { text: publicName || url.hostname, href: url.href };
     } catch { /* Incomplete URLs are shown as text without a link. */ }
   }
-  if (local.test(value) || /\.(?:md|markdown|txt|csv|pdf)(?:#.*)?$/i.test(value) || /^[a-z][\w+.-]*:\/\//i.test(value) || /^(?:data|javascript):/i.test(value)) {
+  if (local.test(value) || /^fact:/i.test(value) || /\.(?:md|markdown|txt|csv|pdf)(?:#.*)?$/i.test(value) || /^[a-z][\w+.-]*:\/\//i.test(value) || /^(?:data|javascript):/i.test(value)) {
     const copy: Record<string, [string, string]> = {
       zh: ['工作区资料', '原始资料保存在作者的工作区。'],
       en: ['Workspace source', 'The source is kept in the author’s workspace.'],
