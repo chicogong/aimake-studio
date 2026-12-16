@@ -2690,10 +2690,37 @@ export async function buildWebPlaygroundHtml(
         '.compare-col.highlight p { color: var(--ink) !important; }\\n') +
         '@media print { @page { size:' + (dim.w / 96) + 'in ' + (dim.h / 96) + 'in; margin:0; } body { background:#fff !important; padding:0 !important; height:auto !important; overflow:visible !important; } #aimake-deck-root { zoom:1 !important; gap:0 !important; } .aimake-slide { display:flex !important; break-after:page; box-shadow:none !important; print-color-adjust:exact; } }\\n';
       previewOutput = { dim, frameStyles, slides, locale, slideTheme };
-      const fullHtml = '<!DOCTYPE html><html lang="' + locale + '" data-theme="' + slideTheme + '"><head><meta charset="utf-8"/><style>' + frameStyles +
-        'html { background: transparent !important; color-scheme: normal; }</style></head><body class="pg-preview" data-width="' + dim.w + '" data-height="' + dim.h + '"><div id="aimake-deck-root">' + slidesHtml + '</div>' + stageScript + '</body></html>';
-
-      elFrame.srcdoc = fullHtml;
+      const frameKey = [tpl.id, locale, slideTheme, aspect, viewMode, photoEssay ? '1' : '0', typeof userZoomScale === 'number' ? userZoomScale : 'auto'].join('|');
+      const existingDoc = elFrame.contentDocument;
+      const existingRoot = existingDoc && existingDoc.getElementById('aimake-deck-root');
+      if (elFrame.dataset.frameKey === frameKey && existingRoot) {
+        const prevImgs = new Map();
+        existingRoot.querySelectorAll('img[src]').forEach(img => {
+          const src = img.getAttribute('src');
+          if (src && img.complete && img.naturalWidth > 0 && !prevImgs.has(src)) {
+            prevImgs.set(src, img);
+          }
+        });
+        const temp = existingDoc.createElement('div');
+        temp.innerHTML = slidesHtml;
+        temp.querySelectorAll('img[src]').forEach(newImg => {
+          const src = newImg.getAttribute('src');
+          const cached = src && prevImgs.get(src);
+          if (cached && cached.className === newImg.className && cached.getAttribute('style') === newImg.getAttribute('style')) {
+            prevImgs.delete(src);
+            newImg.replaceWith(cached);
+          }
+        });
+        existingRoot.replaceChildren(...Array.from(temp.childNodes));
+        if (typeof elFrame.contentWindow?.fitPgStage === 'function') {
+          elFrame.contentWindow.fitPgStage();
+        }
+      } else {
+        const fullHtml = '<!DOCTYPE html><html lang="' + locale + '" data-theme="' + slideTheme + '"><head><meta charset="utf-8"/><style>' + frameStyles +
+          'html { background: transparent !important; color-scheme: normal; }</style></head><body class="pg-preview" data-width="' + dim.w + '" data-height="' + dim.h + '"><div id="aimake-deck-root">' + slidesHtml + '</div>' + stageScript + '</body></html>';
+        elFrame.dataset.frameKey = frameKey;
+        elFrame.srcdoc = fullHtml;
+      }
       elCharCount.textContent = raw.length + ' 字符 · ' + totalSlides + ' 页 · 模板: ' + tpl.id;
       const ind = document.getElementById('pg-slide-indicator');
       if (ind) {
