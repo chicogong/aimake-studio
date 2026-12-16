@@ -8,7 +8,7 @@ import { parseDeckMarkdown } from '../src/renderer/deck-parser.js';
 import { compileDeckToHtml } from '../src/renderer/html-compiler.js';
 import { buildAudioMixArgs } from '../src/renderer/exporter-media.js';
 import { compileDeckToStoryboardV1 } from '../src/renderer/storyboard-exporter.js';
-import { buildCapCutDraft } from '../src/renderer/capcut-draft-builder.js';
+import { buildCapCutDraft, probeAudioDurationUs } from '../src/renderer/capcut-draft-builder.js';
 import { adaptContentForPlatforms } from '../src/publisher/markdown-adapter.js';
 import { readSlideImage } from '../src/renderer/cover-image.js';
 import { exportDeckToPptx } from '../src/renderer/exporter-pptx.js';
@@ -290,5 +290,81 @@ describe('Wave 3B: 9:16 subtitles, mov_text, storyboard speech alignment, CapCut
     const adapted = adaptContentForPlatforms(md, '/tmp/flow.deck.md', { targets: ['xiaohongshu'] }, deck);
     expect(adapted.xiaohongshu.content).toContain('成稿可复盘');
     expect(adapted.xiaohongshu.content).toContain('输入素材 → 卡片化整理 → 多端分发');
+  });
+
+  it('avoids overwriting narration when BGM shares the same basename and loops short BGM across timeline', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-wave3b-bgm-collision-'));
+    try {
+      const voDir = path.join(tmpDir, 'vo');
+      const bgmDir = path.join(tmpDir, 'bgm');
+      await fs.mkdir(voDir, { recursive: true });
+      await fs.mkdir(bgmDir, { recursive: true });
+
+      const slide1 = path.join(tmpDir, 'slide-01.png');
+      await fs.writeFile(slide1, ONE_PX_PNG);
+
+      // Build minimal valid 16-bit mono 8kHz PCM WAV buffers with distinct durations & payloads
+      const makeWav = (durationSec: number, fillByte: number) => {
+        const sampleRate = 8000;
+        const dataLen = Math.round(sampleRate * durationSec) * 2;
+        const buf = Buffer.alloc(44 + dataLen);
+        buf.write('RIFF', 0);
+        buf.writeUInt32LE(36 + dataLen, 4);
+        buf.write('WAVE', 8);
+        buf.write('fmt ', 12);
+        buf.writeUInt32LE(16, 16);
+        buf.writeUInt16LE(1, 20);
+        buf.writeUInt16LE(1, 22);
+        buf.writeUInt32LE(sampleRate, 24);
+        buf.writeUInt32LE(sampleRate * 2, 28);
+        buf.writeUInt16LE(2, 32);
+        buf.writeUInt16LE(16, 34);
+        buf.write('data', 36);
+        buf.writeUInt32LE(dataLen, 40);
+        buf.fill(fillByte, 44);
+        return buf;
+      };
+
+      const voPath = path.join(voDir, 'narration.wav');
+      const bgmPath = path.join(bgmDir, 'narration.wav');
+      const voBuf = makeWav(6, 0x11);
+      const bgmBuf = makeWav(2, 0x22);
+      await fs.writeFile(voPath, voBuf);
+      await fs.writeFile(bgmPath, bgmBuf);
+
+      expect(probeAudioDurationUs(bgmPath)).toBe(2_000_000);
+
+      const deck = parseDeckMarkdown(
+        '---\ntitle: BGM Collision Test\ntemplate: video-cinema-talk\naspect: "9:16"\n---\n\n# 第一镜\n',
+        path.join(tmpDir, 'demo.deck.md')
+      );
+      const draft = await buildCapCutDraft(deck, {
+        outputDir: path.join(tmpDir, 'draft'),
+        slideImages: [slide1],
+        slideDurationsMs: [6000],
+        audioTrackPath: voPath,
+        bgmTrackPath: bgmPath,
+        bgmVolume: 0.18,
+      });
+
+      const voMat = draft.content.materials.audios.find((a) => a.id.startsWith('mat_aud_master_'));
+      const bgmMat = draft.content.materials.audios.find((a) => a.id.startsWith('mat_aud_bgm_'));
+      expect(voMat).toBeDefined();
+      expect(bgmMat).toBeDefined();
+      expect(voMat!.path).not.toBe(bgmMat!.path);
+      expect(path.basename(bgmMat!.path)).toBe('bgm-narration.wav');
+
+      const copiedVo = await fs.readFile(voMat!.path);
+      const copiedBgm = await fs.readFile(bgmMat!.path);
+      expect(copiedVo.equals(voBuf)).toBe(true);
+      expect(copiedBgm.equals(bgmBuf)).toBe(true);
+
+      // 2s BGM tiled across 6s timeline -> 3 loop segments
+      const bgmTrack = draft.content.tracks[5];
+      expect(bgmTrack.segments).toHaveLength(3);
+      expect(bgmTrack.segments.map((s) => s.target_timerange.start)).toEqual([0, 2_000_000, 4_000_000]);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

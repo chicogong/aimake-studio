@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -11,6 +12,42 @@ import { parsePcmWav } from '../speech/wav.js';
  */
 export const US_PER_SECOND = 1_000_000;
 export const US_PER_MS = 1_000;
+
+/**
+ * Probes an audio file's duration in microseconds.
+ * Uses zero-subprocess PCM WAV parsing first, then falls back to ffprobe for MP3/M4A/AAC/OGG.
+ */
+export function probeAudioDurationUs(filePath: string): number | null {
+  try {
+    const bytes = fsSync.readFileSync(filePath);
+    const parsed = parsePcmWav(bytes);
+    if (parsed.durationMs > 0) {
+      return Math.round(parsed.durationMs * US_PER_MS);
+    }
+  } catch {
+    // Non-PCM-WAV format; fall through to ffprobe.
+  }
+  const candidates =
+    process.platform === 'darwin'
+      ? ['ffprobe', '/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe']
+      : ['ffprobe'];
+  for (const bin of candidates) {
+    try {
+      const out = execFileSync(
+        bin,
+        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+        { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }
+      ).trim();
+      const sec = Number.parseFloat(out);
+      if (Number.isFinite(sec) && sec > 0) {
+        return Math.round(sec * US_PER_SECOND);
+      }
+    } catch {
+      // Try next ffprobe candidate
+    }
+  }
+  return null;
+}
 
 export interface CapCutCanvasConfig {
   width: number;
@@ -557,20 +594,24 @@ export async function buildCapCutDraft(
   if (options.bgmTrackPath && fsSync.existsSync(options.bgmTrackPath)) {
     const bgmMatId = `mat_aud_bgm_${draftId.slice(0, 6)}`;
     const srcBgm = path.resolve(options.bgmTrackPath);
-    const draftBgmPath = path.join(draftDir, path.basename(srcBgm));
+    const existingAudioNames = new Set(
+      materials.audios.map((a) => path.basename(a.path).toLowerCase())
+    );
+    const rawBgmName = path.basename(srcBgm);
+    let safeBgmName = rawBgmName;
+    if (existingAudioNames.has(safeBgmName.toLowerCase())) {
+      safeBgmName = `bgm-${rawBgmName}`;
+      let suffix = 2;
+      while (existingAudioNames.has(safeBgmName.toLowerCase())) {
+        safeBgmName = `bgm-${suffix++}-${rawBgmName}`;
+      }
+    }
+    const draftBgmPath = path.join(draftDir, safeBgmName);
     if (path.resolve(srcBgm) !== path.resolve(draftBgmPath)) {
       await fs.copyFile(srcBgm, draftBgmPath);
     }
-    let bgmDurationUs = currentUs;
-    try {
-      const bgmBytes = await fs.readFile(draftBgmPath);
-      const parsedBgm = parsePcmWav(bgmBytes);
-      if (parsedBgm.durationMs > 0) {
-        bgmDurationUs = Math.round(parsedBgm.durationMs * US_PER_MS);
-      }
-    } catch {
-      // Non-WAV BGM; default to timeline duration
-    }
+    const probedBgmUs = probeAudioDurationUs(draftBgmPath);
+    const bgmDurationUs = probedBgmUs && probedBgmUs > 0 ? probedBgmUs : currentUs;
     materials.audios.push({
       id: bgmMatId,
       type: 'music',
