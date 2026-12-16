@@ -1,0 +1,7 @@
+# 下载 Bonsai 2.5 前，我先看这两行
+
+PrismML 的模型卡里，Bonsai 2.5 27B 的 PTQ1_0 权重是 {{compressedWeightGb}} GB，同表的 Qwen3.8 27B FP16 是 {{fp16WeightGb}} GB。我会用第一组数字估算下载空间，另外测一次运行内存。
+
+选文件时，我会先翻到模型卡的兼容说明。PTQ1_0 要配支持该格式的引擎，官方还列了供指定版本上游 llama.cpp 使用的 Q2_0。确认选对文件后，用平时会跑的一条请求试一次，记录机器、引擎版本、上下文长度、峰值内存和用时。把这几项写下来，升级后才有东西可比。
+
+[发布公告]({{releaseUrl}}) · [模型卡]({{modelCardUrl}}) · [格式与引擎对照]({{modelCardUrl}}#which-llamacpp-runs-which-file)
