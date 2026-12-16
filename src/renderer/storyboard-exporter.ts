@@ -174,10 +174,20 @@ export function compileDeckToStoryboardV1(
         },
       ];
 
+  const estimateSlideSpeechSeconds = (slide: DeckSlide): number => {
+    const speechText = (slide.speech || '').trim();
+    if (!speechText) return defaultSec;
+    const hasCjk = /[\u4e00-\u9fa5]/.test(speechText);
+    const ms = hasCjk
+      ? Math.round(speechText.length * 230)
+      : Math.round(speechText.split(/\s+/).length * 400);
+    return Math.max(3, ms / 1000);
+  };
+
   let cursor = 0;
   const scenes: PromoStoryboardScene[] = slides.map((slide, index) => {
     const customMs = options?.slideDurationsMs?.[index];
-    const span = customMs && customMs > 0 ? Math.max(1, customMs / 1000) : defaultSec;
+    const span = customMs && customMs > 0 ? Math.max(1, customMs / 1000) : estimateSlideSpeechSeconds(slide);
     const start = roundSec(cursor);
     const end = roundSec(cursor + span);
     cursor = end;

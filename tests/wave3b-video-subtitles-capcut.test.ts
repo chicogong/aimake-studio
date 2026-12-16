@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { wrapSubtitleLines } from '../src/speech/srt.js';
+import { VERTICAL_SAFE_ZONE } from '../src/schema/video-storyboard.js';
+import { parseDeckMarkdown } from '../src/renderer/deck-parser.js';
+import { compileDeckToHtml } from '../src/renderer/html-compiler.js';
+import { buildAudioMixArgs } from '../src/renderer/exporter-media.js';
+import { compileDeckToStoryboardV1 } from '../src/renderer/storyboard-exporter.js';
+import { buildCapCutDraft } from '../src/renderer/capcut-draft-builder.js';
+import { adaptContentForPlatforms } from '../src/publisher/markdown-adapter.js';
+
+const ONE_PX_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+);
+
+describe('Wave 3B: 9:16 subtitles, mov_text, storyboard speech alignment, CapCut BGM/SRT, and XHS caption dedupe', () => {
+  it('wraps CJK+Latin subtitles without splitting Aimake Studio or ASCII words mid-token', () => {
+    const lines = wrapSubtitleLines('用 Aimake Studio 做一条电影感口播短视频，直接进剪映精剪。');
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    const joined = lines.join('\n');
+    expect(joined).toContain('Aimake Studio');
+    expect(joined).not.toMatch(/Aimake\nStudio/);
+  });
+
+  it('positions 9:16 frosted-pill subtitle band with >=100px margin above safe-zone bottom', () => {
+    const safeZoneBottomY = VERTICAL_SAFE_ZONE.height - VERTICAL_SAFE_ZONE.bottomClearPx;
+    expect(safeZoneBottomY - VERTICAL_SAFE_ZONE.subtitleBandBottomPx).toBeGreaterThanOrEqual(100);
+  });
+
+  it('hides card .speech-caption when burnSubtitles is true to prevent double subtitles', async () => {
+    const md = [
+      '---',
+      'title: Cinema Talk Test',
+      'template: video-cinema-talk',
+      'aspect: "9:16"',
+      '---',
+      '',
+      '# 封面页',
+      '',
+      '::: speech',
+      '这是一段竖屏口播字幕测试。',
+      ':::',
+    ].join('\n');
+    const deck = parseDeckMarkdown(md, '/tmp/cinema.deck.md');
+
+    const burned = await compileDeckToHtml(deck, { videoMode: true, burnSubtitles: true });
+    expect(burned.html).toContain('.aimake-slide .speech-caption');
+    expect(burned.html).toContain('display: none !important');
+
+    const unburned = await compileDeckToHtml(deck, { videoMode: true, burnSubtitles: false });
+    expect(unburned.html).not.toContain('.aimake-slide .speech-caption');
+  });
+
+  it('omits -shortest in buildAudioMixArgs when useShortest is false (preserves final mov_text cue)', () => {
+    const withSubtitles = buildAudioMixArgs({
+      audioInputIdx: 1,
+      bgmInputIdx: 2,
+      bgmVolume: 0.18,
+      useShortest: false,
+    });
+    expect(withSubtitles).not.toContain('-shortest');
+
+    const defaultArgs = buildAudioMixArgs({
+      audioInputIdx: 1,
+      bgmInputIdx: 2,
+      bgmVolume: 0.18,
+    });
+    expect(defaultArgs).toContain('-shortest');
+  });
+
+  it('aligns storyboard.v1 scene durations to speech length when ::: speech is present', () => {
+    const md = [
+      '---',
+      'title: Speech Storyboard',
+      'template: video-cinema-talk',
+      'aspect: "9:16"',
+      'secondsPerSlide: 3',
+      '---',
+      '',
+      '# 第一镜',
+      '',
+      '::: speech',
+      '第一镜口播内容足够长，用来验证分镜协议时长不会死锁在三秒而是跟着口播字数走。',
+      ':::',
+      '',
+      '---',
+      '',
+      '# 第二镜',
+      '',
+      '没有口播时回退默认秒数。',
+    ].join('\n');
+    const deck = parseDeckMarkdown(md, '/tmp/sb.deck.md');
+    const sb = compileDeckToStoryboardV1(deck);
+    expect(sb.scenes[0].end - sb.scenes[0].start).toBeGreaterThan(5);
+    expect(sb.scenes[1].end - sb.scenes[1].start).toBe(3);
+  });
+
+  it('populates CapCut Track 5 BGM, Track 3 per-SRT-cue captions, and named tracks', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-wave3b-capcut-'));
+    try {
+      const slide1 = path.join(tmpDir, 'slide-01.png');
+      const bgmPath = path.join(tmpDir, 'bgm.wav');
+      const srtPath = path.join(tmpDir, 'subtitles.srt');
+      await fs.writeFile(slide1, ONE_PX_PNG);
+      await fs.writeFile(bgmPath, Buffer.alloc(64));
+      await fs.writeFile(
+        srtPath,
+        [
+          '1',
+          '00:00:00,000 --> 00:00:02,000',
+          '第一句字幕',
+          '',
+          '2',
+          '00:00:02,000 --> 00:00:04,500',
+          '第二句字幕',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const md = [
+        '---',
+        'title: CapCut Wave 3B',
+        'template: video-cinema-talk',
+        'aspect: "9:16"',
+        '---',
+        '',
+        '# 第一镜',
+        '',
+        '::: speech',
+        '第一句字幕。第二句字幕。',
+        ':::',
+      ].join('\n');
+      const deck = parseDeckMarkdown(md, path.join(tmpDir, 'demo.deck.md'));
+
+      const draft = await buildCapCutDraft(deck, {
+        outputDir: path.join(tmpDir, 'draft'),
+        slideImages: [slide1],
+        slideDurationsMs: [5000],
+        bgmTrackPath: bgmPath,
+        bgmVolume: 0.2,
+        subtitlesSrtPath: srtPath,
+      });
+
+      const trackNames = draft.content.tracks.map((t) => t.name);
+      expect(trackNames).toEqual(['Video', 'PIP', 'Title', 'Caption', 'Narration', 'BGM']);
+
+      const captionTrack = draft.content.tracks[3];
+      expect(captionTrack.segments).toHaveLength(2);
+      expect(captionTrack.segments[0].target_timerange.start).toBe(0);
+      expect(captionTrack.segments[1].target_timerange.start).toBe(2_000_000);
+
+      const bgmTrack = draft.content.tracks[5];
+      expect(bgmTrack.segments.length).toBeGreaterThanOrEqual(1);
+      expect(bgmTrack.segments[0].volume).toBeCloseTo(0.2, 2);
+      expect(draft.content.materials.audios.some((a) => a.type === 'music')).toBe(true);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('deduplicates Xiaohongshu slide title when body paragraph begins with the same title', () => {
+    const md = [
+      '---',
+      'title: Release Notes Deck',
+      'template: xhs-neon-tech',
+      'aspect: 3:4',
+      '---',
+      '',
+      '# 封面标题',
+      '',
+      '---',
+      '',
+      '# 支持裸相对路径配图',
+      '',
+      '支持裸相对路径配图。现在可以直接写 sample-figure.png 而不用加 ./ 前缀。',
+    ].join('\n');
+    const deck = parseDeckMarkdown(md, '/tmp/release.deck.md');
+    const adapted = adaptContentForPlatforms(md, '/tmp/release.deck.md', { targets: ['xiaohongshu'] }, deck);
+    const occurrences = adapted.xiaohongshu.content.match(/支持裸相对路径配图/g) ?? [];
+    expect(occurrences).toHaveLength(1);
+  });
+});

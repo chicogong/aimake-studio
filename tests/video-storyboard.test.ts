@@ -209,7 +209,7 @@ describe('Aimake Studio video templates & audio-first timeline', () => {
     expect(verticalVideoOut.html).toContain('--aimake-safe-top: 210px');
     expect(verticalVideoOut.html).toContain('--aimake-safe-bottom: 450px');
     expect(verticalVideoOut.html).toContain('--aimake-safe-right: 100px');
-    expect(verticalVideoOut.html).toContain('bottom: 472px;');
+    expect(verticalVideoOut.html).toContain('bottom: 572px;');
     expect(verticalVideoOut.html).toContain('backdrop-filter: blur(14px)');
     expect(verticalVideoOut.html).toContain('window.aimakeSetSubtitle');
     expect(verticalVideoOut.html).toContain('aimake-safe-zone-guide');
