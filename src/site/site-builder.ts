@@ -184,8 +184,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: '设计模板',
     navCli: '本地 AI',
 
-    heroTitleMain: '一份 Markdown，',
-    heroTitleAccent: '编出所有交付',
+    heroTitleMain: '尽管想象，',
+    heroTitleAccent: '自由创作',
     heroSub: [
       '写完纯文本原稿，不用再手动调排版。',
       '本机直接编译小红书图卡、公众号排版、可编辑 PPTX 与短视频。',
@@ -373,8 +373,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: 'Templates',
     navCli: 'Local AI',
 
-    heroTitleMain: 'One Markdown file.',
-    heroTitleAccent: 'Every format ready.',
+    heroTitleMain: 'Imagine freely.',
+    heroTitleAccent: 'Make it real.',
     heroSub: [
       'Write once in plain text, skip manual layout.',
       'Compile locally to social cards, inline newsletter HTML, editable PPTX, and short video.',
@@ -562,8 +562,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: 'テンプレート',
     navCli: 'ローカル AI',
 
-    heroTitleMain: 'ひとつの Markdown から、',
-    heroTitleAccent: 'すべての媒体へ。',
+    heroTitleMain: '自由に想像して、',
+    heroTitleAccent: '作品にしよう',
     heroSub: [
       'プレーンテキストを書くだけで、手作業のレイアウトは不要。',
       'ローカル環境でSNSカード、記事HTML、編集可能なPPTX、ショート動画を一括出力。',
@@ -743,8 +743,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: '템플릿',
     navCli: '로컬 AI',
 
-    heroTitleMain: '하나의 마크다운으로,',
-    heroTitleAccent: '모든 포맷을 완성.',
+    heroTitleMain: '자유롭게 상상하고,',
+    heroTitleAccent: '작품으로',
     heroSub: [
       '플레인 텍스트로 초안만 쓰면 수동 편집은 끝입니다.',
       '로컬에서 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 컴파일하세요.',
@@ -1147,13 +1147,13 @@ function sharedSiteCss(): string {
     }
 
     [data-theme="light"] {
-      --bg-obsidian-deep: #eceae4;       /* Warm architectural paper */
-      --bg-obsidian-surface: #f5f4ef;    /* Vellum panel background */
+      --bg-obsidian-deep: #fafaf9;       /* Crisp gallery alabaster */
+      --bg-obsidian-surface: #f4f4f2;    /* Soft neutral stone surface */
       --bg-obsidian-elevated: #ffffff;   /* Pure white card surface */
-      --bg-obsidian-subtle: #e3e1da;     /* Subtle divider / hover */
+      --bg-obsidian-subtle: #ebebe8;     /* Subtle divider / hover */
 
-      --bg: #eceae4;
-      --bg-alt: #f5f4ef;
+      --bg: #fafaf9;
+      --bg-alt: #f4f4f2;
       --surface: rgba(255, 255, 255, 0.92);
       --surface-elevated: #ffffff;
 
@@ -1188,24 +1188,22 @@ function sharedSiteCss(): string {
     /* Light mode specific element styling */
     [data-theme="light"] body {
       background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 113, 227, 0.03), transparent 70%),
-        radial-gradient(circle 600px at 90% 20%, rgba(20, 20, 19, 0.03), transparent 60%);
+      background-image: none;
       color: var(--ink);
     }
     [data-theme="light"] nav.topbar {
-      background: rgba(247, 245, 240, 0.88);
+      background: rgba(250, 250, 249, 0.88);
       border-bottom-color: var(--border);
     }
     [data-theme="light"] .btn-secondary {
       background: #ffffff;
       color: #141413;
       border-color: var(--border-strong);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), var(--inset-highlight);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), var(--inset-highlight);
     }
     [data-theme="light"] .btn-secondary:hover {
-      background: #f6f4ee;
-      border-color: rgba(20, 20, 19, 0.34);
+      background: #f4f4f2;
+      border-color: rgba(20, 20, 19, 0.3);
     }
     [data-theme="light"] .bento-card,
     [data-theme="light"] .feature-card,
@@ -1220,7 +1218,7 @@ function sharedSiteCss(): string {
       color: #334155;
     }
     [data-theme="light"] .bento-art {
-      background: #eceae4;
+      background: #f4f4f2;
     }
     [data-theme="light"] .nav-pill-highlight {
       color: #0071e3 !important;
@@ -1245,9 +1243,9 @@ function sharedSiteCss(): string {
     }
     [data-theme="light"] .family-badge,
     [data-theme="light"] .radar-method-badge {
-      background: #f5f4ef;
-      color: #475569;
-      border-color: rgba(20, 20, 19, 0.1);
+      background: transparent;
+      color: var(--muted);
+      border-color: transparent;
     }
     [data-theme="light"] .flywheel-vault-pill {
       background: transparent;
@@ -1256,12 +1254,12 @@ function sharedSiteCss(): string {
     }
     [data-theme="light"] .stage-foot-badge { color: var(--muted); }
     [data-theme="light"] .fmt-tag {
-      background: #f5f4ef;
+      background: #f4f4f2;
       border-color: rgba(20, 20, 19, 0.1);
       color: #475569;
     }
     [data-theme="light"] .fmt-tag-family {
-      background: #f5f4ef;
+      background: #f4f4f2;
       color: #141413;
       border-color: rgba(20, 20, 19, 0.14);
     }
@@ -1287,7 +1285,7 @@ function sharedSiteCss(): string {
       color: var(--muted);
     }
     [data-theme="light"] footer {
-      background: #f5f4ef;
+      background: #f4f4f2;
       border-top-color: var(--border);
     }
 
@@ -1377,7 +1375,7 @@ function sharedSiteCss(): string {
       color-scheme: dark light;
     }
     html[data-theme="light"] {
-      background-color: #eceae4;
+      background-color: #fafaf9;
     }
     body.is-loading * {
       transition: none !important;
@@ -1712,8 +1710,8 @@ function sharedSiteCss(): string {
       overflow: hidden;
     }
     [data-theme="light"] .hero-sample-art {
-      border-color: rgba(20, 20, 19, 0.08);
-      background: #e4e1d8;
+      border-color: rgba(20, 20, 19, 0.07);
+      background: #f1f1ee;
     }
     .hero-sample-art img {
       display: block;
@@ -2129,8 +2127,8 @@ function sharedSiteCss(): string {
       aspect-ratio: 1 / 1;
     }
     [data-theme="light"] .tpl-thumb-box {
-      background: #e5e2da;
-      box-shadow: 0 10px 28px rgba(20, 20, 19, 0.09), 0 1px 3px rgba(20, 20, 19, 0.06);
+      background: #f1f1ee;
+      box-shadow: 0 10px 28px rgba(20, 20, 19, 0.08), 0 1px 3px rgba(20, 20, 19, 0.05);
     }
     .tpl-card:hover .tpl-thumb-box {
       transform: translateY(-4px);
@@ -2501,7 +2499,7 @@ function sharedSiteCss(): string {
       -webkit-backdrop-filter: blur(20px);
     }
     [data-theme="light"] .mobile-nav-strip {
-      background: rgba(245, 244, 239, 0.96);
+      background: rgba(250, 250, 249, 0.96);
     }
     .mobile-nav-scroll {
       display: flex;
