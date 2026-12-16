@@ -19,3 +19,12 @@ PrismML 在 Hugging Face 发布的模型卡，截取表头和 Size 行，2026-11
 
 - Julia Evans 从一个读者真正会遇到的问题开始，再用具体的排查场景解释。样稿的中文标题也从下载前要做的决定切入。[文章原文](https://jvns.ca/blog/2023/07/28/why-is-dns-still-hard-to-learn/) · [Hacker News，507 分](https://news.ycombinator.com/item?id=36909427)
 - phiresky 把可交互的 ISBN 地图放到制作过程之前。样稿也把真正支撑比较的原表摆在复现步骤前，读者可以点开核对。[作品原文](https://phiresky.github.io/blog/2025/visualizing-all-books-in-isbn-space/) · [Hacker News 历史首页，486 分](https://news.ycombinator.com/front?day=2025-02-01)
+
+## 复用与导出
+
+正文可用 Aimake 从 Markdown 生成带内联样式的 HTML 和各平台本地文件，桌面端打开 `.deck.md` 即可预览图文与分镜：
+
+```bash
+aimake publish ./examples/news-bonsai-27b/article.md --target wechat,zhihu,juejin,xiaohongshu --out ./exports/bonsai-news
+aimake render ./examples/news-bonsai-27b/xiaohongshu.deck.md -f png -o ./exports/bonsai-news/cards
+```
