@@ -20,7 +20,7 @@ import type {
   TemplateCategory,
   TemplateManifest,
 } from '../schema/types.js';
-import { readSlideImage } from '../renderer/cover-image.js';
+import { isSafeRelativeImagePath, readSlideImage } from '../renderer/cover-image.js';
 import { humanizeText } from '../wiki/humanizer.js';
 import { assertSafeId } from '../speech/foundation.js';
 
@@ -1162,7 +1162,7 @@ export async function remixDeckWithStyle(
 
   if (path.dirname(path.resolve(finalOutPath)) !== path.dirname(path.resolve(targetDeckPath))) {
     for (const slide of remixed.slides) {
-      if (slide.imageUrl?.startsWith('./')) {
+      if (isSafeRelativeImagePath(slide.imageUrl)) {
         const image = await readSlideImage(targetDoc, slide);
         if (image) slide.imageUrl = image;
       }

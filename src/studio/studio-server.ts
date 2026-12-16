@@ -32,6 +32,7 @@ import {
   serializeDeckMarkdown,
 } from '../renderer/deck-parser.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
+import { readDeckSlideImages } from '../renderer/cover-image.js';
 import { renderWeChatInlineHtml } from '../renderer/wechat-inliner.js';
 import { checkExportBrowser, exportDeckBundle, exportDeckToPngs, repairExportDependencies, resolveWorkingFfmpegBinary } from '../renderer/exporter-media.js';
 import {
@@ -2141,7 +2142,8 @@ export async function startStudioServer(
       if (req.method === 'GET' && url.pathname === '/api/wechat') {
         const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
         const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
-        const html = renderWeChatInlineHtml(deck);
+        const slideImages = await readDeckSlideImages(deck);
+        const html = renderWeChatInlineHtml(deck, slideImages);
         sendJson(res, 200, { html });
         return;
       }
