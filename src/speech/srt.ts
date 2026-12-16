@@ -10,6 +10,36 @@ export interface TimedSpeechChunk {
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 const CJK_BREAK_RE = /[。！？.!?;；,，、：: ]/;
+const ASCII_WORD_RE = /[A-Za-z0-9._-]/;
+const PROTECTED_PHRASES = [
+  'Aimake Studio',
+  'Promo Studio',
+  'WorkDeck',
+  'CapCut',
+  'YouTube Shorts',
+  'Apple Notes',
+];
+
+function isInsideProtectedSpan(text: string, idx: number): boolean {
+  if (idx <= 0 || idx >= text.length) return false;
+  // Never split inside an ASCII/Latin word or number token
+  if (ASCII_WORD_RE.test(text[idx - 1]!) && ASCII_WORD_RE.test(text[idx]!)) {
+    return true;
+  }
+  // Never split inside a known multi-word brand phrase (e.g. "Aimake Studio")
+  const lower = text.toLowerCase();
+  for (const phrase of PROTECTED_PHRASES) {
+    const target = phrase.toLowerCase();
+    let pos = lower.indexOf(target);
+    while (pos !== -1) {
+      if (idx > pos && idx < pos + target.length) {
+        return true;
+      }
+      pos = lower.indexOf(target, pos + 1);
+    }
+  }
+  return false;
+}
 
 export function formatSrtTimestamp(milliseconds: number): string {
   const value = Math.max(0, Math.round(milliseconds));
@@ -22,7 +52,8 @@ export function formatSrtTimestamp(milliseconds: number): string {
 
 /**
  * Wraps subtitle text cleanly:
- * - CJK text wraps semantically at 8–14 code points per line without orphan 1–2 char tails.
+ * - CJK text wraps semantically at 8–14 code points per line without orphan 1–2 char tails,
+ *   never splitting inside ASCII/Latin words or protected brand phrases (e.g. "Aimake Studio").
  * - Latin/spaced text wraps by word boundaries up to 42 characters per line.
  */
 export function wrapSubtitleLines(
@@ -67,18 +98,45 @@ export function wrapSubtitleLines(
         maxCut = cjkMax - 1;
       }
 
+      const sliceText = points.slice(start).join('');
       let chosenEnd = -1;
-      for (let idx = start + maxCut; idx >= start + minCut; idx -= 1) {
-        if (CJK_BREAK_RE.test(points[idx - 1]!)) {
+      // 1. Prefer natural punctuation/space breaks that don't split protected spans
+      for (let cut = maxCut; cut >= minCut; cut -= 1) {
+        const idx = start + cut;
+        if (CJK_BREAK_RE.test(points[idx - 1]!) && !isInsideProtectedSpan(sliceText, cut)) {
           chosenEnd = idx;
           break;
         }
       }
 
+      // 2. Also check slightly shorter punctuation breaks (down to 4 chars) to avoid mid-word splits
+      if (chosenEnd === -1) {
+        for (let cut = minCut - 1; cut >= 4; cut -= 1) {
+          const idx = start + cut;
+          if (/[。！？.!?;；,，、：:]/.test(points[idx - 1]!) && !isInsideProtectedSpan(sliceText, cut)) {
+            chosenEnd = idx;
+            break;
+          }
+        }
+      }
+
+      // 3. Fallback to balanced cut, nudging out of any protected ASCII word / brand phrase
       if (chosenEnd === -1) {
         const estimatedLines = Math.max(2, Math.ceil(rem / Math.round((cjkMin + cjkMax) / 2)));
         const balanced = Math.ceil(rem / estimatedLines);
-        const cutLen = Math.min(maxCut, Math.max(minCut, balanced));
+        let cutLen = Math.min(maxCut, Math.max(minCut, balanced));
+        if (isInsideProtectedSpan(sliceText, cutLen)) {
+          // Try backing up before the protected token first
+          let back = cutLen;
+          while (back > 2 && isInsideProtectedSpan(sliceText, back)) back -= 1;
+          let fwd = cutLen;
+          while (fwd < rem && isInsideProtectedSpan(sliceText, fwd)) fwd += 1;
+          if (back >= 4) {
+            cutLen = back;
+          } else if (fwd <= cjkMax + 6) {
+            cutLen = fwd;
+          }
+        }
         chosenEnd = start + cutLen;
       }
 

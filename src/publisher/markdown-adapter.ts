@@ -331,13 +331,30 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
     const slide = deck.slides[i];
     const parts: string[] = [];
     const slideTitle = normalizeCaptionLine(slide.title);
+    const firstPara = normalizeCaptionLine(slide.bodyParagraphs[0]);
+    const stripPunct = (s: string) => s.replace(/[。！？.!?;；:：\s]+$/g, '');
+    const titleBase = stripPunct(slideTitle);
+    const paraStartsWithTitle = Boolean(
+      titleBase &&
+      firstPara &&
+      (firstPara === slideTitle ||
+        stripPunct(firstPara) === titleBase ||
+        firstPara.startsWith(`${titleBase}。`) ||
+        firstPara.startsWith(`${titleBase}：`) ||
+        firstPara.startsWith(`${titleBase}:`) ||
+        firstPara.startsWith(`${titleBase} `) ||
+        firstPara.startsWith(`${titleBase}，`) ||
+        firstPara.startsWith(`${titleBase},`))
+    );
     if (i > 0 && slideTitle && !seen.has(slideTitle)) {
       seen.add(slideTitle);
-      parts.push(`▸ ${slideTitle}`);
+      if (!paraStartsWithTitle) {
+        parts.push(`▸ ${slideTitle}`);
+      }
     }
     pushUnique(parts, slide.subtitle);
     if (slide.bodyParagraphs[0]) {
-      pushUnique(parts, slide.bodyParagraphs[0]);
+      pushUnique(parts, slide.bodyParagraphs[0], i > 0 && paraStartsWithTitle ? '▸ ' : '');
     }
     if (slide.metrics.length > 0) {
       const metricsLine = slide.metrics.map(m => `${m.label} ${m.value}`).join(' · ');
@@ -351,8 +368,24 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
         pushUnique(parts, `${slide.comparison.rightTitle}：${slide.comparison.rightItems.join('；')}`);
       }
     }
-    for (const bullet of slide.bullets.slice(0, 3)) {
+    for (const bullet of slide.bullets.slice(0, 6)) {
       pushUnique(parts, bullet, '• ');
+    }
+    if (slide.diagram?.code) {
+      const nodeLabels: string[] = [];
+      const seenNodes = new Set<string>();
+      const nodeRegex = /\b[A-Za-z0-9_]+\s*(?:\[\s*"([^"]+)"\s*\]|\[\s*([^\]]+)\s*\]|\(\s*"([^"]+)"\s*\)|\(\s*([^)]+)\s*\)|\{\s*"([^"]+)"\s*\}|\{\s*([^}]+)\s*\})/g;
+      for (const match of slide.diagram.code.matchAll(nodeRegex)) {
+        const rawLabel = match.slice(1).find(Boolean);
+        const cleanLabel = normalizeCaptionLine(rawLabel?.replace(/<br\s*\/?>/gi, ' '));
+        if (cleanLabel && !seenNodes.has(cleanLabel)) {
+          seenNodes.add(cleanLabel);
+          nodeLabels.push(cleanLabel);
+        }
+      }
+      if (nodeLabels.length > 0) {
+        pushUnique(parts, nodeLabels.join(' → '));
+      }
     }
     if (slide.quote?.text) {
       const quoteText = slide.quote.author ? `“${slide.quote.text}” — ${slide.quote.author}` : `“${slide.quote.text}”`;

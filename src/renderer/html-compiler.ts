@@ -123,6 +123,8 @@ export interface CompileHtmlOptions {
   videoMode?: boolean;
   /** Injects a frosted-pill burned-in subtitle overlay controlled by window.aimakeSetSubtitle(text). */
   burnSubtitles?: boolean;
+  /** Hides template-embedded .speech-caption blocks (used when subtitles are burned in or placed on a CapCut track). */
+  suppressSpeechCaption?: boolean;
   /** Renders a translucent 9:16 safe-zone guide frame (for preview/QA debugging). */
   showSafeZoneGuide?: boolean;
 }
@@ -321,6 +323,13 @@ export async function compileDeckToHtml(
     padding-right: max(var(--slide-pad-right, 64px), ${VERTICAL_SAFE_ZONE.rightClearPx}px) !important;
     padding-left: max(var(--slide-pad-left, 48px), ${verticalLeftClearPx}px) !important;
     box-sizing: border-box !important;
+  }`
+      : '';
+  const suppressSpeechCaptionCss =
+    options.burnSubtitles || options.suppressSpeechCaption
+      ? `
+  .aimake-slide .speech-caption {
+    display: none !important;
   }`
       : '';
   const subtitleOverlayCss = options.burnSubtitles
@@ -651,7 +660,7 @@ export async function compileDeckToHtml(
   }
   html, body {
     background: transparent !important;
-  }${aspectOverrideCss}${portraitOverrideCss}${verticalSafeZoneCss}${subtitleOverlayCss}${safeZoneGuideCss}
+  }${aspectOverrideCss}${portraitOverrideCss}${verticalSafeZoneCss}${suppressSpeechCaptionCss}${subtitleOverlayCss}${safeZoneGuideCss}
   ${photoEssay ? photoEssayCss : ''}
 </style>`;
 
