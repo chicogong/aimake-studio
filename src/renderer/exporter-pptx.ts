@@ -1,7 +1,5 @@
 import { readerCitation } from './reader-citation.js';
 import PptxGenJS from 'pptxgenjs';
-import path from 'node:path';
-import fsSync from 'node:fs';
 import type { Browser } from 'playwright';
 import type { DeckDocument, DeckSlide, AspectRatio, ParsedGfmTable } from '../schema/types.js';
 import { getTemplateById } from '../templates/index.js';
@@ -860,30 +858,33 @@ export async function addSlideContent(
     }
   }
 
-  // Image assets (URLs, base64, or local files)
+  // Image assets (validated safe relative local files, data URIs, or remote HTTP(S) URLs)
   if (slide.imageUrl && cursorY < currentDims.height - 1.2) {
     const coverImage = await readCoverImage(doc, slide);
-    const inset = slide.imagePlacement === 'inset' ? await readSlideImage(doc, slide) : undefined;
-    const imageSource = inset ?? coverImage ?? slide.imageUrl;
-    const availW = currentDims.contentWidth;
-    const availH = Math.max(1.8, currentDims.height - 0.7 - cursorY);
-    let imgH = Math.min(3.2, availH);
-    let imgW = Math.min(availW, imgH * (16 / 9));
-    if (inset) {
-      const { width, height } = imageSize(Buffer.from(inset.slice(inset.indexOf(',') + 1), 'base64'));
-      if (width && height) {
-        const scale = Math.min(availW / width, imgH / height);
-        imgW = width * scale;
-        imgH = height * scale;
+    const localImage = coverImage ?? (await readSlideImage(doc, slide));
+    const imageSource =
+      localImage ??
+      (slide.imageUrl.startsWith('http://') || slide.imageUrl.startsWith('https://')
+        ? slide.imageUrl
+        : undefined);
+    if (imageSource) {
+      const availW = currentDims.contentWidth;
+      const availH = Math.max(1.8, currentDims.height - 0.7 - cursorY);
+      let imgH = Math.min(3.2, availH);
+      let imgW = Math.min(availW, imgH * (16 / 9));
+      if (localImage && !coverImage) {
+        try {
+          const { width, height } = imageSize(Buffer.from(localImage.slice(localImage.indexOf(',') + 1), 'base64'));
+          if (width && height) {
+            const scale = Math.min(availW / width, imgH / height);
+            imgW = width * scale;
+            imgH = height * scale;
+          }
+        } catch {
+          // Fall back to default aspect box if dimensions cannot be probed.
+        }
       }
-    }
-    const imgX = currentDims.margin.x + (availW - imgW) / 2;
-
-    if (
-      imageSource.startsWith('data:image/') ||
-      imageSource.startsWith('http://') ||
-      imageSource.startsWith('https://')
-    ) {
+      const imgX = currentDims.margin.x + (availW - imgW) / 2;
       s.addImage({
         [imageSource.startsWith('data:') ? 'data' : 'path']: imageSource,
         x: imgX,
@@ -891,15 +892,6 @@ export async function addSlideContent(
         w: imgW,
         h: imgH,
         ...(coverImage ? { sizing: { type: 'cover' as const, w: imgW, h: imgH } } : {}),
-      });
-      cursorY += imgH + 0.3;
-    } else if (fsSync.existsSync(slide.imageUrl)) {
-      s.addImage({
-        path: path.resolve(slide.imageUrl),
-        x: imgX,
-        y: cursorY,
-        w: imgW,
-        h: imgH,
       });
       cursorY += imgH + 0.3;
     }

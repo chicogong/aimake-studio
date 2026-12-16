@@ -10,6 +10,8 @@ import { buildAudioMixArgs } from '../src/renderer/exporter-media.js';
 import { compileDeckToStoryboardV1 } from '../src/renderer/storyboard-exporter.js';
 import { buildCapCutDraft } from '../src/renderer/capcut-draft-builder.js';
 import { adaptContentForPlatforms } from '../src/publisher/markdown-adapter.js';
+import { readSlideImage } from '../src/renderer/cover-image.js';
+import { exportDeckToPptx } from '../src/renderer/exporter-pptx.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -182,5 +184,111 @@ describe('Wave 3B: 9:16 subtitles, mov_text, storyboard speech alignment, CapCut
     const adapted = adaptContentForPlatforms(md, '/tmp/release.deck.md', { targets: ['xiaohongshu'] }, deck);
     const occurrences = adapted.xiaohongshu.content.match(/支持裸相对路径配图/g) ?? [];
     expect(occurrences).toHaveLength(1);
+  });
+
+  it('suppresses .speech-caption when suppressSpeechCaption is true (CapCut PNG slide guard)', async () => {
+    const md = [
+      '---',
+      'title: CapCut Guard',
+      'template: video-cinema-talk',
+      'aspect: "9:16"',
+      '---',
+      '',
+      '# 封面页',
+      '',
+      '::: speech',
+      '剪映草稿中口播文本应只保留在 Caption 轨。',
+      ':::',
+    ].join('\n');
+    const deck = parseDeckMarkdown(md, '/tmp/capcut-guard.deck.md');
+    const out = await compileDeckToHtml(deck, { suppressSpeechCaption: true });
+    expect(out.html).toContain('.aimake-slide .speech-caption');
+    expect(out.html).toContain('display: none !important');
+  });
+
+  it('decodes URL-encoded local image filenames, rejects fake PNG bytes, and guards PPTX image paths', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-wave3c-img-'));
+    const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-wave3c-outside-'));
+    try {
+      const encodedTarget = path.join(tmpDir, 'fig a.png');
+      const fakePng = path.join(tmpDir, 'fake.png');
+      const outsidePng = path.join(outsideDir, 'secret.png');
+      await fs.writeFile(encodedTarget, ONE_PX_PNG);
+      await fs.writeFile(fakePng, Buffer.from('not a real png file', 'utf8'));
+      await fs.writeFile(outsidePng, ONE_PX_PNG);
+
+      const deckPath = path.join(tmpDir, 'deck.deck.md');
+      const md = [
+        '---',
+        'title: Image Guards',
+        'template: xhs-swiss-grid',
+        'aspect: 16:9',
+        '---',
+        '',
+        '# 正文配图测试',
+        '',
+        '![URL编码配图](fig%20a.png)',
+        '',
+        '---',
+        '',
+        '# 伪图片测试',
+        '',
+        '![伪PNG](fake.png)',
+        '',
+        '---',
+        '',
+        '# 绝对路径拒绝测试',
+        '',
+        `![绝密图](${outsidePng})`,
+      ].join('\n');
+      const deck = parseDeckMarkdown(md, deckPath);
+
+      const img0 = await readSlideImage(deck, deck.slides[0]);
+      expect(img0).toMatch(/^data:image\/png;base64,/);
+
+      const img1 = await readSlideImage(deck, deck.slides[1]);
+      expect(img1).toBeUndefined();
+
+      const img2 = await readSlideImage(deck, deck.slides[2]);
+      expect(img2).toBeUndefined();
+
+      const pptxPath = path.join(tmpDir, 'out.pptx');
+      await exportDeckToPptx(deck, pptxPath);
+      const stat = await fs.stat(pptxPath);
+      expect(stat.size).toBeGreaterThan(1000);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it('includes 4th+ slide bullets and Mermaid flowchart node labels in Xiaohongshu captions', () => {
+    const md = [
+      '---',
+      'title: 内容复利流',
+      'template: xhs-swiss-grid',
+      'aspect: 3:4',
+      '---',
+      '',
+      '# 四个动作',
+      '',
+      '- 第一条动作',
+      '- 第二条动作',
+      '- 第三条动作',
+      '- 成稿可复盘',
+      '',
+      '---',
+      '',
+      '# 完整流程',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A[输入素材] --> B[卡片化整理] --> C[多端分发]',
+      '```',
+    ].join('\n');
+    const deck = parseDeckMarkdown(md, '/tmp/flow.deck.md');
+    const adapted = adaptContentForPlatforms(md, '/tmp/flow.deck.md', { targets: ['xiaohongshu'] }, deck);
+    expect(adapted.xiaohongshu.content).toContain('成稿可复盘');
+    expect(adapted.xiaohongshu.content).toContain('输入素材 → 卡片化整理 → 多端分发');
   });
 });
