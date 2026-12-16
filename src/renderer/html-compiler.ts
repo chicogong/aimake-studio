@@ -221,7 +221,7 @@ export async function compileDeckToHtml(
 
   const highlightedCodeMap: Record<number, string> = {};
   const diagramSvgMap: Record<number, string> = {};
-  const chartSvgMap: Record<number, string> = {};
+  const chartSvgMap: Record<number, string[]> = {};
   const tableHtmlMap: Record<number, string> = {};
   const stepsHtmlMap: Record<number, string> = {};
   const timelineHtmlMap: Record<number, string> = {};
@@ -237,11 +237,13 @@ export async function compileDeckToHtml(
     if (s.diagram) {
       diagramSvgMap[idx] = renderMermaidSvg(s.diagram.code, { aspect: doc.frontmatter.aspect });
     }
-    if (s.chart) {
-      chartSvgMap[idx] = renderChartSvg(s.chart, {
+    const charts = s.charts ?? (s.chart ? [s.chart] : []);
+    if (charts.length) {
+      chartSvgMap[idx] = charts.map((chart, chartIndex) => renderChartSvg(chart, {
         isDark: Boolean(effectiveManifest.tags?.includes('dark') || doc.frontmatter.template.includes('dark')),
         accentColor: doc.frontmatter.accentColor,
-      });
+        idPrefix: `chart-${idx}-${chartIndex}`,
+      }));
     }
     if (s.table) {
       tableHtmlMap[idx] = renderTableHtml(s.table);
@@ -481,6 +483,19 @@ export async function compileDeckToHtml(
     height: auto;
     display: block;
   }
+  .aimake-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--chart-columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 12px;
+    min-height: 0;
+    margin-top: 10px;
+  }
+  .aimake-chart-grid .aimake-chart-box {
+    margin-top: 0;
+    padding: 8px 10px;
+  }
+  .aimake-chart-grid .aimake-chart-svg { max-height: 100%; }
   /* GFM Table */
   .aimake-table-box {
     margin-top: 10px;
@@ -730,13 +745,24 @@ export async function compileDeckToHtml(
         const zone = slideEl.querySelector('.content-zone') || slideEl;
         zone.appendChild(box);
       }
-      const chartSvg = enh.chartSvgMap && enh.chartSvgMap[targetIdx];
-      if (chartSvg && !slideEl.querySelector('.aimake-chart-box')) {
-        const box = document.createElement('div');
-        box.className = 'aimake-chart-box';
-        box.innerHTML = chartSvg;
+      const chartSvgs = enh.chartSvgMap[targetIdx];
+      if (chartSvgs?.length && !slideEl.querySelector('.aimake-chart-box')) {
         const zone = slideEl.querySelector('.content-zone') || slideEl;
-        zone.appendChild(box);
+        let chartContainer = zone;
+        if (chartSvgs.length > 1) {
+          const grid = document.createElement('div');
+          grid.className = 'aimake-chart-grid';
+          const columns = Math.min(chartSvgs.length, Math.ceil(Math.sqrt(chartSvgs.length * ${effectiveW / effectiveH})));
+          grid.style.setProperty('--chart-columns', columns);
+          zone.appendChild(grid);
+          chartContainer = grid;
+        }
+        for (const svg of chartSvgs) {
+          const box = document.createElement('div');
+          box.className = 'aimake-chart-box';
+          box.innerHTML = svg;
+          chartContainer.appendChild(box);
+        }
       }
       const tableHtml = enh.tableHtmlMap && enh.tableHtmlMap[targetIdx];
       if (tableHtml && !slideEl.querySelector('.aimake-table-box')) {

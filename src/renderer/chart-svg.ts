@@ -23,6 +23,7 @@ export interface RenderChartOptions {
   accentColor?: string;
   width?: number;
   height?: number;
+  idPrefix?: string;
 }
 
 /**
@@ -46,7 +47,7 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
   const topOffset = chart.title ? 50 : 30;
 
   if (chart.type === 'radar') {
-    return renderRadarChart(chart.data, { width, height, topOffset, textColor, mutedColor, gridColor, accent });
+    return renderRadarChart(chart.data, { width, height, topOffset, textColor, gridColor, accent, titleSvg });
   }
 
   if (chart.type === 'pie') {
@@ -54,7 +55,8 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
   }
 
   if (chart.type === 'line') {
-    return renderLineChart(chart.data, { width, height, topOffset, textColor, mutedColor, gridColor, accent, titleSvg });
+    const gradientId = options.idPrefix ? `${options.idPrefix}-lineGrad` : 'lineGrad';
+    return renderLineChart(chart.data, { width, height, topOffset, textColor, mutedColor, gridColor, accent, titleSvg, gradientId });
   }
 
   // Default: Bar chart
@@ -134,9 +136,11 @@ function renderLineChart(
     gridColor: string;
     accent: string;
     titleSvg: string;
+    gradientId: string;
   }
 ): string {
   const { width, height, topOffset, textColor, mutedColor, gridColor, accent, titleSvg } = ctx;
+  const gradientId = escapeXml(ctx.gradientId);
   const chartBottom = height - 50;
   const chartLeft = 60;
   const chartRight = width - 40;
@@ -178,7 +182,7 @@ function renderLineChart(
   return `
 <svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="lineGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="${accent}" stop-opacity="0.35" />
       <stop offset="100%" stop-color="${accent}" stop-opacity="0.0" />
     </linearGradient>
@@ -186,7 +190,7 @@ function renderLineChart(
   ${titleSvg}
   ${gridLines.join('')}
   <line x1="${chartLeft}" y1="${chartBottom}" x2="${chartRight}" y2="${chartBottom}" stroke="${mutedColor}" stroke-opacity="0.4" stroke-width="1.5" />
-  <polygon points="${areaPolyStr}" fill="url(#lineGrad)" />
+  <polygon points="${areaPolyStr}" fill="url(#${gradientId})" />
   <polyline points="${polylineStr}" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
   ${dots.join('')}
 </svg>`.trim();
@@ -199,12 +203,12 @@ function renderRadarChart(
     height: number;
     topOffset: number;
     textColor: string;
-    mutedColor: string;
     gridColor: string;
     accent: string;
+    titleSvg: string;
   }
 ): string {
-  const { width, height, topOffset, textColor, gridColor, accent } = ctx;
+  const { width, height, topOffset, textColor, gridColor, accent, titleSvg } = ctx;
   const centerX = width / 2;
   const centerY = topOffset + (height - topOffset) / 2;
   const radius = Math.min(width, height - topOffset) * 0.38;
@@ -258,6 +262,7 @@ function renderRadarChart(
 
   return `
 <svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+  ${titleSvg}
   ${rings.join('')}
   ${axes.join('')}
   <polygon points="${dataPoly}" fill="${accent}" fill-opacity="0.3" stroke="${accent}" stroke-width="2.5" />

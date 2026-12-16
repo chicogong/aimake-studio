@@ -93,9 +93,10 @@ function renderSlideSection(slide: DeckSlide, accent: string, index: number, tot
     const rows = slide.table.rows.map(row => `<tr>${row.map(value => cell(value, 'td')).join('')}</tr>`).join('');
     parts.push(`<table style="width:100%;border-collapse:collapse;"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>`);
   }
-  if (slide.chart) {
-    if (slide.chart.title) parts.push(`<h3>${esc(slide.chart.title)}</h3>`);
-    parts.push(`<ul>${slide.chart.data.map(item => `<li>${esc(item.label)} · ${esc(String(item.value))}</li>`).join('')}</ul>`);
+  const charts = slide.charts ?? (slide.chart ? [slide.chart] : []);
+  for (const chart of charts) {
+    if (chart.title) parts.push(`<h3>${esc(chart.title)}</h3>`);
+    parts.push(`<ul>${chart.data.map(item => `<li>${esc(item.label)} · ${esc(String(item.value))}</li>`).join('')}</ul>`);
   }
   const details = [
     ...(slide.steps || []).map(item => [item.step, item.title, item.desc]),
