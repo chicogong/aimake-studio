@@ -1237,7 +1237,6 @@ function sharedSiteCss(): string {
       background: #eff6ff;
       border-color: #bfdbfe;
     }
-    [data-theme="light"] .tpl-card,
     [data-theme="light"] .family-card,
     [data-theme="light"] .info-panel {
       background: #ffffff;
@@ -2087,151 +2086,171 @@ function sharedSiteCss(): string {
     }
     .terminal-desc-foot { padding: 12px 20px; border-top: 1px solid var(--border); color: var(--ink); font-size: 14px; }
 
-    /* Template Cards & Gallery */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+    /* Template Gallery (Frameless Artwork-First Wall) */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 32px 22px;
+    }
+    @media (max-width: 1120px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 760px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } }
     .tpl-card {
-      background: var(--bg-obsidian-surface);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: var(--hairline-dark);
-      border-radius: 14px;
-      padding: 22px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      transition: transform var(--duration-normal) var(--ease-spring),
-                  border-color var(--duration-normal) ease,
-                  box-shadow var(--duration-normal) ease;
-      box-shadow: var(--shadow-obsidian-card);
+      box-shadow: none;
     }
-    .tpl-card:hover {
-      transform: translateY(-2.5px);
-      border-color: var(--hairline-dark-hover);
-      box-shadow: var(--shadow-obsidian-hover);
-    }
-    .meta-row { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-feature-settings: var(--font-features-numbers); font-size: 11px; color: var(--muted); margin-bottom: 10px; }
-    .aspect-badge {
-      font-family: var(--mono);
-      font-feature-settings: var(--font-features-numbers);
-      font-size: 10.5px;
-      font-weight: 500;
-      padding: 2px 6px;
-      border-radius: 4px;
-      letter-spacing: 0.03em;
-      background: transparent;
-      color: var(--muted);
-      border: var(--hairline-dark);
-    }
-    .aspect-16-9, .aspect-3-4, .aspect-4-5, .aspect-9-16, .aspect-1-1, .aspect-flow {
-      background: transparent;
-      color: var(--muted);
-      border: var(--hairline-dark);
-    }
-    .tpl-card h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.35; }
-    .tpl-card p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .tpl-swatch {
-      height: 64px;
-      border-radius: 9px;
-      padding: 10px 12px;
-      margin-bottom: 14px;
-      position: relative;
-      overflow: hidden;
-      border: 1px solid rgba(127, 127, 127, 0.2);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .tpl-swatch-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
-    .tpl-swatch-lines { display: flex; flex-direction: column; gap: 4px; }
-    .tpl-swatch-h { height: 7px; width: 62%; border-radius: 3px; opacity: 0.85; }
-    .tpl-swatch-s { height: 4px; width: 42%; border-radius: 2px; opacity: 0.35; }
-    .tpl-swatch-cards { display: flex; gap: 6px; }
-    .tpl-swatch-card { flex: 1; height: 18px; border-radius: 4px; border: 1px solid rgba(127, 127, 127, 0.2); }
     .tpl-thumb-box {
+      display: block;
+      position: relative;
+      aspect-ratio: 4 / 5;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #14161d;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      transition: transform 0.35s var(--ease-spring), box-shadow 0.35s var(--ease-spring);
+    }
+    [data-theme="light"] .tpl-thumb-box {
+      background: #e5e2da;
+      box-shadow: 0 10px 28px rgba(20, 20, 19, 0.09), 0 1px 3px rgba(20, 20, 19, 0.06);
+    }
+    .tpl-card:hover .tpl-thumb-box {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    [data-theme="light"] .tpl-card:hover .tpl-thumb-box {
+      box-shadow: 0 18px 38px rgba(20, 20, 19, 0.14), 0 2px 6px rgba(20, 20, 19, 0.08);
+    }
+    .tpl-thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tpl-card[data-aspect="16:9"] .tpl-thumb-box,
+    .tpl-card[data-aspect="1:1"] .tpl-thumb-box {
       display: flex;
       align-items: center;
       justify-content: center;
-      position: relative;
-      aspect-ratio: 16 / 10;
-      padding: 12px;
-      border-radius: 10px;
-      overflow: hidden;
-      margin-bottom: 14px;
-      background: rgba(255, 255, 255, 0.03);
-      border: var(--hairline-dark);
+      padding: 16px;
     }
-    [data-theme="light"] .tpl-thumb-box {
-      background: #efede7;
-    }
-    .tpl-thumb-img {
+    .tpl-card[data-aspect="16:9"] .tpl-thumb-img,
+    .tpl-card[data-aspect="1:1"] .tpl-thumb-img {
       width: auto;
       height: auto;
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
-      border-radius: 6px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+      border-radius: 5px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+    }
+    .tpl-card:hover .tpl-thumb-img { transform: scale(1.025); }
+    .tpl-thumb-link {
       display: block;
-      transition: transform var(--duration-normal) var(--ease-spring);
+      width: 100%;
+      height: 100%;
     }
-    [data-theme="light"] .tpl-thumb-img {
-      box-shadow: 0 6px 16px rgba(20, 20, 19, 0.14);
+    .tpl-card[data-aspect="16:9"] .tpl-thumb-link,
+    .tpl-card[data-aspect="1:1"] .tpl-thumb-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    .tpl-card:hover .tpl-thumb-img { transform: scale(1.03); }
-    .tpl-palette-pill {
+    .tpl-hover-actions {
       position: absolute;
-      bottom: 8px;
-      right: 8px;
+      right: 10px;
+      bottom: 10px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 3px 6px;
-      border-radius: 999px;
-      background: rgba(9, 10, 15, 0.78);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
+      gap: 6px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.2s ease, transform 0.25s var(--ease-spring);
       z-index: 2;
     }
-    .tpl-palette-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.35);
+    .tpl-card:hover .tpl-hover-actions,
+    .tpl-card:focus-within .tpl-hover-actions {
+      opacity: 1;
+      transform: translateY(0);
     }
-    .fmt-tag-family { color: var(--ink); border-color: var(--hairline-dark-strong); }
-    .tpl-cta-row { display: flex; gap: 7px; align-items: center; margin-top: 14px; }
-    .tpl-cta-main {
-      flex: 1;
-      height: 34px;
-      padding: 0 12px;
-      font-size: 12px;
+    .tpl-hover-cta,
+    .tpl-hover-icon {
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
-      background: transparent;
-      color: var(--ink) !important;
-      border: var(--hairline-dark-strong);
-      box-shadow: none;
+      height: 30px;
+      border-radius: 999px;
+      background: rgba(14, 16, 23, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      transition: background 0.15s ease;
     }
-    .tpl-cta-main:hover {
-      background: var(--ink);
-      color: var(--bg) !important;
-      border-color: var(--ink);
+    .tpl-hover-cta { padding: 0 12px; gap: 4px; }
+    .tpl-hover-icon { width: 30px; padding: 0; }
+    .tpl-hover-cta:hover, .tpl-hover-icon:hover { background: #0071e3; }
+    .tpl-caption-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
     }
-    [data-theme="light"] .tpl-cta-main {
-      background: transparent;
-      color: #141413 !important;
-      border-color: rgba(20, 20, 19, 0.22);
-      box-shadow: none;
+    .tpl-card h3 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 650;
+      letter-spacing: var(--tracking-tight);
+      line-height: 1.38;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    [data-theme="light"] .tpl-cta-main:hover {
-      background: #141413;
-      color: #ffffff !important;
-      border-color: #141413;
+    .tpl-card h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .tpl-aspect-text {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--dim);
+      flex-shrink: 0;
     }
-    .tpl-cta-sub { height: 34px; padding: 0 11px; font-size: 12px; justify-content: center; box-shadow: none; }
-    .tpl-cta-icon { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; box-shadow: none; }
-    .formats { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 6px; margin-top: auto; }
+    .tpl-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tpl-swatch {
+      aspect-ratio: 4 / 5;
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(127, 127, 127, 0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .tpl-swatch-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .tpl-swatch-lines { display: flex; flex-direction: column; gap: 6px; }
+    .tpl-swatch-h { height: 9px; width: 68%; border-radius: 3px; opacity: 0.85; }
+    .tpl-swatch-s { height: 5px; width: 46%; border-radius: 2px; opacity: 0.35; }
+    .tpl-swatch-cards { display: flex; gap: 6px; }
+    .tpl-swatch-card { flex: 1; height: 28px; border-radius: 4px; border: 1px solid rgba(127, 127, 127, 0.2); }
     .fmt-tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: transparent; border: var(--hairline-dark); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 
     /* Industry Packs */
@@ -2299,13 +2318,13 @@ function sharedSiteCss(): string {
       font-weight: 600;
     }
 
-    /* Featured works (asymmetric native-ratio gallery) */
+    /* Featured works (full-bleed 4-up editorial wall) */
     .works-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: clamp(20px, 2.4vw, 30px);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(18px, 2vw, 26px);
     }
-    @media (max-width: 860px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 1040px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .works-grid { grid-template-columns: minmax(0, 1fr); } }
     .featured-work {
       display: flex;
@@ -2776,7 +2795,7 @@ function renderLandingHtml(
     })
     .join('\n');
 
-  const INITIAL_VISIBLE_TEMPLATES = 9;
+  const INITIAL_VISIBLE_TEMPLATES = 8;
   const tplCategoryCounts: Record<string, number> = {};
   for (const t of templates) {
     tplCategoryCounts[t.category] = (tplCategoryCounts[t.category] || 0) + 1;
@@ -2791,24 +2810,19 @@ function renderLandingHtml(
 
   const cardsHtml = templates
     .map((tpl, idx) => {
-      const aspectClass =
-        tpl.aspect === '16:9'
-          ? 'aspect-16-9'
-          : tpl.aspect === '3:4'
-          ? 'aspect-3-4'
-          : tpl.aspect === '4:5'
-          ? 'aspect-4-5'
-          : tpl.aspect === '9:16'
-          ? 'aspect-9-16'
-          : 'aspect-1-1';
-
       const pal = getTemplatePalette(tpl.id);
       const isExtra = idx >= INITIAL_VISIBLE_TEMPLATES;
       const hasPreviewImg = fsSync.existsSync(path.join(PACKAGE_ROOT, 'templates', tpl.id, 'preview.png'));
       const visualHeaderHtml = hasPreviewImg
-        ? `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-box" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
-            <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
-          </a>`
+        ? `<div class="tpl-thumb-box">
+            <a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-link" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
+              <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
+            </a>
+            <div class="tpl-hover-actions">
+              <a class="tpl-hover-cta" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)} ↗</a>
+              <a class="tpl-hover-icon" href="aimake://remix?template=${esc(tpl.id)}" title="${esc(copy.tplCtaDesktop)}" aria-label="${esc(copy.tplCtaDesktop)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></a>
+            </div>
+          </div>`
         : `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-swatch" style="background:${esc(pal.bg)};color:${esc(pal.ink)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
             <span class="tpl-swatch-bar" style="background:${esc(pal.accent)};"></span>
             <div class="tpl-swatch-lines">
@@ -2824,28 +2838,12 @@ function renderLandingHtml(
 
       return `
       <div class="tpl-card${isExtra ? ' is-collapsed-extra' : ''}" data-market-card="true"${isExtra ? ' data-extra-tpl="true"' : ''} data-cat="${esc(tpl.category)}" data-aspect="${esc(tpl.aspect)}" data-loc="${esc(tpl.defaultLocale)}" data-search="${esc(marketplaceTemplateSearchText(tpl) + ' ' + categoryNames[tpl.category][lang].toLowerCase())}">
-        <div>
-          ${visualHeaderHtml}
-          <div class="meta-row">
-            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${esc(tpl.id)} · v${esc(tpl.version)}</span>
-            <span class="aspect-badge ${aspectClass}">${esc(tpl.aspect)}</span>
-          </div>
+        ${visualHeaderHtml}
+        <div class="tpl-caption-head">
           <h3><a href="/${lang}/templates/${tpl.id}/">${esc(tpl.name[lang])}</a></h3>
-          <p>${esc(tpl.description[lang])}</p>
+          <span class="tpl-aspect-text">${esc(tpl.aspect)}</span>
         </div>
-        <div>
-          <div class="formats">
-            <span class="fmt-tag fmt-tag-family">${esc(tpl.styleFamily)}</span>
-            ${tpl.supportedFormats.slice(0, 3).map((f) => `<span class="fmt-tag">${esc(f.toUpperCase())}</span>`).join('')}
-          </div>
-          <div class="tpl-cta-row">
-            <a class="btn-primary tpl-cta-main" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)}</a>
-            <a class="btn-secondary tpl-cta-sub" href="/${lang}/templates/${tpl.id}/">${esc(copy.tplCtaDetail)}</a>
-            <a class="btn-secondary tpl-cta-icon" href="aimake://remix?template=${esc(tpl.id)}" title="${esc(copy.tplCtaDesktop)}" aria-label="${esc(copy.tplCtaDesktop)}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            </a>
-          </div>
-        </div>
+        <p>${esc(tpl.description[lang])}</p>
       </div>`;
     })
     .join('\n');

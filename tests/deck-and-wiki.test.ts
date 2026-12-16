@@ -453,7 +453,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).not.toContain('每周一 08:00 自动更新');
       const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
       expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual([
-        '2026-12-14', '2026-12-10', '2026-12-08', '2026-12-01',
+        '2026-12-14', '2026-12-10', '2026-12-01', '2026-11-29',
       ]);
       expect(radar.items.every((item: { url: string; discussionUrl: string }) =>
         item.url.startsWith('https://') && item.discussionUrl.startsWith('https://')

@@ -71,12 +71,6 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     deck: 'briefing.deck.md',
     cover: 'showcase/ai-economy-2026.webp',
     notes: 'fact-check.md',
-    news: {
-      publishedAt: '2026-12-08',
-      publisher: 'Alephic',
-      sourceUrl: 'https://www.alephic.com/writing/charts-to-understand-ai-december-2026',
-      discussionUrl: 'https://www.dice.com/hiring/recruitment/reports/dice-tech-job-report',
-    },
     format: 'presentation',
     description: {
       zh: '闭源模型降价 46%、企业预算 86% 集中在头部两家、AI 岗位同比大增 72%——一页看清 2026 年末行业格局。',
@@ -115,6 +109,12 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     photo: 'launch.jpg',
     extraPhotos: ['ohalo.jpg'],
     notes: 'fact-check.md',
+    news: {
+      publishedAt: '2026-11-29',
+      publisher: 'NASA',
+      sourceUrl: 'https://www.nasa.gov/news-release/nasa-science-cargo-launch-aboard-northrop-grumman-crs-25/',
+      discussionUrl: 'https://www.reddit.com/r/spacex/comments/1y4gqu1/rspacex_cygnus_crs2_ng25_official_launch/',
+    },
     format: 'cards',
     description: {
       zh: '天鹅座 XL 带着约五吨货物前往空间站。翻开货单，看看舱内的一套种植实验。',
