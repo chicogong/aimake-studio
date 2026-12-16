@@ -15,6 +15,7 @@
 - [Bonsai 2.5 新闻样稿](../examples/news-bonsai-27b/README.md)提供模型卡原表、中英文图文与竖屏稿，以及同步更正数据的示例。
 - [Open Bench 样稿](../examples/open-bench/README.md)包含演示文稿、竖版借用卡、封面素材和来源笔记。
 - [桌面端体验讨论](https://github.com/chicogong/aimake-studio/discussions/47)汇总桌面实测与原生窗口截图。
+- [桌面与网页创作体验对照（2026-11-28 历史快照，英文）](./research/2026-11-28-desktop-playground-creator-review.md)记录了 2026-11-28 同一份竖屏科技稿在桌面端与 Playground 入口的实测对照。
 - [首次体验记录](./qa/2026-11-30-first-use.md)和[修复与 GitHub 事项核对](./qa/2026-11-30-first-use-follow-up.md)。
 - [外部 AI 协作与上下文](./guides/AI_COLLABORATION_CONTEXT.zh-CN.md)说明 CLI、MCP、ACP、工作区记忆和 Wiki 注入的实际行为。
 - [采集与分发方案](https://github.com/chicogong/aimake-studio/discussions/58)跟踪定时采集、分平台草稿与发布回执的规划。[项目看板](https://github.com/users/chicogong/projects/3)
