@@ -695,12 +695,13 @@ export async function exportDeckToCoverMatrix(
 export async function exportDeckToPngs(
   doc: DeckDocument,
   outDir: string,
-  options?: { deviceScaleFactor?: number; customTemplatesDir?: string }
+  options?: { deviceScaleFactor?: number; customTemplatesDir?: string; suppressSpeechCaption?: boolean }
 ): Promise<string[]> {
   await fs.mkdir(outDir, { recursive: true });
   const { html, manifest } = await compileDeckToHtml(doc, {
     editable: false,
     customTemplatesDir: options?.customTemplatesDir,
+    suppressSpeechCaption: options?.suppressSpeechCaption,
   });
 
   const browser = await launchSmartBrowser();
@@ -1428,6 +1429,7 @@ export async function exportDeckBundle(
       if (slideImages.length === 0) {
         slideImages = await exportDeckToPngs(doc, slidesDir, {
           customTemplatesDir: options?.customTemplatesDir,
+          suppressSpeechCaption: true,
         });
       }
     }

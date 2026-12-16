@@ -368,8 +368,24 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
         pushUnique(parts, `${slide.comparison.rightTitle}：${slide.comparison.rightItems.join('；')}`);
       }
     }
-    for (const bullet of slide.bullets.slice(0, 3)) {
+    for (const bullet of slide.bullets.slice(0, 6)) {
       pushUnique(parts, bullet, '• ');
+    }
+    if (slide.diagram?.code) {
+      const nodeLabels: string[] = [];
+      const seenNodes = new Set<string>();
+      const nodeRegex = /\b[A-Za-z0-9_]+\s*(?:\[\s*"([^"]+)"\s*\]|\[\s*([^\]]+)\s*\]|\(\s*"([^"]+)"\s*\)|\(\s*([^)]+)\s*\)|\{\s*"([^"]+)"\s*\}|\{\s*([^}]+)\s*\})/g;
+      for (const match of slide.diagram.code.matchAll(nodeRegex)) {
+        const rawLabel = match.slice(1).find(Boolean);
+        const cleanLabel = normalizeCaptionLine(rawLabel?.replace(/<br\s*\/?>/gi, ' '));
+        if (cleanLabel && !seenNodes.has(cleanLabel)) {
+          seenNodes.add(cleanLabel);
+          nodeLabels.push(cleanLabel);
+        }
+      }
+      if (nodeLabels.length > 0) {
+        pushUnique(parts, nodeLabels.join(' → '));
+      }
     }
     if (slide.quote?.text) {
       const quoteText = slide.quote.author ? `“${slide.quote.text}” — ${slide.quote.author}` : `“${slide.quote.text}”`;
