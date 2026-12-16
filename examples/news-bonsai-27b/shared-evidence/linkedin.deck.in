@@ -1,0 +1,31 @@
+---
+title: "Bonsai 2.5 download notes"
+locale: en
+template: en-substack-digest
+aspect: "4:5"
+accentColor: "#315C4C"
+watermark: false
+---
+
+<!-- scene: comparison | layout: bullets | eyebrow: BONSAI 2.5 / NOV. 24, 2026 | cite: sources/file-size.md#L3-L7 -->
+
+# Two weight files, two sizes
+
+```metric
+- Bonsai 2.5 · PTQ1_0: {{compressedWeightGb}} GB
+- Qwen3.8 · FP16: {{fp16WeightGb}} GB
+```
+
+Both figures are from PrismML’s model card. They tell me how much disk space to set aside. I still need to measure memory while the model runs.
+
+---
+
+<!-- scene: measurement | layout: bullets | eyebrow: LOCAL TEST PLAN -->
+
+# What I’d measure next
+
+Use the engine and model file I plan to keep, then run one request from my usual workload.
+
+- Write down the machine, engine version and context length.
+- Record peak memory for that run. Keep the file size in its own column.
+- Repeat at the longer context I expect to use and compare both runs.

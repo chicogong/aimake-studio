@@ -1,0 +1,6 @@
+{
+  "compressedWeightGb": 5.93,
+  "fp16WeightGb": 53.8,
+  "releaseUrl": "https://prismml.com/news/bonsai-2-5-27b",
+  "modelCardUrl": "https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF"
+}
