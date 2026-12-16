@@ -343,6 +343,14 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
       const metricsLine = slide.metrics.map(m => `${m.label} ${m.value}`).join(' · ');
       pushUnique(parts, metricsLine);
     }
+    if (slide.comparison) {
+      if (slide.comparison.leftItems.length > 0) {
+        pushUnique(parts, `${slide.comparison.leftTitle}：${slide.comparison.leftItems.join('；')}`);
+      }
+      if (slide.comparison.rightItems.length > 0) {
+        pushUnique(parts, `${slide.comparison.rightTitle}：${slide.comparison.rightItems.join('；')}`);
+      }
+    }
     for (const bullet of slide.bullets.slice(0, 3)) {
       pushUnique(parts, bullet, '• ');
     }
@@ -386,6 +394,7 @@ export function adaptContentForPlatforms(
   sourcePath: string,
   options: PublishOptions = {},
   deckDoc: DeckDocument | null = parsePublicationDeck(rawContent, sourcePath),
+  slideImages?: readonly (string | undefined)[],
 ): Record<PublishPlatform, PlatformFormattedContent> {
   let title = 'Untitled Article';
   let cleanMarkdown: string;
@@ -430,7 +439,7 @@ export function adaptContentForPlatforms(
 
   // 1. WeChat: 100% Inline CSS HTML
   const wechatHtml = deckDoc
-    ? renderWeChatInlineHtml(deckDoc)
+    ? renderWeChatInlineHtml(deckDoc, slideImages)
     : convertStandardMarkdownToWechatHtml(platformCleanMarkdown, title);
 
   // 2. Zhihu: Clean Markdown with topics header & LaTeX math support

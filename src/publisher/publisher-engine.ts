@@ -8,7 +8,7 @@ import { compoundOutputToWiki } from '../wiki/wiki-engine.js';
 import { adaptContentForPlatforms, parsePublicationDeck } from './markdown-adapter.js';
 import { attemptBrowserPublish, editorUrls } from './browser-publisher.js';
 import { writeOfflineReader } from './offline-reader.js';
-import { readSlideImage } from '../renderer/cover-image.js';
+import { isSafeRelativeImagePath, readDeckSlideImages, readSlideImage } from '../renderer/cover-image.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
 import type { DeckDocument } from '../schema/types.js';
 import {
@@ -94,7 +94,7 @@ async function snapshotSource(dir: string, sourceCopy: string, raw: Buffer, deck
     copied.add(bundled);
   }
   for (const slide of deck?.slides || []) {
-    if (!deck || !slide.imageUrl?.startsWith('./')) continue;
+    if (!deck || !isSafeRelativeImagePath(slide.imageUrl)) continue;
     const asset = path.normalize(slide.imageUrl);
     if (asset === '..' || asset.startsWith('..' + path.sep)) continue;
     const filename = path.join('source', asset);
@@ -170,7 +170,8 @@ export async function publishContent(sourceFile: string, options: PublishOptions
   const imageRoot = !options.workspaceDir && !isInside(workspace, source) ? path.dirname(source) : workspace;
   const article = deck ? undefined : await collectArticleAssets(markdown, source, imageRoot);
   const sourceCopy = article?.sourceCopy || path.posix.join('source', path.basename(source));
-  const adapted = adaptContentForPlatforms(article?.channelMarkdown ?? markdown, source, { ...options, targets }, deck);
+  const slideImages = deck ? await readDeckSlideImages(deck) : undefined;
+  const adapted = adaptContentForPlatforms(article?.channelMarkdown ?? markdown, source, { ...options, targets }, deck, slideImages);
   const title = adapted.all.title;
   const timestamp = new Date().toISOString();
   const slug = timestamp.slice(0, 10) + '-' + slugify(title);

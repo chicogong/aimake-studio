@@ -145,6 +145,20 @@ function renderSlideSection(slide: DeckSlide, accent: string, index: number, tot
     `);
   }
 
+  if (slide.speech && slide.speech.trim()) {
+    const speechText = slide.speech.trim();
+    const alreadyRendered =
+      slide.bodyParagraphs.some((p) => p.trim() === speechText) ||
+      slide.quote?.text?.trim() === speechText;
+    if (!alreadyRendered) {
+      parts.push(`
+      <section style="margin:16px 0;padding:14px 16px;background:#f8fafc;border-left:3px solid ${accent};border-radius:0 8px 8px 0;color:#334155;font-size:15px;line-height:1.8;">
+        <p style="margin:0;">${inlineFormat(speechText, accent)}</p>
+      </section>
+    `);
+    }
+  }
+
   const reference = readerCitation(slide.cite, slide.citeLabel);
   if (reference && index < total) {
     const attribution = reference.href ? `<a href="${esc(reference.href)}">${esc(reference.text)}</a>` : esc(reference.text);

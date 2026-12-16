@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import type { Browser } from 'playwright';
 import type { DeckDocument } from '../schema/types.js';
 import { compileDeckToHtml } from './html-compiler.js';
+import { readDeckSlideImages } from './cover-image.js';
 import { renderWeChatInlineHtml } from './wechat-inliner.js';
 import { exportDeckToPptx } from './exporter-pptx.js';
 import { buildCapCutDraft } from './capcut-draft-builder.js';
@@ -1345,7 +1346,8 @@ export async function exportDeckBundle(
 ): Promise<string[]> {
   if (format === 'wechat') {
     await fs.mkdir(path.dirname(outTarget), { recursive: true });
-    const inlineHtml = renderWeChatInlineHtml(doc);
+    const slideImages = await readDeckSlideImages(doc);
+    const inlineHtml = renderWeChatInlineHtml(doc, slideImages);
     await fs.writeFile(outTarget, inlineHtml, 'utf8');
     return [outTarget];
   }
