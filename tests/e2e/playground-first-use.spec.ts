@@ -774,13 +774,13 @@ test('narrow Playground restores the same remix after reload and exports the sel
   await page.locator('#btn-open-export').click();
   const drawerPng = page.getByRole('button', { name: '导出当前页 PNG', exact: true });
   const [download] = await Promise.all([page.waitForEvent('download'), drawerPng.click()]);
-  expect(download.suggestedFilename()).toBe('slide-03.png');
+  expect(download.suggestedFilename()).toBe('第03页-同一体积下，得分有变化.png');
   const content = await fs.readFile((await download.path())!);
   expect(content.subarray(1, 4).toString()).toBe('PNG');
   expect(content.readUInt32BE(16)).toBe(2160);
   expect(content.readUInt32BE(20)).toBe(2880);
   expect(content.length).toBeGreaterThan(6_000);
-  await expect(page.getByRole('link', { name: '下载 slide-03.png' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '下载 第03页-同一体积下，得分有变化.png' })).toBeVisible();
   await expect(drawerPng).toBeEnabled();
 
   await page.goto(baseUrl + '/playground/?sample=karpathy_wiki&template=xhs-swiss-grid');

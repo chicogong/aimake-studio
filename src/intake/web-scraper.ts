@@ -16,16 +16,23 @@ function stripHtml(html: string): { title: string; markdown: string } {
     title = titleMatch[1].replace(/[\r\n\t]+/g, ' ').trim();
   }
 
-  // Extract body or main content
+  // Extract body or main content (preserve all <article> cards when multiple exist)
   let body = html;
-  const contentMatch =
-    html.match(/<div[^>]+id=["']js_content["'][^>]*>([\s\S]*?)<\/div>/i) ||
-    html.match(/<article[^>]*>([\s\S]*?)<\/article>/i) ||
-    html.match(/<main[^>]*>([\s\S]*?)<\/main>/i) ||
-    html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  const jsContentMatch = html.match(/<div[^>]+id=["']js_content["'][^>]*>([\s\S]*?)<\/div>/i);
+  const articleMatches = Array.from(html.matchAll(/<article[^>]*>([\s\S]*?)<\/article>/gi), m => m[1]);
+  const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
 
-  if (contentMatch) {
-    body = contentMatch[1];
+  if (jsContentMatch) {
+    body = jsContentMatch[1];
+  } else if (articleMatches.length > 1) {
+    body = mainMatch ? mainMatch[1] : articleMatches.join('\n\n');
+  } else if (articleMatches.length === 1) {
+    body = articleMatches[0];
+  } else if (mainMatch) {
+    body = mainMatch[1];
+  } else if (bodyMatch) {
+    body = bodyMatch[1];
   }
 
   // Convert headings
