@@ -8,6 +8,7 @@ import { renderWeChatInlineHtml } from '../src/renderer/wechat-inliner.js';
 import { exportDeckBundle } from '../src/renderer/exporter-media.js';
 import { adaptContentForPlatforms } from '../src/publisher/markdown-adapter.js';
 import { publishContent } from '../src/publisher/publisher-engine.js';
+import { remixDeckWithStyle } from '../src/marketplace/registry.js';
 
 // Minimal valid 1x1 PNG bytes
 const ONE_PX_PNG = Buffer.from(
@@ -132,6 +133,42 @@ describe('Wave 3A: relative images, WeChat images + speech, and XHS comparison c
       expect(pubWechat).toContain('如果你也卡在素材太多却写不出来');
       const snapStat = await fs.stat(path.join(pubDir, 'source', 'sample-figure.png'));
       expect(snapStat.isFile()).toBe(true);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('inlines bare relative slide images when remixDeckWithStyle writes to another directory', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-wave3-remix-'));
+    try {
+      const srcDir = path.join(tmpDir, 'src');
+      const outDir = path.join(tmpDir, 'out');
+      await fs.mkdir(srcDir, { recursive: true });
+      await fs.writeFile(path.join(srcDir, 'sample-figure.png'), ONE_PX_PNG);
+      const deckPath = path.join(srcDir, 'demo.deck.md');
+      const md = [
+        '---',
+        'title: Remix Bare Image Test',
+        'template: xhs-warm-magazine',
+        'aspect: 3:4',
+        '---',
+        '',
+        '# Slide 1',
+        '',
+        '![选题笔记](sample-figure.png)',
+      ].join('\n');
+      await fs.writeFile(deckPath, md, 'utf8');
+
+      const outDeckPath = path.join(outDir, 'remixed.deck.md');
+      const result = await remixDeckWithStyle({
+        sourceTemplateId: 'xhs-swiss-grid',
+        targetDeckPath: deckPath,
+        outDeckPath,
+      });
+
+      expect(result.deck.slides[0]?.imageUrl).toMatch(/^data:image\/png;base64,/);
+      const written = await fs.readFile(outDeckPath, 'utf8');
+      expect(written).toContain('data:image/png;base64,');
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
