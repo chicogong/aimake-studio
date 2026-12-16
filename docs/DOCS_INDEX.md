@@ -61,6 +61,7 @@
 | [**proposals/2026-11-24-rfc-local-voice-cloning-tts.md**](./proposals/2026-11-24-rfc-local-voice-cloning-tts.md) | Apple Silicon 端侧语音克隆与 TTS 合成引擎（`mlx-audio` / `Kokoro-82M` / `Qwen3-TTS` / `CosyVoice 2`） | [#3](https://github.com/chicogong/aimake-studio/issues/3) · `Proposed` |
 | [**proposals/2026-11-24-rfc-cdp-draft-publisher.md**](./proposals/2026-11-24-rfc-cdp-draft-publisher.md) | 多平台无头 Chrome CDP 草稿填充架构（Human-in-the-Loop Draft Only 安全边界） | [#4](https://github.com/chicogong/aimake-studio/issues/4) · `Proposed` |
 | [**proposals/2026-11-24-rfc-knowledge-vault-connectors.md**](./proposals/2026-11-24-rfc-knowledge-vault-connectors.md) | Obsidian / 飞书 (`lark-mcp`) / Notion / Readwise 知识库增量连接器与脱敏门禁规范 | [#11](https://github.com/chicogong/aimake-studio/issues/11) · `Proposed` |
+| [**proposals/2026-11-30-creator-connectors.md**](./proposals/2026-11-30-creator-connectors.md) | 手机 IM、RSSHub、AI 宿主和平台草稿的连接方式与验收 | [Discussion #58](https://github.com/chicogong/aimake-studio/discussions/58) · `Proposed` |
 
 ---
 

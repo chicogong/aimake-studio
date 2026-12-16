@@ -68,6 +68,7 @@ const categoryNames: Record<MarketplaceTemplateEntry['category'], Record<SiteLan
 };
 
 const MACOS_RELEASE_URL = 'https://github.com/chicogong/aimake-studio/releases/latest';
+const MEDIA_CDN_BASE = 'https://aimake-media.pages.dev';
 
 const GSC_VERIFICATION = {
   google: 'uJ83um8k9_iom9DdkHRY_hTQwZE2QDjupfhvXQTyHGE',
@@ -99,6 +100,7 @@ interface LangCopy {
   htmlLang: string;
   deckLocale: SupportedLocale;
   siteTitle: string;
+  seoDescription: string;
   navPlayground: string;
   navWorks: string;
   navRadar: string;
@@ -174,7 +176,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
   zh: {
     htmlLang: 'zh-CN',
     deckLocale: 'zh-CN',
-    siteTitle: 'Aimake Studio 爱创工坊 · 尽管想象，自由创作',
+    siteTitle: 'Aimake Studio 爱创工坊 · 本地 Markdown 编译 PPT、图文与短视频',
+    seoDescription: '本地优先的多模态内容创作工坊与 LLM Wiki 工作台。写一份 Markdown 原稿（.deck.md），直接编译输出 3x 小红书图文、公众号纯内联 HTML、可编辑 PPTX 与 60fps 旁白短视频，内置 36 套设计模板与 MCP 协议支持。',
     navPlayground: '在线工坊',
     navWorks: '精选作品',
     navRadar: '灵感雷达',
@@ -202,13 +205,13 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       coverAlt: '科技图文封面，钴蓝色叠层玻璃表现模型压缩，标题为「27B 只占 5.9 GB？」',
       checklistAlt: '评测卡，以发布方 SWE-bench Verified 结果比较三种模型',
     },
-    flywheelHeading: '极简创作飞轮 · 四步完成知识沉淀与全域直出',
+    flywheelHeading: '四步工作流 · 从本地素材到多端成品',
     flywheelSub:
-      '告别在复杂排版软件与参数间的反复折腾。纯本地闭环，让创作重回思考本身。',
+      '不用在排版软件和格式转换里来回折腾，原稿与成品全部留在本机目录。',
     bentoItems: [
       {
-        stage: 'STAGE 01 · 零损耗全域摄入',
-        title: 'X推文、微信长文、表格与音视频字幕，一键入库为纯净 Markdown',
+        stage: 'STAGE 01 · 本地素材摄入',
+        title: 'X 推文、微信长文、表格与音视频字幕，直接转成纯净 Markdown',
         desc: '支持零凭证提取 X (Twitter) 推文与互动指标、清洗微信公众号防盗链文章、解析 CSV/Excel 表格提炼 Bento 卡片指标，以及聚类带时间戳的音视频字幕，原汁原味留存事实论据至 sources/。',
         tag: 'UNIVERSAL INTAKE',
         badge: '0 凭证 · 格式全保真',
@@ -233,8 +236,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
       {
         stage: 'STAGE 03 · 确定性编译',
-        title: '写一份 .deck.md，同步直出五种原生商业交付物',
-        desc: '告别重复搬运排版：PPTX 是原生双击可编辑的微软 OOXML 文本框，公众号是 100% 纯内联样式无外部依赖，视频采用精准帧级语音字幕对齐。',
+        title: '写一份 .deck.md，同步导出五种原生格式',
+        desc: '减少重复搬运排版：PPTX 导出为原生可双击编辑的微软 OOXML 文本框，公众号导出为无外部样式依赖的纯内联 HTML，视频按逐帧时间戳对齐语音与字幕。',
         tag: 'PARAMETRIC COMPILER',
         badge: '1 原稿 · 5 原生介质',
         type: 'wide',
@@ -295,17 +298,17 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
         desc: '将 MCP 配置写入这个工作区，用 Codex、Claude Code 或 OpenCode 打开 journal 文件夹继续编辑。',
       },
     ],
-    pillarsHeading: '为什么超级个体与专业团队选择 Aimake？',
+    pillarsHeading: '为什么独立创作者与工程团队选择 Aimake？',
     pillars: [
       {
         code: '01 · WIKI MEMORY',
-        title: 'Karpathy LLM Wiki 知识复利层',
+        title: '本地 LLM Wiki 知识库',
         desc: '自动摄入网页、飞书周报与 Office 文档，严格控制 index.md <= 3,000 tokens 索引预算；支持 .canvas / .excalidraw 图谱与提案审核。',
       },
       {
         code: '02 · STYLE DNA',
-        title: '四语种去 AI 味与个人文风指纹',
-        desc: '从历史代表作提取 <= 800 tokens 句式与审美品味，内置中/英/日严格禁则（kinsoku）/韩 Pretendard 词组断行清洗器，彻底告别套路化 AI 腔。',
+        title: '四语种排版清洗与个人文风规则',
+        desc: '从历史代表作提取 <= 800 tokens 常用句式与版式偏好，内置中/英/日禁则（kinsoku）/韩 Pretendard 词组断行清洗器，减少机械套话。',
       },
       {
         code: '03 · 1-TO-5 COMPILER',
@@ -314,14 +317,14 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
       {
         code: '04 · MARKET & REMIX',
-        title: '36 套风格市场 + 一键做同款 + 原生桌面端',
-        desc: '内置 36 套四国多风格系统模板与 7 大版本化行业模板包，看到任意成品或模板一键套用到自己的 .deck.md，无缝联动 macOS 原生客户端与 16+ AI 宿主。',
+        title: '36 套预置模板 · 直接套用 · 原生桌面端',
+        desc: '内置 36 套中英日韩系统模板与 7 套版本化行业模板包，看到任意成品可直接套用到自己的 .deck.md，并配合 macOS 客户端与 16+ AI 宿主使用。',
       },
     ],
-    galleryHeading: '模板市场 · 36 套系统预置模板与 7 大行业包',
-    gallerySub: '按语种、平台与视觉风格实时筛选，支持版本化安装与「一键做同款」无损迁移排版',
-    familyHeading: 'Aimake 技术架构与工具链矩阵',
-    familySub: '面向超级个体的全套本地优先创作工坊、无头渲染引擎与 Agent 协议栈',
+    galleryHeading: '模板市场 · 36 套系统预置模板与 7 套行业包',
+    gallerySub: '按语种、平台与视觉风格实时筛选，支持版本化安装与直接套用同款版式',
+    familyHeading: 'Aimake 技术架构与工具链',
+    familySub: '本地优先的内容创作工作台、无头渲染引擎与 Agent 协议栈',
     designerLabel: '设计维护',
     specLabel: '画布规格与导出介质',
     deliverablesLabel: '支持原生导出',
@@ -337,7 +340,7 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       {
         badge: 'WEB STUDIO · aimake.cc',
         title: 'Aimake Web Studio · 在线工坊',
-        desc: '零安装、纯前端沙盒安全运行。内置 36 套设计模板、实时参数化排版舞台与四语种去 AI 腔清洗器，开箱即用，支持一键导出与做同款。',
+        desc: '零安装、纯前端沙盒运行。内置 36 套设计模板、实时参数化排版舞台与四语种排版清洗器，打开浏览器即可导出成品或套用模板。',
         cta: '打开在线工坊 →',
         href: '/playground/',
       },
@@ -362,7 +365,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
   en: {
     htmlLang: 'en',
     deckLocale: 'en',
-    siteTitle: 'Aimake Studio · Imagine freely. Make it real.',
+    siteTitle: 'Aimake Studio · Local-First Markdown to PPTX, Social Cards & Short Video',
+    seoDescription: 'MIT-licensed, local-first multimodal studio and LLM Wiki workspace. Write one Markdown deck (.deck.md) and compile natively to 3x social cards, inline newsletter HTML, editable OOXML PPTX, vector PDF, and 60fps narrated MP4 with 36 design templates and MCP.',
     navPlayground: 'Web Playground',
     navWorks: 'Selected work',
     navRadar: 'Trend Radar',
@@ -550,7 +554,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
   ja: {
     htmlLang: 'ja',
     deckLocale: 'ja',
-    siteTitle: 'Aimake Studio · 自由に想像して、作品にしよう',
+    siteTitle: 'Aimake Studio · Markdown から図解・PPTX・ショート動画を一括生成',
+    seoDescription: 'ローカルファーストのマルチモーダル制作スタジオ＆LLM Wiki ワークスペース。1つの Markdown 原稿（.deck.md）から高解像度 SNS 図解、インライン記事 HTML、編集可能な PPTX、60fps 動画を一括生成。36種のテンプレートと MCP 連携に対応。',
     navPlayground: 'Web プレイグラウンド',
     navWorks: '作品',
     navRadar: 'トレンドレーダー',
@@ -730,7 +735,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
   ko: {
     htmlLang: 'ko',
     deckLocale: 'ko',
-    siteTitle: 'Aimake Studio · 자유롭게 상상하고, 작품으로',
+    siteTitle: 'Aimake Studio · 마크다운으로 카드뉴스·PPTX·숏폼 영상 원클릭 생성',
+    seoDescription: '로컬 퍼스트 멀티모달 제작 스튜디오 & LLM 위키 워크스페이스. 하나의 마크다운 원고(.deck.md)로 3x 카드뉴스, 인라인 뉴스레터 HTML, 편집 가능한 PPTX, 60fps 내레이션 영상을 한 번에 컴파일하며 36가지 템플릿과 MCP를 지원합니다.',
     navPlayground: '웹 플레이그라운드',
     navWorks: '작품',
     navRadar: '트렌드 레이더',
@@ -912,8 +918,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
 function createSampleDeckForTemplate(tpl: TemplateManifest, lang: SiteLang): DeckDocument {
   const locale = UI_COPY[lang].deckLocale;
   const titles: Record<SiteLang, [string, string]> = {
-    zh: ['为什么纯本地 LLM Wiki 是超级个体的护城河', '一套原稿同时交付五种专业介质'],
-    en: ['Why Local-First LLM Wikis Compound Creator Leverage', 'One Parametric Deck, Five Native Deliverables'],
+    zh: ['为什么把 LLM Wiki 留在本机更利于长期复用', '一套原稿同时导出五种常用格式'],
+    en: ['Why Local-First LLM Wikis Compound Over Time', 'One Parametric Deck, Five Native Deliverables'],
     ja: ['ローカル LLM Wiki が個人の発信力を複利で伸ばす理由', '1つの原稿から図解・スライド・動画を同時出力'],
     ko: ['로컬 퍼스트 LLM 위키가 크리에이터의 무기가 되는 이유', '하나의 원고로 카드뉴스·PPTX·영상 동시 완성'],
   };
@@ -921,8 +927,8 @@ function createSampleDeckForTemplate(tpl: TemplateManifest, lang: SiteLang): Dec
   const bulletsByLang: Record<SiteLang, string[]> = {
     zh: [
       '自动摄入网页、飞书周报与 Office 文档，索引严控 <= 3,000 tokens',
-      '四语种去 AI 套话清洗器 + 个人高频句式 Style DNA 注入',
-      '一键直出 3x 高清套图、公众号纯内联 HTML、矢量 PDF、可编辑 PPTX 与 60fps MP4',
+      '四语种排版清洗器 + 个人常用句式风格配置',
+      '直接导出 3x 高清套图、公众号纯内联 HTML、矢量 PDF、可编辑 PPTX 与 60fps MP4',
     ],
     en: [
       'Ingest URLs, Office docs, and live feeds into raw/ & wiki/',
@@ -989,7 +995,7 @@ function createSampleDeckForTemplate(tpl: TemplateManifest, lang: SiteLang): Dec
         eyebrow: 'STYLE DNA & TYPOGRAPHY',
         title:
           lang === 'zh'
-            ? '在 AI 泛滥的时代，真实排版与品味是最坚固的护城河'
+            ? '在内容过载的当下，清晰的排版与真实判断更稀缺'
             : lang === 'ja'
             ? 'AIの定型句があふれる時代に、真のタイポグラフィと美意識こそが最強の差別化'
             : lang === 'ko'
@@ -1032,7 +1038,10 @@ function verificationMetaTags(): string {
     `<link rel="apple-touch-icon" href="/brand/icons/apple-touch-icon.png" />`,
     `<link rel="manifest" href="/brand/icons/site.webmanifest" />`,
     `<meta property="og:image" content="https://aimake.cc/brand/social/og-cover-1200x630.png" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:image" content="https://aimake.cc/brand/social/og-cover-1200x630.png" />`,
+    `<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>`,
+    `<script defer src="/_vercel/insights/script.js"></script>`,
   ].join('\n  ');
 }
 
@@ -1810,6 +1819,28 @@ function sharedSiteCss(): string {
     .section-head h2 { font-size: clamp(24px, 3.2vw, 36px); margin: 0 0 10px; letter-spacing: var(--tracking-tight); font-weight: 700; line-height: 1.25; }
     .section-head p { margin: 0; color: var(--muted); font-size: 15px; max-width: 780px; line-height: 1.65; }
 
+    /* Promo Video Showcase */
+    .promo-video-shell {
+      position: relative;
+      max-width: 980px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #F6F1E7;
+      border: var(--hairline-dark-strong);
+      box-shadow: var(--shadow-stage);
+    }
+    .promo-video-shell video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #F6F1E7;
+      object-fit: cover;
+    }
+    [data-theme="light"] .promo-video-shell {
+      border-color: rgba(20, 20, 19, 0.14);
+      box-shadow: 0 20px 48px rgba(20, 20, 19, 0.14);
+    }
+
     /* Symmetrical 2x2 Architectural Flywheel Bento Grid */
     .bento-grid {
       display: grid;
@@ -1918,7 +1949,7 @@ function sharedSiteCss(): string {
     .micro-meter-fill {
       height: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #10b981, #6366f1);
+      background: linear-gradient(90deg, #10b981, #0d9488);
     }
     .bento-details {
       padding-top: 12px;
@@ -2846,6 +2877,32 @@ function renderLandingHtml(
     zh: '下载科技图刊示例工作区（ZIP）', en: 'Download the science journal workspace (ZIP)',
     ja: '科学誌のサンプルワークスペース（ZIP）', ko: '과학 저널 예제 작업공간 다운로드 (ZIP)',
   }[lang];
+  const promoVideoLabels = {
+    zh: {
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42 秒看懂 Aimake Studio',
+      sub: '从一份 Markdown 原稿出发，在本地工作台直接导出社交图卡、公众号排版、可编辑 PPTX 与短视频。',
+      aria: 'Aimake Studio 产品宣传视频',
+    },
+    en: {
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: 'Aimake Studio in 42 seconds',
+      sub: 'Write one local Markdown deck and compile native social cards, inline newsletter HTML, editable PPTX, and short video.',
+      aria: 'Aimake Studio product film',
+    },
+    ja: {
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42秒でわかる Aimake Studio',
+      sub: '1つのローカル Markdown 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
+      aria: 'Aimake Studio プロダクト紹介動画',
+    },
+    ko: {
+      eyebrow: 'PRODUCT FILM · 42S',
+      heading: '42초로 보는 Aimake Studio',
+      sub: '로컬 마크다운 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 완성합니다.',
+      aria: 'Aimake Studio 제품 소개 영상',
+    },
+  }[lang];
   const worksLabels = {
     zh: { heading: '精选作品', cards: '社交图文', presentation: '演示文稿' },
     en: { heading: 'Featured work', cards: 'Social cards', presentation: 'Presentation' },
@@ -2866,17 +2923,77 @@ function renderLandingHtml(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${esc(copy.siteTitle)}</title>
-  <meta name="description" content="${esc(copy.heroSub.join(' '))}" />
+  <meta name="description" content="${esc(copy.seoDescription)}" />
   ${verificationMetaTags()}
   ${themeHeadScript()}
   <link rel="canonical" href="${canonicalUrl}" />
   <link rel="alternate" hreflang="x-default" href="https://aimake.cc/" />
   ${langs.map((l) => `<link rel="alternate" hreflang="${UI_COPY[l].htmlLang}" href="https://aimake.cc/${l}/" />`).join('\n  ')}
   <meta property="og:title" content="${esc(copy.siteTitle)}" />
-  <meta property="og:description" content="${esc(copy.heroSub.join(' '))}" />
+  <meta property="og:description" content="${esc(copy.seoDescription)}" />
   <meta property="og:url" content="${canonicalUrl}" />
   <meta property="og:site_name" content="Aimake" />
   <meta property="og:type" content="website" />
+  <meta name="twitter:title" content="${esc(copy.siteTitle)}" />
+  <meta name="twitter:description" content="${esc(copy.seoDescription)}" />
+  <script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': 'https://aimake.cc/' + '#organization',
+        name: 'Aimake',
+        url: 'https://aimake.cc/',
+        logo: 'https://aimake.cc/' + 'brand/icons/icon-192.png',
+        founder: { '@id': 'https://chico.aimake.cc/#person' },
+        sameAs: ['https://github.com/chicogong/aimake-studio'],
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Aimake Studio',
+        url: 'https://aimake.cc/',
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'macOS, Web',
+        softwareVersion: '2.1.2',
+        license: 'https://opensource.org/licenses/MIT',
+        isBasedOn: { '@id': 'https://aimake.cc/#source' },
+        description: copy.seoDescription,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: { '@id': 'https://chico.aimake.cc/#person' },
+        publisher: { '@id': 'https://aimake.cc/' + '#organization' },
+      },
+      {
+        '@type': 'SoftwareSourceCode',
+        '@id': 'https://aimake.cc/#source',
+        name: 'Aimake Studio',
+        codeRepository: 'https://github.com/chicogong/aimake-studio',
+        license: 'https://opensource.org/licenses/MIT',
+        programmingLanguage: 'TypeScript',
+        author: { '@id': 'https://chico.aimake.cc/#person' },
+      },
+      {
+        '@type': 'Person',
+        '@id': 'https://chico.aimake.cc/#person',
+        name: 'Chico Gong',
+        alternateName: 'chicogong',
+        url: 'https://chico.aimake.cc/',
+        sameAs: [
+          'https://github.com/chicogong',
+          'https://blog.aimake.cc/',
+          'https://products.aimake.cc/',
+          'https://books.aimake.cc/',
+        ],
+      },
+      {
+        '@type': 'WebSite',
+        name: 'Aimake Studio',
+        url: canonicalUrl,
+        inLanguage: copy.htmlLang,
+        description: copy.seoDescription,
+        publisher: { '@id': 'https://aimake.cc/' + '#organization' },
+      },
+    ],
+  }).replace(/</g, '\\u003c')}</script>
   <style>${sharedSiteCss()}</style>
 </head>
 <body class="is-loading">
@@ -2912,6 +3029,30 @@ function renderLandingHtml(
       </figure>` : ''}
     </div>
   </header>
+
+  <!-- PRODUCT PROMO VIDEO -->
+  <section id="promo-video" class="section-block">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">${esc(promoVideoLabels.eyebrow)}</div>
+        <h2>${esc(promoVideoLabels.heading)}</h2>
+        <p>${esc(promoVideoLabels.sub)}</p>
+      </div>
+      <div class="promo-video-shell">
+        <video
+          controls
+          playsinline
+          preload="metadata"
+          crossorigin="anonymous"
+          poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
+          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/promo.mp4"
+          aria-label="${esc(promoVideoLabels.aria)}"
+        >
+          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/subtitles.vtt" srclang="zh" label="中文字幕" />
+        </video>
+      </div>
+    </div>
+  </section>
 
   ${featuredWorks.length ? `
   <section id="works" class="section-block">
@@ -3320,6 +3461,13 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
   ${themeHeadScript()}
   <link rel="canonical" href="https://aimake.cc/${lang}/templates/${tpl.id}/" />
   ${langs.map((l) => `<link rel="alternate" hreflang="${UI_COPY[l].htmlLang}" href="https://aimake.cc/${l}/templates/${tpl.id}/" />`).join('\n  ')}
+  <meta property="og:title" content="${esc(tpl.name[lang])} — Aimake #${esc(tpl.id)}" />
+  <meta property="og:description" content="${esc(tpl.description[lang])}" />
+  <meta property="og:url" content="https://aimake.cc/${lang}/templates/${tpl.id}/" />
+  <meta property="og:site_name" content="Aimake" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:title" content="${esc(tpl.name[lang])} — Aimake #${esc(tpl.id)}" />
+  <meta name="twitter:description" content="${esc(tpl.description[lang])}" />
   <style>${sharedSiteCss()}
     .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; padding: 36px 0 72px; }
     .detail-layout > * { min-width: 0; max-width: 100%; }
@@ -3455,6 +3603,40 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
   await fs.writeFile(
     path.join(outDir, 'robots.txt'),
     'User-agent: *\nAllow: /\nSitemap: https://aimake.cc/sitemap.xml\n',
+    'utf8'
+  );
+  const llmsTxt = [
+    '# Aimake Studio (aimake.cc)',
+    '',
+    '> MIT-licensed, local-first multimodal creative studio & LLM Wiki workspace by Chico Gong.',
+    '> Author one plain-Markdown storyboard (.deck.md) and compile natively to 3x social cards (PNG), 100% inline WeChat HTML, vector PDF, editable OOXML PPTX, and 60fps narrated MP4.',
+    '',
+    '## Core Entrypoints',
+    '- Homepage (ZH): https://aimake.cc/zh/',
+    '- Homepage (EN): https://aimake.cc/en/',
+    '- Homepage (JA): https://aimake.cc/ja/',
+    '- Homepage (KO): https://aimake.cc/ko/',
+    '- Web Playground (Zero-install): https://aimake.cc/playground/',
+    '- Sitemap: https://aimake.cc/sitemap.xml',
+    '- Radar JSON API: https://aimake.cc/api/radar.json',
+    '',
+    '## Open Source & Desktop',
+    `- Built-in Marketplace: ${templates.length} parametric design templates & ${packs.length} versioned industry packs`,
+    '- GitHub Repository (MIT): https://github.com/chicogong/aimake-studio',
+    '- macOS Preview Releases: https://github.com/chicogong/aimake-studio/releases/latest',
+    '- Agent Protocols: CLI (--json), MCP (stdio), and experimental ACP',
+    '',
+    '## Author & Ecosystem',
+    '- Author: Chico Gong (https://chico.aimake.cc/)',
+    '- Engineering Blog: https://blog.aimake.cc/',
+    '- Products Hub: https://products.aimake.cc/',
+    '- Open-Source Book (Illustrated Agent Systems): https://books.aimake.cc/',
+    '',
+  ].join('\n');
+  await fs.writeFile(path.join(outDir, 'llms.txt'), llmsTxt, 'utf8');
+  await fs.writeFile(
+    path.join(outDir, '8d470adea45f876b543ff67d291aa27f.txt'),
+    '8d470adea45f876b543ff67d291aa27f',
     'utf8'
   );
   await fs.writeFile(

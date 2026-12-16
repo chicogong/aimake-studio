@@ -1,6 +1,7 @@
 import { MARKET_RESOURCES_SCRIPT } from './market-resources.js';
 import { WORKSPACE_IMAGES_SCRIPT } from './workspace-images.js';
 import { KNOWLEDGE_READER_SCRIPT } from './knowledge.js';
+import { WORKBENCH_SCRIPT } from './workbench.js';
 import { lucideIcon } from './icons.js';
 
 export const CALM_STUDIO_SCRIPT = `
@@ -71,6 +72,9 @@ export const CALM_STUDIO_SCRIPT = `
     zoomMode: 'fit',
     chatConfig: null,
     chatHistory: [],
+    chatAbortController: null,
+    chatCanceledByUser: false,
+    chatDraftTarget: '',
     sse: null,
     pickFolderTarget: 'new-ws-dir',
   };
@@ -125,6 +129,26 @@ export const CALM_STUDIO_SCRIPT = `
 
   function draftStorageKey(workspace, deck) {
     return 'aimake-markdown-draft:' + JSON.stringify([workspace, deck]);
+  }
+
+  function chatDraftStorageKey(workspace, deck) {
+    return 'aimake-chat-draft:' + JSON.stringify([workspace || '', deck || '']);
+  }
+
+  function saveChatDraft(workspace, deck, text) {
+    try {
+      const key = chatDraftStorageKey(workspace, deck);
+      if (!text) localStorage.removeItem(key);
+      else localStorage.setItem(key, text);
+    } catch (_) {}
+  }
+
+  function restoreChatDraft(workspace, deck) {
+    try {
+      return localStorage.getItem(chatDraftStorageKey(workspace, deck)) || '';
+    } catch (_) {
+      return '';
+    }
   }
 
   function mirrorMarkdownDraft(record) {
@@ -371,6 +395,7 @@ export const CALM_STUDIO_SCRIPT = `
         $('intake-source-url').value = '';
         $('intake-content').value = '';
         $('settings-feed-form').reset();
+        if (typeof resetWorkbenchForWorkspace === 'function') resetWorkbenchForWorkspace();
       }
       await refreshWorkspaceAndEcosystem();
       if (resume?.view === 'drawer-radar') openRadar();
@@ -604,7 +629,7 @@ export const CALM_STUDIO_SCRIPT = `
 
     const badge = $('chat-active-slide-badge');
     if (badge) {
-      badge.textContent = '当前页 ' + String(slideIndex + 1).padStart(2, '0') + '/' + String(Math.max(1, slides.length)).padStart(2, '0');
+      badge.textContent = String(slideIndex + 1).padStart(2, '0') + '/' + String(Math.max(1, slides.length)).padStart(2, '0');
     }
 
     const aspectLabel = $('active-aspect-label');
@@ -830,7 +855,6 @@ export const CALM_STUDIO_SCRIPT = `
     const badge = $('chat-active-slide-badge');
     if (badge) {
       badge.textContent =
-        '当前页 ' +
         String(idx + 1).padStart(2, '0') +
         '/' +
         String(Math.max(1, slides.length)).padStart(2, '0');
@@ -1179,6 +1203,12 @@ export const CALM_STUDIO_SCRIPT = `
     if (state.workspaceDir !== data.workspaceDir || state.activeDeckRel !== data.activeDeckRel) $('creative-memory-note').value = '';
     state.workspaceDir = data.workspaceDir || '';
     state.activeDeckRel = data.activeDeckRel || '';
+    const nextChatDraftTarget = chatDraftStorageKey(state.workspaceDir, state.activeDeckRel);
+    if (state.chatDraftTarget !== nextChatDraftTarget) {
+      state.chatDraftTarget = nextChatDraftTarget;
+      const chatInputEl = $('chat-input');
+      if (chatInputEl) chatInputEl.value = restoreChatDraft(state.workspaceDir, state.activeDeckRel);
+    }
     const sameEditorTarget = state.editorWorkspaceDir === state.workspaceDir && state.editorDeckRel === state.activeDeckRel;
     if (!sameEditorTarget || markdownEditor.value === state.editorInitialContent) {
       if (!sameEditorTarget && state.editorDraft) flushMarkdownDraft(state.editorDraft);
@@ -1369,6 +1399,8 @@ export const CALM_STUDIO_SCRIPT = `
   // Command Palette (⌘K)
   function getCommands() {
     return [
+      { label: '打开内嵌终端 (ttyd / OpenCode / Codex)', kbd: '⌘\`', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('terminal', true); } },
+      { label: '打开 ACP 协议工作台 (Aimake / OpenCode ACP)', kbd: 'ACP', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('acp', true); } },
       { label: '打开灵感雷达', kbd: 'RADAR', run: openRadar },
       { label: '浏览 36 套视觉风格画廊 · 一键做同款', kbd: 'G', run: () => { switchGalleryTab('templates'); openDrawer('drawer-gallery', 'stage'); } },
       { label: '打开科技样稿', kbd: '', run: openSampleGallery },
@@ -1596,6 +1628,31 @@ export const CALM_STUDIO_SCRIPT = `
   async function checkCapCutStatus() {
     const badge = $('capcut-install-badge');
     const doctorBadge = $('export-doctor-badge');
+    const repairBar = $('export-doctor-repair-bar');
+    const repairHint = $('export-doctor-repair-hint');
+    const repairBtn = $('btn-export-repair');
+    if (repairBtn && !repairBtn.dataset.bound) {
+      repairBtn.dataset.bound = '1';
+      repairBtn.addEventListener('click', async () => {
+        const origText = repairBtn.textContent;
+        repairBtn.disabled = true;
+        repairBtn.textContent = '正在修复导出环境…';
+        showToast('正在自动修复缺失的导出组件，首次下载可能需要 1–2 分钟…');
+        try {
+          const repairRes = await apiJson('/api/export/repair', {
+            method: 'POST',
+            body: JSON.stringify({ target: 'all' }),
+          });
+          showToast((repairRes && repairRes.repair && repairRes.repair.summary) || (repairRes.ok ? '导出环境已修复' : '部分组件修复失败'));
+        } catch (err) {
+          showToast('自动修复失败：' + err.message);
+        } finally {
+          repairBtn.disabled = false;
+          repairBtn.textContent = origText;
+          await checkCapCutStatus();
+        }
+      });
+    }
     try {
       const res = await apiJson('/api/export/doctor');
       if (res && res.ok) {
@@ -1606,12 +1663,28 @@ export const CALM_STUDIO_SCRIPT = `
             badge.textContent = '支持导出工程目录';
           }
         }
+        const allReady = res.browser.ready && res.ffmpeg.ready;
         if (doctorBadge) {
-          const allReady = res.browser.ready && res.ffmpeg.ready;
           if (allReady) {
             doctorBadge.textContent = '导出环境就绪';
           } else {
             doctorBadge.textContent = res.browser.ready ? '图片和文档可导出' : '部分格式需配置组件';
+          }
+        }
+        if (repairBar) {
+          if (allReady) {
+            repairBar.style.display = 'none';
+          } else {
+            const missing = [];
+            if (!res.browser.ready) missing.push('浏览器渲染组件');
+            if (!res.ffmpeg.ready) missing.push('FFmpeg 视频组件');
+            if (repairHint) {
+              repairHint.textContent = '缺少：' + missing.join('、') + '。点击一键修复自动配置本地依赖。';
+            }
+            if (repairBtn) {
+              repairBtn.style.display = res.canAutoRepair ? '' : 'none';
+            }
+            repairBar.style.display = 'flex';
           }
         }
         return;
@@ -2329,6 +2402,10 @@ export const CALM_STUDIO_SCRIPT = `
   const btnClearChat = $('btn-chat-clear');
   if (btnClearChat) {
     btnClearChat.addEventListener('click', () => {
+      if (typeof wbState !== 'undefined' && wbState.activeTab === 'acp' && typeof clearWorkbenchAcpLog === 'function') {
+        clearWorkbenchAcpLog();
+        return;
+      }
       state.chatHistory = [];
       const list = $('chat-messages-list');
       if (list) {
@@ -2341,11 +2418,42 @@ export const CALM_STUDIO_SCRIPT = `
   // Quick Action Chips in Chat
   const quickPills = $('chat-quick-pills');
   if (quickPills) {
-    quickPills.addEventListener('click', (e) => {
+    quickPills.addEventListener('click', async (e) => {
       const chip = e.target.closest('[data-chat-intent]');
       if (!chip) return;
       const intent = chip.getAttribute('data-chat-intent');
       const label = chip.textContent.trim();
+      if (intent === 'bento_style') {
+        if (!state.activeDeckRel || state.isSendingChat) return;
+        const list = $('chat-messages-list');
+        toggleChatPanel(true);
+        if (list) {
+          const userDiv = document.createElement('div');
+          userDiv.className = 'chat-msg user';
+          userDiv.textContent = label;
+          list.appendChild(userDiv);
+        }
+        try {
+          await apiJson('/api/meta', {
+            method: 'POST',
+            body: JSON.stringify({ template: 'apple-bento-launch', aspect: '16:9' }),
+          });
+          await refreshState(true);
+          if (list) {
+            const aiDiv = document.createElement('div');
+            aiDiv.className = 'chat-msg ai';
+            aiDiv.innerHTML =
+              '<div class="chat-engine-tag">本地视觉引擎</div>' +
+              '<div>已切换为 <strong>苹果发布会 · Bento 网格</strong> 风格（16:9 宽屏），舞台已实时更新。</div>';
+            list.appendChild(aiDiv);
+            list.scrollTop = list.scrollHeight;
+          }
+          showToast('已切换至 Bento 风格（16:9）');
+        } catch (err) {
+          showToast('切换 Bento 风格失败：' + err.message);
+        }
+        return;
+      }
       sendChatMessage(label, intent);
     });
   }
@@ -2354,10 +2462,14 @@ export const CALM_STUDIO_SCRIPT = `
   const btnSendChat = $('btn-chat-send');
   const chatInput = $('chat-input');
   if (btnSendChat && chatInput) {
+    chatInput.addEventListener('input', () => {
+      saveChatDraft(state.workspaceDir, state.activeDeckRel, chatInput.value);
+    });
     btnSendChat.addEventListener('click', () => {
       const text = chatInput.value.trim();
       if (!text) return;
       chatInput.value = '';
+      saveChatDraft(state.workspaceDir, state.activeDeckRel, '');
       sendChatMessage(text);
     });
     chatInput.addEventListener('keydown', (e) => {
@@ -2366,6 +2478,7 @@ export const CALM_STUDIO_SCRIPT = `
         const text = chatInput.value.trim();
         if (!text) return;
         chatInput.value = '';
+        saveChatDraft(state.workspaceDir, state.activeDeckRel, '');
         sendChatMessage(text);
       }
     });
@@ -2380,6 +2493,15 @@ export const CALM_STUDIO_SCRIPT = `
 
     toggleChatPanel(true);
     const taskStartTime = Date.now();
+    const CHAT_TIMEOUT_MS = 45000;
+    const controller = new AbortController();
+    state.chatAbortController = controller;
+    state.chatCanceledByUser = false;
+    let timedOut = false;
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, CHAT_TIMEOUT_MS);
 
     const userDiv = document.createElement('div');
     userDiv.className = 'chat-msg user';
@@ -2392,6 +2514,7 @@ export const CALM_STUDIO_SCRIPT = `
       '<div class="chat-progressive-phases">' +
       '<span class="live-dot pulse"></span>' +
       '<span class="phase-text">🔍 正在解析当前页上下文与作品大纲…</span>' +
+      '<button type="button" class="btn-chat-cancel status-pill-tiny" style="margin-left:auto;cursor:pointer;padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);font-size:11px;">取消生成</button>' +
       '</div>';
     list.appendChild(aiDiv);
     list.scrollTop = list.scrollHeight;
@@ -2411,6 +2534,7 @@ export const CALM_STUDIO_SCRIPT = `
     try {
       const res = await apiJson('/api/chat', {
         method: 'POST',
+        signal: controller.signal,
         body: JSON.stringify({
           message,
           intent: explicitIntent,
@@ -2422,6 +2546,7 @@ export const CALM_STUDIO_SCRIPT = `
           history: state.chatHistory.slice(-6),
         }),
       });
+      clearTimeout(timeoutTimer);
       clearTimeout(phaseTimer);
       clearTimeout(phaseTimer2);
 
@@ -2553,13 +2678,19 @@ export const CALM_STUDIO_SCRIPT = `
 
       if (res.proposalId) showToast('改稿提案已生成');
     } catch (err) {
+      clearTimeout(timeoutTimer);
       clearTimeout(phaseTimer);
       clearTimeout(phaseTimer2);
       const elapsedSec = ((Date.now() - taskStartTime) / 1000).toFixed(1);
+      const reasonText = timedOut
+        ? '⏱️ 生成超时（超过 45 秒），可重试或切换更快的模型/引擎'
+        : state.chatCanceledByUser
+          ? '⏹️ 已取消本次生成'
+          : '❌ 执行失败：' + esc(err.message);
       aiDiv.innerHTML =
         '<div class="chat-fail-card" style="padding:10px 12px;background:rgba(220,38,38,0.06);border:1px solid rgba(220,38,38,0.2);border-radius:8px;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-        '<strong style="color:var(--hot);font-size:12px;">❌ 执行失败：' + esc(err.message) + '</strong>' +
+        '<strong style="color:var(--hot);font-size:12px;">' + reasonText + '</strong>' +
         '<span style="font-size:11px;color:var(--ink-muted);font-family:Menlo,monospace;">耗时 ' + elapsedSec + 's</span>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' +
@@ -2570,6 +2701,9 @@ export const CALM_STUDIO_SCRIPT = `
         '</div>';
       list.scrollTop = list.scrollHeight;
     } finally {
+      clearTimeout(timeoutTimer);
+      state.chatAbortController = null;
+      state.chatCanceledByUser = false;
       state.isSendingChat = false;
       if (btnSendChat) btnSendChat.disabled = false;
       if (chatInput) {
@@ -2581,6 +2715,13 @@ export const CALM_STUDIO_SCRIPT = `
 
   // Rollback, Apply, Diff Toggle, Setup Trigger & Suggested Actions Listeners
   document.addEventListener('click', async (e) => {
+    const cancelBtn = e.target.closest('.btn-chat-cancel');
+    if (cancelBtn) {
+      state.chatCanceledByUser = true;
+      if (state.chatAbortController) state.chatAbortController.abort();
+      return;
+    }
+
     const retryBtn = e.target.closest('.btn-chat-retry');
     if (retryBtn) {
       const msg = retryBtn.getAttribute('data-retry-msg');
@@ -2738,6 +2879,11 @@ export const CALM_STUDIO_SCRIPT = `
     if (mod && e.key.toLowerCase() === 'j') {
       e.preventDefault();
       toggleChatPanel();
+      return;
+    }
+    if (mod && e.code === 'Backquote') {
+      e.preventDefault();
+      if (typeof openWorkbenchTab === 'function') openWorkbenchTab('terminal', true);
       return;
     }
     if (mod && e.key.toLowerCase() === 'e') {
@@ -3432,15 +3578,19 @@ export const CALM_STUDIO_SCRIPT = `
     const cardOrBtn = e.target.closest('[data-template-id]') || e.target.closest('[data-remix-template]') || e.target.closest('[data-card-template-id]');
     if (cardOrBtn) {
       const tplId = cardOrBtn.getAttribute('data-template-id') || cardOrBtn.getAttribute('data-remix-template') || cardOrBtn.getAttribute('data-card-template-id');
+      const templatesAll = state.market.templates || state.templates || [];
+      const tplMeta = templatesAll.find((t) => t.id === tplId);
+      const nativeAspect = tplMeta && tplMeta.aspect ? tplMeta.aspect : undefined;
       try {
         await apiJson('/api/meta', {
           method: 'POST',
-          body: JSON.stringify({ template: tplId }),
+          body: JSON.stringify(nativeAspect ? { template: tplId, aspect: nativeAspect } : { template: tplId }),
         });
         await refreshState(true);
         if ($('drawer-gallery').classList.contains('open')) {
           closeAllDrawers();
-          showToast('已切换至「' + tplId + '」视觉风格');
+          const tplLabel = tplMeta ? locText(tplMeta.name, 'zh') : tplId;
+          showToast('已切换至「' + tplLabel + '」' + (nativeAspect ? '（' + nativeAspect + '）' : ''));
         }
       } catch (err) {
         showToast('切换风格失败：' + err.message);
@@ -3620,11 +3770,13 @@ export const CALM_STUDIO_SCRIPT = `
               category: 'ai-tech',
               source: '本地采集素材',
             },
-            template: state.templateId || 'apple-bento-launch',
+            template: (state.deck && state.deck.frontmatter && state.deck.frontmatter.template) || 'apple-bento-launch',
           }),
         });
-        if (res && res.deckPath) {
+        if (res && (res.rel || res.deckPath)) {
           showToast('已根据素材生成幻灯片草稿：' + (res.title || title));
+          state.activeSlideIndex = 0;
+          await refreshState(true);
           await refreshWorkspaceAndEcosystem();
           closeAllDrawers();
         }
@@ -3883,6 +4035,8 @@ export const CALM_STUDIO_SCRIPT = `
       setSidebarCollapsed(true);
     }
   }, true);
+
+  ${WORKBENCH_SCRIPT}
 
   // Boot
   syncPreferences(true);
