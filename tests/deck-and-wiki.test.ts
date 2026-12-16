@@ -428,7 +428,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
   it('builds 4-language static Programmatic SEO showcase site cleanly', async () => {
     const tmpSite = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-site-'));
     try {
-      const stats = await buildStaticSite(tmpSite, { asOf: new Date('2026-11-30T12:00:00Z') });
+      const stats = await buildStaticSite(tmpSite, { asOf: new Date('2026-12-16T12:00:00Z') });
       expect(stats.pagesWritten).toBeGreaterThanOrEqual(293);
       expect(stats.sitemapUrlCount).toBeGreaterThanOrEqual(148);
       const rootHtml = await fs.readFile(path.join(tmpSite, 'index.html'), 'utf8');
@@ -443,17 +443,17 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).not.toContain('爱创星球');
       expect(rootHtml).toContain('尽管想象，');
       expect(rootHtml).toContain('自由创作');
-      expect(rootHtml).toContain('从构思到交付，在一个工坊完成。');
+      expect(rootHtml).toContain('写完纯文本原稿，不用再手动调排版。');
       expect(rootHtml).toContain('用这个样例试做');
-      expect(rootHtml).toContain('sample=bonsai_27b&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
+      expect(rootHtml).toContain('sample=pantone_2027_aqua&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
       expect(rootHtml).toContain('https://github.com/chicogong/aimake-studio/releases/latest');
       expect(rootHtml).not.toContain('hero-stage-frame');
       expect(rootHtml).not.toContain('台灯位置自查');
-      expect(rootHtml).toContain('近 30 天的科技讨论');
+      expect(rootHtml).toContain('近 30 天的精选选题');
       expect(rootHtml).not.toContain('每周一 08:00 自动更新');
       const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
       expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual([
-        '2026-11-29', '2026-11-24', '2026-11-18', '2026-11-17',
+        '2026-12-14', '2026-12-10', '2026-12-01', '2026-11-29',
       ]);
       expect(radar.items.every((item: { url: string; discussionUrl: string }) =>
         item.url.startsWith('https://') && item.discussionUrl.startsWith('https://')
@@ -475,22 +475,21 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
         expect(notes).toContain('href="fact-check.md" download');
         const original = await fs.readFile(path.join(tmpSite, notesRoute, 'fact-check.md'), 'utf8');
         expect(original.startsWith('# ')).toBe(true);
-        if (item.id === 'bonsai_27b') {
-          expect(notes).toContain('id="L5-L8"');
-          expect(notes).toContain('id="L10-L13"');
-          expect(publication).toContain(notesRoute + '#L5-L8');
+        if (item.id === 'pantone_2027_aqua') {
+          expect(notes).toContain('id="L5-L9"');
+          expect(notes).toContain('id="L11-L15"');
+          expect(publication).toContain(notesRoute + '#L5-L9');
         }
       }
       for (const asset of [
-        'brand/showcase/cygnus-xl.webp',
-        'samples/news-cygnus-xl/launch.jpg',
-        'samples/news-cygnus-xl/ohalo.jpg',
-        'brand/showcase/bonsai-27b.webp',
-        'brand/showcase/bonsai-benchmarks.webp',
-        'brand/showcase/genie-4-weather.webp',
-        'brand/showcase/gpt-62-context.webp',
-        'samples/news-bonsai-27b/compression.jpg',
-        'samples/news-genie-4/weather-shift.jpg',
+        'brand/showcase/titlis-tower.webp',
+        'samples/news-titlis-tower/titlis-tower.jpg',
+        'brand/showcase/la-marzocco.webp',
+        'samples/news-la-marzocco/la-marzocco.jpg',
+        'brand/showcase/pantone-2027.webp',
+        'brand/showcase/pantone-palette.webp',
+        'samples/news-pantone-2027/aqua-splash.jpg',
+        'brand/showcase/ai-economy-2026.webp',
       ]) {
         expect((await fs.stat(path.join(tmpSite, asset))).size).toBeGreaterThan(0);
       }

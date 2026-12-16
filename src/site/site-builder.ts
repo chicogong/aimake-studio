@@ -68,7 +68,7 @@ const categoryNames: Record<MarketplaceTemplateEntry['category'], Record<SiteLan
 };
 
 const MACOS_RELEASE_URL = 'https://github.com/chicogong/aimake-studio/releases/latest';
-const MEDIA_CDN_BASE = 'https://aimake-media.pages.dev';
+const MEDIA_CDN_BASE = 'https://media.aimake.cc';
 
 const GSC_VERIFICATION = {
   google: 'uJ83um8k9_iom9DdkHRY_hTQwZE2QDjupfhvXQTyHGE',
@@ -187,8 +187,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '尽管想象，',
     heroTitleAccent: '自由创作',
     heroSub: [
-      '从构思到交付，在一个工坊完成。',
-      'AI 协助起稿、自动排版，做成图文、演示或短视频。',
+      '写完纯文本原稿，不用再手动调排版。',
+      '本机直接编译小红书图卡、公众号排版、可编辑 PPTX 与短视频。',
     ],
     primaryCta: '开始创作',
     downloadCta: '下载 macOS 预览版 (v2.1.2 · Apple Silicon)',
@@ -199,71 +199,71 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '没有找到匹配的模板。试试其他关键词或分类。',
     cliCopyNotice: '已复制终端命令至剪贴板',
     heroSample: {
-      title: '27B 只占 5.9 GB？',
+      title: '2027 年度色：水漾青',
       details: '4 张 3:4 社交卡片',
       action: '用这个样例试做',
-      coverAlt: '科技图文封面，钴蓝色叠层玻璃表现模型压缩，标题为「27B 只占 5.9 GB？」',
-      checklistAlt: '评测卡，以发布方 SWE-bench Verified 结果比较三种模型',
+      coverAlt: '设计趋势图文封面，阳光下的水漾青海玻璃砖与釉面砖静物，标题为「2027 年度色：水漾青」',
+      checklistAlt: '色值参数卡，展示 PANTONE 14-4812 Aqua Splash 的 HEX、RGB 与 CMYK 参数',
     },
-    flywheelHeading: '四步工作流 · 从本地素材到多端成品',
+    flywheelHeading: '从素材到发布，四步都在本地完成',
     flywheelSub:
-      '不用在排版软件和格式转换里来回折腾，原稿与成品全部留在本机目录。',
+      '原稿、图片和知识库留在你自己的目录里，不锁云端，也不必在不同排版工具间反复搬运。',
     bentoItems: [
       {
-        stage: 'STAGE 01 · 本地素材摄入',
-        title: 'X 推文、微信长文、表格与音视频字幕，直接转成纯净 Markdown',
-        desc: '支持零凭证提取 X (Twitter) 推文与互动指标、清洗微信公众号防盗链文章、解析 CSV/Excel 表格提炼 Bento 卡片指标，以及聚类带时间戳的音视频字幕，原汁原味留存事实论据至 sources/。',
+        stage: '01 · 收素材',
+        title: '网页、推文、表格与字幕，一键洗成干净原稿',
+        desc: '把 X 推文、公众号长文、CSV 数据和音视频字幕整理进本地 sources/，自动保留原文出处与清晰结构。',
         tag: 'UNIVERSAL INTAKE',
-        badge: '0 凭证 · 格式全保真',
+        badge: '本地沉淀',
         type: 'wide',
         illustration: '/brand/illustrations/feature-visual-layout.svg',
         details: [
-          'X (Twitter) 零凭证指标提取',
-          '微信 / 知乎 / 网页深度清洗',
-          'CSV 表格提取 Bento 卡片指标',
-          '音视频字幕 (VTT/SRT) 智能聚类',
+          'X 推文与互动数据提取',
+          '公众号 / 知乎 / 网页正文清洗',
+          'CSV 表格转结构化指标',
+          'VTT / SRT 字幕按主题聚类',
         ],
       },
       {
-        stage: 'STAGE 02 · 知识复利',
-        title: '把资料、简报和创作风格留在工作区',
-        desc: '把出处存入 Markdown 知识库。外部 AI 可通过 CLI 或 MCP 按任务读取相关页面，再带着原文链接继续创作。',
+        stage: '02 · 留知识',
+        title: '把常用资料和个人风格沉淀在工作区',
+        desc: '在本地 Markdown 知识库里维护参考资料与写作偏好，接入 Claude Code / Codex 等助手时按需读取，不跑偏。',
         tag: 'WIKI COMPLIANCE',
-        badge: '知识按需读取',
+        badge: '按需读取',
         type: 'tall',
         illustration: '/brand/illustrations/feature-ai-copilot.svg',
-        details: ['index.md <= 3,000 Tokens 预算', '概念卡与实体关系图谱', '严格标注事实来源坐标 cite'],
+        details: ['轻量索引按需加载', '概念卡与原文来源引用', '个人文风与版式偏好复用'],
       },
       {
-        stage: 'STAGE 03 · 确定性编译',
-        title: '写一份 .deck.md，同步导出五种原生格式',
-        desc: '减少重复搬运排版：PPTX 导出为原生可双击编辑的微软 OOXML 文本框，公众号导出为无外部样式依赖的纯内联 HTML，视频按逐帧时间戳对齐语音与字幕。',
+        stage: '03 · 一稿编多端',
+        title: '一份 .deck.md，同步输出五种原生成品',
+        desc: '告别截图凑数：PPTX 可在 PowerPoint / Keynote 里直接双击编辑文字，公众号输出纯内联 HTML，视频自动对齐语音与字幕。',
         tag: 'PARAMETRIC COMPILER',
-        badge: '1 原稿 · 5 原生介质',
+        badge: '1 原稿 · 5 介质',
         type: 'wide',
         illustration: '/brand/illustrations/feature-one-source-many-formats.svg',
         details: [
           '3x 高清小红书社交套图',
-          '公众号 100% 内联富文本',
-          '微软 Office 双击可编辑 PPTX',
-          '60fps H.264 逐帧语音视频',
+          '公众号纯内联富文本',
+          '原生可编辑 OOXML PPTX',
+          '60fps 旁白与字幕短视频',
         ],
       },
       {
-        stage: 'STAGE 04 · 发布准备',
-        title: '为各个平台准备可发布的稿件',
-        desc: '一次生成公众号 HTML、小红书文案以及知乎、掘金 Markdown。在平台编辑器里检查排版，确认后发布。',
+        stage: '04 · 准备发布',
+        title: '按平台规格打包好文稿与配图',
+        desc: '一次生成公众号 HTML、小红书文案与配图、知乎 / 掘金 Markdown，进平台编辑器微调即可发布。',
         tag: 'PLATFORM DELIVERY',
-        badge: '多端协同',
+        badge: '多端交付',
         type: 'normal',
-        details: ['微信公众号 HTML', '小红书文案', '知乎 / 掘金 Markdown'],
+        details: ['微信公众号 HTML', '小红书套图与文案', '知乎 / 掘金 Markdown'],
       },
       {
-        stage: '本地工作区',
-        title: '作品和知识库存放在电脑上',
-        desc: '编辑与排版在本机完成。可以接本机模型，也可以用选定的云模型处理当前请求中的材料。',
+        stage: '本地优先',
+        title: '原稿与素材始终留在你的电脑上',
+        desc: '排版和编译全在本机完成，离线也能工作；模型可接本地 Ollama / LM Studio，也可按需使用云端模型。',
         tag: 'LOCAL WORKSPACE',
-        badge: '本地优先',
+        badge: '离线可用',
         type: 'normal',
         details: ['本机保存原稿与素材', '离线排版与编译', '可选 Ollama / LM Studio'],
       },
@@ -321,42 +321,42 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
         desc: '内置 36 套中英日韩系统模板与 7 套版本化行业模板包，看到任意成品可直接套用到自己的 .deck.md，并配合 macOS 客户端与 16+ AI 宿主使用。',
       },
     ],
-    galleryHeading: '模板市场 · 36 套系统预置模板与 7 套行业包',
-    gallerySub: '按语种、平台与视觉风格实时筛选，支持版本化安装与直接套用同款版式',
-    familyHeading: 'Aimake 技术架构与工具链',
-    familySub: '本地优先的内容创作工作台、无头渲染引擎与 Agent 协议栈',
+    galleryHeading: '设计模板 · 36 套排版样式与 7 套场景包',
+    gallerySub: '覆盖小红书图卡、演示文稿、公众号长文与短视频，点击即可在浏览器套用或本地安装。',
+    familyHeading: '一套引擎，三种使用方式',
+    familySub: '浏览器直接试手、本地命令行批处理，或接入你的 AI 编程助手协同创作。',
     designerLabel: '设计维护',
     specLabel: '画布规格与导出介质',
     deliverablesLabel: '支持原生导出',
-    footerLine: 'Aimake 爱创 · 本地优先的创作工作台',
-    tplCtaRemix: '在线做同款 →',
+    footerLine: 'Aimake Studio · 本地优先的 Markdown 排版与交付工坊',
+    tplCtaRemix: '套用此模板',
     tplCtaDetail: '详情',
-    tplCtaDesktop: '在 Aimake 桌面端打开做同款',
-    detailCtaPlayground: '在在线工坊做同款 →',
+    tplCtaDesktop: '在 Aimake 桌面端打开',
+    detailCtaPlayground: '在在线工坊套用 →',
     detailCtaDesktop: '在 Aimake 桌面端打开',
-    tplExpandAll: '展开全部 {total} 套设计系统 (剩余 {rem} 套)',
-    tplCollapse: '收起部分设计系统 (保留精选 {count} 套)',
+    tplExpandAll: '查看全部 {total} 套模板（还有 {rem} 套）',
+    tplCollapse: '收起，仅看精选 {count} 套',
     ecosystemCards: [
       {
         badge: 'WEB STUDIO · aimake.cc',
-        title: 'Aimake Web Studio · 在线工坊',
-        desc: '零安装、纯前端沙盒运行。内置 36 套设计模板、实时参数化排版舞台与四语种排版清洗器，打开浏览器即可导出成品或套用模板。',
+        title: '在线工坊',
+        desc: '打开浏览器就能用。内置全部 36 套模板、实时排版预览与中英日韩标点清洗，写完直接导出成品。',
         cta: '打开在线工坊 →',
         href: '/playground/',
       },
       {
-        badge: 'CORE ENGINE · aimake-studio',
-        title: 'Aimake Engine · 确定性排版内核',
-        desc: '底层无头多模态渲染内核与 CLI 编译器。支持纯本地端到端编译、多介质直出、工作区 Wiki 和本地多平台交付包。',
-        cta: '浏览 Engine 源码 ↗',
+        badge: 'CLI ENGINE · aimake-studio',
+        title: '本地排版引擎与 CLI',
+        desc: '在终端里批量编译 .deck.md，本机直出社交套图、公众号 HTML、可编辑 PPTX 与短视频。',
+        cta: '查看源码 ↗',
         href: 'https://github.com/chicogong/aimake-studio',
         isExternal: true,
       },
       {
-        badge: 'AGENT PROTOCOLS · ACP & MCP',
-        title: 'Aimake Agent Protocols · 智能体协议栈',
-        desc: '外部 AI 通过本机 Model Context Protocol (MCP) 读取知识和调用导出。Agent Client Protocol (ACP) 提供实验性 IDE 会话接入。',
-        cta: '探索 Agent 协议规范 ↗',
+        badge: 'MCP & ACP',
+        title: '接入你的 AI 助手',
+        desc: '通过本机 Model Context Protocol (MCP) 与实验性 Agent Client Protocol (ACP)，让 Claude Code / Codex 直接读写工作区并调用导出。',
+        cta: '了解协议接入 ↗',
         href: 'https://github.com/chicogong/aimake-studio',
         isExternal: true,
       },
@@ -376,8 +376,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: 'Imagine freely.',
     heroTitleAccent: 'Make it real.',
     heroSub: [
-      'From first idea to finished work, all in one studio.',
-      'Draft with AI and use automatic layouts to create social cards, presentations, or short videos.',
+      'Write once in plain text, skip manual layout.',
+      'Compile locally to social cards, inline newsletter HTML, editable PPTX, and short video.',
     ],
     primaryCta: 'Start creating',
     downloadCta: 'Download macOS preview (v2.1.2 · Apple Silicon)',
@@ -388,11 +388,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: 'No matching templates. Try another keyword or category.',
     cliCopyNotice: 'Command copied to clipboard',
     heroSample: {
-      title: 'Can a 27B model fit in 5.9 GB?',
+      title: '2027 Color of the Year: Aqua Splash',
       details: 'Four 3:4 social cards',
       action: 'Try this sample',
-      coverAlt: 'Chinese-language cover with blue layered glass illustrating model compression',
-      checklistAlt: 'Chinese-language benchmark card comparing three models',
+      coverAlt: 'Editorial cover featuring sunlit aqua sea-glass blocks and ceramic tiles on travertine stone',
+      checklistAlt: 'Color specification card showing PANTONE 14-4812 HEX, RGB, and CMYK values',
     },
     flywheelHeading: 'From source material to a publishing bundle',
     flywheelSub:
@@ -565,8 +565,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '自由に想像して、',
     heroTitleAccent: '作品にしよう',
     heroSub: [
-      '構想から完成まで、ひとつの工房で。',
-      'AIで下書きを作り、自動レイアウトでSNSカード、スライド、短い動画に仕上げます。',
+      'プレーンテキストを書くだけで、手作業のレイアウトは不要。',
+      'ローカル環境でSNSカード、記事HTML、編集可能なPPTX、ショート動画を一括出力。',
     ],
     primaryCta: '制作を始める',
     downloadCta: 'macOS プレビュー版 (v2.1.2 · Apple Silicon)',
@@ -577,11 +577,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '該当するテンプレートがありません。検索語またはカテゴリーを変更してください。',
     cliCopyNotice: 'コマンドをクリップボードにコピーしました',
     heroSample: {
-      title: '27Bモデルが5.9 GBに収まる？',
+      title: '2027年の色：Aqua Splash',
       details: '3:4のSNSカード4枚',
       action: 'このサンプルで試す',
-      coverAlt: '青い積層ガラスでモデル圧縮を表現した中国語の表紙',
-      checklistAlt: '3モデルのベンチマークを比較する中国語カード',
+      coverAlt: '自然光の下の水青色ガラスブロックとタイルを配したエディトリアル表紙',
+      checklistAlt: 'PANTONE 14-4812 の HEX・RGB・CMYK 色値カード',
     },
     flywheelHeading: '素材の収集から公開用原稿までの4ステップ',
     flywheelSub:
@@ -746,8 +746,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '자유롭게 상상하고,',
     heroTitleAccent: '작품으로',
     heroSub: [
-      '아이디어부터 완성까지 한곳에서.',
-      'AI로 초안을 만들고 자동 레이아웃으로 소셜 카드, 프레젠테이션, 짧은 영상을 완성하세요.',
+      '플레인 텍스트로 초안만 쓰면 수동 편집은 끝입니다.',
+      '로컬에서 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 컴파일하세요.',
     ],
     primaryCta: '창작 시작하기',
     downloadCta: 'macOS 프리뷰 다운로드 (v2.1.2 · Apple Silicon)',
@@ -758,11 +758,11 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     noTemplates: '일치하는 템플릿이 없습니다. 검색어나 카테고리를 바꿔 보세요.',
     cliCopyNotice: '명령어가 클립보드에 복사되었습니다',
     heroSample: {
-      title: '27B 모델이 5.9 GB에 들어갈까?',
+      title: '2027 올해의 컬러: Aqua Splash',
       details: '3:4 소셜 카드 4장',
       action: '이 예제로 시작하기',
-      coverAlt: '파란 적층 유리로 모델 압축을 표현한 중국어 표지',
-      checklistAlt: '세 모델의 벤치마크를 비교하는 중국어 카드',
+      coverAlt: '자연광 아래 아쿠아 씨글라스 블록과 세라믹 타일을 담은 에디토리얼 표지',
+      checklistAlt: 'PANTONE 14-4812 HEX·RGB·CMYK 컬러 스펙 카드',
     },
     flywheelHeading: '자료 수집부터 게시용 원고 준비까지 네 단계',
     flywheelSub:
@@ -1147,13 +1147,13 @@ function sharedSiteCss(): string {
     }
 
     [data-theme="light"] {
-      --bg-obsidian-deep: #eceae4;       /* Warm architectural paper */
-      --bg-obsidian-surface: #f5f4ef;    /* Vellum panel background */
+      --bg-obsidian-deep: #fafaf9;       /* Crisp gallery alabaster */
+      --bg-obsidian-surface: #f4f4f2;    /* Soft neutral stone surface */
       --bg-obsidian-elevated: #ffffff;   /* Pure white card surface */
-      --bg-obsidian-subtle: #e3e1da;     /* Subtle divider / hover */
+      --bg-obsidian-subtle: #ebebe8;     /* Subtle divider / hover */
 
-      --bg: #eceae4;
-      --bg-alt: #f5f4ef;
+      --bg: #fafaf9;
+      --bg-alt: #f4f4f2;
       --surface: rgba(255, 255, 255, 0.92);
       --surface-elevated: #ffffff;
 
@@ -1188,24 +1188,22 @@ function sharedSiteCss(): string {
     /* Light mode specific element styling */
     [data-theme="light"] body {
       background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 113, 227, 0.03), transparent 70%),
-        radial-gradient(circle 600px at 90% 20%, rgba(20, 20, 19, 0.03), transparent 60%);
+      background-image: none;
       color: var(--ink);
     }
     [data-theme="light"] nav.topbar {
-      background: rgba(247, 245, 240, 0.88);
+      background: rgba(250, 250, 249, 0.88);
       border-bottom-color: var(--border);
     }
     [data-theme="light"] .btn-secondary {
       background: #ffffff;
       color: #141413;
       border-color: var(--border-strong);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), var(--inset-highlight);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), var(--inset-highlight);
     }
     [data-theme="light"] .btn-secondary:hover {
-      background: #fdfdfc;
-      border-color: var(--cobalt);
+      background: #f4f4f2;
+      border-color: rgba(20, 20, 19, 0.3);
     }
     [data-theme="light"] .bento-card,
     [data-theme="light"] .feature-card,
@@ -1220,7 +1218,7 @@ function sharedSiteCss(): string {
       color: #334155;
     }
     [data-theme="light"] .bento-art {
-      background: #eceae4;
+      background: #f4f4f2;
     }
     [data-theme="light"] .nav-pill-highlight {
       color: #0071e3 !important;
@@ -1237,7 +1235,6 @@ function sharedSiteCss(): string {
       background: #eff6ff;
       border-color: #bfdbfe;
     }
-    [data-theme="light"] .tpl-card,
     [data-theme="light"] .family-card,
     [data-theme="light"] .info-panel {
       background: #ffffff;
@@ -1245,42 +1242,50 @@ function sharedSiteCss(): string {
       box-shadow: var(--shadow-obsidian-card);
     }
     [data-theme="light"] .family-badge,
-    [data-theme="light"] .radar-method-badge,
-    [data-theme="light"] .flywheel-vault-pill {
-      background: #ecfdf5;
-      color: #047857;
-      border-color: #a7f3d0;
+    [data-theme="light"] .radar-method-badge {
+      background: transparent;
+      color: var(--muted);
+      border-color: transparent;
     }
-    [data-theme="light"] .stage-foot-badge { color: #047857; }
+    [data-theme="light"] .flywheel-vault-pill {
+      background: transparent;
+      color: var(--muted);
+      border-color: transparent;
+    }
+    [data-theme="light"] .stage-foot-badge { color: var(--muted); }
     [data-theme="light"] .fmt-tag {
-      background: #f5f4ef;
+      background: #f4f4f2;
       border-color: rgba(20, 20, 19, 0.1);
-      color: #334155;
+      color: #475569;
     }
     [data-theme="light"] .fmt-tag-family {
-      background: #fffbeb;
-      color: #b45309;
-      border-color: #fde68a;
+      background: #f4f4f2;
+      color: #141413;
+      border-color: rgba(20, 20, 19, 0.14);
     }
-    [data-theme="light"] .aspect-16-9 { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-    [data-theme="light"] .aspect-3-4 { background: #fffbeb; color: #b45309; border-color: #fde68a; }
-    [data-theme="light"] .aspect-4-5 { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-    [data-theme="light"] .aspect-9-16 { background: #eff6ff; color: #0284c7; border-color: #bae6fd; }
-    [data-theme="light"] .aspect-1-1 { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
-    [data-theme="light"] .aspect-flow { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; }
+    [data-theme="light"] .aspect-16-9,
+    [data-theme="light"] .aspect-3-4,
+    [data-theme="light"] .aspect-4-5,
+    [data-theme="light"] .aspect-9-16,
+    [data-theme="light"] .aspect-1-1,
+    [data-theme="light"] .aspect-flow {
+      background: transparent;
+      color: var(--muted);
+      border-color: rgba(20, 20, 19, 0.14);
+    }
     [data-theme="light"] .bento-badge {
-      background: #eff6ff;
-      color: #0284c7;
-      border-color: #bae6fd;
+      background: transparent;
+      color: var(--muted);
+      border-color: transparent;
     }
     [data-theme="light"] .radar-hotness {
-      color: #b45309;
+      color: var(--muted);
     }
     [data-theme="light"] .eyebrow {
-      color: #b45309;
+      color: var(--muted);
     }
     [data-theme="light"] footer {
-      background: #f5f4ef;
+      background: #f4f4f2;
       border-top-color: var(--border);
     }
 
@@ -1359,7 +1364,8 @@ function sharedSiteCss(): string {
     }
     .btn-expand-more:hover {
       border-color: var(--hairline-dark-hover);
-      color: var(--am-blue);
+      background: var(--surface-elevated);
+      color: var(--ink);
       transform: translateY(-1px);
     }
     * { box-sizing: border-box; }
@@ -1369,7 +1375,7 @@ function sharedSiteCss(): string {
       color-scheme: dark light;
     }
     html[data-theme="light"] {
-      background-color: #eceae4;
+      background-color: #fafaf9;
     }
     body.is-loading * {
       transition: none !important;
@@ -1378,10 +1384,6 @@ function sharedSiteCss(): string {
     body {
       margin: 0;
       background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(105, 81, 255, 0.07), transparent 70%),
-        radial-gradient(circle 600px at 90% 20%, rgba(59, 130, 246, 0.035), transparent 60%),
-        radial-gradient(circle 500px at 10% 50%, rgba(16, 185, 129, 0.025), transparent 60%);
       color: var(--ink);
       font-family: var(--sans);
       font-feature-settings: var(--font-features-base);
@@ -1478,32 +1480,27 @@ function sharedSiteCss(): string {
       gap: 6px;
       height: 32px;
       padding: 0 14px;
-      background: #18181b;
-      color: #ffffff !important;
+      background: #f4f4f5;
+      color: #09090b !important;
       font-size: 12.5px;
       font-weight: 600;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      border: 1px solid #f4f4f5;
       text-decoration: none;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-      transition: all var(--duration-fast) var(--ease-spring);
+      transition: opacity var(--duration-fast) ease, transform var(--duration-fast) var(--ease-spring);
       white-space: nowrap;
     }
     .nav-cta-btn:hover {
-      background: #27272a;
-      border-color: rgba(255, 255, 255, 0.32);
+      opacity: 0.88;
       transform: translateY(-1px);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
     }
     [data-theme="light"] .nav-cta-btn {
-      background: #18181b;
-      border-color: #18181b;
+      background: #141413;
+      border-color: #141413;
       color: #ffffff !important;
-      box-shadow: 0 2px 8px rgba(24, 24, 27, 0.18);
     }
     [data-theme="light"] .nav-cta-btn:hover {
-      background: #27272a;
-      border-color: #27272a;
+      opacity: 0.88;
     }
     .theme-toggle-btn {
       background: var(--surface);
@@ -1638,16 +1635,16 @@ function sharedSiteCss(): string {
 
     /* Hero */
     .hero {
-      --hero-accent: #aec8ff;
+      --hero-accent: #9da1b2;
       padding: clamp(47px, 6vw, 88px) 0 clamp(43px, 5vw, 76px);
       border-bottom: var(--hairline-dark);
       background: var(--bg);
     }
-    [data-theme="light"] .hero { --hero-accent: #284a9f; }
+    [data-theme="light"] .hero { --hero-accent: #636059; }
     .hero-split {
       display: grid;
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-      gap: clamp(32px, 5.5vw, 86px);
+      grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+      gap: clamp(32px, 5vw, 76px);
       align-items: center;
     }
     .hero-split > :only-child { grid-column: 1 / -1; }
@@ -1671,9 +1668,9 @@ function sharedSiteCss(): string {
     .hero-headline {
       margin: 0 0 22px;
       font-family: var(--font-sans);
-      font-size: clamp(42px, 4.65vw, 66px);
-      line-height: 1.1;
-      letter-spacing: -0.045em;
+      font-size: clamp(36px, 3.65vw, 54px);
+      line-height: 1.12;
+      letter-spacing: -0.04em;
       font-weight: 770;
       color: var(--ink);
       overflow-wrap: anywhere;
@@ -1695,30 +1692,39 @@ function sharedSiteCss(): string {
       background: var(--ink);
       border-color: var(--ink);
       color: var(--bg) !important;
+      box-shadow: none;
     }
-    .hero-cta-group .btn-primary:hover { opacity: 0.86; }
+    .hero-cta-group .btn-primary:hover { opacity: 0.86; background: var(--ink); border-color: var(--ink); box-shadow: none; }
     .hero-cta-group .btn-secondary { box-shadow: none; }
-    .hero-workspace-link { display: inline-block; margin-top: 14px; color: var(--muted); font-size: 14px; text-underline-offset: 3px; }
+    .hero-workspace-link { display: inline-block; margin-top: 14px; color: var(--muted); font-size: 13.5px; text-underline-offset: 3px; }
     .hero-workspace-link:hover { color: var(--ink); }
     .hero-sample { min-width: 0; margin: 0; }
     .hero-sample-art {
       display: grid;
       grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr);
       align-items: center;
-      padding: clamp(26px, 3vw, 45px) clamp(25px, 4.4vw, 68px);
-      border-radius: 22px;
-      border: 1px solid rgba(67, 95, 146, 0.16);
-      background: radial-gradient(ellipse at 65% 24%, #ccd9f6, #c2cfe7 62%, #a8b7d4);
+      padding: clamp(28px, 3.2vw, 48px) clamp(26px, 4.4vw, 68px);
+      border-radius: 18px;
+      border: var(--hairline-dark);
+      background: #14161d;
+      overflow: hidden;
+    }
+    [data-theme="light"] .hero-sample-art {
+      border-color: rgba(20, 20, 19, 0.07);
+      background: #f1f1ee;
     }
     .hero-sample-art img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 5px;
-      box-shadow: 0 10px 24px rgba(29, 42, 72, 0.25), 0 1px 4px rgba(29, 42, 72, 0.12);
+      border-radius: 6px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12);
+      transition: transform 0.35s var(--ease-spring);
     }
-    .hero-sample-cover { z-index: 1; transform: rotate(-5deg); }
-    .hero-sample-checklist { transform: translate(-5%, 5%) rotate(7deg); }
+    .hero-sample-cover { z-index: 1; transform: rotate(-4deg); }
+    .hero-sample-checklist { transform: translate(-5%, 5%) rotate(6deg); }
+    .hero-sample-art:hover .hero-sample-cover { transform: rotate(-2deg) translateY(-3px); }
+    .hero-sample-art:hover .hero-sample-checklist { transform: translate(-3%, 2%) rotate(3.5deg); }
     .hero-sample figcaption {
       display: flex;
       flex-wrap: wrap;
@@ -1731,7 +1737,7 @@ function sharedSiteCss(): string {
     }
     .hero-sample figcaption strong { color: var(--ink); font-size: 14px; }
     .hero-sample-details { display: inline-flex; gap: 4px 10px; flex-wrap: wrap; align-items: baseline; }
-    .hero-sample-link { color: var(--hero-accent); text-decoration: underline; text-underline-offset: 4px; font-weight: 650; }
+    .hero-sample-link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; font-weight: 600; }
     .hero-sample-link:hover { text-decoration-thickness: 2px; }
 
     .btn-primary {
@@ -1739,27 +1745,26 @@ function sharedSiteCss(): string {
       align-items: center;
       gap: 8px;
       height: 42px;
-      background: #18181b;
-      color: #fff !important;
+      background: #f4f4f5;
+      color: #09090b !important;
       font-weight: 600;
       font-size: 13.5px;
       padding: 0 20px;
       border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: var(--inset-highlight-button), 0 2px 10px rgba(0, 0, 0, 0.35);
+      border: 1px solid #f4f4f5;
+      box-shadow: none;
       transition: transform var(--duration-fast) var(--ease-spring),
                   background var(--duration-fast) ease,
-                  box-shadow var(--duration-fast) ease;
+                  opacity var(--duration-fast) ease;
       white-space: nowrap;
       text-decoration: none;
       box-sizing: border-box;
       cursor: pointer;
     }
     .btn-primary:hover {
-      background: #27272a;
-      border-color: rgba(255, 255, 255, 0.32);
+      background: #ffffff;
+      border-color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: var(--inset-highlight-button), 0 4px 16px rgba(0, 0, 0, 0.45);
     }
     .btn-primary:active { transform: var(--press-scale); }
     [data-theme="light"] .btn-primary {
@@ -1813,32 +1818,31 @@ function sharedSiteCss(): string {
     }
 
     /* Sections */
-    .section-block { padding: 76px 0; border-bottom: var(--hairline-dark); position: relative; }
-    .section-head { margin-bottom: 34px; }
-    .eyebrow { font-family: var(--mono); font-size: 11.5px; color: var(--am-amber); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; margin-bottom: 8px; }
+    .section-block { padding: clamp(52px, 5.5vw, 68px) 0; border-bottom: var(--hairline-dark); position: relative; }
+    .section-head { margin-bottom: 32px; }
+    .eyebrow { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; margin-bottom: 8px; }
     .section-head h2 { font-size: clamp(24px, 3.2vw, 36px); margin: 0 0 10px; letter-spacing: var(--tracking-tight); font-weight: 700; line-height: 1.25; }
     .section-head p { margin: 0; color: var(--muted); font-size: 15px; max-width: 780px; line-height: 1.65; }
 
     /* Promo Video Showcase */
     .promo-video-shell {
       position: relative;
-      max-width: 980px;
-      border-radius: 18px;
+      width: 100%;
+      border-radius: 14px;
       overflow: hidden;
-      background: #F6F1E7;
+      background: var(--bg-obsidian-surface);
       border: var(--hairline-dark-strong);
-      box-shadow: var(--shadow-stage);
     }
     .promo-video-shell video {
       display: block;
       width: 100%;
       aspect-ratio: 16 / 9;
-      background: #F6F1E7;
+      background: var(--bg-obsidian-deep);
       object-fit: cover;
     }
     [data-theme="light"] .promo-video-shell {
-      border-color: rgba(20, 20, 19, 0.14);
-      box-shadow: 0 20px 48px rgba(20, 20, 19, 0.14);
+      background: #ffffff;
+      border-color: rgba(20, 20, 19, 0.12);
     }
 
     /* Symmetrical 2x2 Architectural Flywheel Bento Grid */
@@ -1878,21 +1882,20 @@ function sharedSiteCss(): string {
       gap: 10px;
       margin-bottom: 10px;
     }
-    .bento-stage-tag { font-family: var(--mono); font-size: 11px; color: var(--am-amber); font-weight: 700; letter-spacing: 0.06em; }
-    [data-theme="light"] .bento-stage-tag { color: #b45309; }
+    .bento-stage-tag { font-family: var(--mono); font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.05em; }
+    [data-theme="light"] .bento-stage-tag { color: var(--muted); }
     .bento-card h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.35; font-weight: 700; letter-spacing: var(--tracking-tight); color: var(--ink); }
     .bento-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
     .bento-badge {
       display: inline-flex;
       align-items: center;
       font-family: var(--mono);
-      font-size: 10.5px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 5px;
-      background: var(--pill-bg);
-      color: var(--pill-ink);
-      border: 1px solid var(--pill-border);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      border: none;
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -1939,6 +1942,26 @@ function sharedSiteCss(): string {
       border-color: rgba(20, 20, 19, 0.12);
       color: #1e293b;
     }
+    .micro-pill-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.34);
+      color: #6ee7b7;
+    }
+    [data-theme="light"] .micro-pill-ok {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #047857;
+    }
+    .micro-pill-accent {
+      background: rgba(0, 113, 227, 0.14);
+      border-color: rgba(56, 189, 248, 0.34);
+      color: #7dd3fc;
+    }
+    [data-theme="light"] .micro-pill-accent {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1d4ed8;
+    }
     .micro-meter-track {
       width: 100%;
       height: 6px;
@@ -1967,7 +1990,7 @@ function sharedSiteCss(): string {
       color: #cbd5e1;
       font-family: var(--mono);
     }
-    .bento-detail-check { color: var(--am-emerald); font-weight: 700; font-size: 11px; flex-shrink: 0; }
+    .bento-detail-check { color: var(--muted); font-weight: 600; font-size: 11px; flex-shrink: 0; }
     .flywheel-vault-banner {
       margin-top: 22px;
       background: var(--bg-obsidian-surface);
@@ -1998,12 +2021,11 @@ function sharedSiteCss(): string {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
-      border-radius: 6px;
-      background: rgba(16, 185, 129, 0.08);
-      border: 1px solid rgba(16, 185, 129, 0.24);
-      color: var(--am-emerald);
-      font-weight: 600;
+      padding: 0;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-weight: 500;
     }
 
     .terminal-shell {
@@ -2063,140 +2085,187 @@ function sharedSiteCss(): string {
     }
     .terminal-desc-foot { padding: 12px 20px; border-top: 1px solid var(--border); color: var(--ink); font-size: 14px; }
 
-    /* Template Cards & Gallery */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+    /* Template Gallery (Frameless Native-Ratio Artwork Wall) */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-flow: dense;
+      align-items: start;
+      gap: 32px 22px;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } }
     .tpl-card {
-      background: var(--bg-obsidian-surface);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: var(--hairline-dark);
-      border-radius: 14px;
-      padding: 22px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      transition: transform var(--duration-normal) var(--ease-spring),
-                  border-color var(--duration-normal) ease,
-                  box-shadow var(--duration-normal) ease;
-      box-shadow: var(--shadow-obsidian-card);
+      box-shadow: none;
     }
-    .tpl-card:hover {
-      transform: translateY(-2.5px);
-      border-color: var(--hairline-dark-hover);
-      box-shadow: var(--shadow-obsidian-hover);
+    .tpl-card[data-aspect="16:9"] {
+      grid-column: span 2;
     }
-    .meta-row { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-feature-settings: var(--font-features-numbers); font-size: 11px; color: var(--muted); margin-bottom: 10px; }
-    .aspect-badge {
-      font-family: var(--mono);
-      font-feature-settings: var(--font-features-numbers);
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 999px;
-      letter-spacing: 0.04em;
-      border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
+    @media (max-width: 640px) {
+      .tpl-card[data-aspect="16:9"] { grid-column: auto; }
     }
-    .aspect-16-9 { background: rgba(59, 130, 246, 0.12); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); }
-    .aspect-3-4 { background: rgba(245, 158, 11, 0.12); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
-    .aspect-4-5 { background: rgba(16, 185, 129, 0.12); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); }
-    .aspect-9-16 { background: rgba(0, 113, 227, 0.12); color: #38bdf8; border: 1px solid rgba(0, 113, 227, 0.3); }
-    .aspect-1-1 { background: rgba(14, 165, 233, 0.12); color: #7dd3fc; border: 1px solid rgba(14, 165, 233, 0.3); }
-    .aspect-flow { background: rgba(236, 72, 153, 0.12); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3); }
-    .tpl-card h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.35; }
-    .tpl-card p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .tpl-swatch {
-      height: 64px;
-      border-radius: 9px;
-      padding: 10px 12px;
-      margin-bottom: 14px;
-      position: relative;
-      overflow: hidden;
-      border: 1px solid rgba(127, 127, 127, 0.2);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .tpl-swatch-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
-    .tpl-swatch-lines { display: flex; flex-direction: column; gap: 4px; }
-    .tpl-swatch-h { height: 7px; width: 62%; border-radius: 3px; opacity: 0.85; }
-    .tpl-swatch-s { height: 4px; width: 42%; border-radius: 2px; opacity: 0.35; }
-    .tpl-swatch-cards { display: flex; gap: 6px; }
-    .tpl-swatch-card { flex: 1; height: 18px; border-radius: 4px; border: 1px solid rgba(127, 127, 127, 0.2); }
     .tpl-thumb-box {
       display: block;
       position: relative;
-      height: 128px;
+      aspect-ratio: 4 / 5;
       border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 14px;
-      border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
+      margin-bottom: 12px;
+      background: #14161d;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      transition: transform 0.35s var(--ease-spring), box-shadow 0.35s var(--ease-spring);
+    }
+    .tpl-card[data-aspect="16:9"] .tpl-thumb-box {
+      aspect-ratio: 16 / 9;
+    }
+    .tpl-card[data-aspect="1:1"] .tpl-thumb-box {
+      aspect-ratio: 1 / 1;
+    }
+    [data-theme="light"] .tpl-thumb-box {
+      background: #f1f1ee;
+      box-shadow: 0 10px 28px rgba(20, 20, 19, 0.08), 0 1px 3px rgba(20, 20, 19, 0.05);
+    }
+    .tpl-card:hover .tpl-thumb-box {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    [data-theme="light"] .tpl-card:hover .tpl-thumb-box {
+      box-shadow: 0 18px 38px rgba(20, 20, 19, 0.14), 0 2px 6px rgba(20, 20, 19, 0.08);
     }
     .tpl-thumb-img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: center 18%;
+      object-position: top center;
       display: block;
-      transition: transform var(--duration-normal) var(--ease-spring);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .tpl-card:hover .tpl-thumb-img { transform: scale(1.03); }
-    .tpl-palette-pill {
+    .tpl-card:hover .tpl-thumb-img { transform: scale(1.025); }
+    .tpl-thumb-link {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .tpl-hover-actions {
       position: absolute;
-      bottom: 8px;
-      right: 8px;
+      right: 10px;
+      bottom: 10px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 3px 6px;
-      border-radius: 999px;
-      background: rgba(9, 10, 15, 0.78);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
+      gap: 6px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.2s ease, transform 0.25s var(--ease-spring);
       z-index: 2;
     }
-    .tpl-palette-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.35);
+    .tpl-card:hover .tpl-hover-actions,
+    .tpl-card:focus-within .tpl-hover-actions {
+      opacity: 1;
+      transform: translateY(0);
     }
-    .fmt-tag-family { color: var(--am-amber); border-color: rgba(245, 158, 11, 0.35); }
-    .tpl-cta-row { display: flex; gap: 7px; align-items: center; margin-top: 14px; }
-    .tpl-cta-main { flex: 1; height: 34px; padding: 0 12px; font-size: 12px; justify-content: center; }
-    .tpl-cta-sub { height: 34px; padding: 0 11px; font-size: 12px; justify-content: center; }
-    .tpl-cta-icon { width: 34px; height: 34px; padding: 0; justify-content: center; flex-shrink: 0; }
-    .formats { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 6px; margin-top: auto; }
-    .fmt-tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: var(--bg); border: var(--hairline-dark); color: #cbd5e1; white-space: nowrap; flex-shrink: 0; }
+    .tpl-hover-cta,
+    .tpl-hover-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+      border-radius: 999px;
+      background: rgba(14, 16, 23, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      transition: background 0.15s ease;
+    }
+    .tpl-hover-cta { padding: 0 12px; gap: 4px; }
+    .tpl-hover-icon { width: 30px; padding: 0; }
+    .tpl-hover-cta:hover, .tpl-hover-icon:hover { background: #141413; }
+    .tpl-caption-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .tpl-card h3 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 650;
+      letter-spacing: var(--tracking-tight);
+      line-height: 1.38;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tpl-card h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .tpl-aspect-text {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--dim);
+      flex-shrink: 0;
+    }
+    .tpl-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tpl-swatch {
+      aspect-ratio: 4 / 5;
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(127, 127, 127, 0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .tpl-swatch-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .tpl-swatch-lines { display: flex; flex-direction: column; gap: 6px; }
+    .tpl-swatch-h { height: 9px; width: 68%; border-radius: 3px; opacity: 0.85; }
+    .tpl-swatch-s { height: 5px; width: 46%; border-radius: 2px; opacity: 0.35; }
+    .tpl-swatch-cards { display: flex; gap: 6px; }
+    .tpl-swatch-card { flex: 1; height: 28px; border-radius: 4px; border: 1px solid rgba(127, 127, 127, 0.2); }
+    .fmt-tag { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: transparent; border: var(--hairline-dark); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 
     /* Industry Packs */
-    .pillars-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 18px; }
+    .pillars-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    @media (max-width: 980px) { .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .pillars-grid { grid-template-columns: 1fr; } }
     .pillar-card {
       background: var(--bg-obsidian-surface);
-      backdrop-filter: blur(16px);
       border: var(--hairline-dark);
       border-radius: 12px;
       padding: 22px;
-      box-shadow: var(--shadow-obsidian-card);
-      transition: all var(--duration-fast) var(--ease-spring);
+      transition: border-color var(--duration-fast) ease;
     }
-    .pillar-card:hover { border-color: var(--hairline-dark-hover); transform: translateY(-2px); box-shadow: var(--shadow-obsidian-hover); }
-    .pillar-code { font-family: var(--mono); font-size: 11px; color: var(--am-amber); margin-bottom: 8px; letter-spacing: 0.05em; font-weight: 600; }
-    [data-theme="light"] .pillar-code { color: #b45309; }
-    .pillar-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: var(--tracking-tight); }
+    .pillar-card:hover { border-color: var(--hairline-dark-hover); }
+    .pillar-code { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.03em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-theme="light"] .pillar-code { color: var(--muted); }
+    .pillar-card h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.38; }
     .pillar-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
     .pack-cmd-box {
       font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--code-ink);
+      font-size: 11px;
+      color: var(--ink);
       background: var(--bg);
       padding: 8px 10px;
       border-radius: 6px;
       border: var(--hairline-dark);
-      box-shadow: var(--inset-highlight);
       overflow-x: auto;
       white-space: nowrap;
       cursor: pointer;
@@ -2206,7 +2275,7 @@ function sharedSiteCss(): string {
       gap: 8px;
       transition: border-color var(--duration-fast) ease;
     }
-    .pack-cmd-box:hover { border-color: var(--am-blue-hairline); }
+    .pack-cmd-box:hover { border-color: var(--hairline-dark-hover); }
 
     /* Family */
     .family-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
@@ -2228,40 +2297,81 @@ function sharedSiteCss(): string {
       display: inline-block;
       font-family: var(--mono);
       font-size: 11px;
-      padding: 3px 9px;
-      border-radius: 5px;
-      background: var(--am-emerald-soft);
-      color: var(--am-emerald);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      box-shadow: var(--inset-highlight);
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      box-shadow: none;
       width: fit-content;
-      font-weight: 600;
+      font-weight: 500;
+      letter-spacing: 0.06em;
     }
 
-    /* Featured works */
+    /* Featured works (full-bleed 4-up editorial wall) */
     .works-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: clamp(20px, 3vw, 43px);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(18px, 2vw, 26px);
     }
-    @media (max-width: 800px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 550px) { .works-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 1040px) { .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .works-grid { grid-template-columns: minmax(0, 1fr); } }
     .featured-work {
-      display: block;
+      display: flex;
+      flex-direction: column;
       color: var(--ink);
       text-decoration: none;
     }
-    .featured-work img {
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      display: block;
-      object-fit: contain;
-      margin-bottom: 15px;
+    .featured-work.is-landscape {
+      grid-column: 1 / -1;
+      order: 10;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: clamp(20px, 3vw, 40px);
+      align-items: center;
+      padding-top: 8px;
     }
-    .featured-work h3 { margin: 4px 0 7px; font-size: clamp(17px, 2vw, 21px); text-wrap: balance; }
+    @media (max-width: 860px) {
+      .featured-work.is-landscape {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        padding-top: 0;
+      }
+    }
+    .featured-work-media {
+      aspect-ratio: 3 / 4;
+      display: block;
+      padding: 0;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      background: #0c0d11;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .featured-work.is-landscape .featured-work-media {
+      aspect-ratio: 16 / 9;
+      margin-bottom: 0;
+    }
+    [data-theme="light"] .featured-work-media {
+      background: #0c0d11;
+      border-color: rgba(20, 20, 19, 0.1);
+    }
+    .featured-work-media img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .featured-work:hover .featured-work-media img {
+      transform: scale(1.03);
+    }
+    .featured-work-body { min-width: 0; }
+    .featured-work h3 { margin: 6px 0 8px; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.35; text-wrap: balance; }
+    .featured-work.is-landscape h3 { font-size: clamp(20px, 2vw, 25px); margin: 8px 0 10px; }
     .featured-work:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
-    .featured-work-meta { color: var(--muted); font-size: 13px; }
-    .featured-work p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .featured-work-meta { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+    .featured-work p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+    .featured-work.is-landscape p { font-size: 14.5px; line-height: 1.68; max-width: 34em; }
 
     /* Modern 4-Column Software Footer */
     footer {
@@ -2321,60 +2431,64 @@ function sharedSiteCss(): string {
       gap: 12px;
     }
 
-    /* Radar Section Styling */
+    /* Radar Section Styling (compact editorial source index) */
     .radar-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-      margin-top: 20px;
-    }
-    @media (max-width: 1040px) { .radar-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 680px) { .radar-grid { grid-template-columns: 1fr; } }
-    .radar-card {
-      border-top: var(--hairline-dark);
-      padding-top: 12px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
+      margin-top: 12px;
+      border-top: var(--hairline-dark);
+    }
+    .radar-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      gap: 8px 24px;
+      padding: 15px 4px;
+      border-bottom: var(--hairline-dark);
+    }
+    @media (max-width: 720px) {
+      .radar-card { grid-template-columns: 1fr; gap: 8px; }
     }
     .radar-card-head {
-      display: flex;
-      justify-content: space-between;
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 10px;
+      margin-bottom: 4px;
     }
+    .radar-card-head time {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .radar-card-head > span { color: var(--dim); font-size: 12px; font-family: var(--mono); }
     .radar-title {
-      padding-top: 6px;
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.42;
-      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 650;
+      line-height: 1.4;
+      margin: 0 0 3px;
       color: var(--ink);
       letter-spacing: var(--tracking-tight);
     }
-    .radar-card-head time, .radar-card-head > span { color: var(--muted); font-size: 12px; }
     .radar-title a { color: inherit; text-decoration: none; }
     .radar-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .radar-foot > a, #radar .section-head > a { color: var(--ink); text-underline-offset: 3px; }
+    .radar-foot > a, #radar .section-head > a { color: var(--muted); text-decoration: none; font-size: 12.5px; }
+    .radar-foot > a:hover, #radar .section-head > a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
     .radar-summary {
       font-size: 13px;
       color: var(--muted);
-      line-height: 1.58;
+      line-height: 1.5;
       margin: 0;
       display: -webkit-box;
-      -webkit-line-clamp: 3;
+      -webkit-line-clamp: 1;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
     .radar-foot {
-      display: flex;
-      justify-content: space-between;
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
-      font-size: 12px;
-      flex-wrap: nowrap;
+      gap: 16px;
+      font-size: 12.5px;
+      white-space: nowrap;
     }
     /* Mobile Nav Strip */
     .mobile-nav-strip {
@@ -2385,7 +2499,7 @@ function sharedSiteCss(): string {
       -webkit-backdrop-filter: blur(20px);
     }
     [data-theme="light"] .mobile-nav-strip {
-      background: rgba(245, 244, 239, 0.96);
+      background: rgba(250, 250, 249, 0.96);
     }
     .mobile-nav-scroll {
       display: flex;
@@ -2450,13 +2564,13 @@ function sharedSiteCss(): string {
       right: 28px;
       background: rgba(14, 16, 23, 0.96);
       backdrop-filter: blur(20px);
-      border: var(--hairline-violet);
+      border: var(--hairline-dark-strong);
       color: #fff;
       padding: 10px 18px;
       border-radius: 9px;
       font-size: 12.5px;
       font-family: var(--mono);
-      box-shadow: 0 16px 40px rgba(0,0,0,0.6), 0 0 16px var(--cobalt-glow);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
       z-index: 100;
       opacity: 0;
       pointer-events: none;
@@ -2670,7 +2784,7 @@ function renderLandingHtml(
     })
     .join('\n');
 
-  const INITIAL_VISIBLE_TEMPLATES = 9;
+  const INITIAL_VISIBLE_TEMPLATES = 10;
   const tplCategoryCounts: Record<string, number> = {};
   for (const t of templates) {
     tplCategoryCounts[t.category] = (tplCategoryCounts[t.category] || 0) + 1;
@@ -2685,29 +2799,19 @@ function renderLandingHtml(
 
   const cardsHtml = templates
     .map((tpl, idx) => {
-      const aspectClass =
-        tpl.aspect === '16:9'
-          ? 'aspect-16-9'
-          : tpl.aspect === '3:4'
-          ? 'aspect-3-4'
-          : tpl.aspect === '4:5'
-          ? 'aspect-4-5'
-          : tpl.aspect === '9:16'
-          ? 'aspect-9-16'
-          : 'aspect-1-1';
-
       const pal = getTemplatePalette(tpl.id);
       const isExtra = idx >= INITIAL_VISIBLE_TEMPLATES;
       const hasPreviewImg = fsSync.existsSync(path.join(PACKAGE_ROOT, 'templates', tpl.id, 'preview.png'));
       const visualHeaderHtml = hasPreviewImg
-        ? `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-box" style="background:${esc(pal.bg)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
-            <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
-            <span class="tpl-palette-pill" aria-hidden="true">
-              <span class="tpl-palette-dot" style="background:${esc(pal.bg)};"></span>
-              <span class="tpl-palette-dot" style="background:${esc(pal.surface)};"></span>
-              <span class="tpl-palette-dot" style="background:${esc(pal.accent)};"></span>
-            </span>
-          </a>`
+        ? `<div class="tpl-thumb-box">
+            <a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-link" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
+              <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
+            </a>
+            <div class="tpl-hover-actions">
+              <a class="tpl-hover-cta" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)} ↗</a>
+              <a class="tpl-hover-icon" href="aimake://remix?template=${esc(tpl.id)}" title="${esc(copy.tplCtaDesktop)}" aria-label="${esc(copy.tplCtaDesktop)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></a>
+            </div>
+          </div>`
         : `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-swatch" style="background:${esc(pal.bg)};color:${esc(pal.ink)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
             <span class="tpl-swatch-bar" style="background:${esc(pal.accent)};"></span>
             <div class="tpl-swatch-lines">
@@ -2723,37 +2827,21 @@ function renderLandingHtml(
 
       return `
       <div class="tpl-card${isExtra ? ' is-collapsed-extra' : ''}" data-market-card="true"${isExtra ? ' data-extra-tpl="true"' : ''} data-cat="${esc(tpl.category)}" data-aspect="${esc(tpl.aspect)}" data-loc="${esc(tpl.defaultLocale)}" data-search="${esc(marketplaceTemplateSearchText(tpl) + ' ' + categoryNames[tpl.category][lang].toLowerCase())}">
-        <div>
-          ${visualHeaderHtml}
-          <div class="meta-row">
-            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${esc(tpl.id)} · v${esc(tpl.version)}</span>
-            <span class="aspect-badge ${aspectClass}">${esc(tpl.aspect)}</span>
-          </div>
+        ${visualHeaderHtml}
+        <div class="tpl-caption-head">
           <h3><a href="/${lang}/templates/${tpl.id}/">${esc(tpl.name[lang])}</a></h3>
-          <p>${esc(tpl.description[lang])}</p>
+          <span class="tpl-aspect-text">${esc(tpl.aspect)}</span>
         </div>
-        <div>
-          <div class="formats">
-            <span class="fmt-tag fmt-tag-family">${esc(tpl.styleFamily)}</span>
-            ${tpl.supportedFormats.slice(0, 3).map((f) => `<span class="fmt-tag">${esc(f.toUpperCase())}</span>`).join('')}
-          </div>
-          <div class="tpl-cta-row">
-            <a class="btn-primary tpl-cta-main" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)}</a>
-            <a class="btn-secondary tpl-cta-sub" href="/${lang}/templates/${tpl.id}/">${esc(copy.tplCtaDetail)}</a>
-            <a class="btn-secondary tpl-cta-icon" href="aimake://remix?template=${esc(tpl.id)}" title="${esc(copy.tplCtaDesktop)}" aria-label="${esc(copy.tplCtaDesktop)}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            </a>
-          </div>
-        </div>
+        <p>${esc(tpl.description[lang])}</p>
       </div>`;
     })
     .join('\n');
 
   const newsLabels = {
-    zh: { heading: '近 30 天的科技讨论', source: '发布原文', discussion: '讨论原帖', json: '新闻 JSON', empty: '近 30 天暂无已核验的选题。' },
-    en: { heading: 'Tech discussions from the past 30 days', source: 'Announcement', discussion: 'Discussion', json: 'News JSON', empty: 'No verified stories in the past 30 days.' },
-    ja: { heading: '直近30日間の技術トピック', source: '発表記事', discussion: '議論', json: 'ニュース JSON', empty: '直近30日間に確認済みの記事はありません。' },
-    ko: { heading: '최근 30일의 기술 토론', source: '공식 발표', discussion: '토론 원문', json: '뉴스 JSON', empty: '최근 30일간 확인된 기사가 없습니다.' },
+    zh: { heading: '近 30 天的精选选题', source: '发布原文', discussion: '延伸阅读', json: '选题 JSON', empty: '近 30 天暂无已核验的选题。' },
+    en: { heading: 'Curated stories from the past 30 days', source: 'Source', discussion: 'Further reading', json: 'Topics JSON', empty: 'No verified stories in the past 30 days.' },
+    ja: { heading: '直近30日間の注目トピック', source: '出典記事', discussion: '関連リンク', json: 'トピック JSON', empty: '直近30日間に確認済みの記事はありません。' },
+    ko: { heading: '최근 30일의 큐레이션 주제', source: '원문 출처', discussion: '관련 기사', json: '주제 JSON', empty: '최근 30일간 확인된 기사가 없습니다.' },
   }[lang];
   const radarCardsHtml = featuredWorks.map(work => `
     <article class="radar-card" data-news-expires="${newsExpiresAt(work.news)}">
@@ -2771,63 +2859,11 @@ function renderLandingHtml(
       </div>
     </article>`).join('\n');
 
-  const flywheelMicroUiList = [
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="micro-pill">X Thread</span>
-          <span class="micro-pill">WeChat</span>
-          <span class="micro-pill">CSV</span>
-          <span class="micro-pill">SRT/VTT</span>
-        </div>
-        <span class="micro-pill micro-pill-ok">→ sources/raw.md</span>
-      </div>
-      <div class="micro-row" style="font-size:10.5px;color:var(--dim);">
-        <span>0 凭证提取 · 防盗链清洗 · 事实坐标留存</span>
-        <span style="color:var(--emerald);font-weight:600;">100% Lossless</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span>wiki/index.md</span>
-        <span class="micro-pill micro-pill-ok">≤ 3,000 tokens</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="micro-pill micro-pill-accent">[[style-dna]]</span>
-        <span class="micro-pill">[[llm-wiki]]</span>
-        <span class="micro-pill">cite:L18</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span class="micro-pill micro-pill-accent">storyboard.deck.md</span>
-        <span style="color:var(--emerald);font-weight:600;">74ms 编译直出</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="micro-pill">3x PNG</span>
-        <span class="micro-pill">WeChat HTML</span>
-        <span class="micro-pill">PDF</span>
-        <span class="micro-pill">OOXML PPTX</span>
-        <span class="micro-pill">60fps MP4</span>
-      </div>
-    </div>`,
-    `<div class="flywheel-micro-ui">
-      <div class="micro-row">
-        <span>wechat.html · zhihu.md · juejin.md</span>
-        <span class="micro-pill micro-pill-ok">packaged</span>
-      </div>
-      <div class="micro-row" style="font-size:10.5px;">
-        <span style="color:var(--dim);">wiki/published.md</span>
-        <span class="micro-pill micro-pill-accent">xiaohongshu.txt</span>
-      </div>
-    </div>`,
-  ];
-
   const flywheelStages = copy.bentoItems.slice(0, 4);
   const privacyItem = copy.bentoItems[4];
 
   const bentoHtml = flywheelStages
-    .map((item, idx) => {
+    .map((item) => {
       return `
       <div class="bento-card">
         <div>
@@ -2838,12 +2874,11 @@ function renderLandingHtml(
           <h3>${esc(item.title)}</h3>
           <p>${esc(item.desc)}</p>
         </div>
-        ${flywheelMicroUiList[idx] || ''}
         <div class="bento-details">
           ${item.details
             .map(
               (d) =>
-                `<div class="bento-detail-item"><span class="bento-detail-check">✓</span><span>${esc(d)}</span></div>`
+                `<div class="bento-detail-item"><span class="bento-detail-check">·</span><span>${esc(d)}</span></div>`
             )
             .join('')}
         </div>
@@ -2854,19 +2889,14 @@ function renderLandingHtml(
   const vaultBannerHtml = privacyItem
     ? `
       <div class="flywheel-vault-banner">
-        <div style="display:flex;align-items:flex-start;gap:14px;flex:1 1 400px;min-width:0;">
-          <div style="width:38px;height:38px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:var(--emerald);display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-          </div>
-          <div>
-            <div class="bento-stage-tag" style="margin-bottom:4px;">${esc(privacyItem.stage)}</div>
-            <h3 style="margin:0 0 5px;font-size:17px;font-weight:700;letter-spacing:-0.02em;color:var(--ink);">${esc(privacyItem.title)}</h3>
-            <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.58;">${esc(privacyItem.desc)}</p>
-          </div>
+        <div style="flex:1 1 400px;min-width:0;">
+          <div class="bento-stage-tag" style="margin-bottom:4px;">${esc(privacyItem.stage)}</div>
+          <h3 style="margin:0 0 5px;font-size:17px;font-weight:700;letter-spacing:-0.02em;color:var(--ink);">${esc(privacyItem.title)}</h3>
+          <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.58;">${esc(privacyItem.desc)}</p>
         </div>
         <div class="flywheel-vault-pills">
           ${privacyItem.details
-            .map((d) => `<span class="flywheel-vault-pill">✓ ${esc(d)}</span>`)
+            .map((d) => `<span class="flywheel-vault-pill">· ${esc(d)}</span>`)
             .join('')}
         </div>
       </div>`
@@ -2880,26 +2910,26 @@ function renderLandingHtml(
   const promoVideoLabels = {
     zh: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42 秒看懂 Aimake Studio',
-      sub: '从一份 Markdown 原稿出发，在本地工作台直接导出社交图卡、公众号排版、可编辑 PPTX 与短视频。',
-      aria: 'Aimake Studio 产品宣传视频',
+      heading: '42 秒看完整工作流',
+      sub: '从一份本地 .deck.md 原稿出发，直接产出图文、演示稿与旁白短视频。',
+      aria: 'Aimake Studio 产品演示视频',
     },
     en: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: 'Aimake Studio in 42 seconds',
-      sub: 'Write one local Markdown deck and compile native social cards, inline newsletter HTML, editable PPTX, and short video.',
+      heading: 'See the workflow in 42 seconds',
+      sub: 'Start from one local .deck.md file and export social cards, newsletter HTML, editable PPTX, and video.',
       aria: 'Aimake Studio product film',
     },
     ja: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42秒でわかる Aimake Studio',
-      sub: '1つのローカル Markdown 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
+      heading: '42秒で見る制作ワークフロー',
+      sub: 'ローカルの .deck.md 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
       aria: 'Aimake Studio プロダクト紹介動画',
     },
     ko: {
       eyebrow: 'PRODUCT FILM · 42S',
-      heading: '42초로 보는 Aimake Studio',
-      sub: '로컬 마크다운 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 완성합니다.',
+      heading: '42초로 보는 전체 워크플로우',
+      sub: '로컬 .deck.md 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 출력합니다.',
       aria: 'Aimake Studio 제품 소개 영상',
     },
   }[lang];
@@ -2910,11 +2940,15 @@ function renderLandingHtml(
     ko: { heading: '추천 작품', cards: '소셜 카드', presentation: '프레젠테이션' },
   }[lang];
   const featuredWorksHtml = featuredWorks.map((work) => `
-    <a class="featured-work" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
-      <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
-      <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
-      <h3>${esc(work.title)}</h3>
-      <p>${esc(work.description[lang])}</p>
+    <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
+      <div class="featured-work-media">
+        <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
+      </div>
+      <div class="featured-work-body">
+        <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>
+        <h3>${esc(work.title)}</h3>
+        <p>${esc(work.description[lang])}</p>
+      </div>
     </a>`).join('\n');
 
   return `<!DOCTYPE html>
@@ -3374,7 +3408,7 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
   const [featuredWorks] = await Promise.all([buildFeaturedWorks(PACKAGE_ROOT, outDir), writeJournalDownload(outDir)]);
   const currentWorks = recentNews(featuredWorks, asOf);
   // The showcase is a dated example. Only the radar and the recent-work shelf expire.
-  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'bonsai_27b'
+  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'pantone_2027_aqua'
     && Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOf.toISOString().slice(0, 10));
 
   const urls: string[] = [
