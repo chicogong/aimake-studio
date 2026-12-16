@@ -2389,17 +2389,42 @@ export async function startStudioServer(
           const prefix = path.dirname(sourceDeck) === sourceWorkspace ? '' : deckSlug + '-';
           const capcutOutDir = path.join(outputDir, prefix + 'capcut-draft');
           const pngOutDir = path.join(outputDir, prefix + 'capcut-slides');
-          const slideImages = await exportDeckToPngs(deck, pngOutDir);
+          const slideImages = await exportDeckToPngs(deck, pngOutDir, { suppressSpeechCaption: true });
           const installLocal = Boolean(body.installLocal);
+          let audioTrackPath: string | undefined;
+          let subtitlesSrtPath: string | undefined;
+          let slideDurationsMs: number[] | undefined;
+          const hasSpeech = deck.slides.some((sl) => sl.speech && sl.speech.trim().length > 0);
+          if (body.narrate === 'offline-fixture' || (body.narrate !== false && hasSpeech)) {
+            const speechRunDir = path.join(outputDir, 'speech', `${deckSlug}-${Date.now()}`);
+            const speechRes = await synthesizeDeckSpeech(deck, speechRunDir, {
+              provider: offlineFixtureSpeechProvider(),
+            });
+            const fallbackMs = Math.round((secondsPerSlide ?? deck.frontmatter.secondsPerSlide ?? 3) * 1000);
+            slideDurationsMs = deck.slides.map((sl) => speechRes.slideDurationsMs[sl.id] ?? fallbackMs);
+            audioTrackPath = speechRes.audioPath;
+            subtitlesSrtPath = speechRes.srtPath;
+          }
+          const bgmTrackPath = typeof body.bgmPath === 'string' && body.bgmPath.trim()
+            ? path.resolve(body.bgmPath.trim())
+            : undefined;
+          const bgmVolume = typeof body.bgmVolume === 'number' && Number.isFinite(body.bgmVolume)
+            ? body.bgmVolume
+            : undefined;
           const result = await buildCapCutDraft(deck, {
             outputDir: capcutOutDir,
             installLocal,
             fps,
             slideImages,
+            audioTrackPath,
+            subtitlesSrtPath,
+            slideDurationsMs,
+            bgmTrackPath,
+            bgmVolume,
           });
           const localPaths = detectLocalDraftDirectories();
           const appName = localPaths.jianying ? '剪映专业版' : localPaths.capcut ? 'CapCut Desktop' : '剪映 / CapCut';
-          const artifacts = [result.contentPath, result.metaPath, result.coverPath];
+          const artifacts = [result.contentPath, result.metaPath, result.coverPath, ...(subtitlesSrtPath ? [subtitlesSrtPath] : [])];
           rememberExport(artifacts);
           if (result.localDraftPath) {
             artifacts.push(result.localDraftPath);

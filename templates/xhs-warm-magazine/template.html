@@ -564,7 +564,7 @@
           '</div>';
         }
 
-        if (showSpeechCaption && slide.speech) {
+        if ((showSpeechCaption || ((manifest.aspect === '3:4' || manifest.aspect === '4:5') && (slide.layout === 'quote' || slide.layout === 'cover'))) && slide.speech) {
           bodyHtml += '<div class="speech-caption anim-item" data-editable="true" data-slide-index="' + idx + '" data-field="speech">' + escHtml(slide.speech) + '</div>';
         }
 

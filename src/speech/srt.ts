@@ -120,6 +120,30 @@ export function wrapSubtitleLines(
         }
       }
 
+      // 2.5. Prefer CJK word boundaries via Intl.Segmenter to avoid splitting 2-char Chinese words
+      if (chosenEnd === -1 && typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+        const estimatedLines = Math.max(2, Math.ceil(rem / Math.round((cjkMin + cjkMax) / 2)));
+        const balanced = Math.min(maxCut, Math.max(minCut, Math.ceil(rem / estimatedLines)));
+        const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+        let bestCut = -1;
+        let bestDist = Infinity;
+        let cpPos = 0;
+        for (const seg of segmenter.segment(sliceText)) {
+          cpPos += [...seg.segment].length;
+          if (cpPos > maxCut) break;
+          if (cpPos >= minCut && !isInsideProtectedSpan(sliceText, cpPos)) {
+            const dist = Math.abs(cpPos - balanced);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestCut = cpPos;
+            }
+          }
+        }
+        if (bestCut !== -1) {
+          chosenEnd = start + bestCut;
+        }
+      }
+
       // 3. Fallback to balanced cut, nudging out of any protected ASCII word / brand phrase
       if (chosenEnd === -1) {
         const estimatedLines = Math.max(2, Math.ceil(rem / Math.round((cjkMin + cjkMax) / 2)));
