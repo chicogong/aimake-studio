@@ -522,15 +522,16 @@
     };
 
     // Deterministic frame-stepper for zero-drop 60fps/30fps video synthesis!
-    window.aimakeSeek = function(frame, fps) {
+    window.aimakeSeek = function(frame, fps, timing) {
       const payload = window.__AIMAKE_PAYLOAD__;
       if (!payload || !payload.deck) return;
       const slides = document.querySelectorAll('.aimake-slide');
       if (slides.length === 0) return;
       const secPerSlide = (payload.deck.frontmatter && payload.deck.frontmatter.secondsPerSlide) || 2;
       const framesPerSlide = Math.max(1, Math.round(secPerSlide * fps));
-      const activeIdx = Math.min(slides.length - 1, Math.floor(frame / framesPerSlide));
-      const localFrame = frame % framesPerSlide;
+      const activeIdx = timing ? timing.slideIndex : Math.min(slides.length - 1, Math.floor(frame / framesPerSlide));
+      const localFrame = timing ? timing.localFrame : frame % framesPerSlide;
+      let holdUntilNextSlide = true;
 
       slides.forEach((slideEl, idx) => {
         if (idx !== activeIdx) {
@@ -544,11 +545,13 @@
           const durFrames = Math.max(4, Math.round(fps * 0.35));
           const rawP = (localFrame - delayFrames) / durFrames;
           const p = Math.max(0, Math.min(1, rawP));
+          if (p < 1) holdUntilNextSlide = false;
           const eased = 1 - Math.pow(1 - p, 3);
           item.style.opacity = String(eased.toFixed(3));
           item.style.transform = 'translateY(' + ((1 - eased) * 24).toFixed(1) + 'px)';
         });
       });
+      return { holdUntilNextSlide };
     };
   </script>
 </body>

@@ -1,8 +1,8 @@
 # Aimake Studio · 2026 全栈产品审计、开源对标与架构演进蓝图
 
 > **审计基准日期**：2026-11-24  
-> **审计基线版本**：`aimake-studio@2.0.0` (`HEAD 767f2c6`, GitHub `chicogong/aimake-creator`)  
-> **归属仓库**：`products/aimake`  
+> **审计基线版本**：`aimake-studio@2.0.0` (`HEAD 767f2c6`, GitHub `chicogong/aimake-studio`)  
+> **归属仓库**：`products/aimake-studio`  
 > **关联文档**：[`DOCS_INDEX.md`](./DOCS_INDEX.md) · [`ROADMAP-2.0.md`](./ROADMAP-2.0.md) · [`DEVELOPMENT_WORKFLOW.md`](./guides/DEVELOPMENT_WORKFLOW.md)
 
 ---
@@ -114,7 +114,7 @@ Aimake Studio 经过密集迭代，已完成从单一 CLI 原型向**“本地�
 
 ### 第 6 层：项目管理与需求管理现状审计
 
-核查 [`chicogong/aimake-creator`](https://github.com/chicogong/aimake-creator) 仓库现场数据发现以下治理盲区：
+核查 [`chicogong/aimake-studio`](https://github.com/chicogong/aimake-studio) 仓库现场数据发现以下治理盲区：
 1. **里程碑日期全部过期且负载严重失衡**：
    - Milestone #2（`v2.1.0`）`dueOn` 仍停留在 `2026-06-29`，Milestone #3（`v2.2.0`）`dueOn` 为 `2026-09-29`，均早于当前时间（`2026-11-24`）。
    - 全部 **13 个 Open Issue（#1–#5, #9–#16）全部堆积在 Milestone #2**，Milestone #3 挂载 **0 个** Issue。

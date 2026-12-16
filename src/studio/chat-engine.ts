@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,9 @@ import type {
   SupportedLocale,
 } from '../schema/types.js';
 import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parser.js';
+import { embeddedCoverPattern } from '../renderer/embedded-cover.js';
 import { humanizeText } from '../wiki/humanizer.js';
+import { isTitleOnlyRequest } from './chat-source-preview.js';
 
 export type ChatIntent =
   | 'expand_slide'
@@ -82,6 +85,7 @@ export interface RevisionSummary {
   timestamp: number;
   deckPath: string;
   changeSummary: string;
+  appliedHash?: string;
 }
 
 export type CliRunnerFn = (
@@ -105,7 +109,9 @@ export interface ChatMessageRequest {
   history?: ChatHistoryMessage[];
   targetLocale?: SupportedLocale;
   workspaceDir?: string;
+  reference?: { record: string; markdown: string };
   apiConfigOverride?: Partial<AiApiConfig>;
+  isolateCli?: boolean;
   /** Optional dependency injection hooks for isolated testing */
   fetchImpl?: typeof fetch;
   cliRunner?: CliRunnerFn;
@@ -424,17 +430,19 @@ function resolveRevisionsDir(deckPath: string, workspaceDir?: string): string | 
 
 export function recordSnapshot(
   deckPath: string,
-  deck: DeckDocument,
-  changeSummary: string
+  deck: DeckDocument | string,
+  changeSummary: string,
+  appliedHash?: string
 ): string {
   const revisionId = `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const deckContent = serializeDeckMarkdown(deck);
+  const deckContent = typeof deck === 'string' ? deck : serializeDeckMarkdown(deck);
   REVISION_STACK.push({
     revisionId,
     timestamp: Date.now(),
     deckPath,
     changeSummary,
     deckContent,
+    appliedHash,
   });
   if (REVISION_STACK.length > MAX_STACK_SIZE) {
     REVISION_STACK.shift();
@@ -448,11 +456,12 @@ export function clearInMemorySnapshotsForTest(): void {
 
 export async function recordSnapshotPersistent(
   deckPath: string,
-  deck: DeckDocument,
+  deck: DeckDocument | string,
   changeSummary: string,
-  workspaceDir?: string
+  workspaceDir?: string,
+  appliedHash?: string
 ): Promise<string> {
-  const revisionId = recordSnapshot(deckPath, deck, changeSummary);
+  const revisionId = recordSnapshot(deckPath, deck, changeSummary, appliedHash);
   const entry = REVISION_STACK[REVISION_STACK.length - 1];
   const revDir = resolveRevisionsDir(deckPath, workspaceDir);
   if (!revDir || !entry) return revisionId;
@@ -476,6 +485,7 @@ export async function recordSnapshotPersistent(
       timestamp: entry.timestamp,
       deckPath,
       changeSummary,
+      appliedHash,
     });
     while (index.length > MAX_STACK_SIZE) {
       const removed = index.shift();
@@ -484,11 +494,21 @@ export async function recordSnapshotPersistent(
       }
     }
     await fs.writeFile(indexPath, `${JSON.stringify(index, null, 2)}\n`, 'utf8');
-  } catch {
-    // non-fatal if revision directory cannot be written
+  } catch (error) {
+    if (appliedHash) throw error;
+    // Earlier callers can still fall back to the in-memory snapshot.
   }
 
   return revisionId;
+}
+
+function matchesRevisionDeck(revisionDeck: string, requestedDeck: string): boolean {
+  if (revisionDeck === requestedDeck) return true;
+  try {
+    return fsSync.realpathSync(revisionDeck) === fsSync.realpathSync(requestedDeck);
+  } catch {
+    return false;
+  }
 }
 
 export async function listRevisions(
@@ -501,10 +521,10 @@ export async function listRevisions(
     const raw = await fs.readFile(indexPath, 'utf8');
     const parsed = JSON.parse(raw) as RevisionSummary[];
     if (!Array.isArray(parsed)) return [];
-    const filtered = deckPath ? parsed.filter((r) => r.deckPath === deckPath) : parsed;
+    const filtered = deckPath ? parsed.filter((r) => matchesRevisionDeck(r.deckPath, deckPath)) : parsed;
     return filtered.slice().reverse();
   } catch {
-    return REVISION_STACK.filter((s) => !deckPath || s.deckPath === deckPath)
+    return REVISION_STACK.filter((s) => !deckPath || matchesRevisionDeck(s.deckPath, deckPath))
       .map(({ revisionId, timestamp, deckPath: dp, changeSummary }) => ({
         revisionId,
         timestamp,
@@ -523,10 +543,10 @@ export async function rollbackChatSnapshot(
   // 1. Try in-memory ring buffer first
   let targetIndex = -1;
   if (targetRevisionId) {
-    targetIndex = REVISION_STACK.findIndex((s) => s.revisionId === targetRevisionId);
+    targetIndex = REVISION_STACK.findIndex((s) => s.revisionId === targetRevisionId && matchesRevisionDeck(s.deckPath, deckPath));
   } else {
     for (let i = REVISION_STACK.length - 1; i >= 0; i -= 1) {
-      if (REVISION_STACK[i].deckPath === deckPath) {
+      if (matchesRevisionDeck(REVISION_STACK[i].deckPath, deckPath)) {
         targetIndex = i;
         break;
       }
@@ -535,7 +555,7 @@ export async function rollbackChatSnapshot(
 
   let snapshot: StoredSnapshot | undefined;
   if (targetIndex !== -1) {
-    snapshot = REVISION_STACK.splice(targetIndex, 1)[0];
+    snapshot = REVISION_STACK[targetIndex];
   }
 
   // 2. Fall back to disk revisions so rollback survives server restarts
@@ -547,10 +567,10 @@ export async function rollbackChatSnapshot(
       const entries = JSON.parse(rawIdx) as RevisionSummary[];
       if (Array.isArray(entries)) {
         const idxPos = targetRevisionId
-          ? entries.findIndex((e) => e.revisionId === targetRevisionId)
+          ? entries.findIndex((e) => e.revisionId === targetRevisionId && matchesRevisionDeck(e.deckPath, deckPath))
           : (() => {
               for (let i = entries.length - 1; i >= 0; i -= 1) {
-                if (entries[i].deckPath === deckPath) return i;
+                if (matchesRevisionDeck(entries[i].deckPath, deckPath)) return i;
               }
               return -1;
             })();
@@ -575,7 +595,12 @@ export async function rollbackChatSnapshot(
 
   try {
     const restoredDeck = parseDeckMarkdown(snapshot.deckContent, deckPath);
-    await fs.writeFile(deckPath, snapshot.deckContent, 'utf8');
+    const current = await fs.readFile(deckPath, 'utf8');
+    if (snapshot.appliedHash && contentHash(current) !== snapshot.appliedHash) {
+      return { success: false, message: '作品已修改，请保留新版本并重新核对后再还原。' };
+    }
+    await replaceManuscript(deckPath, current, snapshot.deckContent);
+    if (targetIndex !== -1) REVISION_STACK.splice(targetIndex, 1);
 
     // Clean applied revision from disk index if present
     if (revDir) {
@@ -606,38 +631,63 @@ export async function rollbackChatSnapshot(
   }
 }
 
+function contentHash(content: string): string {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+async function replaceManuscript(deckPath: string, expected: string, next: string): Promise<void> {
+  const temp = path.join(path.dirname(deckPath), '.' + path.basename(deckPath) + '.' + randomUUID() + '.tmp');
+  try {
+    const { mode } = await fs.stat(deckPath);
+    await fs.writeFile(temp, next, { encoding: 'utf8', flag: 'wx', mode });
+    if (await fs.readFile(deckPath, 'utf8') !== expected) {
+      throw new Error('作品已修改，请重新生成提案。');
+    }
+    await fs.rename(temp, deckPath);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
 export async function applyChatSnapshot(
   deckPath: string,
   updatedContentOrDoc: string | DeckDocument,
   summary = '应用 AI 创作修改',
-  workspaceDir?: string
+  workspaceDir?: string,
+  expectedRaw?: string
 ): Promise<{ success: boolean; revisionId?: string; message: string }> {
   try {
     const content =
       typeof updatedContentOrDoc === 'string'
         ? updatedContentOrDoc
         : serializeDeckMarkdown(updatedContentOrDoc);
-    const parsedDeck =
-      typeof updatedContentOrDoc === 'string'
-        ? parseDeckMarkdown(updatedContentOrDoc, deckPath)
-        : updatedContentOrDoc;
+    parseDeckMarkdown(content, deckPath);
+    const original = await fs.readFile(deckPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (expectedRaw === undefined && error.code === 'ENOENT') return undefined;
+      throw error;
+    });
+    if (expectedRaw !== undefined && original !== expectedRaw) {
+      return { success: false, message: '作品已修改，请重新生成提案。' };
+    }
 
     const revisionId = await recordSnapshotPersistent(
       deckPath,
-      parsedDeck,
+      original ?? content,
       summary,
-      workspaceDir
+      workspaceDir,
+      contentHash(content)
     );
-    await fs.writeFile(deckPath, content, 'utf8');
+    if (original === undefined) await fs.writeFile(deckPath, content, { encoding: 'utf8', flag: 'wx' });
+    else await replaceManuscript(deckPath, original, content);
     return {
       success: true,
       revisionId,
-      message: `已成功应用修改（${summary}）`,
+      message: '已成功应用修改（' + summary + '）',
     };
   } catch (err) {
     return {
       success: false,
-      message: `应用失败: ${err instanceof Error ? err.message : String(err)}`,
+      message: '应用失败: ' + (err instanceof Error ? err.message : String(err)),
     };
   }
 }
@@ -682,12 +732,13 @@ export function classifyIntent(
   return 'freeform';
 }
 
-function serializeSlideSection(deck: DeckDocument, slideIndex: number): string {
+function serializeSlideSection(deck: DeckDocument, slideIndex: number, omitEmbeddedImage = false): string {
   const slide = deck.slides[slideIndex];
   if (!slide) return '';
+  const imageEmbedded = slide.imageUrl && embeddedCoverPattern.test(slide.imageUrl);
   const singleDoc: DeckDocument = {
     frontmatter: deck.frontmatter,
-    slides: [slide],
+    slides: [omitEmbeddedImage && imageEmbedded ? { ...slide, imageUrl: undefined, imagePrompt: undefined } : slide],
   };
   const serialized = serializeDeckMarkdown(singleDoc);
   return serialized.replace(/^---\n[\s\S]*?\n---\n*/, '').trim();
@@ -768,7 +819,7 @@ function buildSlidePrompt(
   const outline = req.deck.slides
     .map((s, idx) => `${idx + 1}. [${s.layout}] ${s.title}${idx === safeIdx ? '  <-- 当前焦点页' : ''}`)
     .join('\n');
-  const activeSlideMd = serializeSlideSection(req.deck, safeIdx);
+  const activeSlideMd = serializeSlideSection(req.deck, safeIdx, true);
   const recentHistory = (req.history || [])
     .slice(-4)
     .map((h) => `${h.role === 'user' ? '用户' : '助手'}: ${h.content}`)
@@ -794,8 +845,10 @@ function buildSlidePrompt(
     `当前模板：${req.deck.frontmatter.template} | 画幅：${req.deck.frontmatter.aspect} | 语种：${req.deck.frontmatter.locale}`,
     `\n整套作品大纲：\n${outline}`,
     `\n当前焦点页（第 ${safeIdx + 1} 页）原稿 Markdown：\n${activeSlideMd}`,
+    req.reference ? `\n作者选用的往期作品（${req.reference.record}），作为风格与选题参考。本期事实以本期来源为准：\n${req.reference.markdown}` : '',
     recentHistory ? `\n最近对话上下文：\n${recentHistory}` : '',
     `\n${intentHint}`,
+    isTitleOnlyRequest(req.message) ? '修改范围：只改当前页标题，保留其余字段。' : '',
     `用户指令：${req.message}`,
   ]
     .filter(Boolean)
@@ -894,6 +947,10 @@ function applyParsedSlides(
 
   const originalSlide = clonedDeck.slides[safeIdx];
   const replacement = parsedSlides[0];
+  if (originalSlide && replacement && isTitleOnlyRequest(message)) {
+    originalSlide.title = replacement.title;
+    return { updatedDeck: clonedDeck, affectedSlideIndex: safeIdx };
+  }
   if (originalSlide && replacement) {
     replacement.index = safeIdx;
     if (!replacement.id || replacement.id === 'slide-1') {
@@ -901,6 +958,11 @@ function applyParsedSlides(
     }
     if (!replacement.speech && originalSlide.speech) {
       replacement.speech = originalSlide.speech;
+    }
+    if (!replacement.imageUrl && originalSlide.imageUrl && embeddedCoverPattern.test(originalSlide.imageUrl)) {
+      replacement.imageUrl = originalSlide.imageUrl;
+      replacement.imagePrompt ??= originalSlide.imagePrompt;
+      replacement.imagePlacement ??= originalSlide.imagePlacement;
     }
     clonedDeck.slides[safeIdx] = replacement;
   }
@@ -912,7 +974,7 @@ function applyParsedSlides(
   return { updatedDeck: clonedDeck, affectedSlideIndex: safeIdx };
 }
 
-async function callOpenAiCompatibleApi(
+export async function callOpenAiCompatibleApi(
   api: AiApiConfig,
   systemPrompt: string,
   userPrompt: string,
@@ -1021,7 +1083,8 @@ async function runCliBackend(
   cli: DetectedCliAgent,
   prompt: string,
   cwd: string | undefined,
-  customRunner?: CliRunnerFn
+  customRunner?: CliRunnerFn,
+  isolate = false
 ): Promise<string> {
   const spec = LOCAL_CLI_SPECS.find((s) => s.id === cli.id);
   if (!spec) throw new Error(`未知 CLI 代理: ${cli.id}`);
@@ -1029,7 +1092,20 @@ async function runCliBackend(
   if (customRunner) {
     return customRunner(cli.binary, args, cwd);
   }
-  return execCliWithClosedStdin(cli.binary, args, cwd);
+  if (!isolate) return execCliWithClosedStdin(cli.binary, args, cwd);
+
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-chat-proposal-'));
+  try {
+    if (cli.id === 'opencode') {
+      await fs.writeFile(path.join(scratch, 'opencode.json'), JSON.stringify({
+        permission: { '*': 'deny' },
+      }));
+    }
+    const proposal = spec.buildArgs('只返回下述提案要求的 Markdown 内容，无需读取或修改文件。\n\n' + prompt);
+    return await execCliWithClosedStdin(cli.binary, proposal, scratch);
+  } finally {
+    await fs.rm(scratch, { recursive: true, force: true });
+  }
 }
 
 async function executeOfflineTool(
@@ -1560,7 +1636,8 @@ export async function processChatMessage(
       selectedCli,
       prompt.combinedPrompt,
       req.workspaceDir,
-      req.cliRunner
+      req.cliRunner,
+      req.isolateCli
     );
     const extracted = extractSlideFromLlmOutput(rawOutput, req.deck, targetLocale);
     const { updatedDeck, affectedSlideIndex } = applyParsedSlides(

@@ -1,6 +1,6 @@
 # Aimake 2.x — Open-Source Product & Architecture Roadmap
 
-**Aimake Studio (`aimake.cc`)** is an **MIT-licensed, local-first multimodal Creative OS** for solopreneurs, developers, and AI agents. Starting from `v2.0.0` (36 parametric templates across 4 locales, Karpathy LLM Wiki core, 1-to-5 native deliverables, Calm Studio local server, CLI + MCP server, and macOS `Aimake.app` wrapper), the 2.x roadmap aligns strictly with our active GitHub Milestones on [`chicogong/aimake-creator`](https://github.com/chicogong/aimake-creator/milestones), **Project #3**, and the architectural consensus documented in **[Discussion #63](https://github.com/chicogong/aimake-creator/discussions/63)** and **[Discussion #58](https://github.com/chicogong/aimake-creator/discussions/58)**.
+**Aimake Studio (`aimake.cc`)** is an **MIT-licensed, local-first multimodal Creative OS** for solopreneurs, developers, and AI agents. Starting from `v2.0.0` (36 parametric templates across 4 locales, Karpathy LLM Wiki core, 1-to-5 native deliverables, Calm Studio local server, CLI + MCP server, and macOS `Aimake.app` wrapper), the 2.x roadmap aligns strictly with our active GitHub Milestones on [`chicogong/aimake-studio`](https://github.com/chicogong/aimake-studio/milestones), **Project #3**, and the architectural consensus documented in **[Discussion #63](https://github.com/chicogong/aimake-studio/discussions/63)** and **[Discussion #58](https://github.com/chicogong/aimake-studio/discussions/58)**.
 
 ---
 
@@ -20,14 +20,14 @@ The linked issues record current status and evidence. The [international creator
 
 | Level | Issue / Topic | Impact Domain | Delivery Target & Acceptance Criteria |
 | :---: | :--- | :--- | :--- |
-| **P0** | **[#54](https://github.com/chicogong/aimake-creator/issues/54) Cross-Workspace Draft Isolation** | Data Integrity | `POST /api/markdown` carries explicit `workspaceId`/path confirmation. Prevents cross-workspace file overwriting; prompts 3-way diff on mtime conflict. |
-| **P0** | **[#55](https://github.com/chicogong/aimake-creator/issues/55) WeChat HTML Mermaid Loss Fix** | Delivery Fidelity | Pre-render Mermaid diagrams into inline SVGs or crisp Base64 PNGs in `wechat-inliner.ts` with structured fallback cards. No silent drops. |
-| **P1** | **[#52](https://github.com/chicogong/aimake-creator/issues/52) Citation Verification Grounding** | Truth & Verifiability | Bind context drawer badges directly to `/api/wiki/overview`, distinguishing `已核验`, `待核验`, and `失效出处`. |
-| **P1** | **[#56](https://github.com/chicogong/aimake-creator/issues/56) Co-Pilot Timeout Retry & Draft Save** | Studio UX & Resilience | Task state machine with timeout (45s) detection, in-flight cancel, in-place retry, and real-time prompt draft persistence. |
-| **P1** | **[#53](https://github.com/chicogong/aimake-creator/issues/53) Headless Dependency Self-Healing** | Zero-Config Setup | Implement `aimake doctor` diagnostic and drawer status badge. Provide on-demand binary download to `~/.aimake/bin/` for Playwright Chromium & FFmpeg. |
-| **P1** | **[#59](https://github.com/chicogong/aimake-creator/issues/59) Real-Source Intake & Auto-Catchup** | Intelligence Feed | Background scheduler for Hacker News & RSS with URL normalization, deduplication, offline tolerance, and restart catch-up. |
-| **P2** | **[#44](https://github.com/chicogong/aimake-creator/issues/44) One-Click Slide Generation from Source** | Productivity | Select any raw intake entry and auto-generate a structured 3:4 or 16:9 draft with verified citation anchors. |
-| **P2** | **[#60](https://github.com/chicogong/aimake-creator/issues/60) GitHub Project Sync Error Handling** | CI/CD Quality | Fail loudly with actionable diagnostics when Project automation fails to add issue cards. |
+| **P0** | **[#54](https://github.com/chicogong/aimake-studio/issues/54) Cross-Workspace Draft Isolation** | Data Integrity | `POST /api/markdown` carries explicit `workspaceId`/path confirmation. Prevents cross-workspace file overwriting; prompts 3-way diff on mtime conflict. |
+| **P0** | **[#55](https://github.com/chicogong/aimake-studio/issues/55) WeChat HTML Mermaid Loss Fix** | Delivery Fidelity | Pre-render Mermaid diagrams into inline SVGs or crisp Base64 PNGs in `wechat-inliner.ts` with structured fallback cards. No silent drops. |
+| **P1** | **[#52](https://github.com/chicogong/aimake-studio/issues/52) Citation Verification Grounding** | Truth & Verifiability | Bind context drawer badges directly to `/api/wiki/overview`, distinguishing `已核验`, `待核验`, and `失效出处`. |
+| **P1** | **[#56](https://github.com/chicogong/aimake-studio/issues/56) Co-Pilot Timeout Retry & Draft Save** | Studio UX & Resilience | Task state machine with timeout (45s) detection, in-flight cancel, in-place retry, and real-time prompt draft persistence. |
+| **P1** | **[#53](https://github.com/chicogong/aimake-studio/issues/53) Headless Dependency Self-Healing** | Zero-Config Setup | Implement `aimake doctor` diagnostic and drawer status badge. Provide on-demand binary download to `~/.aimake/bin/` for Playwright Chromium & FFmpeg. |
+| **P1** | **[#59](https://github.com/chicogong/aimake-studio/issues/59) Real-Source Intake & Auto-Catchup** | Intelligence Feed | Background scheduler for Hacker News & RSS with URL normalization, deduplication, offline tolerance, and restart catch-up. |
+| **P2** | **[#44](https://github.com/chicogong/aimake-studio/issues/44) One-Click Slide Generation from Source** | Productivity | Select any raw intake entry and auto-generate a structured 3:4 or 16:9 draft with verified citation anchors. |
+| **P2** | **[#60](https://github.com/chicogong/aimake-studio/issues/60) GitHub Project Sync Error Handling** | CI/CD Quality | Fail loudly with actionable diagnostics when Project automation fails to add issue cards. |
 
 ---
 
@@ -44,7 +44,7 @@ Creators can delegate a selected task to Antigravity (AGY), WorkBuddy, Claude de
 
 Automate source collection and verified draft delivery independently. A later opt-in pilot can schedule public posting of an approved version on channels with tested publishing APIs. Count a post only after verifying the platform record, and let creators cancel a scheduled item.
 
-The [implementation plan](https://github.com/chicogong/aimake-creator/discussions/58) covers scheduling, draft adapters and recovery. The [engineering backlog](./BACKLOG_AND_AGENT_TASKS.md) tracks desktop updates, local knowledge tools and media work.
+The [implementation plan](https://github.com/chicogong/aimake-studio/discussions/58) covers scheduling, draft adapters and recovery. The [engineering backlog](./BACKLOG_AND_AGENT_TASKS.md) tracks desktop updates, local knowledge tools and media work.
 
 ---
 

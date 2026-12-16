@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140" role="img" aria-labelledby="title desc">
+<title id="title">Source check</title>
+<desc id="desc">Document and magnifying lens highlighting a passage.</desc>
+<polygon points="44,38 109,38 109,104 44,104" fill="#fff8e9" stroke="#203844" stroke-width="2" stroke-linejoin="round"/><path d="M54 52h29m-29 12h43m-43 12h37m-37 12h22" fill="none" stroke="#91a8ac" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M138 86l32 24" fill="none" stroke="#203844" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><circle cx="125" cy="68" r="30" fill="#203844"/><circle cx="125" cy="68" r="25" fill="#fff8e9"/><path d="M109 60h28m-28 10h32m-32 10h18" fill="none" stroke="#be422e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

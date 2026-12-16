@@ -30,4 +30,4 @@
 | 3 | 在画布侧边准备图片简报，复制给 Codex 或其他图像工具，选回候选图 | 简报包含用途、画幅、主体安全区和版权来源。并排试两张，只把用户选中的图用于当前页 |
 | 4 | 通过可选的图像服务接口运行生成任务，保留本机导入入口 | 用户选择要发送的提示词和参考文件。耗时、失败、费用及再次生成可以追踪 |
 
-[素材授权与生成提示词](./assets/IMAGE_CREDITS.md) · [图像槽位与布局提案](https://github.com/chicogong/aimake-creator/issues/25)
+[素材授权与生成提示词](./assets/IMAGE_CREDITS.md) · [图像槽位与布局提案](https://github.com/chicogong/aimake-studio/issues/25)

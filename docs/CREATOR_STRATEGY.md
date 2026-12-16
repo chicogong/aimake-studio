@@ -2,6 +2,8 @@
 
 [简体中文 · 国内平台路线](./CREATOR_STRATEGY.zh-CN.md)
 
+[Connector proposal for mobile IM, feeds, and distribution (Chinese)](./proposals/2026-11-30-creator-connectors.md)
+
 Bring sources and original ideas into a local workspace, shape them into a story, then edit an edition for each audience. A LinkedIn reader might want the finding and the chart. A newsletter subscriber might want the method and its limitations. Studio should keep the underlying facts in sync while letting the author change each edition’s opening, visuals and tone.
 
 ![Creator workflow. Sources and ideas enter Aimake Studio. Authors can work with AI tools, reuse templates and assets, save editorial decisions, and prepare distinct editions for seven international channels.](./assets/creator-strategy.en.svg)

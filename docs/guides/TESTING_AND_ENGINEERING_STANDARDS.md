@@ -1,6 +1,6 @@
 # Aimake Studio · 测试工程体系、代码规范与架构生命周期标准
 > 文档编号：AIMAKE-STD-20261124-QUALITY  
-> 归属项目：`products/aimake` (爱创工坊)  
+> 归属项目：`products/aimake-studio` (爱创工坊)  
 > 维护团队：质量工程与平台架构组 (@verifier, @coordinator)
 
 ---

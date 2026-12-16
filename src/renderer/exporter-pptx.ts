@@ -1,10 +1,12 @@
+import { readerCitation } from './reader-citation.js';
 import PptxGenJS from 'pptxgenjs';
 import path from 'node:path';
 import fsSync from 'node:fs';
 import type { Browser } from 'playwright';
 import type { DeckDocument, DeckSlide, AspectRatio, ParsedGfmTable } from '../schema/types.js';
 import { getTemplateById } from '../templates/index.js';
-import { readCoverImage } from './cover-image.js';
+import { imageSize } from 'image-size';
+import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { launchSmartBrowser } from './exporter-media.js';
 
@@ -861,11 +863,20 @@ export async function addSlideContent(
   // Image assets (URLs, base64, or local files)
   if (slide.imageUrl && cursorY < currentDims.height - 1.2) {
     const coverImage = await readCoverImage(doc, slide);
-    const imageSource = coverImage ?? slide.imageUrl;
+    const inset = slide.imagePlacement === 'inset' ? await readSlideImage(doc, slide) : undefined;
+    const imageSource = inset ?? coverImage ?? slide.imageUrl;
     const availW = currentDims.contentWidth;
     const availH = Math.max(1.8, currentDims.height - 0.7 - cursorY);
-    const imgH = Math.min(3.2, availH);
-    const imgW = Math.min(availW, imgH * (16 / 9));
+    let imgH = Math.min(3.2, availH);
+    let imgW = Math.min(availW, imgH * (16 / 9));
+    if (inset) {
+      const { width, height } = imageSize(Buffer.from(inset.slice(inset.indexOf(',') + 1), 'base64'));
+      if (width && height) {
+        const scale = Math.min(availW / width, imgH / height);
+        imgW = width * scale;
+        imgH = height * scale;
+      }
+    }
     const imgX = currentDims.margin.x + (availW - imgW) / 2;
 
     if (
@@ -969,7 +980,7 @@ export async function addSlideContent(
 
   // Footer provenance & watermark
   const footerY = currentDims.height - 0.55;
-  const footerLeft = slide.cite ? `Ref: ${slide.cite}` : doc.frontmatter.author || '';
+  const footerLeft = readerCitation(slide.cite, slide.citeLabel, doc.frontmatter.locale)?.text || doc.frontmatter.author || '';
   const footerRight = doc.frontmatter.watermark
     ? `Created with Aimake.cc · ${slide.index + 1}/${doc.slides.length}`
     : `${slide.index + 1}/${doc.slides.length}`;

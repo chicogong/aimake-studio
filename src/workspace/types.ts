@@ -46,6 +46,7 @@ export interface BeginnerTaskRecipe {
 }
 
 export interface WorkspaceBrandKit {
+  avatar?: string;
   brandName: string;
   author: string;
   handle: string;
@@ -56,7 +57,10 @@ export interface WorkspaceBrandKit {
   watermark: boolean;
 }
 
+export type WorkspaceStarter = 'blank' | 'tech-journal';
+
 export interface WorkspaceConfig {
+  starter?: WorkspaceStarter;
   schemaVersion: string;
   id: string;
   name: string;
@@ -234,6 +238,7 @@ export interface AgentConfigureResult {
   workspaceDir: string;
   cliPath: string;
   writtenConfigs: string[];
+  preservedConfigs: string[];
   materializedSkills: MaterializeResult;
   opencodePluginPath?: string;
 }
@@ -297,6 +302,7 @@ export interface ScenarioPresetMetadata {
 }
 
 export interface InitWorkspaceOptions {
+  starter?: WorkspaceStarter;
   name?: string;
   scenario?: WorkspaceScenarioPreset;
   locale?: SupportedLocale;
@@ -313,6 +319,8 @@ export interface InitWorkspaceOptions {
 
 export interface CreateWorkspaceDeckOptions {
   title: string;
+  automaticTitle?: boolean;
+  markdown?: string;
   template?: string;
   locale?: SupportedLocale;
   aspect?: AspectRatio;

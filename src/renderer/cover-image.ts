@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DeckDocument, DeckSlide } from '../schema/types.js';
+import { embeddedCoverPattern, maxEmbeddedCoverLength } from './embedded-cover.js';
 
 const imageTypes: Readonly<Record<string, string>> = {
   '.jpg': 'image/jpeg',
@@ -19,7 +20,14 @@ export async function readCoverImage(
   deck: DeckDocument,
   slide: DeckSlide
 ): Promise<string | undefined> {
-  if (!illustratedCoverTemplates.has(deck.frontmatter.template) || slide.layout !== 'cover') return;
+  if (slide.imagePlacement === 'inset' || slide.layout !== 'cover' || !illustratedCoverTemplates.has(deck.frontmatter.template)) return;
+  return readSlideImage(deck, slide);
+}
+
+export async function readSlideImage(deck: DeckDocument, slide: DeckSlide): Promise<string | undefined> {
+  if (slide.imageUrl && slide.imageUrl.length <= maxEmbeddedCoverLength && embeddedCoverPattern.test(slide.imageUrl)) {
+    return slide.imageUrl;
+  }
   if (!deck.sourcePath || !slide.imageUrl?.startsWith('./')) return;
   const type = imageTypes[path.extname(slide.imageUrl).toLowerCase()];
   if (!type) return;

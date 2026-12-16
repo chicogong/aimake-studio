@@ -1,3 +1,4 @@
+import { releaseVersion } from '../version.js';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -30,7 +31,7 @@ import type { AspectRatio, DeckDocument, SupportedLocale } from '../schema/types
 export const ACP_PROTOCOL_VERSION = '2024-11-05';
 export const ACP_SERVER_INFO = {
   name: 'aimake-studio',
-  version: '2.0.0',
+  version: releaseVersion,
   description: 'Aimake Studio Multimodal Agent Client Protocol (ACP) Server',
 };
 

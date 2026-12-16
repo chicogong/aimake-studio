@@ -56,4 +56,4 @@ Logo 与官方资产
 必留文案
   封面：从写稿到出片；一份原稿，在本地导出图卡、PPTX、PDF 和视频；Aimake Studio 爱创工坊
   流程图：一份 Markdown 原稿；图卡、公众号、PPTX、PDF、视频；Aimake Studio 爱创工坊
-  分享图：爱创工坊、共创、Star、aimake.cc、github.com/chicogong/aimake-creator，以及 Aimake Studio 与官方标
+  分享图：爱创工坊、共创、Star、aimake.cc、github.com/chicogong/aimake-studio，以及 Aimake Studio 与官方标

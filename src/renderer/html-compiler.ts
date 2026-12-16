@@ -23,9 +23,13 @@ import type {
   TemplateManifest,
   TimelineItem,
 } from '../schema/types.js';
-import { readCoverImage } from './cover-image.js';
+import { readerCss, readerScript, readerViewport } from './html-reader.js';
+import { readerCitation, readerCitationElement } from './reader-citation.js';
+import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essay.js';
+import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
+import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
 
 hljs.registerLanguage('typescript', langTypescript);
 hljs.registerLanguage('ts', langTypescript);
@@ -112,8 +116,15 @@ export async function loadTemplateBundle(
 
 export interface CompileHtmlOptions {
   editable?: boolean;
+  standaloneReader?: boolean;
   singleSlideIndex?: number;
   customTemplatesDir?: string;
+  /** Enables video-stage layout guards (e.g., 9:16 social HUD safe-zone padding). */
+  videoMode?: boolean;
+  /** Injects a frosted-pill burned-in subtitle overlay controlled by window.aimakeSetSubtitle(text). */
+  burnSubtitles?: boolean;
+  /** Renders a translucent 9:16 safe-zone guide frame (for preview/QA debugging). */
+  showSafeZoneGuide?: boolean;
 }
 
 const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
@@ -216,6 +227,8 @@ export async function compileDeckToHtml(
   const timelineHtmlMap: Record<number, string> = {};
   const gridHtmlMap: Record<number, string> = {};
   const coverImages: Record<number, string> = {};
+  const figureImages: Record<number, string> = {};
+  const photoEssay = isPhotoEssay(doc.frontmatter.edition, manifest.id, doc.frontmatter.aspect);
 
   await Promise.all(doc.slides.map(async (s, idx) => {
     if (s.code) {
@@ -242,18 +255,28 @@ export async function compileDeckToHtml(
     if (s.grid && s.grid.length > 0) {
       gridHtmlMap[idx] = renderGridHtml(s.grid);
     }
-    const image = await readCoverImage(doc, s);
-    if (image) coverImages[idx] = image;
+    const cover = await readCoverImage(doc, s);
+    if (cover) coverImages[idx] = cover;
+    else if (s.imageUrl) {
+      const photo = await readSlideImage(doc, s);
+      if (photo) figureImages[idx] = photo;
+    }
   }));
 
+  const citations = doc.slides.map(slide => readerCitation(slide.cite, slide.citeLabel, doc.frontmatter.locale));
+  const slides = doc.slides.map((slide, index) => {
+    const reference = citations[index];
+    return reference ? { ...slide, cite: reference.href || reference.text, citeLabel: reference.text } : slide;
+  });
   const payload = {
-    deck: doc,
+    deck: { frontmatter: doc.frontmatter, slides },
     manifest: effectiveManifest,
     options: {
       editable: Boolean(options.editable),
       singleSlideIndex: options.singleSlideIndex ?? null,
     },
     enhancements: {
+      citations,
       highlightedCodeMap,
       diagramSvgMap,
       chartSvgMap,
@@ -262,16 +285,110 @@ export async function compileDeckToHtml(
       timelineHtmlMap,
       gridHtmlMap,
       coverImages,
+      figureImages,
     },
   };
 
   const isPortrait = effectiveH > effectiveW;
+  const verticalLeftClearPx = 48;
+  const verticalSubtitleBottomPx = VERTICAL_SAFE_ZONE.height - VERTICAL_SAFE_ZONE.subtitleBandBottomPx;
+  const isVertical9x16 =
+    (effectiveW === VERTICAL_SAFE_ZONE.width && effectiveH === VERTICAL_SAFE_ZONE.height) ||
+    doc.frontmatter.aspect === '9:16';
+  const isDarkTheme = Boolean(
+    effectiveManifest.tags?.includes('dark') ||
+      doc.frontmatter.template.includes('dark') ||
+      doc.frontmatter.template.includes('neon')
+  );
   const aspectOverrideCss = overrideDims
     ? `\n  .aimake-slide { width: ${effectiveW}px !important; height: ${effectiveH}px !important; }`
     : '';
   const portraitOverrideCss = isPortrait
     ? `\n  .compare-grid { grid-template-columns: 1fr !important; }`
     : '';
+  const verticalSafeZoneCss =
+    options.videoMode && isVertical9x16
+      ? `
+  .aimake-slide {
+    --aimake-safe-top: ${VERTICAL_SAFE_ZONE.topClearPx}px;
+    --aimake-safe-bottom: ${VERTICAL_SAFE_ZONE.bottomClearPx}px;
+    --aimake-safe-right: ${VERTICAL_SAFE_ZONE.rightClearPx}px;
+    --aimake-safe-left: ${verticalLeftClearPx}px;
+    padding-top: max(var(--slide-pad-top, 72px), ${VERTICAL_SAFE_ZONE.topClearPx}px) !important;
+    padding-bottom: max(var(--slide-pad-bottom, 72px), ${VERTICAL_SAFE_ZONE.bottomClearPx}px) !important;
+    padding-right: max(var(--slide-pad-right, 64px), ${VERTICAL_SAFE_ZONE.rightClearPx}px) !important;
+    padding-left: max(var(--slide-pad-left, 48px), ${verticalLeftClearPx}px) !important;
+    box-sizing: border-box !important;
+  }`
+      : '';
+  const subtitleOverlayCss = options.burnSubtitles
+    ? `
+  .aimake-subtitle-stage {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: ${isVertical9x16 ? verticalSubtitleBottomPx : 48}px;
+    padding: 0 ${isVertical9x16 ? VERTICAL_SAFE_ZONE.rightClearPx : 96}px 0 ${isVertical9x16 ? verticalLeftClearPx : 96}px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 9990;
+    box-sizing: border-box;
+  }
+  .aimake-subtitle-pill {
+    display: inline-block;
+    max-width: ${isVertical9x16 ? 920 : 1480}px;
+    padding: ${isVertical9x16 ? '16px 28px' : '14px 30px'};
+    border-radius: 999px;
+    background: ${isDarkTheme ? 'rgba(15, 17, 23, 0.78)' : 'rgba(247, 246, 242, 0.88)'};
+    color: ${isDarkTheme ? '#F8FAFC' : '#111318'};
+    border: 1px solid ${isDarkTheme ? 'rgba(255, 255, 255, 0.16)' : 'rgba(17, 19, 24, 0.12)'};
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, ${isDarkTheme ? '0.32' : '0.12'});
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Inter", sans-serif;
+    font-size: ${isVertical9x16 ? '34px' : '30px'};
+    font-weight: 600;
+    line-height: 1.38;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: pre-wrap;
+    opacity: 0;
+    transition: none;
+  }
+  .aimake-subtitle-pill.is-visible {
+    opacity: 1;
+  }`
+    : '';
+  const safeZoneGuideCss =
+    options.showSafeZoneGuide && isVertical9x16
+      ? `
+  .aimake-safe-zone-guide {
+    position: fixed;
+    top: ${VERTICAL_SAFE_ZONE.topClearPx}px;
+    bottom: ${VERTICAL_SAFE_ZONE.bottomClearPx}px;
+    left: ${verticalLeftClearPx}px;
+    right: ${VERTICAL_SAFE_ZONE.rightClearPx}px;
+    border: 2px dashed rgba(244, 63, 94, 0.55);
+    border-radius: 16px;
+    pointer-events: none;
+    z-index: 9980;
+    box-sizing: border-box;
+  }
+  .aimake-safe-zone-badge {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(244, 63, 94, 0.85);
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }`
+      : '';
 
   const localeCss = `
 <style id="aimake-locale-typography">
@@ -343,6 +460,9 @@ export async function compileDeckToHtml(
     color: var(--ink, #141413);
     white-space: pre-wrap;
   }
+  .aimake-local-figure { min-height: 0; margin: 0.5em 0; max-width: 100%; }
+  .aimake-local-figure img { display: block; width: auto; height: auto; max-width: 100%; max-height: ${Math.round(effectiveH * 0.27)}px; object-fit: contain; }
+  .aimake-local-figure figcaption { font-size: 0.69em; margin-top: 0.3em; opacity: 0.78; }
   /* Offline Vector Charts */
   .aimake-chart-box {
     margin-top: 10px;
@@ -516,7 +636,8 @@ export async function compileDeckToHtml(
   }
   html, body {
     background: transparent !important;
-  }${aspectOverrideCss}${portraitOverrideCss}
+  }${aspectOverrideCss}${portraitOverrideCss}${verticalSafeZoneCss}${subtitleOverlayCss}${safeZoneGuideCss}
+  ${photoEssay ? photoEssayCss : ''}
 </style>`;
 
   const bootstrapScript = `
@@ -526,12 +647,76 @@ export async function compileDeckToHtml(
     if (typeof window.renderDeck === 'function') {
       window.renderDeck(window.__AIMAKE_PAYLOAD__.deck, window.__AIMAKE_PAYLOAD__.options);
     }
+    ${options.burnSubtitles ? `
+    (() => {
+      let stage = document.getElementById('aimake-subtitle-stage');
+      if (!stage) {
+        stage = document.createElement('div');
+        stage.id = 'aimake-subtitle-stage';
+        stage.className = 'aimake-subtitle-stage';
+        const pill = document.createElement('div');
+        pill.id = 'aimake-subtitle-pill';
+        pill.className = 'aimake-subtitle-pill';
+        stage.appendChild(pill);
+        document.body.appendChild(stage);
+      }
+      window.aimakeSetSubtitle = (text) => {
+        const pill = document.getElementById('aimake-subtitle-pill');
+        if (!pill) return;
+        const clean = typeof text === 'string' ? text.trim() : '';
+        if (clean) {
+          pill.textContent = clean;
+          pill.classList.add('is-visible');
+        } else {
+          pill.textContent = '';
+          pill.classList.remove('is-visible');
+        }
+      };
+    })();
+    ` : ''}
+    ${options.showSafeZoneGuide && isVertical9x16 ? `
+    (() => {
+      if (!document.querySelector('.aimake-safe-zone-guide')) {
+        const guide = document.createElement('div');
+        guide.className = 'aimake-safe-zone-guide';
+        const badge = document.createElement('span');
+        badge.className = 'aimake-safe-zone-badge';
+        badge.textContent = '9:16 SAFE ZONE (y: ${VERTICAL_SAFE_ZONE.topClearPx}–${VERTICAL_SAFE_ZONE.height - VERTICAL_SAFE_ZONE.bottomClearPx})';
+        guide.appendChild(badge);
+        document.body.appendChild(guide);
+      }
+    })();
+    ` : ''}
+    ${photoEssay ? 'const composePhotoEssayPage = ' + composePhotoEssayPage.toString() + ';' : ''}
+    const readerCitationElement = ${readerCitationElement.toString()};
     const enh = window.__AIMAKE_PAYLOAD__.enhancements || {};
     const slideEls = document.querySelectorAll('.aimake-slide');
     slideEls.forEach((slideEl, domIdx) => {
       const targetIdx = window.__AIMAKE_PAYLOAD__.options.singleSlideIndex !== null
         ? window.__AIMAKE_PAYLOAD__.options.singleSlideIndex
         : domIdx;
+      const slide = window.__AIMAKE_PAYLOAD__.deck.slides[targetIdx];
+      const source = slideEl.querySelector('.footer-bar > span');
+      const reference = enh.citations[targetIdx];
+      if (source && reference) source.replaceChildren(readerCitationElement(reference));
+      ${photoEssay ? `
+      composePhotoEssayPage(slideEl, enh.figureImages[targetIdx], slide.imagePrompt, slide.imagePlacement);
+      ` : `
+      if (enh.figureImages[targetIdx]) {
+        const figure = document.createElement('figure');
+        figure.className = 'aimake-local-figure';
+        const image = document.createElement('img');
+        image.src = enh.figureImages[targetIdx];
+        image.alt = slide.imagePrompt || '';
+        figure.append(image);
+        if (image.alt) {
+          const caption = document.createElement('figcaption');
+          caption.textContent = image.alt;
+          figure.append(caption);
+        }
+        (slideEl.querySelector('.content-zone') || slideEl).append(figure);
+      }
+      `}
       const hlHtml = enh.highlightedCodeMap && enh.highlightedCodeMap[targetIdx];
       if (hlHtml) {
         const codeBox = slideEl.querySelector('.code-box');
@@ -664,10 +849,17 @@ export async function compileDeckToHtml(
       return `<html${cleanedAttrs} lang="${doc.frontmatter.locale}">`;
     }
   );
+  if (options.standaloneReader) {
+    const title = escapeHtmlBasic(doc.frontmatter.title);
+    finalHtml = finalHtml.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${title}</title>`);
+  }
+  const reader = options.standaloneReader
+    ? `${readerViewport}<style>${readerCss}</style><script>${readerScript}</script>`
+    : '';
   if (finalHtml.includes('</head>')) {
-    finalHtml = finalHtml.replace('</head>', `${localeCss}\n${bootstrapScript}\n</head>`);
+    finalHtml = finalHtml.replace('</head>', () => `${localeCss}\n${bootstrapScript}\n${reader}\n</head>`);
   } else {
-    finalHtml = `${localeCss}\n${bootstrapScript}\n${finalHtml}`;
+    finalHtml = `${localeCss}\n${bootstrapScript}\n${reader}\n${finalHtml}`;
   }
 
   return { html: finalHtml, manifest: effectiveManifest };

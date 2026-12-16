@@ -1,6 +1,6 @@
 # RFC: 外部知识库连接器集成架构 (`Obsidian · Feishu · Notion · Readwise`)
 
-> **文档状态**：`Proposed`（对应 GitHub Issue [#11](https://github.com/chicogong/aimake-creator/issues/11) · Milestone `v2.2.0`）  
+> **文档状态**：`Proposed`（对应 GitHub Issue [#11](https://github.com/chicogong/aimake-studio/issues/11) · Milestone `v2.2.0`）  
 > **归属模块**：`src/wiki/` · `src/intake/` · `src/workspace/` · `src/sanitizer/`  
 > **核心理念**：外源作为只读/增量镜像进入工作区 `sources/`，本地 Markdown 与 `@lwc/core` 永远是唯一真源
 

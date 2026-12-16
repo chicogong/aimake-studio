@@ -1,11 +1,24 @@
+import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
+import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
+import { readHandoffPage } from '../workspace/draft-handoff.js';
 import crypto from 'node:crypto';
-import childProcess from 'node:child_process';
 import http from 'node:http';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { knowledgeNoteTemplates } from '../wiki/note-templates.js';
+import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
+import {
+  getMarketResource, insertMarketResource, installMarketResource, listMarketResources,
+  MarketResourceError, previewMarketResource, removeMarketResource,
+} from '../marketplace/resources.js';
+import { isWorkspaceImagePath, listWorkspaceImages, localRasterType, maxWorkspaceImageBytes, placeSlideImage } from './workspace-images.js';
+import { portableManuscript, relativePhotoPath } from '../renderer/portable-manuscript.js';
+import { embeddedCoverPattern, maxEmbeddedCoverLength } from '../renderer/embedded-cover.js';
+import { isEditableKnowledgePage, isReadableSource, noteFrontmatter, renderSourcePreview } from './source-preview.js';
+import { CURATED_TECH_SAMPLES, recentNews, type CuratedTechSample } from '../samples/catalog.js';
 import type {
   AspectRatio,
   DeckDocument,
@@ -20,9 +33,11 @@ import {
 } from '../renderer/deck-parser.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
 import { renderWeChatInlineHtml } from '../renderer/wechat-inliner.js';
-import { exportDeckBundle, exportDeckToPngs } from '../renderer/exporter-media.js';
+import { checkExportBrowser, exportDeckBundle, exportDeckToPngs, repairExportDependencies, resolveWorkingFfmpegBinary } from '../renderer/exporter-media.js';
 import {
   compoundOutputToWiki,
+  estimateTokens,
+  withWikiWriteLock,
   ingestSource,
   initWikiVault,
   lintWiki,
@@ -48,13 +63,13 @@ import {
   synthesizeDeckSpeech,
 } from '../speech/index.js';
 import {
-  CURATED_TREND_FIXTURES,
   generateDeckFromRadarItem,
-  runTrendRadar,
+  runRecentNews,
 } from '../radar/radar-engine.js';
 import {
   loadSchedulerState,
-  saveSchedulerState,
+  addFeedSubscription,
+  startFeedPolling,
   pollSubscription,
   runCatchUpPoll,
 } from '../radar/feed-scheduler.js';
@@ -67,6 +82,8 @@ import {
   detectLocalDraftDirectories,
 } from '../renderer/capcut-draft-builder.js';
 import {
+  AGENT_HOST_PRIORITY,
+  WorkspaceStarterConflict,
   ALL_TASK_RECIPES,
   BEGINNER_TASK_RECIPES,
   COPILOT_TASK_RECIPES,
@@ -77,11 +94,13 @@ import {
   detectInstalledTerminals,
   ingestWorkspaceSource,
   initWorkspace,
+  inspectWorkspaceHost,
   inspectWorkspaceSkills,
   launchAgentInWorkspace,
   listRecentWorkspaces,
   readWorkspaceState,
   registerRecentWorkspace,
+  resolveRecentRegistryPath,
 } from '../workspace/index.js';
 import type {
   AgentHostId,
@@ -92,16 +111,21 @@ import {
   getPublicChatConfig,
   listRevisions,
   processChatMessage,
-  recordSnapshotPersistent,
+  applyChatSnapshot,
   rollbackChatSnapshot,
   saveWorkspaceAiConfig,
   type ChatBackendId,
   type ChatHistoryMessage,
   type ChatIntent,
 } from './chat-engine.js';
+import { buildChatSourcePreview, isTitleOnlyRequest } from './chat-source-preview.js';
+import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
 import { buildStudioShellHtml } from './studio-ui.js';
+import { StudioTerminalBridge, type TerminalPresetId } from './terminal-bridge.js';
+import { StudioAcpBridge, isAcpProviderId, type AcpProviderId } from './acp-bridge.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
+const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -151,7 +175,7 @@ interface MediaItem {
   rel: string;
   name: string;
   absPath: string;
-  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'wechat.html' | 'srt' | 'wav';
+  format: 'png' | 'mp4' | 'pdf' | 'pptx' | 'html' | 'wechat.html' | 'srt' | 'wav';
   size: number;
   mtime: string;
   url: string;
@@ -207,6 +231,11 @@ export function isAllowedRefererHeader(refererHeader: string | undefined, port: 
   }
 }
 
+function resolveWorkspaceInput(input: string): string {
+  if (input === '~' || input.startsWith('~/')) return path.resolve(os.homedir(), input.slice(2));
+  return path.resolve(input);
+}
+
 export function isForbiddenSystemPath(targetPath: string): boolean {
   const resolved = path.resolve(targetPath);
   const root = path.parse(resolved).root;
@@ -256,7 +285,7 @@ export function getCurrentWeekString(d = new Date()): string {
   return `W${weekNo}`;
 }
 
-const MAX_COVER_IMAGE_BYTES = 10 * 1024 * 1024;
+
 
 async function readBody(
   req: http.IncomingMessage,
@@ -281,8 +310,8 @@ async function readBody(
   return Buffer.concat(chunks);
 }
 
-async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
-  const str = (await readBody(req, MAX_JSON_BODY_BYTES, 'JSON body')).toString('utf8');
+async function readJsonBody(req: http.IncomingMessage, maxBytes = MAX_JSON_BODY_BYTES): Promise<Record<string, unknown>> {
+  const str = (await readBody(req, maxBytes, 'JSON body')).toString('utf8');
   if (!str.trim()) return {};
   try {
     const parsed = JSON.parse(str) as unknown;
@@ -382,9 +411,40 @@ async function resolveContainedWriteTarget(rootDir: string, relativeSubPath: str
   return path.join(realParent, path.basename(candidate));
 }
 
+async function readWorkspaceRaster(workspace: string, rel: string) {
+  if (!isWorkspaceImagePath(rel)) throw new HttpError(404, '找不到工作区图片');
+  const file = await resolveContainedExistingFile(workspace, rel);
+  if (file !== path.join(await fs.realpath(workspace), rel)) throw new HttpError(404, '请选择工作区内的图片文件');
+  if ((await fs.stat(file)).size > maxWorkspaceImageBytes) throw new HttpError(413, '图片超过 10 MB');
+  const bytes = await fs.readFile(file);
+  const type = localRasterType(bytes);
+  if (!type) throw new HttpError(415, '图片内容不是 JPEG 或 PNG');
+  return { file, bytes, type };
+}
+
+async function storeDeckRaster(deckFile: string, bytes: Buffer): Promise<string> {
+  const type = localRasterType(bytes);
+  if (!type) throw new HttpError(415, '请选择 JPEG 或 PNG 图片');
+  const digest = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+  const rel = `assets/cover-${digest}.${type === 'image/png' ? 'png' : 'jpg'}`;
+  const target = await resolveContainedWriteTarget(path.dirname(deckFile), rel);
+  const temp = target + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    await fs.writeFile(temp, bytes, { flag: 'wx' });
+    await fs.link(temp, target).catch(async (error) => {
+      if (error.code !== 'EEXIST') throw error;
+      if (!(await fs.readFile(target)).equals(bytes)) throw new HttpError(409, '目标文件夹中的同名图片已修改');
+    });
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+  return './' + rel;
+}
+
 function classifyMediaFormat(fileName: string): MediaItem['format'] | null {
   const lower = fileName.toLowerCase();
-  if (lower.endsWith('.wechat.html') || lower.endsWith('.html')) return 'wechat.html';
+  if (lower.endsWith('.wechat.html')) return 'wechat.html';
+  if (lower.endsWith('.html')) return 'html';
   if (lower.endsWith('.png')) return 'png';
   if (lower.endsWith('.mp4')) return 'mp4';
   if (lower.endsWith('.pdf')) return 'pdf';
@@ -392,6 +452,13 @@ function classifyMediaFormat(fileName: string): MediaItem['format'] | null {
   if (lower.endsWith('.srt')) return 'srt';
   if (lower.endsWith('.wav')) return 'wav';
   return null;
+}
+
+function mediaContentDisposition(displayName: string, disposition: 'attachment' | 'inline'): string {
+  const name = displayName.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069/\\]/g, '_');
+  const fallback = name.replace(/[^\w. -]/g, '_');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+  return `${disposition}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 function mimeTypeForFile(filePath: string): string {
@@ -560,10 +627,49 @@ function resolveTemplatesRoot(): string {
   return fallback;
 }
 
-function resolveTrendingRoot(): string {
-  const direct = path.join(PACKAGE_ROOT, 'examples', 'trending');
-  if (fsSync.existsSync(direct)) return direct;
-  return path.resolve(process.cwd(), 'examples', 'trending');
+
+async function resolveSampleFiles(sample: CuratedTechSample) {
+  const example = path.join(PACKAGE_ROOT, 'examples', sample.folder);
+  const deckPath = await resolveContainedExistingFile(example, sample.deck);
+  const markdown = await fs.readFile(deckPath, 'utf8');
+  return { example, deckPath, markdown, deck: parseDeckMarkdown(markdown, deckPath) };
+}
+
+async function createSampleWorkingCopy(
+  workspaceDir: string,
+  sample: CuratedTechSample,
+  files: Awaited<ReturnType<typeof resolveSampleFiles>>
+): Promise<string> {
+  const name = sample.key.replaceAll('_', '-');
+  const decksDir = path.dirname(await resolveContainedWriteTarget(workspaceDir, 'decks/.sample'));
+  const stagingDir = await fs.mkdtemp(path.join(decksDir, '.' + name + '-'));
+  const destDir = path.join(decksDir, path.basename(stagingDir).slice(1));
+  let sourceDir: string | undefined;
+  try {
+    let markdown = files.markdown;
+    const photos = [sample.photo, ...(sample.extraPhotos ?? [])].filter((photo): photo is string => Boolean(photo));
+    if (photos.length) await fs.mkdir(path.join(stagingDir, 'assets'));
+    for (const photo of photos) {
+      const image = await resolveContainedExistingFile(files.example, path.join('assets', photo));
+      await fs.copyFile(image, path.join(stagingDir, 'assets', photo));
+    }
+    if (sample.notes) {
+      const note = await resolveContainedExistingFile(files.example, path.join('sources', sample.notes));
+      const sources = path.dirname(await resolveContainedWriteTarget(workspaceDir, 'sources/.sample'));
+      sourceDir = await fs.mkdtemp(path.join(sources, name + '-'));
+      const destination = path.join(sourceDir, sample.notes);
+      await fs.copyFile(note, destination);
+      const sourceRel = toRelPosix(await fs.realpath(workspaceDir), destination);
+      markdown = markdown.replaceAll('cite: sources/' + sample.notes, 'cite: ' + sourceRel);
+    }
+    await fs.writeFile(path.join(stagingDir, sample.deck), markdown, { encoding: 'utf8', flag: 'wx' });
+    await fs.rename(stagingDir, destDir);
+    return path.join(destDir, sample.deck);
+  } catch (error) {
+    await fs.rm(stagingDir, { recursive: true, force: true });
+    if (sourceDir) await fs.rm(sourceDir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function resolveCliPath(): string {
@@ -573,7 +679,44 @@ function resolveCliPath(): string {
 }
 
 function toRelPosix(rootDir: string, absPath: string): string {
-  return path.relative(rootDir, absPath).split(path.sep).join('/');
+  let relative = path.relative(rootDir, absPath);
+  if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    try {
+      relative = path.relative(fsSync.realpathSync(rootDir), fsSync.realpathSync(absPath));
+    } catch {
+      // A not-yet-created output still has its lexical location.
+    }
+  }
+  return relative.split(path.sep).join('/');
+}
+
+/** Resolve the writable project manuscript for both the loopback CLI and the native app. */
+export async function openStudioWorkspace(root: string, options: { showcase?: boolean } = {}): Promise<string> {
+  const workspace = path.resolve(root);
+  const summary = await readWorkspaceState(workspace);
+  if (!options.showcase) {
+    const lastOpened = await resolveContainedExistingFile(workspace, '.aimake/last-opened-deck.txt')
+      .then((file) => fs.readFile(file, 'utf8')).catch(() => '');
+    const candidates = [lastOpened.trim(), summary.config.activeDeckRel, summary.decks[0]?.relativePath, 'deck.deck.md'];
+    for (const candidate of candidates) {
+      if (!candidate || !/\.md$/i.test(candidate)) continue;
+      const found = await resolveContainedExistingFile(workspace, candidate).catch(() => undefined);
+      if (found) return path.resolve(workspace, candidate);
+    }
+  }
+  if (!options.showcase && summary.config.starter === 'blank') return workspace;
+  const sample = recentNews(CURATED_TECH_SAMPLES)[0] ?? CURATED_TECH_SAMPLES.find(item => item.key === 'safe_ai_edit');
+  if (sample) {
+    const files = await resolveSampleFiles(sample).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT' && !(error instanceof HttpError && error.statusCode === 404)) throw error;
+      return undefined;
+    });
+    if (files) return createSampleWorkingCopy(workspace, sample, files);
+  }
+  const created = await createWorkspaceDeck(workspace, {
+    title: summary.config.name + ' · 首发分镜', template: summary.config.defaultTemplate, locale: summary.config.locale,
+  });
+  return created.deckPath;
 }
 
 async function buildNormalizedWorkspacePayload(
@@ -592,7 +735,7 @@ async function buildNormalizedWorkspacePayload(
     updatedAt: d.updatedAt,
   }));
   const activeRel = toRelPosix(workspaceDir, activeDeckPath);
-  if (!decks.some((d) => d.rel === activeRel) && fsSync.existsSync(activeDeckPath)) {
+  if (activeRel && !decks.some((d) => d.rel === activeRel) && fsSync.existsSync(activeDeckPath)) {
     try {
       const raw = await fs.readFile(activeDeckPath, 'utf8');
       const parsed = parseDeckMarkdown(raw, activeDeckPath);
@@ -623,11 +766,17 @@ async function buildNormalizedWorkspacePayload(
       stages: summary.pipeline,
     },
     decks,
+    images: await listWorkspaceImages(workspaceDir, decks.map(deck => deck.rel)),
     sources: summary.sources.map((s) => ({
+      title: s.title,
       rel: s.relativePath,
       name: s.name,
       size: s.size,
       updatedAt: s.updatedAt,
+    })),
+    wikiPages: summary.wikiPages.map((entry) => ({
+      rel: entry.relativePath,
+      name: entry.name,
     })),
     briefs: summary.briefs.map((b) => ({
       rel: b.relativePath,
@@ -637,26 +786,49 @@ async function buildNormalizedWorkspacePayload(
   };
 }
 
+let workspaceWrites = Promise.resolve();
+
+function withWorkspaceWrite<T>(write: () => Promise<T>): Promise<T> {
+  const pending = workspaceWrites.then(write);
+  workspaceWrites = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
 export async function startStudioServer(
   options: StudioServerOptions
 ): Promise<StudioServerHandle> {
+  const studioInstance = crypto.randomUUID();
   let absDeckPath = path.resolve(options.deckPath);
   let workspaceDir = options.workspaceDir
     ? path.resolve(options.workspaceDir)
     : path.dirname(absDeckPath);
+  const openedWorkspaces = new Set([workspaceDir]);
+  let feedPolling: ReturnType<typeof startFeedPolling> | undefined;
+  const exportsByDeck = new Map<string, { hash: string; artifacts: string[] }>();
+  const chatProposals = new Map<string, {
+    workspace: string;
+    deckRel: string;
+    realPath: string;
+    before: string;
+    after: string;
+    summary: string;
+    slideIndex: number;
+  }>();
+  function requireOpenedWorkspace(value: unknown): string {
+    if (value === undefined) return workspaceDir;
+    if (typeof value !== 'string' || !openedWorkspaces.has(path.resolve(value))) {
+      throw new HttpError(409, '工作区已变化，请重新打开草稿所属的工作区。');
+    }
+    return path.resolve(value);
+  }
+
   let exportBase = resolveSafeExportBase(workspaceDir, options.exportBaseDir);
   try {
     fsSync.mkdirSync(exportBase, { recursive: true });
   } catch (_) {}
-  let vaultDir = options.vaultDir
-    ? path.resolve(options.vaultDir)
-    : fsSync.existsSync(path.join(workspaceDir, 'wiki'))
-      ? path.join(workspaceDir, 'wiki')
-      : path.join(workspaceDir, 'vault');
-
   const explicitExportBase = Boolean(options.exportBaseDir);
-  const explicitVaultDir = Boolean(options.vaultDir);
-  const registryPath = options.registryPath;
+  const explicitVaultDir = options.vaultDir ? path.resolve(options.vaultDir) : undefined;
+  const registryPath = resolveRecentRegistryPath(options.registryPath);
 
   let actualPort = options.port ?? 0;
 
@@ -664,8 +836,28 @@ export async function startStudioServer(
   // LIVE FILE WATCHER + SSE BROADCAST ENGINE (<100ms Stage Hot Reload)
   // =========================================================================
   const sseClients = new Set<http.ServerResponse>();
+  const terminalBridge = new StudioTerminalBridge();
+  const acpBridge = new StudioAcpBridge(resolveCliPath);
+  const acpSseClients = new Set<http.ServerResponse>();
+  const unsubscribeAcp = acpBridge.subscribe((ev) => {
+    const wire = `data: ${JSON.stringify(ev)}\n\n`;
+    for (const client of acpSseClients) {
+      try {
+        if (!client.writableEnded && !client.destroyed) {
+          client.write(wire, (err) => {
+            if (err) acpSseClients.delete(client);
+          });
+        } else {
+          acpSseClients.delete(client);
+        }
+      } catch {
+        acpSseClients.delete(client);
+      }
+    }
+  });
   let watchers: fsSync.FSWatcher[] = [];
   let watchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  const watchedChanges = new Set<string>();
   let lastSelfWriteHash = '';
 
   function sha256Text(text: string): string {
@@ -673,8 +865,11 @@ export async function startStudioServer(
   }
 
   async function writeDeckFileInternally(content: string): Promise<void> {
-    lastSelfWriteHash = sha256Text(content);
-    await fs.writeFile(absDeckPath, content, 'utf8');
+    const target = absDeckPath;
+    await withWorkspaceWrite(async () => {
+      if (target === absDeckPath) lastSelfWriteHash = sha256Text(content);
+      await fs.writeFile(target, content, 'utf8');
+    });
   }
 
   function broadcastSse(payload: Record<string, unknown>): void {
@@ -703,6 +898,7 @@ export async function startStudioServer(
       }
     }
     watchers = [];
+    watchedChanges.clear();
     if (watchDebounceTimer) {
       clearTimeout(watchDebounceTimer);
       watchDebounceTimer = null;
@@ -722,9 +918,12 @@ export async function startStudioServer(
     closeWatchers();
     syncLastWriteHashFromDisk();
     const dirsToWatch = new Set<string>([
-      path.dirname(absDeckPath),
+      ...(absDeckPath === workspaceDir ? [] : [path.dirname(absDeckPath)]),
       path.join(workspaceDir, 'decks'),
       path.join(workspaceDir, 'sources'),
+      path.join(workspaceDir, 'wiki'),
+      path.join(workspaceDir, 'wiki', 'wiki'),
+      path.join(workspaceDir, 'raw'),
       path.join(workspaceDir, 'briefs'),
       exportBase,
     ]);
@@ -735,30 +934,25 @@ export async function startStudioServer(
         const w = fsSync.watch(dir, { persistent: false }, (_eventType, filename) => {
           const name = filename ? String(filename) : '';
           if (name.startsWith('.') && !name.endsWith('.deck.md')) return;
+          watchedChanges.add(path.resolve(dir, name));
           if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
           watchDebounceTimer = setTimeout(async () => {
-            const isDeck =
-              name.endsWith('.deck.md') ||
-              (path.resolve(dir, name) === absDeckPath);
-            if (isDeck) {
-              try {
-                const currentDisk = await fs.readFile(absDeckPath, 'utf8');
-                const diskHash = sha256Text(currentDisk);
-                if (diskHash === lastSelfWriteHash) {
-                  return;
-                }
-                lastSelfWriteHash = diskHash;
-              } catch {
-                // fall through and broadcast
+            watchDebounceTimer = null;
+            const workspace = workspaceDir;
+            const deck = absDeckPath;
+            const changed = [...watchedChanges];
+            watchedChanges.clear();
+            if (changed.includes(deck)) {
+              const hash = await fs.readFile(deck, 'utf8').then(sha256Text).catch(() => '');
+              if (workspace !== workspaceDir || deck !== absDeckPath) return;
+              if (hash !== lastSelfWriteHash) {
+                lastSelfWriteHash = hash;
+                broadcastSse({ type: 'deck-changed', rel: toRelPosix(workspace, deck),
+                  message: '作品已更新', ts: Date.now() });
               }
             }
-            broadcastSse({
-              type: isDeck ? 'deck-changed' : 'workspace-changed',
-              file: name,
-              rel: toRelPosix(workspaceDir, absDeckPath),
-              message: isDeck ? `检测到作品 ${name || path.basename(absDeckPath)} 已更新` : '工作区文件已更新',
-              ts: Date.now(),
-            });
+            const files = changed.filter(file => file !== deck).map(file => toRelPosix(workspace, file));
+            if (files.length) broadcastSse({ type: 'workspace-changed', files, ts: Date.now() });
           }, 110);
         });
         w.on('error', () => {
@@ -776,6 +970,18 @@ export async function startStudioServer(
     try {
       const aimakeMetaDir = path.join(workspaceDir, '.aimake');
       await fs.mkdir(aimakeMetaDir, { recursive: true });
+      const project = workspaceDir;
+      const active = toRelPosix(project, absDeckPath);
+      if (active && !active.startsWith('../') && !path.isAbsolute(active)) {
+        const dest = await resolveContainedWriteTarget(project, '.aimake/last-opened-deck.txt');
+        const temp = dest + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          await fs.writeFile(temp, active, { flag: 'wx' });
+          await fs.rename(temp, dest);
+        } finally {
+          await fs.rm(temp, { force: true });
+        }
+      }
       const runtimePath = path.join(aimakeMetaDir, 'studio-runtime.json');
       await fs.writeFile(
         runtimePath,
@@ -785,7 +991,7 @@ export async function startStudioServer(
             port: actualPort,
             pid: process.pid,
             workspaceDir,
-            activeDeckPath: absDeckPath,
+            activeDeckPath: active ? absDeckPath : undefined,
             updatedAt: new Date().toISOString(),
           },
           null,
@@ -811,44 +1017,37 @@ export async function startStudioServer(
     }
   }
 
+  async function recordOpenedWorkspace(dir: string): Promise<void> {
+    const config = await fs.readFile(path.join(dir, '.aimake', 'workspace.json'), 'utf8').then(JSON.parse).catch(() => null);
+    await registerRecentWorkspace(dir, config?.name || path.basename(dir), registryPath, config?.scenario).catch(() => {});
+  }
+
   async function switchActiveWorkspace(
     nextWorkspaceDir: string,
     nextDeckPath?: string
   ): Promise<void> {
     const prevDir = workspaceDir;
     const resolvedWs = path.resolve(nextWorkspaceDir);
-    if (prevDir !== resolvedWs) {
-      await removeRuntimeDiscoveryFile(prevDir);
-    }
+    let nextAbsDeckPath = nextDeckPath ? path.resolve(nextDeckPath) : undefined;
+    nextAbsDeckPath ??= await openStudioWorkspace(resolvedWs);
+    if (prevDir !== resolvedWs) await removeRuntimeDiscoveryFile(prevDir);
     workspaceDir = resolvedWs;
+    openedWorkspaces.add(resolvedWs);
+    absDeckPath = nextAbsDeckPath;
     if (!explicitExportBase || isInsideAppBundle(exportBase)) {
       exportBase = resolveSafeExportBase(workspaceDir);
       try {
         fsSync.mkdirSync(exportBase, { recursive: true });
       } catch (_) {}
     }
-    if (!explicitVaultDir) {
-      vaultDir = fsSync.existsSync(path.join(workspaceDir, 'wiki'))
-        ? path.join(workspaceDir, 'wiki')
-        : path.join(workspaceDir, 'vault');
+    if (prevDir !== resolvedWs) {
+      await feedPolling?.stop();
+      feedPolling = startFeedPolling(resolvedWs);
+      await terminalBridge.stop();
+      await acpBridge.stop();
     }
-
-    if (nextDeckPath) {
-      absDeckPath = path.resolve(nextDeckPath);
-    } else {
-      const summary = await readWorkspaceState(workspaceDir);
-      if (summary.decks.length > 0) {
-        absDeckPath = summary.decks[0].absolutePath;
-      } else {
-        const created = await createWorkspaceDeck(workspaceDir, {
-          title: `${summary.config.name} · 首发分镜`,
-          template: summary.config.defaultTemplate,
-          locale: summary.config.locale,
-        });
-        absDeckPath = created.deckPath;
-      }
-    }
-
+    if (prevDir !== resolvedWs) await recordOpenedWorkspace(prevDir);
+    await recordOpenedWorkspace(resolvedWs);
     setupWatchers();
     await writeRuntimeDiscoveryFile();
     broadcastSse({
@@ -859,6 +1058,7 @@ export async function startStudioServer(
     });
   }
 
+  let exportBrowserProbe: ReturnType<typeof checkExportBrowser> | undefined;
   const server = http.createServer(async (req, res) => {
     applySecurityHeaders(res);
 
@@ -901,6 +1101,12 @@ export async function startStudioServer(
 
       const url = new URL(req.url || '/', `http://127.0.0.1:${actualPort}`);
 
+      if (absDeckPath === workspaceDir && (
+        /^\/api\/(?:slides|stage)\//.test(url.pathname) ||
+        ['/api/edit', '/api/markdown', '/api/remix', '/api/export', '/api/chat', '/api/deck/cover-image'].includes(url.pathname)
+      )) throw new HttpError(409, '先在此工作区创建或打开一份作品');
+      const vaultDir = explicitVaultDir ?? defaultWorkspaceVault(workspaceDir);
+
       // =======================================================================
       // LIVE SSE STREAM & EXTERNAL AI STAGE FOCUS NOTIFICATIONS
       // =======================================================================
@@ -910,7 +1116,7 @@ export async function startStudioServer(
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
         });
-        res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'connected', instance: studioInstance, ts: Date.now() })}\n\n`);
         sseClients.add(res);
         const cleanup = () => {
           sseClients.delete(res);
@@ -1000,113 +1206,82 @@ export async function startStudioServer(
         }
       }
 
-      // =======================================================================
-      // TRENDING 2026 CURRENT-NEWS SHOWCASE WORKS (紧跟时事范例库)
-      // =======================================================================
-      if (req.method === 'GET' && url.pathname === '/api/trending') {
-        const trendingRoot = resolveTrendingRoot();
-        try {
-          const manifestRaw = await fs.readFile(path.join(trendingRoot, 'manifest.json'), 'utf8');
-          const parsed = JSON.parse(manifestRaw) as
-            | { works?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }
-            | Array<Record<string, unknown>>;
-          const list = Array.isArray(parsed) ? parsed : (parsed.works || parsed.items || []);
-          const items = list.map((item) => ({
-            ...item,
-            previewUrl: `/api/trending/thumb/${encodeURIComponent(String(item.id || ''))}.png`,
-          }));
-          sendJson(res, 200, { ok: true, items });
-        } catch {
-          sendJson(res, 200, { ok: true, items: [] });
-        }
+      // Curated examples use the same source Markdown as the public maker.
+      if (req.method === 'GET' && ['/api/samples', '/api/trending'].includes(url.pathname)) {
+        const items = await Promise.all(recentNews(CURATED_TECH_SAMPLES).map(async (sample) => {
+          try {
+            const { deck } = await resolveSampleFiles(sample);
+            return {
+              id: sample.key,
+              title: deck.frontmatter.title,
+              aspect: deck.frontmatter.aspect,
+              pages: deck.slides.length,
+              summary: sample.description.zh,
+              publishedAt: sample.news.publishedAt,
+              previewUrl: '/api/samples/cover/' + sample.key,
+            };
+          } catch (error) {
+            if (error instanceof HttpError && error.statusCode === 404) return null;
+            throw error;
+          }
+        }));
+        sendJson(res, 200, { ok: true, items: items.filter((item) => item !== null) });
         return;
       }
 
-      if (req.method === 'GET' && url.pathname.startsWith('/api/trending/thumb/')) {
-        const rawName = decodeURIComponent(url.pathname.slice('/api/trending/thumb/'.length));
-        const match = /^([a-z0-9-]+)\.png$/i.exec(rawName);
-        if (!match) {
-          throw new HttpError(400, 'Invalid trending thumbnail id');
-        }
-        try {
-          const trendingRoot = resolveTrendingRoot();
-          const thumbPath = await resolveContainedExistingFile(trendingRoot, `${match[1]}.preview.png`);
-          const stat = await fs.stat(thumbPath);
-          res.writeHead(200, {
-            'Content-Type': 'image/png',
-            'Content-Length': String(stat.size),
-            'Cache-Control': 'public, max-age=3600',
-          });
-          fsSync.createReadStream(thumbPath).pipe(res);
-          return;
-        } catch {
-          const label = match[1].replace(/[-_]+/g, ' ').toUpperCase();
-          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480" fill="none">
-            <rect width="640" height="480" fill="#131722"/>
-            <rect x="20" y="20" width="600" height="440" rx="16" fill="#1A1F2E" stroke="#FFCB49" stroke-width="2"/>
-            <circle cx="320" cy="200" r="44" fill="#FFCB49" fill-opacity="0.18" stroke="#FFCB49" stroke-width="2"/>
-            <polygon points="310,185 338,200 310,215" fill="#FFCB49"/>
-            <text x="320" y="285" fill="#F8FAFC" font-size="18" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-weight="600" text-anchor="middle">${label}</text>
-            <text x="320" y="315" fill="#94A3B8" font-size="13" font-family="-apple-system,BlinkMacSystemFont,sans-serif" text-anchor="middle">2026 Aimake Trending Showcase Work</text>
-          </svg>`;
-          res.writeHead(200, {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'public, max-age=3600',
-          });
-          res.end(svg);
-          return;
-        }
+      if (req.method === 'GET' && url.pathname.startsWith('/api/samples/cover/')) {
+        const key = url.pathname.slice('/api/samples/cover/'.length);
+        const sample = CURATED_TECH_SAMPLES.find((item) => item.key === key);
+        if (!sample) throw new HttpError(404, '未知的科技范例');
+        const cover = await resolveContainedExistingFile(path.join(PACKAGE_ROOT, 'assets', 'brand'), sample.cover);
+        const bytes = await fs.readFile(cover);
+        res.writeHead(200, {
+          'Content-Type': 'image/webp',
+          'Content-Length': String(bytes.length),
+          'Cache-Control': 'private, max-age=3600',
+        });
+        res.end(bytes);
+        return;
       }
 
-      if (req.method === 'POST' && url.pathname === '/api/trending/import') {
+      if (req.method === 'POST' && ['/api/samples/import', '/api/trending/import'].includes(url.pathname)) {
+        const targetWorkspace = workspaceDir;
+        const targetDeck = absDeckPath;
         const body = await readJsonBody(req);
-        const itemId = String(body.id || '').trim();
-        if (!/^[a-z0-9-]+$/i.test(itemId)) {
-          throw new HttpError(400, 'Invalid trending item id');
+        const sample = CURATED_TECH_SAMPLES.find((item) => item.key === body.id);
+        if (!sample) throw new HttpError(404, '未知的科技范例');
+        if (body.mode !== undefined && body.mode !== 'import' && body.mode !== 'remix') {
+          throw new HttpError(400, '未知的范例使用方式');
         }
-        const trendingRoot = resolveTrendingRoot();
-        const manifestRaw = await fs.readFile(path.join(trendingRoot, 'manifest.json'), 'utf8');
-        const parsed = JSON.parse(manifestRaw) as
-          | {
-              works?: Array<{ id: string; deckFile: string; title?: string }>;
-              items?: Array<{ id: string; deckFile: string; title?: string }>;
-            }
-          | Array<{ id: string; deckFile: string; title?: string }>;
-        const list = Array.isArray(parsed) ? parsed : (parsed.works || parsed.items || []);
-        const entry = list.find((it) => it.id === itemId);
-        if (!entry || !entry.deckFile) {
-          throw new HttpError(404, `Trending work not found: ${itemId}`);
-        }
-        const srcDeckPath = await resolveContainedExistingFile(
-          trendingRoot,
-          path.basename(entry.deckFile)
-        );
-        const mode = String(body.mode || 'import');
-        if (mode === 'remix') {
-          const result = await remixDeckWithStyle({
-            sourceDeckPath: srcDeckPath,
-            targetDeckPath: absDeckPath,
-            outDeckPath: absDeckPath,
-            humanize: Boolean(body.humanize),
-          });
-          syncLastWriteHashFromDisk();
-          sendJson(res, 200, { ok: true, ...result, importMode: 'remix' });
-          return;
-        }
-        const decksDir = path.join(workspaceDir, 'decks');
-        await fs.mkdir(decksDir, { recursive: true });
-        const destFile = `${itemId}-${Date.now().toString(36).slice(-4)}.deck.md`;
-        const destPath = await resolveContainedWriteTarget(decksDir, destFile);
-        const rawContent = await fs.readFile(srcDeckPath, 'utf8');
-        await fs.writeFile(destPath, rawContent, 'utf8');
-        absDeckPath = destPath;
-        setupWatchers();
-        await writeRuntimeDiscoveryFile();
-        sendJson(res, 200, {
-          ok: true,
-          mode: 'import',
-          rel: toRelPosix(workspaceDir, destPath),
-          title: entry.title || itemId,
+        const files = await resolveSampleFiles(sample);
+        await withWorkspaceWrite(async () => {
+          if (workspaceDir !== targetWorkspace || absDeckPath !== targetDeck ||
+              (body.workspaceDir !== undefined && body.workspaceDir !== targetWorkspace) ||
+              (body.deckRel !== undefined && body.deckRel !== toRelPosix(targetWorkspace, targetDeck))) {
+            throw new HttpError(409, '工作区或作品已切换，请重新选择范例');
+          }
+
+          if (body.mode === 'remix') {
+            const realDeck = await resolveContainedExistingFile(targetWorkspace, toRelPosix(targetWorkspace, targetDeck));
+            const result = await remixDeckWithStyle({
+              sourceDeckPath: files.deckPath,
+              targetDeckPath: realDeck,
+              outDeckPath: realDeck,
+              humanize: Boolean(body.humanize),
+            });
+            if (workspaceDir === targetWorkspace && absDeckPath === targetDeck) syncLastWriteHashFromDisk();
+            sendJson(res, 200, { ok: true, ...result, importMode: 'remix' });
+            return;
+          }
+
+          const destPath = await createSampleWorkingCopy(targetWorkspace, sample, files);
+          const relative = toRelPosix(await fs.realpath(targetWorkspace), destPath);
+          if (workspaceDir === targetWorkspace && absDeckPath === targetDeck) {
+            absDeckPath = path.join(targetWorkspace, relative);
+            setupWatchers();
+            await writeRuntimeDiscoveryFile();
+          }
+          sendJson(res, 200, { ok: true, mode: 'import', rel: relative, title: files.deck.frontmatter.title });
         });
         return;
       }
@@ -1116,18 +1291,11 @@ export async function startStudioServer(
       // =======================================================================
       if (req.method === 'GET' && url.pathname === '/api/radar') {
         const category = url.searchParams.get('category') || 'all';
-        const limit = Number(url.searchParams.get('limit')) || 12;
+        const language = url.searchParams.get('lang') || 'zh-CN';
+        const limit = Math.floor(Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 12)));
         const week = getCurrentWeekString();
-        try {
-          const items = await runTrendRadar({
-            category,
-            limit,
-          });
-          sendJson(res, 200, { ok: true, week, count: items.length, items });
-        } catch {
-          const items = CURATED_TREND_FIXTURES.slice(0, limit);
-          sendJson(res, 200, { ok: true, week, count: items.length, items });
-        }
+        const items = await runRecentNews(category, language, limit);
+        sendJson(res, 200, { ok: true, week, count: items.length, items, checkedAt: new Date().toISOString() });
         return;
       }
 
@@ -1163,8 +1331,8 @@ export async function startStudioServer(
         const intervalMinutes = Math.max(5, Number(body.intervalMinutes) || 30);
         const id = body.id ? String(body.id).trim() : `feed-${Date.now().toString(36)}`;
 
-        const state = await loadSchedulerState(workspaceDir);
-        state.subscriptions.push({
+        const feedWorkspace = workspaceDir;
+        await addFeedSubscription(feedWorkspace, {
           id,
           type,
           name: name || (type === 'hackernews' ? 'Hacker News' : 'Custom RSS Feed'),
@@ -1172,9 +1340,7 @@ export async function startStudioServer(
           intervalMinutes,
           itemCount: 0,
         });
-        await saveSchedulerState(workspaceDir, state);
-
-        pollSubscription(workspaceDir, id).catch(() => {});
+        if (feedWorkspace === workspaceDir) feedPolling?.refresh();
         sendJson(res, 200, { ok: true, id, name });
         return;
       }
@@ -1191,11 +1357,12 @@ export async function startStudioServer(
           targetItem = feedState.items.find((it) => it.id === itemId);
         }
         if (!targetItem) {
-          const items = await runTrendRadar({ limit: 50 }).catch(() => CURATED_TREND_FIXTURES);
-          targetItem = items.find((it) => it.id === itemId) || items[0] || CURATED_TREND_FIXTURES[0];
+          const items = await runRecentNews('all', 'zh-CN', 50).catch(() => []);
+          targetItem = itemId ? items.find((it) => it.id === itemId) : items[0];
         }
 
-        const { deckMarkdown, template, aspectRatio, title } = generateDeckFromRadarItem(targetItem as any, {
+        if (!targetItem) throw new HttpError(404, '找不到该条素材，请刷新雷达后重试');
+        const { deckMarkdown, template, aspectRatio, title } = generateDeckFromRadarItem(targetItem, {
           template: customTemplate,
           aspectRatio: customAspect as '3:4' | '16:9' | undefined,
         });
@@ -1329,15 +1496,22 @@ export async function startStudioServer(
       }
 
       if (req.method === 'GET' && url.pathname === '/api/chat/revisions') {
-        const revisions = await listRevisions(workspaceDir, absDeckPath);
+        const revisions = await listRevisions(workspaceDir, await fs.realpath(absDeckPath));
         sendJson(res, 200, { ok: true, revisions });
         return;
       }
 
       if (req.method === 'POST' && url.pathname === '/api/chat') {
+        const workspace = workspaceDir;
+        const deckRel = toRelPosix(workspace, absDeckPath);
         const body = await readJsonBody(req);
-        const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
-        const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
+        if ((body.workspaceDir !== undefined && body.workspaceDir !== workspace) ||
+            (body.deckRel !== undefined && body.deckRel !== deckRel)) {
+          throw new HttpError(409, '当前作品已切换，请重新选择改稿页。');
+        }
+        const realPath = await resolveContainedExistingFile(workspace, deckRel);
+        const rawMarkdown = await fs.readFile(realPath, 'utf8');
+        const deck = parseDeckMarkdown(rawMarkdown, realPath);
         const rawBackend = body.backend ?? body.mode ?? 'auto';
         const backend: ChatBackendId =
           rawBackend === 'local'
@@ -1357,42 +1531,56 @@ export async function startStudioServer(
               )
           : undefined;
 
+        const reference = typeof body.memoryRecord === 'string' && body.memoryRecord
+          ? await readCreativeMemory(vaultDir, body.memoryRecord) : undefined;
         const chatReq = {
           message: String(body.message || '').trim(),
           intent: (body.intent || undefined) as ChatIntent | undefined,
           activeSlideIndex: Number(body.activeSlideIndex || 0),
           deck,
-          deckPath: absDeckPath,
           backend,
           history,
           targetLocale: body.targetLocale as SupportedLocale | undefined,
-          workspaceDir,
+          workspaceDir: workspace,
+          isolateCli: true,
+          reference,
         };
 
         const result = await processChatMessage(chatReq);
-        if (result.updatedDeck) {
-          const serialized = serializeDeckMarkdown(result.updatedDeck);
-          await writeDeckFileInternally(serialized);
-          broadcastSse({
-            type: 'chat_update',
-            message: result.message,
-            engineUsed: result.engineUsed,
-            changeSummary: result.changeSummary,
-            diffLines: result.diffLines,
-            revisionId: result.revisionId,
-            slideIndex: result.affectedSlideIndex ?? chatReq.activeSlideIndex,
+        const slideIndex = result.affectedSlideIndex ?? chatReq.activeSlideIndex;
+        const preview = result.updatedDeck
+          ? buildChatSourcePreview(rawMarkdown, deck, result.updatedDeck, slideIndex, isTitleOnlyRequest(chatReq.message))
+          : null;
+        let proposalId: string | undefined;
+        if (preview && preview.markdown !== rawMarkdown) {
+          proposalId = crypto.randomUUID();
+          chatProposals.set(proposalId, {
+            workspace,
+            deckRel,
+            realPath,
+            before: rawMarkdown,
+            after: preview.markdown,
+            summary: result.changeSummary || '应用 AI 改稿',
+            slideIndex,
           });
+          if (chatProposals.size > 32) {
+            const oldest = chatProposals.keys().next();
+            if (!oldest.done) chatProposals.delete(oldest.value);
+          }
         }
 
         sendJson(res, 200, {
           ok: true,
-          message: result.message,
+          message: proposalId ? '已生成改稿提案，请查看差异后应用。' : preview ? '提案与当前源码一致。' : result.message,
           engineUsed: result.engineUsed,
-          changeSummary: result.changeSummary,
-          diffLines: result.diffLines,
-          beforeSlideMd: result.beforeSlideMd,
-          afterSlideMd: result.afterSlideMd,
-          revisionId: result.revisionId,
+          memoryRecord: reference?.record,
+          changeSummary: proposalId ? result.changeSummary : undefined,
+          diffLines: preview?.diffLines,
+          beforeSlideMd: preview?.beforeMarkdown,
+          afterSlideMd: preview?.afterMarkdown,
+          proposalId,
+          deckRel,
+          workspaceDir: workspace,
           suggestedActions: result.suggestedActions,
           affectedSlideIndex: result.affectedSlideIndex,
           needsAiSetup: result.needsAiSetup,
@@ -1400,42 +1588,64 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/chat/discard') {
+        const body = await readJsonBody(req);
+        if (typeof body.proposalId === 'string') chatProposals.delete(body.proposalId);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/chat/apply') {
         const body = await readJsonBody(req);
-        const serialized = body.content ? String(body.content) : undefined;
-        const summary = body.summary ? String(body.summary) : '应用 AI 创作修改';
-        if (serialized) {
-          await writeDeckFileInternally(serialized);
-          const revId = await recordSnapshotPersistent(
-            absDeckPath,
-            parseDeckMarkdown(serialized, absDeckPath),
-            summary,
-            workspaceDir
-          );
-          broadcastSse({
-            type: 'chat_apply',
-            message: summary,
-            revisionId: revId,
-          });
-          sendJson(res, 200, { ok: true, revisionId: revId, message: '已成功应用修改' });
-          return;
-        }
-        sendJson(res, 200, { ok: true, message: '已确认应用当前版本' });
+        const proposalId = typeof body.proposalId === 'string' ? body.proposalId : '';
+        await withWorkspaceWrite(async () => {
+          const proposal = chatProposals.get(proposalId);
+          if (!proposal) throw new HttpError(409, '提案已使用或已失效，请重新生成。');
+          if (proposal.workspace !== workspaceDir || proposal.deckRel !== toRelPosix(workspaceDir, absDeckPath)) {
+            throw new HttpError(409, '请返回生成提案的作品后再应用。');
+          }
+          const realPath = await resolveContainedExistingFile(proposal.workspace, proposal.deckRel);
+          if (realPath !== proposal.realPath) throw new HttpError(409, '目标作品已移动，请重新生成提案。');
+          const applied = await applyChatSnapshot(realPath, proposal.after, proposal.summary, proposal.workspace, proposal.before);
+          if (!applied.success) throw new HttpError(409, applied.message);
+
+          chatProposals.delete(proposalId);
+          if (proposal.workspace === workspaceDir && proposal.deckRel === toRelPosix(workspaceDir, absDeckPath)) {
+            syncLastWriteHashFromDisk();
+            broadcastSse({
+              type: 'chat_apply',
+              message: proposal.summary,
+              revisionId: applied.revisionId,
+              slideIndex: proposal.slideIndex,
+            });
+          }
+          sendJson(res, 200, { ok: true, revisionId: applied.revisionId, affectedSlideIndex: proposal.slideIndex });
+        });
         return;
       }
 
       if (req.method === 'POST' && url.pathname === '/api/chat/rollback') {
+        const workspace = workspaceDir;
+        const deckRel = toRelPosix(workspace, absDeckPath);
         const body = await readJsonBody(req);
-        const targetRevisionId = body.revisionId ? String(body.revisionId) : undefined;
-        const rollbackRes = await rollbackChatSnapshot(absDeckPath, targetRevisionId, workspaceDir);
-        if (rollbackRes.success) {
-          syncLastWriteHashFromDisk();
-          broadcastSse({
-            type: 'chat_rollback',
-            message: rollbackRes.message,
-          });
-        }
-        sendJson(res, rollbackRes.success ? 200 : 400, rollbackRes);
+        const targetRevisionId = typeof body.revisionId === 'string' ? body.revisionId : undefined;
+        await withWorkspaceWrite(async () => {
+          if (workspace !== workspaceDir || deckRel !== toRelPosix(workspaceDir, absDeckPath) ||
+              (body.workspaceDir !== undefined && body.workspaceDir !== workspace) ||
+              (body.deckRel !== undefined && body.deckRel !== deckRel)) {
+            throw new HttpError(409, '请返回应用改稿的作品后再还原。');
+          }
+          const target = await resolveContainedExistingFile(workspace, deckRel);
+          const rollbackRes = await rollbackChatSnapshot(target, targetRevisionId, workspace);
+          if (rollbackRes.success) {
+            syncLastWriteHashFromDisk();
+            broadcastSse({
+              type: 'chat_rollback',
+              message: rollbackRes.message,
+            });
+          }
+          sendJson(res, rollbackRes.success ? 200 : 409, rollbackRes);
+        });
         return;
       }
 
@@ -1457,6 +1667,11 @@ export async function startStudioServer(
       // =======================================================================
       // WORKSPACE 2.0 ENDPOINTS (Multi-Workspace, Preset Skills, 5-Agent Launch)
       // =======================================================================
+      if (req.method === 'GET' && url.pathname === '/api/workspace/files') {
+        sendJson(res, 200, { workspace: await buildNormalizedWorkspacePayload(workspaceDir, absDeckPath) });
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/workspace') {
         const [workspace, recentEntries, skillsReport, detectedAgents, detectedTerminals] =
           await Promise.all([
@@ -1485,14 +1700,17 @@ export async function startStudioServer(
                 skills: skillsReport.skills,
               }
             : null,
-          agents: detectedAgents.map((a) => ({
+          mcpServer: { command: 'node', args: [resolveCliPath(), 'mcp'] },
+          agents: await Promise.all(detectedAgents.map(async (a) => ({
             id: a.id,
             label: a.displayName,
             installed: a.installed,
             launchMode: a.launchMode,
             beginnerHintZh: a.beginnerHintZh,
             discoveryNote: a.beginnerHintZh,
-          })),
+            launchAvailable: process.platform === 'darwin' && Boolean(a.launchMode === 'gui-app' ? a.appPath : a.binaryPath),
+            workspaceConfig: await inspectWorkspaceHost(workspaceDir, a.id, resolveCliPath()),
+          }))),
           terminals: detectedTerminals.map((t) => ({
             id: t.id,
             name: t.name,
@@ -1522,25 +1740,72 @@ export async function startStudioServer(
         )
           ? (scenarioRaw as WorkspaceScenarioPreset)
           : 'creator-growth';
-        const targetDir = body.workspaceDir
-          ? path.resolve(String(body.workspaceDir))
-          : path.join(path.dirname(workspaceDir), slugify(name) || `aimake-ws-${Date.now()}`);
+        const starter = body.starter;
+        if (starter !== undefined && starter !== 'blank' && starter !== 'tech-journal') {
+          throw new HttpError(400, '未知工作区内容类型');
+        }
+        const baseDir = body.workspaceDir
+          ? resolveWorkspaceInput(String(body.workspaceDir).trim())
+          : path.join(path.dirname(workspaceDir), slugify(name) || 'Aimake');
+        if (isForbiddenSystemPath(baseDir)) throw new HttpError(403, '请选择用于创作的文件夹');
+        let targetDir = baseDir;
+        for (let copy = 1; ; copy++) {
+          if ((!starter || body.workspaceDir) && fsSync.existsSync(path.join(targetDir, '.aimake', 'workspace.json'))) {
+            throw new HttpError(409, '此目录已有工作区，请选择其他目录或使用「打开文件夹」');
+          }
+          try {
+            const initialized = await initWorkspace(targetDir, {
+              name, scenario, starter, locale: body.locale ? (String(body.locale) as SupportedLocale) : 'zh-CN',
+              cliPath: resolveCliPath(), registryPath, registerRecent: Boolean(registryPath),
+            });
+            await switchActiveWorkspace(targetDir);
+            sendJson(res, 200, {
+              ok: true, workspaceDir: targetDir, activeDeckRel: toRelPosix(targetDir, absDeckPath),
+              skillCount: initialized.skillsStatus.totalPresetSkills,
+            });
+            break;
+          } catch (error) {
+            if (!(error instanceof WorkspaceStarterConflict)) throw error;
+            if (body.workspaceDir || starter !== 'tech-journal' || copy >= 100) throw new HttpError(409, error.message);
+            targetDir = baseDir + '-' + (copy + 1);
+          }
+        }
+        return;
+      }
 
-        const initialized = await initWorkspace(targetDir, {
-          name,
-          scenario,
-          locale: body.locale ? (String(body.locale) as SupportedLocale) : 'zh-CN',
-          cliPath: resolveCliPath(),
-          registryPath,
-          registerRecent: Boolean(registryPath),
-        });
-        await switchActiveWorkspace(targetDir, initialized.decks[0]?.absolutePath);
-        sendJson(res, 200, {
-          ok: true,
-          workspaceDir: targetDir,
-          activeDeckRel: toRelPosix(targetDir, absDeckPath),
-          skillCount: initialized.skillsStatus.totalPresetSkills,
-        });
+      if (req.method === 'POST' && url.pathname === '/api/workspace/author') {
+        const workspace = workspaceDir;
+        const body = await readJsonBody(req);
+        const author = typeof body.author === 'string' ? body.author.trim() : '';
+        const handle = typeof body.handle === 'string' ? body.handle.trim() : '';
+        const avatar = typeof body.avatar === 'string' ? body.avatar : '';
+        if (!author || !handle || [author, handle].some(value => value.length > 80 || /[\r\n\t]/.test(value))) {
+          throw new HttpError(400, '署名和作者标识请各填写 1–80 个字符。');
+        }
+        if (avatar && (avatar.length > 65536 || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(avatar))) {
+          throw new HttpError(400, '请选择本地的头像图片。');
+        }
+        const fallback = (await readWorkspaceState(workspace)).brandKit;
+        const file = await resolveContainedWriteTarget(workspace, '.aimake/brand-kit.json');
+        if (workspace !== workspaceDir || body.workspaceDir !== workspace) throw new HttpError(409, '工作区已切换，请重新打开作者资料。');
+        // Keep the compare and replace together so concurrent requests cannot silently overwrite a newer author.
+        const kit = fsSync.existsSync(file) ? JSON.parse(fsSync.readFileSync(file, 'utf8')) : fallback;
+        const previous = body.previous && typeof body.previous === 'object' ? body.previous as Record<string, unknown> : undefined;
+        if (!previous || kit.author !== previous.author || kit.handle !== previous.handle || (kit.avatar || '') !== previous.avatar) {
+          throw new HttpError(409, '作者资料已更新，请重新打开后保存。');
+        }
+        kit.author = author;
+        kit.handle = handle;
+        if (avatar) kit.avatar = avatar;
+        else delete kit.avatar;
+        const temporary = file + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          fsSync.writeFileSync(temporary, JSON.stringify(kit, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+          fsSync.renameSync(temporary, file);
+        } finally {
+          fsSync.rmSync(temporary, { force: true });
+        }
+        sendJson(res, 200, { ok: true, brandKit: kit });
         return;
       }
 
@@ -1550,24 +1815,29 @@ export async function startStudioServer(
         if (!targetDir) {
           throw new HttpError(400, 'workspaceDir is required');
         }
-        const resolved = path.resolve(targetDir);
+        const resolved = resolveWorkspaceInput(targetDir);
         if (isForbiddenSystemPath(resolved)) {
           throw new HttpError(403, 'Switching to root or system directories is forbidden');
         }
-        const hasConfig = fsSync.existsSync(path.join(resolved, '.aimake', 'workspace.json'));
+        const entry = await fs.stat(resolved).catch(() => undefined);
+        if (!entry) throw new HttpError(404, '找不到这个文件夹，请检查路径或使用「新建工作区」');
+        if (!entry.isDirectory()) throw new HttpError(400, '请选择文件夹');
+        const configFile = path.join(resolved, '.aimake', 'workspace.json');
+        const hasConfig = fsSync.existsSync(configFile);
         if (!hasConfig && body.initIfMissing !== false) {
           await initWorkspace(resolved, {
             name: path.basename(resolved),
             cliPath: resolveCliPath(),
-            registryPath,
-            registerRecent: Boolean(registryPath),
+            registerRecent: false,
+            seedStarterDeck: false,
           });
-        } else if (registryPath) {
-          await registerRecentWorkspace(resolved, path.basename(resolved), registryPath).catch(
-            () => {}
-          );
         }
-        await switchActiveWorkspace(resolved);
+        const requestedDeck = typeof body.activeDeckRel === 'string' ? body.activeDeckRel : '';
+        const validDeck = requestedDeck.endsWith('.deck.md')
+          ? await resolveContainedExistingFile(resolved, requestedDeck).catch(() => undefined)
+          : undefined;
+        const rememberedDeck = validDeck ? path.resolve(resolved, requestedDeck) : undefined;
+        await switchActiveWorkspace(resolved, rememberedDeck);
         sendJson(res, 200, {
           ok: true,
           workspaceDir: resolved,
@@ -1576,15 +1846,61 @@ export async function startStudioServer(
         return;
       }
 
-      if (req.method === 'POST' && url.pathname === '/api/workspace/deck/create') {
-        const body = await readJsonBody(req);
-        const title = String(body.title || '').trim();
+      if (req.method === 'POST' && ['/api/workspace/deck/create', '/api/workspace/deck/import'].includes(url.pathname)) {
+        const importing = url.pathname.endsWith('/import');
+        const targetWorkspace = workspaceDir;
+        const body = await readJsonBody(req, importing ? MAX_MARKDOWN_BODY_BYTES : MAX_JSON_BODY_BYTES);
+        if (workspaceDir !== targetWorkspace || (importing && body.workspaceDir !== targetWorkspace)) {
+          throw new HttpError(409, '工作区已切换，请重新选择原稿');
+        }
+        let title = String(body.title || '').trim();
+        let markdown: string | undefined;
+        let slideIndex = 0;
+        if (importing) {
+          if (typeof body.markdown !== 'string' || !body.markdown.trim() || body.markdown.includes('\0')) {
+            throw new HttpError(400, '请选择有效的 Markdown 原稿');
+          }
+          const transfer = readHandoffPage(body.markdown);
+          markdown = transfer.markdown;
+          const parsed = parseDeckMarkdown(markdown);
+          slideIndex = Math.min(transfer.index, Math.max(0, parsed.slides.length - 1));
+          const photos = new Set(parsed.slides.flatMap(slide => {
+            const rel = slide.imageUrl && relativePhotoPath(slide.imageUrl);
+            return rel ? [rel] : [];
+          }));
+          if (photos.size) {
+            if (!body.photos || typeof body.photos !== 'object' || Array.isArray(body.photos)) {
+              sendJson(res, 200, { ok: true, neededPhotos: [...photos] });
+              return;
+            }
+            const supplied = body.photos as Record<string, unknown>;
+            const images = new Map<string, string>();
+            for (const rel of photos) {
+              const data = supplied[rel];
+              if (typeof data !== 'string' || data.length > maxEmbeddedCoverLength || !embeddedCoverPattern.test(data)) {
+                throw new HttpError(400, '配图无效或过大，请检查 ' + rel);
+              }
+              images.set(rel, data);
+            }
+            markdown = await portableManuscript(parsed, markdown, async slide => images.get(relativePhotoPath(slide.imageUrl!)!));
+          }
+          title = parsed.frontmatter.title || parsed.slides[0]?.title || '导入作品';
+        }
         if (!title) throw new HttpError(400, 'title is required');
-        const created = await createWorkspaceDeck(workspaceDir, {
-          title,
-          template: body.template ? String(body.template) : undefined,
-          locale: body.locale ? (String(body.locale) as SupportedLocale) : undefined,
+        const created = await withWorkspaceWrite(() => {
+          if (workspaceDir !== targetWorkspace) throw new HttpError(409, '工作区已切换，请重新选择原稿');
+          return createWorkspaceDeck(targetWorkspace, {
+            title,
+            automaticTitle: !importing && body.automaticTitle === true && title === defaultStudioDeckTitle,
+            markdown,
+            template: body.template ? String(body.template) : undefined,
+            locale: body.locale ? (String(body.locale) as SupportedLocale) : undefined,
+          });
         });
+        if (workspaceDir !== targetWorkspace) {
+          sendJson(res, 200, { ok: true, title, rel: created.relativePath, active: false });
+          return;
+        }
         absDeckPath = created.deckPath;
         if (!explicitExportBase || isInsideAppBundle(exportBase)) {
           exportBase = resolveSafeExportBase(workspaceDir);
@@ -1599,6 +1915,8 @@ export async function startStudioServer(
           title,
           rel: created.relativePath,
           deckPath: created.deckPath,
+          ...(importing ? { slideIndex } : {}),
+          active: true,
         });
         return;
       }
@@ -1633,16 +1951,23 @@ export async function startStudioServer(
 
       if (req.method === 'POST' && url.pathname === '/api/workspace/agents/configure') {
         const body = await readJsonBody(req);
+        const host = body.host ? String(body.host) as AgentHostId : undefined;
+        if (host && (!AGENT_HOST_PRIORITY.includes(host) || host === 'claude-desktop')) {
+          throw new HttpError(400, '该工具需要在宿主设置中手动添加 MCP');
+        }
         const configured = await configureWorkspaceAgents(workspaceDir, {
+          hosts: body.skillsOnly ? [] : host ? [host] : undefined,
           cliPath: resolveCliPath(),
-          includeClaude: body.includeClaude !== false,
+          includeClaude: body.skillsOnly
+            ? fsSync.existsSync(path.join(workspaceDir, '.claude', 'skills'))
+            : host ? undefined : body.includeClaude !== false,
           force: Boolean(body.force),
         });
         sendJson(res, 200, {
           ok: true,
           writtenConfigs: configured.writtenConfigs,
           skillNames: configured.materializedSkills.skillNames,
-          preservedCustomFiles: configured.materializedSkills.preservedCustomFiles,
+          preservedCustomFiles: [...configured.materializedSkills.preservedCustomFiles, ...configured.preservedConfigs],
           opencodePluginPath: configured.opencodePluginPath,
         });
         return;
@@ -1680,10 +2005,7 @@ export async function startStudioServer(
         const recipeId = body.recipeId ? String(body.recipeId).trim() : undefined;
         const goal = body.goal ? String(body.goal).trim() : undefined;
 
-        // Ensure workspace-local preset skills & configs are materialized before launching!
-        await configureWorkspaceAgents(workspaceDir, { cliPath: resolveCliPath() }).catch(() => {});
-
-        const activeDeckRel = toRelPosix(workspaceDir, absDeckPath);
+        const activeDeckRel = body.scope === 'workspace' ? undefined : toRelPosix(workspaceDir, absDeckPath);
         if (body.dryRun) {
           const info = buildAgentLaunchInfo(workspaceDir, host, {
             activeDeckRel,
@@ -1706,6 +2028,9 @@ export async function startStudioServer(
           });
           return;
         }
+        const registered = await configureWorkspaceAgents(workspaceDir, {
+          cliPath: resolveCliPath(), hosts: host === 'claude-desktop' ? [] : [host],
+        });
         const launched = await launchAgentInWorkspace(workspaceDir, host, {
           activeDeckRel,
           terminal,
@@ -1715,6 +2040,7 @@ export async function startStudioServer(
         sendJson(res, 200, {
           ok: true,
           launched: launched.launched,
+          workspaceConfig: await inspectWorkspaceHost(workspaceDir, host, resolveCliPath()),
           launchMode: launched.launchMode,
           terminalUsed: launched.terminalUsed,
           copiedPrompt: launched.copiedPrompt,
@@ -1723,7 +2049,9 @@ export async function startStudioServer(
           readyToRunCommand: launched.info.readyToRunCommand,
           richPromptContext: launched.info.richPromptContext,
           starterPrompt: launched.info.starterPromptZh,
-          message: launched.message,
+          message: registered.preservedConfigs.length
+            ? launched.message + '。保留了已有配置：' + registered.preservedConfigs.join('、')
+            : launched.message,
           info: launched.info,
         });
         return;
@@ -1745,34 +2073,63 @@ export async function startStudioServer(
       }
 
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
+        const stateWorkspace = workspaceDir;
+        const stateDeck = absDeckPath;
+        const activeDeckRel = toRelPosix(stateWorkspace, stateDeck);
+        if (!activeDeckRel) {
+          sendJson(res, 200, {
+            rawMarkdown: '', rawMarkdownHash: sha256Text(''), editorDraft: null, deck: null, activeManifest: null,
+            templates: await listTemplates(), workspaceDir: stateWorkspace, activeDeckRel: '', vaultDir, exportBaseDir: exportBase,
+            workspace: await buildNormalizedWorkspacePayload(stateWorkspace, stateDeck),
+          });
+          return;
+        }
+        const rawMarkdown = await fs.readFile(stateDeck, 'utf8');
         const rawMarkdownHash = crypto.createHash('sha256').update(rawMarkdown).digest('hex');
-        const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
+        const deck = parseDeckMarkdown(rawMarkdown, stateDeck);
         const templates = await listTemplates();
         const { manifest } = await compileDeckToHtml(deck, { editable: true });
-        const workspace = await buildNormalizedWorkspacePayload(workspaceDir, absDeckPath).catch(
+        const workspace = await buildNormalizedWorkspacePayload(stateWorkspace, stateDeck).catch(
           () => undefined
         );
+        const editorDraft = await resolveContainedExistingFile(stateWorkspace, activeDeckRel)
+          .then(async (target) => readMarkdownDraft(stateWorkspace, toRelPosix(await fs.realpath(stateWorkspace), target)))
+          .catch(() => null);
         sendJson(res, 200, {
           rawMarkdown,
           rawMarkdownHash,
+          editorDraft,
           deck,
           templates,
           activeManifest: manifest,
-          workspaceDir,
+          workspaceDir: stateWorkspace,
           vaultDir,
           exportBaseDir: exportBase,
-          activeDeckRel: toRelPosix(workspaceDir, absDeckPath),
+          activeDeckRel,
           workspace,
         });
         return;
       }
 
       if (req.method === 'GET' && url.pathname === '/api/preview') {
+        if (absDeckPath === workspaceDir) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end('<!doctype html><html lang="zh-CN"><title>空白工作区</title></html>');
+          return;
+        }
         const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
         const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
-        const { html } = await compileDeckToHtml(deck, { editable: true });
-        const calmStageStyle = `<style>html,body{background:transparent!important;padding:24px 0 36px!important;scroll-behavior:smooth!important;min-height:100%!important;}#aimake-deck-root{display:flex!important;flex-direction:column!important;align-items:center!important;gap:32px!important;}.aimake-slide{box-shadow:0 12px 36px rgba(15,23,42,0.14)!important;border-radius:12px!important;transition:box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease!important;will-change:transform,opacity!important;}.aimake-slide.aimake-active-focus{box-shadow:0 0 0 3px rgba(24,24,27,0.22),0 20px 48px rgba(15,23,42,0.24)!important;}#aimake-deck-root.isolate-active-slide{min-height:100%!important;justify-content:center!important;gap:0!important;padding:0!important;}#aimake-deck-root.isolate-active-slide .aimake-slide:not(.aimake-active-focus){display:none!important;}#aimake-deck-root.isolate-active-slide .aimake-slide.aimake-active-focus{display:flex!important;animation:aimakeSlideIn 0.22s cubic-bezier(0.16,1,0.3,1) forwards!important;}@keyframes aimakeSlideIn{from{opacity:0.4;transform:scale(0.988);}to{opacity:1;transform:scale(1);}}@media(prefers-color-scheme:dark){.aimake-slide{box-shadow:0 16px 44px rgba(0,0,0,0.5)!important;}.aimake-slide.aimake-active-focus{box-shadow:0 0 0 3px rgba(255,255,255,0.28),0 24px 54px rgba(0,0,0,0.65)!important;}}</style>`;
+        const { html, manifest } = await compileDeckToHtml(deck, { editable: true });
+        const calmStageStyle = `<style>
+          html, body { background: transparent !important; margin: 0 !important; padding: 0 !important; width: 100%; height: 100%; }
+          body { display: flex !important; flex-direction: row !important; align-items: safe center !important; justify-content: safe center !important; overflow: auto !important; }
+          #aimake-deck-root.isolate-active-slide {
+            display: block !important; flex: none; width: ${manifest.width}px; height: ${manifest.height}px;
+            margin: 0 !important; padding: 0 !important;
+          }
+          #aimake-deck-root.isolate-active-slide .aimake-slide:not(.aimake-active-focus) { display: none !important; }
+          #aimake-deck-root.isolate-active-slide .aimake-active-focus { margin: 0 !important; }
+        </style>`;
         const patchedHtml = html.includes('</head>')
           ? html.replace('</head>', `${calmStageStyle}</head>`)
           : `${calmStageStyle}${html}`;
@@ -1810,8 +2167,20 @@ export async function startStudioServer(
         const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
         if (body.template) deck.frontmatter.template = String(body.template);
         if (body.locale) deck.frontmatter.locale = String(body.locale) as SupportedLocale;
+        if (body.aspect && ['16:9', '3:4', '9:16', '1:1', '4:5'].includes(String(body.aspect))) {
+          deck.frontmatter.aspect = String(body.aspect) as AspectRatio;
+        }
         await writeDeckFileInternally(serializeDeckMarkdown(deck));
         sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workspace/image') {
+        const rel = url.searchParams.get('rel') || '';
+        if (url.searchParams.get('workspace') !== workspaceDir) throw new HttpError(409, '工作区已切换');
+        const { bytes, type } = await readWorkspaceRaster(workspaceDir, rel);
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' });
+        res.end(bytes);
         return;
       }
 
@@ -1819,77 +2188,85 @@ export async function startStudioServer(
         const activeWorkspace = workspaceDir;
         const activeDeck = absDeckPath;
         const requestedDeck = url.searchParams.get('deck');
-        const requestedWorkspace = url.searchParams.get('workspace');
-        if (requestedWorkspace !== activeWorkspace || requestedDeck !== toRelPosix(activeWorkspace, activeDeck)) {
+        if (url.searchParams.get('workspace') !== activeWorkspace || requestedDeck !== toRelPosix(activeWorkspace, activeDeck)) {
           throw new HttpError(409, '作品已切换，请重新选择图片');
         }
         const realDeck = await resolveContainedExistingFile(activeWorkspace, requestedDeck);
-        const image = await readBody(req, MAX_COVER_IMAGE_BYTES, 'Image');
-        const png = image.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
-        const jpeg = image.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
-        if (!png && !jpeg) throw new HttpError(415, '请选择 JPEG 或 PNG 图片');
-        if (activeWorkspace !== workspaceDir || activeDeck !== absDeckPath) {
-          throw new HttpError(409, '作品已切换，请重新选择图片');
+        const source = url.searchParams.get('asset');
+        if (source !== null) {
+          const { file, bytes: image } = await readWorkspaceRaster(activeWorkspace, source);
+          const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+          const raw = body.markdown;
+          if (typeof raw !== 'string' || typeof body.slide !== 'number' || !Number.isInteger(body.slide)) throw new HttpError(400, '请选择稿件中的一页');
+          if (activeWorkspace !== workspaceDir || activeDeck !== absDeckPath) throw new HttpError(409, '作品已切换，请重新选择图片');
+          const existing = path.relative(path.dirname(realDeck), file).split(path.sep).join('/');
+          const relativePath = relativePhotoPath(existing) && !/[()]/.test(existing) ? './' + existing : await storeDeckRaster(realDeck, image);
+          const edit = placeSlideImage(raw, body.slide, String(body.alt || path.basename(source)), relativePath);
+          if (!edit) throw new HttpError(409, '稿件页数已变，请重新选择');
+          sendJson(res, 200, { relativePath, edit });
+        } else {
+          const bytes = await readBody(req, maxWorkspaceImageBytes, 'Image');
+          if (activeWorkspace !== workspaceDir || activeDeck !== absDeckPath) throw new HttpError(409, '作品已切换，请重新选择图片');
+          sendJson(res, 200, { relativePath: await storeDeckRaster(realDeck, bytes) });
         }
+        return;
+      }
 
-        const hash = crypto.createHash('sha256').update(image).digest('hex').slice(0, 24);
-        const relativePath = `assets/cover-${hash}.${png ? 'png' : 'jpg'}`;
-        const target = await resolveContainedWriteTarget(path.dirname(realDeck), relativePath);
-        const temp = `${target}.${crypto.randomUUID()}.tmp`;
-        try {
-          await fs.writeFile(temp, image, { flag: 'wx' });
-          await fs.rename(temp, target);
-        } finally {
-          await fs.rm(temp, { force: true });
-        }
-        sendJson(res, 200, { relativePath: './' + relativePath });
+      if (req.method === 'POST' && url.pathname === '/api/markdown/draft') {
+        const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+        const targetWs = requireOpenedWorkspace(body.workspaceDir);
+        const deckRel = typeof body.deckRel === 'string' ? body.deckRel : '';
+        await withWorkspaceWrite(async () => {
+          const target = await resolveContainedExistingFile(targetWs, deckRel);
+          const canonicalRel = toRelPosix(await fs.realpath(targetWs), target);
+          const version = typeof body.version === 'string' ? body.version : null;
+          const draft = typeof body.value === 'string' && typeof body.baseHash === 'string'
+            ? { value: body.value, baseHash: body.baseHash }
+            : null;
+          if (!draft && body.value !== null) throw new HttpError(400, '无效的 Markdown 草稿。');
+          const result = await writeMarkdownDraft(targetWs, canonicalRel, version, draft);
+          if (result.conflict) {
+            throw new HttpError(409, '另一个窗口已更新草稿。当前编辑内容仍保留在本窗口。');
+          }
+          sendJson(res, 200, { ok: true, version: result.version });
+        });
         return;
       }
 
       if (req.method === 'POST' && url.pathname === '/api/markdown') {
-        const body = await readJsonBody(req);
-        // Bind to target workspace: if body.workspaceDir is explicitly provided and valid, resolve against it
-        const targetWs =
-          body.workspaceDir &&
-          typeof body.workspaceDir === 'string' &&
-          fsSync.existsSync(body.workspaceDir) &&
-          !isForbiddenSystemPath(path.resolve(body.workspaceDir))
-            ? path.resolve(body.workspaceDir)
-            : workspaceDir;
-
-        let targetAbsPath = absDeckPath;
-        if (body.deckRel && typeof body.deckRel === 'string') {
-          const resolved = path.resolve(targetWs, body.deckRel);
-          if (!resolved.startsWith(targetWs)) {
-            throw new HttpError(403, 'Path traversal forbidden: deck must reside within workspace');
-          }
-          targetAbsPath = resolved;
-          if (targetWs === workspaceDir) {
-            absDeckPath = resolved;
-          }
-        } else if (targetWs !== workspaceDir) {
-          const currentRel = toRelPosix(workspaceDir, absDeckPath);
-          targetAbsPath = path.resolve(targetWs, currentRel);
-        }
-
-        // Optional baseHash optimistic lock conflict detection (Issue #54)
-        if (body.baseHash && typeof body.baseHash === 'string' && fsSync.existsSync(targetAbsPath)) {
-          const currentContent = await fs.readFile(targetAbsPath, 'utf8');
-          const currentHash = crypto.createHash('sha256').update(currentContent).digest('hex');
-          if (currentHash !== body.baseHash && body.force !== true) {
+        const activeWorkspace = workspaceDir;
+        const activeDeckRel = toRelPosix(activeWorkspace, absDeckPath);
+        const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+        const targetWs = requireOpenedWorkspace(body.workspaceDir ?? activeWorkspace);
+        const deckRel = typeof body.deckRel === 'string' ? body.deckRel : activeDeckRel;
+        await withWorkspaceWrite(async () => {
+          const target = await resolveContainedExistingFile(targetWs, deckRel);
+          const currentContent = await fs.readFile(target, 'utf8');
+          const currentHash = sha256Text(currentContent);
+          if (typeof body.baseHash === 'string' && currentHash !== body.baseHash &&
+              (body.force !== true || body.conflictHash !== currentHash)) {
             sendJson(res, 409, {
               ok: false,
               conflict: true,
               message: '目标文件已在外部被修改，请核对或强制覆盖',
-              targetPath: targetAbsPath,
+              targetPath: target,
               currentHash,
             });
             return;
           }
-        }
 
-        await fs.writeFile(targetAbsPath, String(body.rawMarkdown || ''), 'utf8');
-        sendJson(res, 200, { ok: true, deckPath: targetAbsPath, workspaceDir: targetWs });
+          const rawMarkdown = String(body.rawMarkdown ?? '');
+          await fs.writeFile(target, rawMarkdown, 'utf8');
+          const rawMarkdownHash = sha256Text(rawMarkdown);
+          if (typeof body.draftVersion === 'string') {
+            const canonicalRel = toRelPosix(await fs.realpath(targetWs), target);
+            const savedDraft = await readMarkdownDraft(targetWs, canonicalRel).catch(() => null);
+            if (savedDraft?.version === body.draftVersion && savedDraft.value === rawMarkdown.replace(/\r\n?/g, '\n')) {
+              await writeMarkdownDraft(targetWs, canonicalRel, savedDraft.version, null).catch(() => null);
+            }
+          }
+          sendJson(res, 200, { ok: true, deckPath: target, workspaceDir: targetWs, rawMarkdownHash });
+        });
         return;
       }
 
@@ -1915,42 +2292,24 @@ export async function startStudioServer(
         const hasJianying = Boolean(localPaths.jianying && fsSync.existsSync(localPaths.jianying));
         const hasCapcut = Boolean(localPaths.capcut && fsSync.existsSync(localPaths.capcut));
 
-        // Check browser availability
-        const chromeApp = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-        const edgeApp = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge';
-        const hasSystemBrowser = fsSync.existsSync(chromeApp) || fsSync.existsSync(edgeApp);
-
-        let hasPlaywright = false;
-        try {
-          require.resolve('playwright');
-          hasPlaywright = true;
-        } catch {
-          hasPlaywright = false;
-        }
-
-        // Check ffmpeg availability
-        let hasFfmpeg = false;
-        try {
-          const check = childProcess.spawnSync('ffmpeg', ['-version'], { timeout: 1500 });
-          hasFfmpeg = check.status === 0;
-        } catch {
-          hasFfmpeg = false;
-        }
+        const [browser, ffmpeg] = await Promise.all([
+          exportBrowserProbe ??= checkExportBrowser().finally(() => { exportBrowserProbe = undefined; }),
+          resolveWorkingFfmpegBinary().catch(() => null),
+        ]);
 
         sendJson(res, 200, {
           ok: true,
           wechat: { ready: true, zeroDependency: true },
           pptx: { ready: true, zeroDependency: true },
           browser: {
-            ready: hasPlaywright || hasSystemBrowser,
-            hasPlaywright,
-            hasSystemBrowser,
-            installHint: 'npm i -g playwright && npx playwright install chromium',
+            ...browser,
           },
           ffmpeg: {
-            ready: hasFfmpeg,
+            ready: Boolean(ffmpeg),
+            binaryPath: ffmpeg,
             installHint: 'brew install ffmpeg',
           },
+          canAutoRepair: Boolean((!browser.ready && browser.hasPlaywright) || !ffmpeg),
           capcut: {
             ready: hasJianying || hasCapcut,
             appName: hasJianying ? '剪映专业版' : hasCapcut ? 'CapCut Desktop' : '未检测到',
@@ -1959,8 +2318,40 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/export/repair') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const rawTarget = String(body.target || 'all');
+        const target: 'browser' | 'ffmpeg' | 'all' =
+          rawTarget === 'browser' || rawTarget === 'ffmpeg' ? rawTarget : 'all';
+        const repair = await repairExportDependencies(target);
+        exportBrowserProbe = undefined;
+        const [browser, ffmpeg] = await Promise.all([
+          checkExportBrowser(),
+          resolveWorkingFfmpegBinary().catch(() => null),
+        ]);
+        sendJson(res, 200, {
+          ok: repair.ok,
+          repair,
+          browser,
+          ffmpeg: {
+            ready: Boolean(ffmpeg),
+            binaryPath: ffmpeg,
+            installHint: 'brew install ffmpeg',
+          },
+        });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/export') {
+        const sourceDeck = absDeckPath;
+        const sourceWorkspace = workspaceDir;
+        const base = resolveSafeExportBase(sourceWorkspace, exportBase);
         const body = await readJsonBody(req);
+        if (absDeckPath !== sourceDeck || workspaceDir !== sourceWorkspace ||
+            (body.workspaceDir !== undefined && body.workspaceDir !== sourceWorkspace) ||
+            (body.deckRel !== undefined && body.deckRel !== toRelPosix(sourceWorkspace, sourceDeck))) {
+          throw new HttpError(409, '当前作品已更改，请从需要导出的作品重新开始');
+        }
         const format = String(body.format || 'png') as
           | 'png'
           | 'pdf'
@@ -1969,24 +2360,33 @@ export async function startStudioServer(
           | 'wechat'
           | 'html'
           | 'capcut';
-        const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
-        const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
-        const deckSlug =
-          path.basename(absDeckPath, '.deck.md').replace(/\.deck$/, '').replace(/\.md$/, '') || 'deck';
+        const rawMarkdown = await fs.readFile(sourceDeck, 'utf8');
+        const deck = parseDeckMarkdown(rawMarkdown, sourceDeck);
+        const { stem: deckSlug, folder: draftFolder } = await deckOutputName(sourceWorkspace, sourceDeck, deck.frontmatter.title);
+        const manuscriptHash = sha256Text(rawMarkdown);
+        function exportedFileUrl(file: string) {
+          const query = new URLSearchParams({ rel: toRelPosix(base, file), workspace: sha256Text(sourceWorkspace) });
+          return '/api/media/file?' + query.toString();
+        }
+        function rememberExport(artifacts: string[]) {
+          const previous = exportsByDeck.get(sourceDeck);
+          const sameRevision = previous?.hash === manuscriptHash ? previous.artifacts : [];
+          exportsByDeck.set(sourceDeck, { hash: manuscriptHash, artifacts: [...new Set([...sameRevision, ...artifacts])] });
+        }
         const fps = typeof body.fps === 'number' && Number.isFinite(body.fps) ? body.fps : undefined;
         const secondsPerSlide =
           typeof body.secondsPerSlide === 'number' && Number.isFinite(body.secondsPerSlide)
             ? body.secondsPerSlide
             : undefined;
 
-        if (isInsideAppBundle(exportBase)) {
-          exportBase = resolveSafeExportBase(workspaceDir);
-        }
-        await fs.mkdir(exportBase, { recursive: true });
+        const folder = toRelPosix(path.join(sourceWorkspace, 'decks'), path.dirname(sourceDeck));
+        const relativeDir = folder && !folder.startsWith('..') && !path.isAbsolute(folder) ? folder : '';
+        const outputDir = path.dirname(await resolveContainedWriteTarget(base, path.join(relativeDir, draftFolder, '.export')));
 
         if (format === 'capcut') {
-          const capcutOutDir = path.join(exportBase, 'capcut-draft');
-          const pngOutDir = path.join(exportBase, 'capcut-slides');
+          const prefix = path.dirname(sourceDeck) === sourceWorkspace ? '' : deckSlug + '-';
+          const capcutOutDir = path.join(outputDir, prefix + 'capcut-draft');
+          const pngOutDir = path.join(outputDir, prefix + 'capcut-slides');
           const slideImages = await exportDeckToPngs(deck, pngOutDir);
           const installLocal = Boolean(body.installLocal);
           const result = await buildCapCutDraft(deck, {
@@ -1998,6 +2398,7 @@ export async function startStudioServer(
           const localPaths = detectLocalDraftDirectories();
           const appName = localPaths.jianying ? '剪映专业版' : localPaths.capcut ? 'CapCut Desktop' : '剪映 / CapCut';
           const artifacts = [result.contentPath, result.metaPath, result.coverPath];
+          rememberExport(artifacts);
           if (result.localDraftPath) {
             artifacts.push(result.localDraftPath);
           }
@@ -2015,7 +2416,7 @@ export async function startStudioServer(
         }
 
         if (format === 'mp4' && body.narrate === 'offline-fixture') {
-          const speechRunDir = path.join(exportBase, 'speech', `${deckSlug}-${Date.now()}`);
+          const speechRunDir = path.join(outputDir, 'speech', `${deckSlug}-${Date.now()}`);
           const speechRes = await synthesizeDeckSpeech(deck, speechRunDir, {
             provider: offlineFixtureSpeechProvider(),
           });
@@ -2025,7 +2426,7 @@ export async function startStudioServer(
           const slideDurationsMs = deck.slides.map(
             (slide) => speechRes.slideDurationsMs[slide.id] ?? fallbackMs
           );
-          const target = path.join(exportBase, `${deckSlug}-narrated.mp4`);
+          const target = path.join(outputDir, `${deckSlug}-narrated.mp4`);
           const artifacts = await exportDeckBundle(deck, 'mp4', target, {
             fps,
             secondsPerSlide,
@@ -2033,9 +2434,11 @@ export async function startStudioServer(
             subtitlesSrtPath: speechRes.srtPath,
             slideDurationsMs,
           });
+          rememberExport([...artifacts, speechRes.audioPath, speechRes.srtPath]);
           sendJson(res, 200, {
             ok: true,
             narrated: true,
+            fileUrl: exportedFileUrl(artifacts[0]),
             artifacts: [...artifacts, speechRes.audioPath, speechRes.srtPath],
             mp4Path: artifacts[0],
             audioPath: speechRes.audioPath,
@@ -2048,18 +2451,19 @@ export async function startStudioServer(
 
         const target =
           format === 'png'
-            ? path.join(exportBase, `${deckSlug}-slides`)
-            : path.join(exportBase, `${deckSlug}.${format === 'wechat' ? 'wechat.html' : format}`);
+            ? path.join(outputDir, `${deckSlug}-slides`)
+            : path.join(outputDir, `${deckSlug}.${format === 'wechat' ? 'wechat.html' : format}`);
         const artifacts = await exportDeckBundle(deck, format, target, {
           fps,
           secondsPerSlide,
         });
+        rememberExport(artifacts);
         sendJson(res, 200, {
-          ok: true,
+          ok: true, status: 'exported',
           artifacts,
-          exportBaseDir: exportBase,
+          exportBaseDir: base,
           target,
-          publishedUrl: `/api/media/file?rel=${encodeURIComponent(toRelPosix(exportBase, target))}`,
+          fileUrl: artifacts[0] ? exportedFileUrl(artifacts[0]) : undefined,
         });
         return;
       }
@@ -2067,6 +2471,90 @@ export async function startStudioServer(
       // =======================================================================
       // KNOWLEDGE WIKI & LWC GOVERNANCE
       // =======================================================================
+      if (req.method === 'PUT' && url.pathname === '/api/workspace/wiki/note') {
+        const workspace = workspaceDir;
+        const body = await readJsonBody(req);
+        const rel = typeof body.rel === 'string' ? body.rel : '';
+        if (!isEditableKnowledgePage(rel)) throw new HttpError(400, '请选择一份工作区知识笔记。');
+        if (typeof body.markdown !== 'string' || !body.markdown.trim() || body.markdown.length > 65000) {
+          throw new HttpError(400, '正文需填写 1–65000 个字符。');
+        }
+        const file = await resolveContainedExistingFile(workspace, rel);
+        if (workspace !== workspaceDir || body.workspaceDir !== workspace) throw new HttpError(409, '工作区已切换。');
+        if (!isEditableKnowledgePage(toRelPosix(workspace, file))) throw new HttpError(400, '原始材料保留为只读。');
+        const current = fsSync.readFileSync(file, 'utf8');
+        if (sha256Text(current) !== body.baseHash) throw new HttpError(409, '另一位编辑者已更新笔记。请复制你的修改，重新读取后再合并。');
+        const temp = file + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          fsSync.writeFileSync(temp, noteFrontmatter(current) + body.markdown.trimEnd() + '\n', { flag: 'wx', mode: fsSync.statSync(file).mode });
+          fsSync.renameSync(temp, file);
+        } finally {
+          fsSync.rmSync(temp, { force: true });
+        }
+        sendJson(res, 200, { ok: true, rel });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workspace/wiki/note') {
+        const workspace = workspaceDir;
+        const body = await readJsonBody(req);
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        const markdown = typeof body.markdown === 'string' ? body.markdown.trim() : '';
+        if (!knowledgeNoteTemplates.some(template => template.id === body.template)) throw new HttpError(400, '请选择一种笔记模板。');
+        if (!title || title.length > 100 || /[\r\n\t]/.test(title) || !/[\p{L}\p{N}]/u.test(title)) {
+          throw new HttpError(400, '请输入 1–100 个字符的笔记标题。');
+        }
+        if (!markdown || markdown.length > 65000) throw new HttpError(400, '正文需填写 1–65000 个字符。');
+        const slug = slugify(title);
+        if (['index', 'archive-index', 'log', 'published'].includes(slug)) throw new HttpError(409, '这个名称由知识库使用，请换一个标题。');
+        const nested = fsSync.existsSync(path.join(workspace, 'wiki/wiki/index.md')) && !fsSync.existsSync(path.join(workspace, 'wiki/index.md'));
+        const directory = nested ? 'wiki/wiki' : 'wiki';
+        const rel = directory + '/' + slug + '.md';
+        const [file, index, archive] = await Promise.all([rel, directory + '/index.md', directory + '/archive-index.md'].map(target => resolveContainedWriteTarget(workspace, target)));
+        if (workspace !== workspaceDir || body.workspaceDir !== workspace) throw new HttpError(409, '工作区已切换，请在当前工作区重新创建。');
+        await withWikiWriteLock(path.dirname(path.dirname(file)), async () => {
+          const page = ['---', 'title: ' + JSON.stringify(title), 'type: concept', 'template: ' + body.template, 'status: draft', '---', '', '# ' + title, '', markdown, ''].join('\n');
+          try {
+            fsSync.writeFileSync(file, page, { flag: 'wx' });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new HttpError(409, '已有同名笔记，请修改标题。');
+            throw error;
+          }
+          try {
+            const label = title.replace(/[[\]|]/g, ' ');
+            const link = '\n- [[' + slug + '|' + label + ']]\n';
+            const existing = fsSync.existsSync(index) ? fsSync.readFileSync(index, 'utf8') : '';
+            fsSync.appendFileSync(estimateTokens(existing + link) <= 3000 ? index : archive, link);
+          } catch (error) {
+            fsSync.unlinkSync(file);
+            throw error;
+          }
+        });
+        sendJson(res, 201, { ok: true, rel });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workspace/source/preview') {
+        const rel = url.searchParams.get('rel') || '';
+        const normalized = path.posix.normalize(rel);
+        if (!isReadableSource(normalized)) throw new HttpError(400, '请选择工作区内的笔记或原始资料。');
+        const filePath = await resolveContainedExistingFile(workspaceDir, normalized);
+        if ((await fs.stat(filePath)).size > 2 * 1024 * 1024) {
+          throw new HttpError(413, '文件超过 2 MB，无法在这里预览');
+        }
+        const raw = await fs.readFile(filePath, 'utf8');
+        const line = Number(url.searchParams.get('line'));
+        const excerpt = Number.isSafeInteger(line) && line > 0 ? raw.split(/\r?\n/)[line - 1] : undefined;
+        const editable = isEditableKnowledgePage(normalized) && isEditableKnowledgePage(toRelPosix(workspaceDir, filePath)) && raw.length <= 65000;
+        const editing = editable && url.searchParams.has('edit');
+        sendJson(res, 200, { ok: true, rel: normalized, excerpt, editable,
+          markdown: editing ? raw.slice(noteFrontmatter(raw).length) : undefined,
+          baseHash: editing ? sha256Text(raw) : undefined,
+          html: editing ? undefined : renderSourcePreview(raw, /\.md$/i.test(normalized), normalized),
+        });
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/wiki/overview') {
         await initWikiVault(vaultDir);
         const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
@@ -2207,7 +2695,7 @@ export async function startStudioServer(
         const packId = url.searchParams.get('packId') || undefined;
 
         const hasFilters = Boolean(q || locale || category || aspect || packId);
-        const [catalogOrSearch, installed] = await Promise.all([
+        const [catalogOrSearch, installed, resources] = await Promise.all([
           hasFilters
             ? searchMarketplace({ q, locale, category, aspect, packId })
             : listMarketplaceCatalog().then((cat) => ({
@@ -2217,6 +2705,7 @@ export async function startStudioServer(
                 totalPacks: cat.packCount,
               })),
           listInstalledTemplates(workspaceDir),
+          listMarketResources(workspaceDir, q),
         ]);
 
         sendJson(res, 200, {
@@ -2227,6 +2716,37 @@ export async function startStudioServer(
           totalPacks: catalogOrSearch.totalPacks,
           installed,
           installedIds: installed.map((item) => item.id),
+          resources,
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/resources/preview') {
+        const item = getMarketResource(url.searchParams.get('id') || '');
+        const preview = await previewMarketResource(PACKAGE_ROOT, item);
+        res.writeHead(200, { 'Content-Type': preview.type, 'X-Content-Type-Options': 'nosniff' });
+        res.end(preview.bytes);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/market/resources') {
+        const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+        const item = getMarketResource(String(body.id || ''));
+        await withWorkspaceWrite(async () => {
+          if (body.workspaceDir !== workspaceDir) throw new HttpError(409, '工作区已切换，请重新选择资源');
+          const workspace = workspaceDir;
+          if (body.action === 'apply') {
+            if (!body.deckRel || body.deckRel !== toRelPosix(workspace, absDeckPath)) throw new HttpError(409, '作品已切换，请重新选择资源');
+            if (typeof body.markdown !== 'string' || typeof body.slide !== 'number' || !Number.isInteger(body.slide)) throw new HttpError(400, '请选择要插入的位置');
+            const deck = await resolveContainedExistingFile(workspace, body.deckRel);
+            const edit = await insertMarketResource(workspace, item, body.markdown, body.slide, bytes => storeDeckRaster(deck, bytes));
+            sendJson(res, 200, { ok: true, edit });
+            return;
+          }
+          if (body.action === 'install') await installMarketResource(PACKAGE_ROOT, workspace, item);
+          else if (body.action === 'remove') await removeMarketResource(workspace, item);
+          else throw new HttpError(400, '未知的资源操作');
+          sendJson(res, 200, { ok: true, resources: await listMarketResources(workspace) });
         });
         return;
       }
@@ -2286,11 +2806,18 @@ export async function startStudioServer(
       }
 
       if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/media/file') {
+        const workspace = workspaceDir;
+        const scope = url.searchParams.get('workspace');
+        if (scope && scope !== sha256Text(workspace)) throw new HttpError(409, '请打开导出这份成品的工作区');
+        const base = exportBase;
         const rel = url.searchParams.get('rel') || '';
-        const realFilePath = await resolveContainedExistingFile(exportBase, rel);
+        const realFilePath = await resolveContainedExistingFile(base, rel);
         const stat = await fs.stat(realFilePath);
         const fileSize = stat.size;
         const mimeType = mimeTypeForFile(realFilePath);
+        const downloadName = await mediaDownloadName(workspace, toRelPosix(base, realFilePath));
+        const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
+        res.setHeader('Content-Disposition', mediaContentDisposition(downloadName, disposition));
         const rangeHeader = req.headers.range;
 
         if (rangeHeader) {
@@ -2343,23 +2870,26 @@ export async function startStudioServer(
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/creative-memories') {
+        sendJson(res, 200, { items: await listCreativeMemories(vaultDir) });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/media/compound') {
         const body = await readJsonBody(req);
-        const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
-        const deck = parseDeckMarkdown(rawMarkdown, absDeckPath);
-        let artifactPaths: string[];
-        if (Array.isArray(body.artifacts) && body.artifacts.length > 0) {
-          artifactPaths = body.artifacts.map((a) => String(a));
-        } else {
-          const items = await listMediaFilesRecursive(exportBase);
-          artifactPaths = items.map((it) => it.absPath);
+        const sourceDeck = absDeckPath;
+        if ((body.workspaceDir !== undefined && body.workspaceDir !== workspaceDir) ||
+            (body.deckRel !== undefined && body.deckRel !== toRelPosix(workspaceDir, sourceDeck))) {
+          throw new HttpError(409, '作品已切换，请重新选择要存入的作品。');
         }
-        const outputPath = await compoundOutputToWiki(vaultDir, deck, artifactPaths);
-        sendJson(res, 200, {
-          ok: true,
-          outputPath,
-          artifactCount: artifactPaths.length,
-        });
+        const rawMarkdown = await fs.readFile(sourceDeck, 'utf8');
+        const deck = parseDeckMarkdown(rawMarkdown, sourceDeck);
+        const last = exportsByDeck.get(sourceDeck);
+        const artifacts = last?.hash === sha256Text(rawMarkdown) ? last.artifacts : [];
+        const note = typeof body.editorNote === 'string' ? body.editorNote.trim() : '';
+        if (note.length > 1000) throw new HttpError(400, '编辑手记最多可写 1000 个字符。');
+        const outputPath = await compoundOutputToWiki(vaultDir, deck, artifacts, note);
+        sendJson(res, 200, { ok: true, outputPath, record: toRelPosix(vaultDir, outputPath), artifactCount: artifacts.length });
         return;
       }
 
@@ -2412,9 +2942,169 @@ export async function startStudioServer(
         return;
       }
 
+      // =======================================================================
+      // IN-PAGE WORKBENCH: EMBEDDED TERMINAL (ttyd / exec) & DIRECT ACP CLIENT
+      // =======================================================================
+      if (req.method === 'POST' && url.pathname.startsWith('/api/workbench/')) {
+        const origin = req.headers.origin;
+        if (origin) {
+          let allowed = false;
+          try {
+            const parsed = new URL(origin);
+            allowed =
+              parsed.hostname === '127.0.0.1' ||
+              parsed.hostname === 'localhost' ||
+              parsed.hostname === '::1' ||
+              parsed.hostname === '[::1]';
+          } catch {
+            allowed = false;
+          }
+          if (!allowed) {
+            sendJson(res, 403, { ok: false, error: 'Cross-origin workbench requests are blocked' });
+            return;
+          }
+        }
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workbench/status') {
+        sendJson(res, 200, {
+          ok: true,
+          workspaceDir,
+          activeDeckRel: toRelPosix(workspaceDir, absDeckPath),
+          terminal: terminalBridge.getStatus(),
+          acp: acpBridge.getStatus(),
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/start') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const rawPreset = String(body.preset || 'shell');
+        const preset: TerminalPresetId =
+          rawPreset === 'opencode' || rawPreset === 'codex' ? rawPreset : 'shell';
+        const theme = body.theme === 'light' ? 'light' : 'dark';
+        const terminal = await terminalBridge.start(workspaceDir, preset, { theme });
+        sendJson(res, 200, { ok: true, terminal });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/stop') {
+        await terminalBridge.stop();
+        sendJson(res, 200, { ok: true, terminal: terminalBridge.getStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/terminal/exec') {
+        const body = await readJsonBody(req);
+        const command = String(body.command || '').trim();
+        if (!command) throw new HttpError(400, 'command is required');
+        const timeoutMs =
+          typeof body.timeoutMs === 'number' && Number.isFinite(body.timeoutMs)
+            ? body.timeoutMs
+            : undefined;
+        const result = await terminalBridge.execCommand(workspaceDir, command, timeoutMs);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/connect') {
+        const body = (await readJsonBody(req).catch(() => ({}))) as Record<string, unknown>;
+        const provider: AcpProviderId = isAcpProviderId(body.provider) ? body.provider : 'aimake';
+        const acp = await acpBridge.connect(workspaceDir, provider);
+        sendJson(res, 200, { ok: true, acp });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/workbench/acp/stream') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write(
+          `data: ${JSON.stringify({ type: 'bridge-status', status: acpBridge.getStatus(), ts: Date.now() })}\n\n`
+        );
+        for (const ev of acpBridge.getHistory()) {
+          res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        }
+        acpSseClients.add(res);
+        const cleanup = () => {
+          acpSseClients.delete(res);
+        };
+        res.on('close', cleanup);
+        res.on('finish', cleanup);
+        res.on('error', cleanup);
+        req.on('close', cleanup);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/prompt') {
+        const body = await readJsonBody(req);
+        const promptText = String(body.prompt || '').trim();
+        if (!promptText) throw new HttpError(400, 'prompt is required');
+        const provider: AcpProviderId = isAcpProviderId(body.provider) ? body.provider : 'aimake';
+        const currentStatus = acpBridge.getStatus();
+        if (!currentStatus.connected || currentStatus.provider !== provider || currentStatus.workspaceDir !== workspaceDir) {
+          await acpBridge.connect(workspaceDir, provider);
+        }
+        const activeDeckRel = absDeckPath === workspaceDir ? undefined : toRelPosix(workspaceDir, absDeckPath);
+        const result = await acpBridge.prompt(promptText, {
+          template: body.template ? String(body.template) : undefined,
+          locale: body.locale ? String(body.locale) : undefined,
+          activeDeckRel,
+          activeSlideIndex:
+            typeof body.activeSlideIndex === 'number' && Number.isFinite(body.activeSlideIndex)
+              ? body.activeSlideIndex
+              : undefined,
+        });
+        let applied = false;
+        if (body.autoApply && result.deckMarkdown && absDeckPath !== workspaceDir) {
+          await writeDeckFileInternally(result.deckMarkdown);
+          applied = true;
+          broadcastSse({
+            type: 'deck-changed',
+            rel: toRelPosix(workspaceDir, absDeckPath),
+            message: 'ACP 代理已实时更新作品',
+            ts: Date.now(),
+          });
+        }
+        sendJson(res, 200, { ...result, applied, acp: acpBridge.getStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/apply') {
+        if (absDeckPath === workspaceDir) {
+          throw new HttpError(409, '先在此工作区创建或打开一份作品');
+        }
+        const body = await readJsonBody(req, MAX_MARKDOWN_BODY_BYTES);
+        const deckMarkdown = String(body.deckMarkdown || '').trim();
+        if (!deckMarkdown) throw new HttpError(400, 'deckMarkdown is required');
+        await writeDeckFileInternally(deckMarkdown);
+        broadcastSse({
+          type: 'deck-changed',
+          rel: toRelPosix(workspaceDir, absDeckPath),
+          message: '已应用 ACP 生成的分镜作品',
+          ts: Date.now(),
+        });
+        sendJson(res, 200, { ok: true, rel: toRelPosix(workspaceDir, absDeckPath) });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/cancel') {
+        const cancelled = await acpBridge.cancel();
+        sendJson(res, 200, { ok: true, cancelled });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workbench/acp/stop') {
+        await acpBridge.stop();
+        sendJson(res, 200, { ok: true, acp: acpBridge.getStatus() });
+        return;
+      }
+
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
-      if (err instanceof HttpError) {
+      if (err instanceof HttpError || err instanceof MarketResourceError) {
         sendJson(res, err.statusCode, { error: err.message });
         return;
       }
@@ -2433,13 +3123,24 @@ export async function startStudioServer(
   setupWatchers();
   await writeRuntimeDiscoveryFile();
 
-  // Issue #59: Trigger background catch-up poll without blocking server boot
-  runCatchUpPoll(workspaceDir).catch(() => {});
+  feedPolling = startFeedPolling(workspaceDir);
 
   return {
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
     close: async () => {
+      await feedPolling?.stop();
+      unsubscribeAcp();
+      await terminalBridge.stop();
+      await acpBridge.stop();
+      for (const client of acpSseClients) {
+        try {
+          client.end();
+        } catch {
+          // ignore
+        }
+      }
+      acpSseClients.clear();
       closeWatchers();
       for (const client of sseClients) {
         try {
