@@ -18,6 +18,11 @@ import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocal
 import { parseDeckMarkdown, serializeDeckMarkdown } from './renderer/deck-parser.js';
 import { importExternalMarkdownDeck } from './renderer/importers.js';
 import { listTemplates } from './renderer/html-compiler.js';
+import {
+  detectSparseSlideDensityWarnings,
+  formatDeckLayoutWarnings,
+  lintDeckLayout,
+} from './renderer/layout-density.js';
 import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, repairExportDependencies, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
 import {
   auditAiSlop,
@@ -953,6 +958,36 @@ deckCmd
     }
   );
 
+deckCmd
+  .command('lint <deckPath>')
+  .alias('check')
+  .description('Check a .deck.md storyboard for sparse interior slide density and layout quality warnings')
+  .option('--strict', 'Exit with non-zero status when layout warnings are present')
+  .option('--json', 'Emit machine-readable JSON')
+  .action(async (deckPath: string, opts: { strict?: boolean; json?: boolean }) => {
+    const absDeck = path.resolve(deckPath);
+    if (!fsSync.existsSync(absDeck)) {
+      throw new CliError(`Deck file not found: ${absDeck}`, EXIT_CODES.NOT_FOUND);
+    }
+    const raw = await fs.readFile(absDeck, 'utf8');
+    const doc = parseDeckMarkdown(raw, absDeck);
+    const report = lintDeckLayout(doc);
+    const humanSummary =
+      report.warningCount === 0
+        ? `Layout density check passed (${report.slideCount} slides, aspect=${report.aspect}, 0 warnings).`
+        : `Found ${report.warningCount} layout warning(s) across ${report.slideCount} slide(s):\n${formatDeckLayoutWarnings(report.warnings)}`;
+
+    printResult(
+      { ok: !opts.strict || report.valid, deckPath: absDeck, ...report },
+      opts.json,
+      humanSummary
+    );
+
+    if (opts.strict && report.warningCount > 0) {
+      process.exitCode = EXIT_CODES.GENERAL_ERROR;
+    }
+  });
+
 // ---- Persona & Humanizer ----
 const personaCmd = program.command('persona').description('Extract Personal Style DNA & run 4-locale Anti-AI Humanizer');
 
@@ -1396,6 +1431,10 @@ program
               : '\n  Next: 可追加 --copy 写入 macOS 富文本剪贴板，或在 Aimake Studio 中点击「一键复制微信公众号富文本」直接粘贴到公众号后台。')
           : '';
 
+      const layoutWarnings = detectSparseSlideDensityWarnings(doc);
+      const warningBlock =
+        layoutWarnings.length > 0 ? `\n${formatDeckLayoutWarnings(layoutWarnings)}` : '';
+
       printResult(
         {
           ok: true,
@@ -1403,11 +1442,12 @@ program
           template: doc.frontmatter.template,
           artifacts,
           compoundedPath,
+          warnings: layoutWarnings,
           ...(opts.format === 'capcut' ? { draftDir: outAbs } : {}),
           ...(copiedToClipboard !== undefined ? { copiedToClipboard, clipboardNote } : {}),
         },
         opts.json,
-        `Rendered ${artifacts.length} ${opts.format.toUpperCase()} artifact(s) -> ${artifacts.join(', ')}${wechatNextStep}`
+        `Rendered ${artifacts.length} ${opts.format.toUpperCase()} artifact(s) -> ${artifacts.join(', ')}${wechatNextStep}${warningBlock}`
       );
     }
   );

@@ -17,6 +17,7 @@ import langXml from 'highlight.js/lib/languages/xml';
 import langYaml from 'highlight.js/lib/languages/yaml';
 import type {
   DeckDocument,
+  DeckLayoutWarning,
   GridItem,
   ParsedGfmTable,
   StepItem,
@@ -29,6 +30,7 @@ import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essa
 import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
+import { detectSparseSlideDensityWarnings } from './layout-density.js';
 import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
 
 hljs.registerLanguage('typescript', langTypescript);
@@ -127,6 +129,8 @@ export interface CompileHtmlOptions {
   suppressSpeechCaption?: boolean;
   /** Renders a translucent 9:16 safe-zone guide frame (for preview/QA debugging). */
   showSafeZoneGuide?: boolean;
+  /** Optional callback invoked for each non-breaking layout warning emitted at compile time. */
+  onWarning?: (warning: DeckLayoutWarning) => void;
 }
 
 const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
@@ -205,10 +209,12 @@ function renderGridHtml(grid: GridItem[]): string {
 export async function compileDeckToHtml(
   doc: DeckDocument,
   options: CompileHtmlOptions = {}
-): Promise<{ html: string; manifest: TemplateManifest }> {
+): Promise<{ html: string; manifest: TemplateManifest; warnings: DeckLayoutWarning[] }> {
+  const safeOptions: CompileHtmlOptions =
+    typeof options === 'object' && options !== null ? options : {};
   const { manifest, htmlSource } = await loadTemplateBundle(
     doc.frontmatter.template,
-    options.customTemplatesDir
+    safeOptions.customTemplatesDir
   );
 
   const overrideDims =
@@ -912,5 +918,18 @@ export async function compileDeckToHtml(
     finalHtml = `${localeCss}\n${bootstrapScript}\n${reader}\n${finalHtml}`;
   }
 
-  return { html: finalHtml, manifest: effectiveManifest };
+  const allWarnings = detectSparseSlideDensityWarnings(doc, {
+    aspect: doc.frontmatter.aspect || effectiveManifest.aspect,
+  });
+  const warnings =
+    typeof safeOptions.singleSlideIndex === 'number'
+      ? allWarnings.filter((w) => w.slideIndex === safeOptions.singleSlideIndex)
+      : allWarnings;
+  if (typeof safeOptions.onWarning === 'function') {
+    for (const warning of warnings) {
+      safeOptions.onWarning(warning);
+    }
+  }
+
+  return { html: finalHtml, manifest: effectiveManifest, warnings };
 }

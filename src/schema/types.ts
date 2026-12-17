@@ -140,6 +140,40 @@ export interface DeckDocument {
   sourcePath?: string;
 }
 
+export type DeckLayoutWarningCode = 'sparse-slide-density';
+
+export interface DeckLayoutWarning {
+  code: DeckLayoutWarningCode;
+  severity: 'warning';
+  /** 1-based slide number for human-facing diagnostics. */
+  slideNumber: number;
+  /** 0-based slide index matching DeckSlide.index. */
+  slideIndex: number;
+  slideId: string;
+  layout: SlideLayout;
+  aspect: AspectRatio;
+  template: string;
+  /** Measured non-whitespace body character count (subtitle + paragraphs + bullets + quote). */
+  bodyCharCount: number;
+  /** Script-normalized visual text units (CJK = 2, Latin/other = 1). */
+  bodyVisualUnits: number;
+  /** Minimum visual text units required for a text-only interior slide of this aspect ratio. */
+  minBodyVisualUnits: number;
+  /** Human-readable warning message including 1-based slide number, aspect/layout, and actionable guidance. */
+  message: string;
+  /** Concrete actionable suggestions to resolve the sparse layout. */
+  suggestions: string[];
+}
+
+export interface DeckLayoutLintReport {
+  valid: boolean;
+  warningCount: number;
+  slideCount: number;
+  aspect: AspectRatio;
+  template: string;
+  warnings: DeckLayoutWarning[];
+}
+
 export interface StyleDNA {
   id: string;
   name: string;
