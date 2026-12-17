@@ -9,6 +9,7 @@ import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parse
 import { applyChatSnapshot, rollbackChatSnapshot } from '../studio/chat-engine.js';
 import type { AspectRatio, DeckSlide } from '../schema/types.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
+import { detectSparseSlideDensityWarnings } from '../renderer/layout-density.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
 import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
 import { auditAiSlop, humanizeText } from '../wiki/humanizer.js';
@@ -1098,10 +1099,12 @@ function resolveDeckTarget(args: {
 async function inspectDeckStructured(deckPath: string): Promise<Record<string, unknown>> {
   const raw = await fs.readFile(deckPath, 'utf8');
   const doc = parseDeckMarkdown(raw, deckPath);
+  const warnings = detectSparseSlideDensityWarnings(doc);
   return {
     deckPath,
     frontmatter: doc.frontmatter,
     slideCount: doc.slides.length,
+    warnings,
     slides: doc.slides.map((s) => ({
       index: s.index,
       id: s.id,
@@ -1576,6 +1579,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           compoundedPath = await compoundOutputToWiki(String(args.vaultDir), doc, artifacts, typeof args.editorNote === 'string' ? args.editorNote : undefined);
           citationReport = await verifyDeckCitationsAgainstVault(doc, String(args.vaultDir));
         }
+        const warnings = detectSparseSlideDensityWarnings(doc);
         const previewHtml =
           format === 'html'
             ? undefined
@@ -1584,6 +1588,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           artifacts,
           compoundedPath,
           citationReport,
+          warnings,
           previewSnippet: previewHtml,
         });
       }

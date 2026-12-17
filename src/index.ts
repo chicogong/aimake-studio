@@ -3,6 +3,7 @@ export * from './schema/video-storyboard.js';
 export * from './templates/video-templates.js';
 export * from './renderer/deck-parser.js';
 export * from './renderer/html-compiler.js';
+export * from './renderer/layout-density.js';
 export * from './renderer/mermaid-svg.js';
 export * from './renderer/chart-svg.js';
 export * from './renderer/importers.js';
