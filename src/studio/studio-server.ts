@@ -2394,8 +2394,7 @@ export async function startStudioServer(
           let audioTrackPath: string | undefined;
           let subtitlesSrtPath: string | undefined;
           let slideDurationsMs: number[] | undefined;
-          const hasSpeech = deck.slides.some((sl) => sl.speech && sl.speech.trim().length > 0);
-          if (body.narrate === 'offline-fixture' || (body.narrate !== false && hasSpeech)) {
+          if (body.narrate === 'offline-fixture') {
             const speechRunDir = path.join(outputDir, 'speech', `${deckSlug}-${Date.now()}`);
             const speechRes = await synthesizeDeckSpeech(deck, speechRunDir, {
               provider: offlineFixtureSpeechProvider(),
