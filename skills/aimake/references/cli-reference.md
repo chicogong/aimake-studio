@@ -461,6 +461,16 @@ Manages the grounded Karpathy LLM Wiki knowledge vault backed by `@lwc/core`.
 - `aimake wiki visuals <vaultDir> --json`: Export Obsidian `.canvas`, Excalidraw, and Mermaid diagrams.
 - `aimake wiki verify-citations <deckPath> --vault <dir> --json`: Verify `cite:` pointers against Wiki facts.
 
+### 3.13 Live Agent-on-Canvas MCP Tools
+When connected via `aimake mcp` (or `aimake workspace agents <dir> --configure`), AI agents can drive the live Calm Studio canvas directly:
+
+- `aimake_studio_open`: Launch or attach to the live Studio HTTP/SSE stage (`GET /api/health`) for a workspace or `.deck.md` file.
+- `aimake_deck_inspect`: Inspect deck frontmatter, template, and structured slide outlines (`index`, `title`, `body`, `director` directives) before patching.
+- `aimake_slide_patch`: Atomically patch a target slide in `.deck.md` with automatic revision backup, broadcasting SSE `deck-changed` (`source: "mcp-agent"`) with an AI pulse indicator in Calm Studio.
+- `aimake_deck_undo`: Restore the previous `.deck.md` revision snapshot (also accessible from the Calm Studio live-sync undo button).
+- `aimake_stage_focus`: Focus the live Studio viewport on a specific slide or normalized `[x, y]` region.
+- `POST /api/slides/director-focus` (Studio local API, triggered by the **导演取点** button or `⌘⇧K` workflow): Persists `<!-- director: focus=[x,y] zoom=1.35 -->` onto the active slide in `.deck.md` and broadcasts `stage-focus` over SSE.
+
 ---
 
 ## 4. Agent Prompting Recipes

@@ -96,6 +96,21 @@ interface TerminalScenario {
   output: string;
 }
 
+interface AiPromptScenario {
+  id: string;
+  label: string;
+  prompt: string;
+  bestFor: string;
+  autoSteps: string;
+}
+
+interface AiToolGuideItem {
+  name: string;
+  badge: string;
+  bestFor: string;
+  workflow: string;
+}
+
 interface LangCopy {
   htmlLang: string;
   deckLocale: SupportedLocale;
@@ -120,6 +135,13 @@ interface LangCopy {
   cliCopyNotice: string;
   cliCopyButton: string;
   cliCopyFallback: string;
+  aiPromptCopyButton: string;
+  aiPromptCopyNotice: string;
+  aiPromptScenarios: AiPromptScenario[];
+  aiToolGuideHeading: string;
+  aiToolGuideSub: string;
+  aiToolGuide: AiToolGuideItem[];
+  cliRefLabel: string;
   heroSample: {
     title: string;
     details: string;
@@ -269,9 +291,70 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
     ],
     cliCopyButton: '复制命令',
-    cliCopyFallback: '请选中命令手动复制。',
-    terminalHeading: '用终端或 AI 助手创作',
-    terminalSub: '安装 Aimake CLI 后，在同一个目录里依次运行下面的命令。每一步都使用同一份科技图刊。',
+    cliCopyFallback: '请选中指令或命令手动复制。',
+    aiPromptCopyButton: '复制指令',
+    aiPromptCopyNotice: 'AI 指令已复制，直接粘贴到你的 AI 工具即可自动启动 Aimake。',
+    terminalHeading: '用你的 AI 工具直接启动创作',
+    terminalSub: '不用记命令。复制下面任意一句指令粘贴给你的 AI 工具，它会自动连接 Aimake、打开实时画布并完成排版导出。',
+    aiPromptScenarios: [
+      {
+        id: 'create',
+        label: '创建图刊',
+        prompt: '使用 Aimake 在当前目录初始化一个科技图刊工作区并启动 Aimake Studio 实时画布；根据我的主题生成 6 页 3:4 杂志级 .deck.md 原稿，打开画面让我实时审稿。',
+        bestFor: '适合从零起稿、周刊封面、小红书/公众号图文初版',
+        autoSteps: 'AI 将自动执行：检测并配置 Aimake CLI/MCP → 创建工作区与 .deck.md → 启动 Calm Studio 实时画布',
+      },
+      {
+        id: 'live-edit',
+        label: '实时对话改稿',
+        prompt: '连接当前打开的 Aimake Studio 画布（MCP）：先检查当前 .deck.md 结构，把第 2 页改得更有信息密度并精简标题，写入磁盘让我直接在画布上看到实时变化，同时保留一键撤回。',
+        bestFor: '适合边看画面边精修标题、版式、配图与导演焦点',
+        autoSteps: 'AI 将自动执行：aimake_studio_open → aimake_deck_inspect → aimake_slide_patch（画布毫秒级热更新）',
+      },
+      {
+        id: 'export',
+        label: '一键导出与发布',
+        prompt: '把当前 .deck.md 一次性导出为 3x 高清 PNG 图卡、公众号可直接粘贴的 HTML、可编辑 PPTX 与带镜头焦点的短视频工程，并整理好各平台标题和标签。',
+        bestFor: '适合一稿多发到小红书、公众号、X、演示汇报与短视频',
+        autoSteps: 'AI 将自动执行：aimake render 多格式编译 → aimake publish 生成发布包与校验回执',
+      },
+      {
+        id: 'connect',
+        label: '连接 AI 工具',
+        prompt: '帮我安装或升级 aimake-studio，并为我当前使用的 AI 工具自动写入 Aimake MCP 与 Skill 配置，验证 aimake_studio_open 可用后打开示例图刊。',
+        bestFor: '适合首次接入 Claude Code、Codex、Cursor、Gemini CLI、OpenClaw',
+        autoSteps: 'AI 将自动执行：aimake workspace agents --configure → 注册 MCP 桥接 → 健康检查与首次打开',
+      },
+    ],
+    aiToolGuideHeading: '用什么 AI 工具搭配 Aimake 最好？',
+    aiToolGuideSub: 'Aimake 是开放的本地视觉编译器，不绑定单一模型。按你的创作场景选最趁手的 AI 工具：',
+    aiToolGuide: [
+      {
+        name: 'Claude Code · Codex',
+        badge: '深度成稿与自动化主力',
+        bestFor: '深度技术长文、产品发布图文、自动多轮改稿与批量导出',
+        workflow: '直接把代码库、文档或想法交给它，通过 Aimake MCP 边写 .deck.md 边驱动画布热更新，一条龙完成校验与发布包。',
+      },
+      {
+        name: 'Cursor · Windsurf · Antigravity',
+        badge: 'IDE 内边写边看',
+        bestFor: '更新日志图卡、架构拆解图、技术分享 PPT 与交互演示',
+        workflow: '写完功能顺手在侧边对话栏贴一句指令，直接在工作区内同步更新图刊与演示稿，素材和代码同仓版本化管理。',
+      },
+      {
+        name: 'Gemini CLI · OpenCode',
+        badge: '长上下文调研与资料编译',
+        bestFor: '长篇论文精读、行业研报摘要、多源资料整合图刊',
+        workflow: '先吞下整份 PDF、网页或本地笔记做证据梳理，再编译成带出处标注的杂志版图卡与高密信息页。',
+      },
+      {
+        name: 'OpenClaw',
+        badge: '定时巡检与无人值守',
+        bestFor: '每日科技简报、选题雷达追踪、固定周期视觉周刊',
+        workflow: '按计划抓取高价值动态并自动调用 Aimake 产出预审稿与多平台素材包，你只需打开画布做最后把关。',
+      },
+    ],
+    cliRefLabel: '底层 CLI 命令参考（粘贴上方指令后 AI 会自动运行，也可在终端手动执行）',
     terminalScenarios: [
       {
         id: 'init',
@@ -458,9 +541,70 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
     ],
     cliCopyButton: 'Copy command',
-    cliCopyFallback: 'Select the command and copy it manually.',
-    terminalHeading: 'Create with the CLI or an AI assistant',
-    terminalSub: 'After installing the Aimake CLI, run these commands in order from the same directory. Each step uses the same technology journal.',
+    cliCopyFallback: 'Select the prompt or command and copy it manually.',
+    aiPromptCopyButton: 'Copy prompt',
+    aiPromptCopyNotice: 'AI prompt copied — paste it into your AI tool to launch Aimake automatically.',
+    terminalHeading: 'Copy a prompt — let your AI tool drive Aimake',
+    terminalSub: 'No CLI flags to memorize. Paste any prompt below into Claude Code, Codex, Cursor, or Gemini CLI and it will launch Aimake Studio, edit live on canvas, and export deliverables.',
+    aiPromptScenarios: [
+      {
+        id: 'create',
+        label: 'Create a journal',
+        prompt: 'Use Aimake to initialize a local visual journal workspace here, launch Aimake Studio live stage, and draft a 6-slide 3:4 editorial .deck.md on my topic so I can review it live.',
+        bestFor: 'Best for starting a visual issue, social carousel, or launch brief from scratch',
+        autoSteps: 'AI runs automatically: verify Aimake CLI/MCP → scaffold workspace & .deck.md → open Calm Studio canvas',
+      },
+      {
+        id: 'live-edit',
+        label: 'Edit live on canvas',
+        prompt: 'Connect to my running Aimake Studio canvas via MCP, inspect the current .deck.md, tighten Slide 2 for higher information density, and patch it on disk so I see the live update with one-click undo.',
+        bestFor: 'Best for iterative visual polish, layout tuning, and director focus edits',
+        autoSteps: 'AI runs automatically: aimake_studio_open → aimake_deck_inspect → aimake_slide_patch (instant SSE reload)',
+      },
+      {
+        id: 'export',
+        label: 'Export & publish kit',
+        prompt: 'Compile this .deck.md into 3x PNG social cards, inline WeChat/blog HTML, editable PPTX slides, and a narrated video draft, plus platform-ready titles and captions.',
+        bestFor: 'Best for shipping one manuscript to X, newsletters, decks, and short video',
+        autoSteps: 'AI runs automatically: aimake render multi-format build → aimake publish bundle & receipt',
+      },
+      {
+        id: 'connect',
+        label: 'Connect AI tool',
+        prompt: 'Install or update aimake-studio, configure the Aimake MCP server and Agent Skill for my current AI tool, verify aimake_studio_open works, and open a sample journal.',
+        bestFor: 'Best for first-time setup with Claude Code, Codex, Cursor, Gemini CLI, or OpenClaw',
+        autoSteps: 'AI runs automatically: aimake workspace agents --configure → register MCP bridge → health check',
+      },
+    ],
+    aiToolGuideHeading: 'Which AI tool pairs best with Aimake?',
+    aiToolGuideSub: 'Aimake is an open local visual compiler (BYOA). Pick the agent that fits your workflow:',
+    aiToolGuide: [
+      {
+        name: 'Claude Code · Codex',
+        badge: 'End-to-end writing & automation',
+        bestFor: 'Deep technical posts, launch carousels, multi-pass visual edits, and batch exports',
+        workflow: 'Hand over a repo, notes, or spec — it writes .deck.md, patches slides live over MCP, and builds verified publish kits.',
+      },
+      {
+        name: 'Cursor · Windsurf · Antigravity',
+        badge: 'In-IDE visual sidekick',
+        bestFor: 'Release-note cards, architecture diagrams, demo decks, and product docs',
+        workflow: 'Trigger visual builds right next to your code so decks and assets stay versioned in the same repository.',
+      },
+      {
+        name: 'Gemini CLI · OpenCode',
+        badge: 'Long-context research compiler',
+        bestFor: 'Paper breakdowns, long PDF digests, and multi-source editorial editions',
+        workflow: 'Ingest long docs or research folders first, then compile cited, magazine-grade cards and structured decks.',
+      },
+      {
+        name: 'OpenClaw',
+        badge: 'Scheduled & unattended runs',
+        bestFor: 'Daily briefings, trend-radar digests, and recurring weekly editions',
+        workflow: 'Monitor sources on a schedule and pre-compile review-ready Aimake drafts so you only step in for final polish.',
+      },
+    ],
+    cliRefLabel: 'Underlying CLI reference (your AI runs these automatically, or run them manually in terminal)',
     terminalScenarios: [
       {
         id: 'init',
@@ -639,9 +783,70 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
     ],
     cliCopyButton: 'コマンドをコピー',
-    cliCopyFallback: 'コマンドを選択してコピーしてください。',
-    terminalHeading: 'CLI や AI ツールで制作する',
-    terminalSub: 'Aimake CLI のインストール後、同じディレクトリで順に実行してください。すべて同じ技術誌を使います。',
+    cliCopyFallback: 'プロンプトまたはコマンドを選択してコピーしてください。',
+    aiPromptCopyButton: 'プロンプトをコピー',
+    aiPromptCopyNotice: 'AI プロンプトをコピーしました。お使いの AI ツールに貼り付けると Aimake が自動起動します。',
+    terminalHeading: 'プロンプトを 1 行コピーして AI ツールで自動制作',
+    terminalSub: 'コマンド暗記は不要です。下のプロンプトを Claude Code / Codex / Cursor / Gemini CLI に貼るだけで、Aimake Studio が起動し編集から書き出しまで完了します。',
+    aiPromptScenarios: [
+      {
+        id: 'create',
+        label: '技術誌を作成',
+        prompt: 'Aimake を使ってこのディレクトリに技術誌ワークスペースを初期化し、Aimake Studio を起動して 6 ページの 3:4 雑誌スタイル .deck.md を作成してください。',
+        bestFor: 'ゼロからの記事カード・技術ニュースレター・SNS 図解作成に最適',
+        autoSteps: 'AI が自動実行：CLI/MCP 確認 → ワークスペースと .deck.md 作成 → Studio ライブ起動',
+      },
+      {
+        id: 'live-edit',
+        label: 'ライブ対話編集',
+        prompt: '起動中の Aimake Studio に MCP で接続し、現在の .deck.md を確認した上で 2 ページ目の情報密度を高めて保存し、ライブ画面に即時反映してください。',
+        bestFor: '画面を見ながら見出し・レイアウト・カメラ焦点を磨く作業に最適',
+        autoSteps: 'AI が自動実行：aimake_studio_open → aimake_deck_inspect → aimake_slide_patch',
+      },
+      {
+        id: 'export',
+        label: '一括書き出し',
+        prompt: '現在の .deck.md を 3x PNG カード、編集可能な PPTX、記事用 HTML、動画プロジェクトに一括書き出しし、各 SNS 向けのタイトルと本文も整えてください。',
+        bestFor: '1 つの原稿から複数メディア向け成果物を同時に生成する場面に最適',
+        autoSteps: 'AI が自動実行：aimake render 一括ビルド → aimake publish 公開キット生成',
+      },
+      {
+        id: 'connect',
+        label: 'AI ツール連携',
+        prompt: 'aimake-studio を導入または更新し、現在の AI ツール向けに Aimake MCP と Skill 設定を自動構成してサンプル技術誌を開いてください。',
+        bestFor: 'Claude Code・Codex・Cursor・Gemini CLI・OpenClaw の初回接続に最適',
+        autoSteps: 'AI が自動実行：aimake workspace agents --configure → MCP 接続確認',
+      },
+    ],
+    aiToolGuideHeading: 'どの AI ツールと Aimake を組み合わせるべきか',
+    aiToolGuideSub: 'Aimake は特定のモデルに縛られないローカル視覚コンパイラです。用途に合わせて選べます：',
+    aiToolGuide: [
+      {
+        name: 'Claude Code · Codex',
+        badge: '長文構成と自動化の本命',
+        bestFor: '技術記事・リリース図解・複数スライドの自動リファインと一括出力',
+        workflow: 'リポジトリやメモを渡すだけで .deck.md 作成から MCP 経由のライブ編集・出力まで一気通貫。',
+      },
+      {
+        name: 'Cursor · Windsurf · Antigravity',
+        badge: 'IDE 内で開発と同時に図解',
+        bestFor: '変更履歴カード・構成図・発表資料のコード同居管理',
+        workflow: 'コード横のチャットにプロンプトを貼るだけで資料と素材を同じリポジトリで管理できます。',
+      },
+      {
+        name: 'Gemini CLI · OpenCode',
+        badge: '長文リサーチの視覚化',
+        bestFor: '論文要約・長尺 PDF 解説・複数ソースをまとめた号外制作',
+        workflow: '長い資料を丸ごと読み込んで出典付きの雑誌カードやスライドへコンパイルします。',
+      },
+      {
+        name: 'OpenClaw',
+        badge: '定期巡回と自動ドラフト',
+        bestFor: '日次ブリーフィング・トレンド監視・定期号の下書き自動生成',
+        workflow: 'スケジュール実行で最新トピックを Aimake ドラフト化し、最終確認だけに集中できます。',
+      },
+    ],
+    cliRefLabel: 'CLI コマンド参照（上のプロンプトで AI が自動実行します。手動実行も可能）',
     terminalScenarios: [
       {
         id: 'init',
@@ -820,9 +1025,70 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
       },
     ],
     cliCopyButton: '명령어 복사',
-    cliCopyFallback: '명령어를 선택해 직접 복사하세요.',
-    terminalHeading: 'CLI 또는 AI 도구로 창작하기',
-    terminalSub: 'Aimake CLI를 설치한 후 같은 디렉터리에서 순서대로 실행하세요. 모든 단계에서 같은 과학기술 잡지를 사용합니다.',
+    cliCopyFallback: '프롬프트 또는 명령어를 선택해 직접 복사하세요.',
+    aiPromptCopyButton: '프롬프트 복사',
+    aiPromptCopyNotice: 'AI 프롬프트가 복사되었습니다. AI 도구에 붙여 넣으면 Aimake가 자동으로 실행됩니다.',
+    terminalHeading: '프롬프트 한 줄로 AI 도구에서 바로 창작하기',
+    terminalSub: '명령어를 외울 필요가 없습니다. 아래 프롬프트를 Claude Code, Codex, Cursor, Gemini CLI에 붙여 넣으면 Aimake Studio가 자동 실행되고 실시간 편집과 내보내기까지 완료됩니다.',
+    aiPromptScenarios: [
+      {
+        id: 'create',
+        label: '잡지 만들기',
+        prompt: 'Aimake로 현재 디렉터리에 기술 잡지 워크스페이스를 초기화하고 Aimake Studio 실시간 캔버스를 열어, 내 주제로 6페이지 3:4 매거진 스타일 .deck.md 초안을 만들어 주세요.',
+        bestFor: '처음부터 카드뉴스, 기술 브리핑, 출시 소개 자료를 만들 때 적합',
+        autoSteps: 'AI 자동 실행: Aimake CLI/MCP 확인 → 워크스페이스 및 .deck.md 생성 → Studio 캔버스 실행',
+      },
+      {
+        id: 'live-edit',
+        label: '실시간 대화 편집',
+        prompt: '열려 있는 Aimake Studio에 MCP로 연결해 현재 .deck.md 구조를 확인하고, 2페이지 정보 밀도를 높여 저장해서 캔버스에 즉시 반영해 주세요.',
+        bestFor: '화면을 보며 제목, 레이아웃, 카메라 포커스를 다듬을 때 적합',
+        autoSteps: 'AI 자동 실행: aimake_studio_open → aimake_deck_inspect → aimake_slide_patch',
+      },
+      {
+        id: 'export',
+        label: '원클릭 내보내기',
+        prompt: '현재 .deck.md를 3x 고해상도 PNG 카드, 편집 가능한 PPTX, 웹 HTML, 숏폼 영상 초안으로 한 번에 컴파일하고 플랫폼별 제목과 해시태그를 정리해 주세요.',
+        bestFor: '원고 하나로 SNS, 발표자료, 뉴스레터, 영상을 동시에 배포할 때 적합',
+        autoSteps: 'AI 자동 실행: aimake render 다중 포맷 빌드 → aimake publish 배포 번들 생성',
+      },
+      {
+        id: 'connect',
+        label: 'AI 도구 연결',
+        prompt: 'aimake-studio를 설치하거나 최신 버전으로 업데이트하고, 현재 AI 도구에 Aimake MCP와 Skill 설정을 자동 구성한 뒤 샘플 잡지를 열어 주세요.',
+        bestFor: 'Claude Code, Codex, Cursor, Gemini CLI, OpenClaw 최초 연동에 적합',
+        autoSteps: 'AI 자동 실행: aimake workspace agents --configure → MCP 브리지 연결 확인',
+      },
+    ],
+    aiToolGuideHeading: '어떤 AI 도구와 Aimake를 함께 쓰면 좋을까요?',
+    aiToolGuideSub: 'Aimake는 특정 모델에 종속되지 않는 로컬 비주얼 컴파일러입니다. 작업 성격에 맞는 AI 도구를 골라 보세요:',
+    aiToolGuide: [
+      {
+        name: 'Claude Code · Codex',
+        badge: '심층 초안 및 자동화 주력',
+        bestFor: '심층 기술 포스트, 제품 출시 카드, 반복 편집 및 일괄 내보내기',
+        workflow: '코드베이스나 문서를 넘기면 .deck.md 작성부터 MCP 실시간 편집과 배포 번들까지 한 번에 처리합니다.',
+      },
+      {
+        name: 'Cursor · Windsurf · Antigravity',
+        badge: 'IDE 내 코드와 함께 제작',
+        bestFor: '릴리스 노트 카드, 아키텍처 도식, 제품 데모 슬라이드',
+        workflow: '코드를 작성하면서 바로 옆 채팅창에서 덱과 에셋을 같은 저장소로 버전 관리할 수 있습니다.',
+      },
+      {
+        name: 'Gemini CLI · OpenCode',
+        badge: '긴 컨텍스트 리서치 컴파일',
+        bestFor: '논문 정리, 긴 PDF 요약, 다중 출처 기술 매거진 제작',
+        workflow: '방대한 문서를 먼저 분석해 출처가 정리된 매거진 카드와 고밀도 슬라이드로 컴파일합니다.',
+      },
+      {
+        name: 'OpenClaw',
+        badge: '예약 순찰 및 무인 초안',
+        bestFor: '일간 브리핑, 트렌드 레이더 추적, 정기 주간 리포트',
+        workflow: '정해진 주기로 최신 이슈를 수집해 Aimake 초안을 미리 만들어 두어 최종 검수만 하면 됩니다.',
+      },
+    ],
+    cliRefLabel: '하위 CLI 명령어 참고 (위 프롬프트를 붙여 넣으면 AI가 자동 실행하며, 직접 실행도 가능)',
     terminalScenarios: [
       {
         id: 'init',
@@ -2085,6 +2351,150 @@ function sharedSiteCss(): string {
     }
     .terminal-desc-foot { padding: 12px 20px; border-top: 1px solid var(--border); color: var(--ink); font-size: 14px; }
 
+    /* Primary AI Prompt Launcher & Tool Pairing Guide */
+    .ai-prompt-shell {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      margin-bottom: 28px;
+    }
+    .ai-prompt-body {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ai-prompt-quote {
+      margin: 0;
+      padding: 16px 18px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+    }
+    .ai-prompt-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .ai-prompt-meta {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .btn-copy-prompt {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--ink);
+      color: var(--bg);
+      border: 0;
+      border-radius: 6px;
+      padding: 9px 16px;
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+      flex-shrink: 0;
+    }
+    .btn-copy-prompt:hover { opacity: 0.88; }
+    .ai-prompt-foot {
+      padding: 11px 22px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+    .ai-tools-section {
+      margin: 28px 0 32px;
+    }
+    .ai-tools-head {
+      margin-bottom: 14px;
+    }
+    .ai-tools-head h3 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+    .ai-tools-head p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .ai-tools-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 760px) {
+      .ai-tools-grid { grid-template-columns: 1fr; }
+    }
+    .ai-tool-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ai-tool-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ai-tool-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .ai-tool-badge {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 9px;
+      background: var(--bg);
+    }
+    .ai-tool-best {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .ai-tool-workflow {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .cli-ref-label {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    [data-theme="light"] .ai-prompt-shell,
+    [data-theme="light"] .ai-tool-card {
+      background: #ffffff;
+      border-color: var(--border);
+    }
+    [data-theme="light"] .ai-prompt-quote {
+      background: #f7f7f8;
+    }
+
     /* Template Gallery (Frameless Native-Ratio Artwork Wall) */
     .grid {
       display: grid;
@@ -2737,7 +3147,7 @@ function commandCopyControls(copy: LangCopy): string {
         var copied = await copyCommand(button.dataset.copy);
         button.focus({ preventScroll: true });
         if (!copied) {
-          var code = button.querySelector('[data-command-text]') || document.getElementById('terminal-active-cmd');
+          var code = (button.dataset.copyTarget && document.getElementById(button.dataset.copyTarget)) || button.querySelector('[data-command-text]') || document.getElementById('terminal-active-cmd');
           var selection = window.getSelection();
           if (selection && code) {
             var range = document.createRange();
@@ -2746,7 +3156,7 @@ function commandCopyControls(copy: LangCopy): string {
             selection.addRange(range);
           }
         }
-        toast.textContent = copied ? ${JSON.stringify(copy.cliCopyNotice)} : ${JSON.stringify(copy.cliCopyFallback)};
+        toast.textContent = copied ? (button.dataset.copyNotice || ${JSON.stringify(copy.cliCopyNotice)}) : ${JSON.stringify(copy.cliCopyFallback)};
         toast.classList.add('show');
         clearTimeout(timer);
         timer = setTimeout(function () { toast.classList.remove('show'); }, 4000);
@@ -2903,6 +3313,7 @@ function renderLandingHtml(
     : '';
 
   const firstScenario = copy.terminalScenarios[0];
+  const firstPromptScenario = copy.aiPromptScenarios[0];
   const sampleDownload = {
     zh: '下载科技图刊示例工作区（ZIP）', en: 'Download the science journal workspace (ZIP)',
     ja: '科学誌のサンプルワークスペース（ZIP）', ko: '과학 저널 예제 작업공간 다운로드 (ZIP)',
@@ -3126,7 +3537,7 @@ function renderLandingHtml(
     </div>
   </section>
 
-  <!-- INTERACTIVE CLI & MCP TERMINAL PREVIEW -->
+  <!-- INTERACTIVE AI PROMPT LAUNCHER, TOOL PAIRING GUIDE & CLI REFERENCE -->
   <section id="cli" class="section-block">
     <div class="container">
       <div class="section-head">
@@ -3134,6 +3545,50 @@ function renderLandingHtml(
         <p>${esc(copy.terminalSub)}</p>
       </div>
 
+      <div class="ai-prompt-shell" id="ai-prompt-shell">
+        <div class="terminal-tabs">
+          ${copy.aiPromptScenarios
+            .map(
+              (sc, idx) =>
+                `<button type="button" class="terminal-tab-btn ai-prompt-tab-btn ${idx === 0 ? 'active' : ''}" aria-pressed="${idx === 0}" data-prompt-id="${esc(sc.id)}">${esc(sc.label)}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="ai-prompt-body">
+          <p class="ai-prompt-quote" id="ai-prompt-active-text">${esc(firstPromptScenario.prompt)}</p>
+          <div class="ai-prompt-actions">
+            <span class="ai-prompt-meta" id="ai-prompt-active-best">${esc(firstPromptScenario.bestFor)}</span>
+            <button type="button" class="btn-copy-prompt" id="btn-copy-ai-prompt" data-copy="${esc(firstPromptScenario.prompt)}" data-copy-target="ai-prompt-active-text" data-copy-notice="${esc(copy.aiPromptCopyNotice)}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>${esc(copy.aiPromptCopyButton)}</span>
+            </button>
+          </div>
+        </div>
+        <div class="ai-prompt-foot" id="ai-prompt-active-steps">${esc(firstPromptScenario.autoSteps)}</div>
+      </div>
+
+      <div class="ai-tools-section">
+        <div class="ai-tools-head">
+          <h3>${esc(copy.aiToolGuideHeading)}</h3>
+          <p>${esc(copy.aiToolGuideSub)}</p>
+        </div>
+        <div class="ai-tools-grid">
+          ${copy.aiToolGuide
+            .map(
+              (tool) => `<article class="ai-tool-card">
+            <div class="ai-tool-card-top">
+              <span class="ai-tool-name">${esc(tool.name)}</span>
+              <span class="ai-tool-badge">${esc(tool.badge)}</span>
+            </div>
+            <p class="ai-tool-best">${esc(tool.bestFor)}</p>
+            <p class="ai-tool-workflow">${esc(tool.workflow)}</p>
+          </article>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <p class="cli-ref-label">${esc(copy.cliRefLabel)}</p>
       <div class="terminal-shell">
         <div class="terminal-tabs">
           ${copy.terminalScenarios
@@ -3271,9 +3726,32 @@ function renderLandingHtml(
       });
 
       // Toast notification helper
+      // AI Prompt launcher interactive tabs
+      var aiPromptScenarios = ${JSON.stringify(copy.aiPromptScenarios)};
+      var aiPromptTabBtns = document.querySelectorAll('.ai-prompt-tab-btn[data-prompt-id]');
+      var aiPromptTextEl = document.getElementById('ai-prompt-active-text');
+      var aiPromptBestEl = document.getElementById('ai-prompt-active-best');
+      var aiPromptStepsEl = document.getElementById('ai-prompt-active-steps');
+      var btnCopyAiPrompt = document.getElementById('btn-copy-ai-prompt');
+
+      aiPromptTabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          aiPromptTabBtns.forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-pressed', String(b === btn));
+          });
+          var pId = btn.getAttribute('data-prompt-id');
+          var activeP = aiPromptScenarios.find(function (s) { return s.id === pId; }) || aiPromptScenarios[0];
+          if (aiPromptTextEl) aiPromptTextEl.textContent = activeP.prompt;
+          if (aiPromptBestEl) aiPromptBestEl.textContent = activeP.bestFor;
+          if (aiPromptStepsEl) aiPromptStepsEl.textContent = activeP.autoSteps;
+          if (btnCopyAiPrompt) btnCopyAiPrompt.setAttribute('data-copy', activeP.prompt);
+        });
+      });
+
       // Terminal scenarios interactive tabs
       var scenarios = ${JSON.stringify(copy.terminalScenarios)};
-      var scenarioTabBtns = document.querySelectorAll('.terminal-tab-btn');
+      var scenarioTabBtns = document.querySelectorAll('.terminal-tab-btn[data-scenario-id]');
       var termCmdEl = document.getElementById('terminal-active-cmd');
       var termOutputEl = document.getElementById('terminal-active-output');
       var termDescEl = document.getElementById('terminal-active-desc');

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { handleMcpRequest } from '../src/mcp/mcp-server.js';
+import { upsertSlideDirectorFocus } from '../src/studio/studio-server.js';
 import { buildStudioShellHtml } from '../src/studio/studio-ui.js';
 
 function parseToolPayload(resp: Record<string, unknown> | null): Record<string, unknown> {
@@ -214,5 +215,18 @@ describe('Agent-on-Canvas MCP Bridge & Calm Studio UI Upgrade', () => {
     expect(html).toContain('id="btn-live-sync-undo"');
     expect(html).toContain('id="btn-director-pick"');
     expect(html).toContain('id="director-pick-overlay"');
+  });
+
+  it('persists and updates director focus directives in .deck.md without touching frontmatter or other slides', () => {
+    const multiSlide = `${SAMPLE_DECK}\n---\n\n# 第二页标题\n- 要点 A\n`;
+    const inserted = upsertSlideDirectorFocus(multiSlide, 1, 0.42, 0.68, 1.4);
+    expect(inserted).toContain('title: Aimake 测试作品');
+    expect(inserted).toContain('<!-- director: focus=[0.42,0.68] zoom=1.40 -->');
+    expect(inserted).toContain('# 原始封面标题');
+    expect(inserted).toContain('# 第二页标题');
+
+    const updated = upsertSlideDirectorFocus(inserted, 1, 0.75, 0.25, 1.5);
+    expect(updated).toContain('<!-- director: focus=[0.75,0.25] zoom=1.50 -->');
+    expect(updated).not.toContain('focus=[0.42,0.68]');
   });
 });

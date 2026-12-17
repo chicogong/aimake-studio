@@ -4329,13 +4329,34 @@ export const CALM_STUDIO_SCRIPT = `
       setTimeout(() => ripple.remove(), 750);
 
       const coordText = 'focus: [' + xStr + ', ' + yStr + ']';
+      let persisted = false;
+      try {
+        const res = await fetch('/api/slides/director-focus', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slideIndex: state.activeSlideIndex,
+            x: Number(xStr),
+            y: Number(yStr),
+            zoom: 1.35,
+          }),
+        });
+        if (res.ok) {
+          persisted = true;
+          await refreshState(false);
+        }
+      } catch (_) {}
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(coordText);
         }
       } catch (_) {}
       setDirectorPickerActive(false);
-      showToast('已复制导演焦点坐标 ' + coordText);
+      showToast(
+        persisted
+          ? '已写入 .deck.md 导演焦点 ' + coordText + ' 并复制到剪贴板'
+          : '已复制导演焦点坐标 ' + coordText
+      );
       openInlineAiBar('把镜头放大到 [' + xStr + ', ' + yStr + '] 并加点击波纹');
     });
   }
