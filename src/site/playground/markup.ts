@@ -159,6 +159,15 @@ ${copy.aspectOptions
         </div>
       </div>
 
+      <div class="pg-split-banner" id="pg-split-banner" data-testid="pg-split-banner" role="region" aria-live="polite" hidden>
+        <span class="pg-split-banner-text" id="pg-split-banner-text">${copy.splitBannerPrompt}</span>
+        <div class="pg-split-banner-actions">
+          <button type="button" class="btn btn-primary pg-split-btn" id="btn-apply-split" data-testid="pg-apply-split">${copy.splitBannerApply}</button>
+          <button type="button" class="btn pg-split-btn" id="btn-undo-split" data-testid="pg-undo-split" hidden>${copy.splitBannerUndo}</button>
+          <button type="button" class="icon-btn pg-split-close" id="btn-dismiss-split" data-testid="pg-dismiss-split" aria-label="${copy.closeLabel}">${lucideIcon('x')}</button>
+        </div>
+      </div>
+
       <div class="editor-footer">
         <span id="char-count">${copy.charCountInit}</span>
         <span id="draft-storage-status">${copy.draftSavedLocal}</span>
@@ -179,6 +188,34 @@ ${copy.aspectOptions
           <button type="button" class="plain-action" id="btn-toggle-context-drawer"
             aria-controls="context-drawer" aria-expanded="false" hidden>${copy.sourcesToggleLabel}</button>
         </div>
+      </div>
+
+      <div class="pg-live-demo-bar" id="pg-live-demo-bar" data-testid="pg-live-demo-bar" role="region" aria-label="${copy.demoBarAria}">
+        <div class="demo-bar-track" id="pg-demo-bar-track">
+          <div class="demo-bar-group demo-bar-scenes">
+            <span class="demo-bar-badge">${copy.demoBarLabel}</span>
+            <button type="button" class="demo-pill" data-demo-scene="demo_xhs_cafe" data-testid="pg-demo-scene-demo_xhs_cafe">${copy.demoSceneCafe}</button>
+            <button type="button" class="demo-pill" data-demo-scene="demo_ppt_review" data-testid="pg-demo-scene-demo_ppt_review">${copy.demoScenePpt}</button>
+            <button type="button" class="demo-pill" data-demo-scene="demo_edu_notes" data-testid="pg-demo-scene-demo_edu_notes">${copy.demoSceneEdu}</button>
+            <button type="button" class="demo-pill" data-demo-scene="demo_tech_brief" data-testid="pg-demo-scene-demo_tech_brief">${copy.demoSceneTech}</button>
+            <button type="button" class="demo-pill demo-pill-subtle" id="btn-demo-skeleton" data-testid="pg-demo-skeleton">${copy.demoSkeletonBtn}</button>
+          </div>
+          <span class="demo-bar-divider" aria-hidden="true"></span>
+          <div class="demo-bar-group demo-bar-styles">
+            <button type="button" class="demo-chip" data-demo-style="xhs-swiss-grid" data-testid="pg-demo-style-xhs-swiss-grid">${copy.demoStyleSwiss}</button>
+            <button type="button" class="demo-chip" data-demo-style="xhs-warm-magazine" data-testid="pg-demo-style-xhs-warm-magazine">${copy.demoStyleWarm}</button>
+            <button type="button" class="demo-chip" data-demo-style="xhs-neon-tech" data-testid="pg-demo-style-xhs-neon-tech">${copy.demoStyleNeon}</button>
+            <span class="demo-bar-divider" aria-hidden="true"></span>
+            <button type="button" class="demo-chip demo-chip-mono" data-demo-aspect="3:4" data-testid="pg-demo-aspect-3-4">3:4</button>
+            <button type="button" class="demo-chip demo-chip-mono" data-demo-aspect="16:9" data-testid="pg-demo-aspect-16-9">16:9</button>
+          </div>
+          <div class="demo-bar-group demo-bar-cta-group">
+            <button type="button" class="demo-pill demo-pill-accent" id="btn-demo-byoa" data-testid="pg-demo-byoa">${lucideIcon('wand')}<span>${copy.demoByoaBtn}</span></button>
+          </div>
+        </div>
+        <button type="button" class="icon-btn demo-bar-toggle" id="btn-toggle-demo-bar" data-testid="pg-toggle-demo-bar" aria-expanded="true" aria-label="${copy.demoBarCollapseAria}" data-label-collapse="${copy.demoBarCollapseAria}" data-label-expand="${copy.demoBarExpandAria}" title="${copy.demoBarCollapseAria}">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+        </button>
       </div>
 
       <div class="stage-viewport">
@@ -239,6 +276,32 @@ ${copy.appearanceOptions
       <h2 id="local-ai-title">${copy.localAiDialogTitle}</h2>
       <button type="submit" class="icon-btn" aria-label="${copy.closeLabel}">${lucideIcon('x')}</button>
     </form>
+    <div class="byoa-recipe-box">
+      <div class="byoa-recipe-title">${copy.byoaSectionTitle}</div>
+      <div class="byoa-row">
+        <div class="byoa-field">
+          <label for="byoa-topic-input">${copy.byoaTopicLabel}</label>
+          <input class="byoa-input" id="byoa-topic-input" data-testid="pg-byoa-topic" type="text" placeholder="${copy.byoaTopicPlaceholder}" />
+        </div>
+        <div class="byoa-field">
+          <label for="byoa-scene-select">${copy.byoaSceneLabel}</label>
+          <select class="byoa-select" id="byoa-scene-select" data-testid="pg-byoa-scene">
+            <option value="demo_xhs_cafe">${copy.demoSceneCafe} · 3:4</option>
+            <option value="demo_ppt_review">${copy.demoScenePpt} · 16:9</option>
+            <option value="demo_edu_notes">${copy.demoSceneEdu} · 3:4</option>
+            <option value="demo_tech_brief">${copy.demoSceneTech} · 3:4</option>
+          </select>
+        </div>
+      </div>
+      <div class="byoa-field">
+        <label for="byoa-prompt-preview">${copy.byoaPreviewLabel}</label>
+        <textarea class="byoa-preview" id="byoa-prompt-preview" data-testid="pg-byoa-preview" readonly rows="6"></textarea>
+      </div>
+      <div class="byoa-recipe-actions">
+        <button type="button" class="btn btn-primary" id="btn-copy-byoa-prompt" data-testid="pg-copy-byoa-prompt" data-label-default="${copy.byoaCopyBtn}" data-label-copied="${copy.byoaCopiedBtn}">${lucideIcon('copy')} <span>${copy.byoaCopyBtn}</span></button>
+      </div>
+    </div>
+    <hr class="pg-dialog-divider" />
     <p>${copy.localAiDialogLead}</p>
     <div class="pg-dialog-actions">
       <button type="button" class="btn btn-primary" id="btn-download-for-ai">${copy.downloadForAiButton}</button>

@@ -333,6 +333,95 @@ export function buildPlaygroundExportScript(jszipBrowserSource: string): string 
     if (btnDownloadMd) btnDownloadMd.addEventListener('click', downloadMarkdown);
     document.querySelector('#btn-drawer-download-md button').addEventListener('click', downloadMarkdown);
     const localAiDialog = document.getElementById('local-ai-dialog');
-    document.getElementById('btn-local-ai').addEventListener('click', () => localAiDialog.showModal());
+    const byoaTopicInput = document.getElementById('byoa-topic-input');
+    const byoaSceneSelect = document.getElementById('byoa-scene-select');
+    const byoaPromptPreview = document.getElementById('byoa-prompt-preview');
+    const btnCopyByoaPrompt = document.getElementById('btn-copy-byoa-prompt');
+
+    function buildByoaPrompt(rawTopic, sceneId) {
+      const scene = EVERGREEN_SCENE_MAP.get(sceneId) || EVERGREEN_SCENES[0] || {
+        id: 'demo_xhs_cafe',
+        template: 'xhs-warm-magazine',
+        aspect: '3:4',
+        title: '小红书探店 / 产品上新',
+        topicExample: '社区烘焙店新品上架与手冲推荐',
+      };
+      const topic = String(rawTopic || '').trim() || scene.topicExample;
+      const locale = elLocale?.value || 'zh-CN';
+      const isEn = locale.toLowerCase().startsWith('en');
+      if (isEn) {
+        return [
+          'Generate an Aimake Studio \`.deck.md\` presentation directly from this topic:',
+          'Topic: ' + topic,
+          '',
+          'Output requirements:',
+          '1. Start with YAML frontmatter: \`title\`, \`template: ' + scene.template + '\`, \`aspect: ' + scene.aspect + '\`, \`locale: ' + locale + '\`.',
+          '2. Separate 4-5 slides with \`---\`, starting with a cover (\`layout: metrics\` or \`cover\`), 2-3 structured body cards (\`metric\` / \`compare\` / concise bullets), and a closing summary card.',
+          '3. Keep each bullet crisp (<= 22 words) with concrete facts, metrics, and affirmative wording.',
+          '4. Return only one clean Markdown code block ready to paste into Aimake Studio Playground or render via \`npx aimake-studio\`.',
+        ].join('\\n');
+      }
+      return [
+        '请围绕下面的一句话主题，直接输出一份符合 Aimake Studio 规范的 \`.deck.md\` 原稿：',
+        '主题：' + topic,
+        '',
+        '输出要求：',
+        '1. 顶部包含 YAML Frontmatter：\`title\`、\`template: ' + scene.template + '\`、\`aspect: ' + scene.aspect + '\`、\`locale: ' + locale + '\`。',
+        '2. 用 \`---\` 分隔 4–5 页卡片：第 1 页为封面（带核心数据 \`metric\` 或精炼副标题），中间 2–3 页结合 \`compare\` 对比块与精炼要点，末页为行动清单或总结金句。',
+        '3. 每条要点简洁有力、直接陈述事实与数据，单页控制在 3–4 条要点以保证 3x 出图清晰易读。',
+        '4. 只返回一个纯净的 Markdown 代码块，方便直接粘贴回 Aimake 网页体验馆或交给本地 \`npx aimake-studio\` 编译导出。',
+      ].join('\\n');
+    }
+
+    function refreshByoaPromptPreview() {
+      if (!byoaPromptPreview) return;
+      const sceneId = byoaSceneSelect?.value || activeEvergreenScene || 'demo_xhs_cafe';
+      byoaPromptPreview.value = buildByoaPrompt(byoaTopicInput?.value || '', sceneId);
+    }
+
+    function openByoaDialog(preferredSceneId) {
+      if (!localAiDialog) return;
+      const targetScene = preferredSceneId && EVERGREEN_SCENE_MAP.has(preferredSceneId)
+        ? preferredSceneId
+        : (EVERGREEN_SCENE_MAP.has(activeEvergreenScene) ? activeEvergreenScene : 'demo_xhs_cafe');
+      if (byoaSceneSelect) byoaSceneSelect.value = targetScene;
+      refreshByoaPromptPreview();
+      if (!localAiDialog.open) localAiDialog.showModal();
+    }
+    window.openByoaDialog = openByoaDialog;
+
+    if (byoaTopicInput) byoaTopicInput.addEventListener('input', refreshByoaPromptPreview);
+    if (byoaSceneSelect) byoaSceneSelect.addEventListener('change', refreshByoaPromptPreview);
+    if (btnCopyByoaPrompt) {
+      let byoaCopyTimer;
+      btnCopyByoaPrompt.addEventListener('click', async () => {
+        refreshByoaPromptPreview();
+        const text = byoaPromptPreview?.value || '';
+        if (!text) return;
+        let copied = false;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied && byoaPromptPreview) {
+          byoaPromptPreview.focus();
+          byoaPromptPreview.select();
+          try { copied = document.execCommand('copy'); } catch (_) {}
+        }
+        const labelSpan = btnCopyByoaPrompt.querySelector('span');
+        const defaultLabel = btnCopyByoaPrompt.dataset.labelDefault || '复制 AI 配方';
+        const copiedLabel = btnCopyByoaPrompt.dataset.labelCopied || '已复制配方 ✓';
+        if (labelSpan) labelSpan.textContent = copiedLabel;
+        clearTimeout(byoaCopyTimer);
+        byoaCopyTimer = setTimeout(() => {
+          if (labelSpan) labelSpan.textContent = defaultLabel;
+        }, 2000);
+        showToast(copied ? '已复制 BYOA AI 配方，发给你的 AI 助手即可生成' : '已选中配方文本，按 ⌘C / Ctrl+C 即可复制');
+      });
+    }
+
+    document.getElementById('btn-local-ai').addEventListener('click', () => openByoaDialog());
     document.getElementById('btn-download-for-ai').addEventListener('click', () => downloadMarkdown(true));`;
 }

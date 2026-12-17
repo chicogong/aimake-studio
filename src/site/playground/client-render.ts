@@ -24,7 +24,7 @@ export function buildPlaygroundRenderScript(): string {
         const header = slide.table.head.map(cell => '<th scope="col">' + formatInline(cell) + '</th>').join('');
         const rows = slide.table.rows.map(row => '<tr>' + slide.table.head.map((_, col) =>
           '<td>' + formatInline(row[col]) + '</td>').join('') + '</tr>').join('');
-        bodyHtml += '<table class="pg-slide-table"><thead><tr>' + header + '</tr></thead><tbody>' + rows + '</tbody></table>';
+        bodyHtml += '<div class="pg-slide-table-wrap anim-item"><table class="pg-slide-table"><thead><tr>' + header + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
 
       if (slide.metrics && slide.metrics.length > 0) {
@@ -66,7 +66,9 @@ export function buildPlaygroundRenderScript(): string {
       }
 
       if (slide.quote) {
-        bodyHtml += '<div class="quote-box anim-item" style="font-size:24px;line-height:1.6;font-style:italic;"><div>“' + formatInline(slide.quote.text) + '”</div></div>';
+        bodyHtml += '<div class="quote-box anim-item"><div>“' + formatInline(slide.quote.text) + '”</div>' +
+          (slide.quote.author ? '<div class="quote-author">— ' + esc(slide.quote.author) + '</div>' : '') +
+        '</div>';
       }
 
       const citation = readerCitation(slide.cite, slide.citeLabel, fm.locale);
@@ -190,12 +192,22 @@ export function buildPlaygroundRenderScript(): string {
         '@keyframes pg-heading-in { from { transform:translateY(12px); opacity:0.65; } } @keyframes pg-photo-settle { from { transform:scale(1.035); } }\\n' +
         (photoEssay ? PHOTO_ESSAY_CSS :
         '/* Metric KPI cards nowrap, fluid clamp, and balance formatting */\\n' +
-        '.content-zone { flex: 1 !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; gap: 28px !important; min-height: 0 !important; overflow: hidden !important; margin-top: 16px !important; }\\n' +
+        '.content-zone { flex: 1 !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; gap: 24px !important; min-height: 0 !important; overflow: hidden !important; margin-top: 12px !important; }\\n' +
+        'h1.slide-title { text-wrap: balance; }\\n' +
         '.pg-slide-figure { margin:0; width:100%; min-height:0; flex:1; overflow:hidden; }\\n' +
         '.pg-slide-figure img { display:block; width:100%; height:100%; object-fit:contain; }\\n' +
-        '.pg-slide-table { width:100%; border-collapse:collapse; font-size:' + (isWide ? '26px' : '29px') + '; line-height:1.5; color:var(--ink); background:var(--surface); }\\n' +
-        '.pg-slide-table th, .pg-slide-table td { border-bottom:1px solid var(--border); padding:20px 24px; text-align:start; }\\n' +
-        '.pg-slide-table th { font-weight:700; color:var(--accent); }\\n' +
+        '.pg-slide-table-wrap { width:100%; max-width:100%; overflow:hidden; border:var(--bw, 1px) solid var(--border); border-radius:var(--radius, 10px); background:var(--surface); box-shadow:var(--card-shadow, 0 6px 20px rgba(0,0,0,0.05)); flex-shrink:0; }\\n' +
+        '.pg-slide-table { width:100%; max-width:100%; border-collapse:collapse; table-layout:auto; font-size:' + (isWide ? '22px' : '24px') + '; line-height:1.52; color:var(--ink); background:transparent; }\\n' +
+        '.pg-slide-table th, .pg-slide-table td { border-bottom:1px solid var(--border); padding:' + (isWide ? '16px 22px' : '18px 20px') + '; text-align:start; vertical-align:top; overflow-wrap:anywhere; text-wrap:pretty; }\\n' +
+        '.pg-slide-table thead th { font-weight:700; color:var(--accent); background:var(--accent-soft, rgba(127,127,127,0.08)); border-bottom:1.5px solid var(--border); vertical-align:middle; line-height:1.38; }\\n' +
+        '.pg-slide-table tbody tr:last-child td { border-bottom:none; }\\n' +
+        '.pg-slide-table th:first-child, .pg-slide-table td:first-child { white-space:nowrap; width:1%; font-weight:600; color:var(--ink); padding-inline-end:' + (isWide ? '28px' : '24px') + '; }\\n' +
+        '.pg-slide-table thead th:first-child { color:var(--accent); }\\n' +
+        '.pg-slide-table th + th, .pg-slide-table td + td { border-inline-start:1px solid color-mix(in srgb, var(--border) 60%, transparent); }\\n' +
+        '.pg-slide-table-wrap + .bullet-list { gap:14px !important; }\\n' +
+        '.pg-slide-table-wrap + .bullet-list li { padding:' + (isWide ? '16px 22px' : '18px 22px') + ' !important; font-size:' + (isWide ? '21px' : '23px') + ' !important; line-height:1.5 !important; }\\n' +
+        '.quote-box { font-size:' + (isWide ? '22px' : '24px') + ' !important; line-height:1.58 !important; padding:' + (isWide ? '20px 26px' : '22px 26px') + ' !important; font-style:italic; flex-shrink:0; }\\n' +
+        '.quote-box .quote-author { margin-top:8px; font-size:' + (isWide ? '17px' : '18px') + '; font-style:normal; color:var(--muted); }\\n' +
         '.aimake-metrics-grid { display: grid !important; gap: 24px !important; margin-top: 12px !important; }\\n' +
         '.aimake-metrics-grid:has(.metric-card:nth-child(4)) { grid-template-columns: 1fr 1fr !important; }\\n' +
         '.aimake-metrics-grid:has(.metric-card:nth-child(3)):not(:has(.metric-card:nth-child(4))) { grid-template-columns: repeat(3, 1fr) !important; }\\n' +
@@ -205,10 +217,10 @@ export function buildPlaygroundRenderScript(): string {
         '.metric-val { font-family: var(--mono) !important; white-space: nowrap !important; flex-wrap: nowrap !important; display: flex !important; align-items: baseline !important; gap: 12px !important; font-size: ' + (isWide ? '58px' : '46px') + ' !important; font-weight: 800 !important; color: var(--accent) !important; font-variant-numeric: tabular-nums !important; margin: 0 !important; }\\n' +
         '.metric-val > span { white-space: nowrap !important; }\\n' +
         '.metric-delta { font-family: var(--mono) !important; white-space: nowrap !important; font-size: ' + (isWide ? '18px' : '15px') + ' !important; font-weight: 600 !important; padding: 4px 12px !important; border-radius: 999px !important; background: var(--accent-soft, rgba(0, 113, 227, 0.12)) !important; color: var(--accent) !important; flex-shrink: 0 !important; }\\n' +
-        '.compare-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 20px !important; margin-top: 12px !important; }\\n' +
-        '.compare-col { padding: 24px 28px !important; border-radius: var(--radius, 20px) !important; border: var(--bw, 1px) solid var(--border) !important; background: var(--surface) !important; display: flex !important; flex-direction: column !important; gap: 12px !important; }\\n' +
-        '.compare-col h3 { margin: 0 !important; font-size: 20px !important; font-weight: 700 !important; }\\n' +
-        '.compare-col p { margin: 0 !important; font-size: 16px !important; line-height: 1.5 !important; color: var(--muted) !important; }\\n' +
+        '.compare-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 22px !important; margin-top: 8px !important; }\\n' +
+        '.compare-col { padding: ' + (isWide ? '26px 30px' : '26px 26px') + ' !important; border-radius: var(--radius, 20px) !important; border: var(--bw, 1px) solid var(--border) !important; background: var(--surface) !important; display: flex !important; flex-direction: column !important; gap: 14px !important; }\\n' +
+        '.compare-col h3 { margin: 0 !important; font-size: 24px !important; font-weight: 700 !important; color: var(--accent) !important; }\\n' +
+        '.compare-col p { margin: 0 !important; font-size: ' + (isWide ? '21px' : '22px') + ' !important; line-height: 1.55 !important; color: var(--muted) !important; }\\n' +
         '.compare-col.highlight { border-color: var(--accent) !important; background: var(--accent-soft, rgba(0, 113, 227, 0.06)) !important; }\\n' +
         '.compare-col.highlight p { color: var(--ink) !important; }\\n') +
         '@media print { @page { size:' + (dim.w / 96) + 'in ' + (dim.h / 96) + 'in; margin:0; } body { background:#fff !important; padding:0 !important; height:auto !important; overflow:visible !important; } #aimake-deck-root { zoom:1 !important; gap:0 !important; } .aimake-slide { display:flex !important; break-after:page; box-shadow:none !important; print-color-adjust:exact; } }\\n';
@@ -254,6 +266,9 @@ export function buildPlaygroundRenderScript(): string {
       renderCardSlidePills();
       if (!isApplyingFromCard) {
         syncCardFormFromMarkdown();
+      }
+      if (typeof syncDemoBarState === 'function') {
+        syncDemoBarState(tpl.id, aspect);
       }
     }
 

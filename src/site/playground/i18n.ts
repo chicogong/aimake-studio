@@ -123,6 +123,29 @@ export interface PlaygroundUiCopy {
   exportMdBtn: string;
   sourcesDrawerTitle: string;
   closeSourcesAria: string;
+  demoBarAria: string;
+  demoBarLabel: string;
+  demoSceneCafe: string;
+  demoScenePpt: string;
+  demoSceneEdu: string;
+  demoSceneTech: string;
+  demoSkeletonBtn: string;
+  demoStyleSwiss: string;
+  demoStyleWarm: string;
+  demoStyleNeon: string;
+  demoByoaBtn: string;
+  demoBarCollapseAria: string;
+  demoBarExpandAria: string;
+  byoaSectionTitle: string;
+  byoaTopicLabel: string;
+  byoaTopicPlaceholder: string;
+  byoaSceneLabel: string;
+  byoaPreviewLabel: string;
+  byoaCopyBtn: string;
+  byoaCopiedBtn: string;
+  splitBannerPrompt: string;
+  splitBannerApply: string;
+  splitBannerUndo: string;
 }
 
 export const PLAYGROUND_I18N: Record<PlaygroundLocale, PlaygroundUiCopy> = {
@@ -270,6 +293,29 @@ export const PLAYGROUND_I18N: Record<PlaygroundLocale, PlaygroundUiCopy> = {
     exportMdBtn: '下载',
     sourcesDrawerTitle: '作品来源',
     closeSourcesAria: '关闭作品来源',
+    demoBarAria: '活演示快速切换条',
+    demoBarLabel: '活演示',
+    demoSceneCafe: '探店/上新',
+    demoScenePpt: '季度复盘',
+    demoSceneEdu: '读书知识卡',
+    demoSceneTech: '科技图刊',
+    demoSkeletonBtn: '改这份骨架',
+    demoStyleSwiss: '瑞士网格',
+    demoStyleWarm: '暖纸杂志',
+    demoStyleNeon: '霓虹科技',
+    demoByoaBtn: '用我的主题让 AI 写',
+    demoBarCollapseAria: '收起活演示条',
+    demoBarExpandAria: '展开活演示条',
+    byoaSectionTitle: '一句话生成你的专属 AI 配方（BYOA）',
+    byoaTopicLabel: '一句话主题',
+    byoaTopicPlaceholder: '例如：上海新开的社区酸种烘焙店探店，主打无花果欧包和手冲',
+    byoaSceneLabel: '场景与画幅',
+    byoaPreviewLabel: '即时生成的提示词配方（复制发给 ChatGPT / Claude / Cursor / Codex）',
+    byoaCopyBtn: '复制 AI 配方',
+    byoaCopiedBtn: '已复制配方 ✓',
+    splitBannerPrompt: '检测到长文本，要按段落一键拆成多页卡片吗？',
+    splitBannerApply: '一键拆成多页',
+    splitBannerUndo: '撤回拆分',
   },
   'en-US': {
     htmlLang: 'en-US',
@@ -415,6 +461,29 @@ export const PLAYGROUND_I18N: Record<PlaygroundLocale, PlaygroundUiCopy> = {
     exportMdBtn: 'Download',
     sourcesDrawerTitle: 'Work Sources',
     closeSourcesAria: 'Close work sources',
+    demoBarAria: 'Interactive live demo bar',
+    demoBarLabel: 'Live Demo',
+    demoSceneCafe: 'Cafe / Launch',
+    demoScenePpt: 'Q4 Review',
+    demoSceneEdu: 'Study Cards',
+    demoSceneTech: 'Tech Brief',
+    demoSkeletonBtn: 'Edit skeleton',
+    demoStyleSwiss: 'Swiss Grid',
+    demoStyleWarm: 'Warm Paper',
+    demoStyleNeon: 'Neon Tech',
+    demoByoaBtn: 'Write with my AI',
+    demoBarCollapseAria: 'Collapse live demo bar',
+    demoBarExpandAria: 'Expand live demo bar',
+    byoaSectionTitle: 'Generate a BYOA Prompt Recipe in One Sentence',
+    byoaTopicLabel: 'One-sentence topic',
+    byoaTopicPlaceholder: 'e.g. Neighborhood sourdough bakery launch featuring fig loaf and pour-over coffee',
+    byoaSceneLabel: 'Scenario & aspect',
+    byoaPreviewLabel: 'Live prompt recipe (paste into ChatGPT / Claude / Cursor / Codex)',
+    byoaCopyBtn: 'Copy AI Recipe',
+    byoaCopiedBtn: 'Copied Recipe ✓',
+    splitBannerPrompt: 'Long text detected. Split by paragraphs into multi-slide cards?',
+    splitBannerApply: 'Split into Slides',
+    splitBannerUndo: 'Undo Split',
   },
   'ja-JP': {
     htmlLang: 'ja-JP',
@@ -560,6 +629,29 @@ export const PLAYGROUND_I18N: Record<PlaygroundLocale, PlaygroundUiCopy> = {
     exportMdBtn: '保存',
     sourcesDrawerTitle: '作品の出典',
     closeSourcesAria: '出典一覧を閉じる',
+    demoBarAria: 'ライブデモ切り替えバー',
+    demoBarLabel: 'ライブデモ',
+    demoSceneCafe: 'カフェ・新作',
+    demoScenePpt: '四半期報告',
+    demoSceneEdu: '読書カード',
+    demoSceneTech: 'テック図解',
+    demoSkeletonBtn: '雛形を編集',
+    demoStyleSwiss: 'スイス格子',
+    demoStyleWarm: '暖色雑誌',
+    demoStyleNeon: 'ネオンテック',
+    demoByoaBtn: '自分のテーマでAI作成',
+    demoBarCollapseAria: 'ライブデモバーを折りたたむ',
+    demoBarExpandAria: 'ライブデモバーを展開',
+    byoaSectionTitle: 'ひとことテーマで BYOA プロンプトを生成',
+    byoaTopicLabel: 'ひとことテーマ',
+    byoaTopicPlaceholder: '例：渋谷にオープンした天然酵母パンとハンドドリップ珈琲の紹介',
+    byoaSceneLabel: 'シーンと比率',
+    byoaPreviewLabel: '自動生成プロンプト（ChatGPT / Claude / Cursor / Codex に貼り付け）',
+    byoaCopyBtn: 'AI レシピをコピー',
+    byoaCopiedBtn: 'コピー完了 ✓',
+    splitBannerPrompt: '長文を検出しました。段落ごとに複数スライドへ分割しますか？',
+    splitBannerApply: '複数ページに分割',
+    splitBannerUndo: '分割を元に戻す',
   },
   'ko-KR': {
     htmlLang: 'ko-KR',
@@ -705,6 +797,29 @@ export const PLAYGROUND_I18N: Record<PlaygroundLocale, PlaygroundUiCopy> = {
     exportMdBtn: '다운로드',
     sourcesDrawerTitle: '작품 출처',
     closeSourcesAria: '작품 출처 닫기',
+    demoBarAria: '라이브 데모 빠른 전환 바',
+    demoBarLabel: '라이브 데모',
+    demoSceneCafe: '카페·신상',
+    demoScenePpt: '분기 리포트',
+    demoSceneEdu: '독서 카드',
+    demoSceneTech: '테크 브리프',
+    demoSkeletonBtn: '뼈대 편집',
+    demoStyleSwiss: '스위스 그리드',
+    demoStyleWarm: '웜 매거진',
+    demoStyleNeon: '네온 테크',
+    demoByoaBtn: '내 주제로 AI 작성',
+    demoBarCollapseAria: '라이브 데모 바 접기',
+    demoBarExpandAria: '라이브 데모 바 펼치기',
+    byoaSectionTitle: '한 문장 주제로 BYOA 프롬프트 레시피 생성',
+    byoaTopicLabel: '한 문장 주제',
+    byoaTopicPlaceholder: '예: 성수동 사워도우 베이커리 신상 무화과 빵과 핸드드립 커피 소개',
+    byoaSceneLabel: '장면 및 비율',
+    byoaPreviewLabel: '실시간 프롬프트 레시피 (ChatGPT / Claude / Cursor / Codex에 붙여넣기)',
+    byoaCopyBtn: 'AI 레시피 복사',
+    byoaCopiedBtn: '레시피 복사됨 ✓',
+    splitBannerPrompt: '긴 텍스트가 감지되었습니다. 문단별로 여러 장 카드로 나눌까요?',
+    splitBannerApply: '여러 장으로 분할',
+    splitBannerUndo: '분할 되돌리기',
   },
 };
 
