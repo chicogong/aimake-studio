@@ -30,7 +30,7 @@ watermark: false
 ```chart {type: bar, title: "2026 年末消费信任结构 (%)"}
 - 2025 AI 辅助选品: 20
 - 2026 AI 辅助选品: 29
-- 品牌官网 AI 引用: 1
+- 官网 AI 引用: 1
 ```
 
 ---
