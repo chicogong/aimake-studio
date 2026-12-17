@@ -540,8 +540,13 @@ export const JOBS_ROOM_SCRIPT = `
       const res = await apiJson('/api/jobs');
       state.jobs = res.jobs || [];
       renderJobsRoom();
-    } catch (_) {
-      // non-fatal
+    } catch (err) {
+      const container = $('jobs-list-container');
+      if (container && (!state.jobs || state.jobs.length === 0)) {
+        container.innerHTML =
+          '<div class="nav-empty">读取任务总线失败：' + esc(err?.message || '请稍后重试') + '</div>';
+      }
+      showToast('读取任务列表失败：' + (err?.message || '请重试'));
     }
   }
 
@@ -637,11 +642,21 @@ export const JOBS_ROOM_SCRIPT = `
     const renderBtn = e.target.closest('[data-job-render]');
     if (renderBtn) {
       const jobId = renderBtn.getAttribute('data-job-render');
+      const matchedJob = (state.jobs || []).find((j) => j.manifest?.id === jobId);
+      const channelFormatMap = { xhs: 'png', wechat: 'wechat', pptx: 'pptx', pdf: 'pdf', html: 'html' };
+      const derivedFormats = Array.from(
+        new Set(
+          ((matchedJob?.manifest?.channels || [])
+            .map((ch) => channelFormatMap[ch])
+            .filter(Boolean))
+        )
+      );
+      const formats = derivedFormats.length ? derivedFormats : ['html', 'wechat'];
       renderBtn.disabled = true;
       try {
-        await apiJson('/api/jobs/render', { method: 'POST', body: JSON.stringify({ jobId, formats: ['html', 'wechat'] }) });
+        await apiJson('/api/jobs/render', { method: 'POST', body: JSON.stringify({ jobId, formats }) });
         await refreshJobsRoom();
-        showToast('渲染完成并已生成 publish/handoff.json，可前往「运营」视图查看');
+        showToast('渲染完成（' + formats.join(' / ') + '）并已生成 publish/handoff.json');
       } catch (err) {
         showToast('渲染失败：' + err.message);
       } finally {

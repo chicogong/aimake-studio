@@ -2730,7 +2730,7 @@ export const CALM_STUDIO_CSS = `
     .topbar-right .btn { padding-inline: 7px; }
     .topbar-right .btn-ghost span { display: none; }
     .loop-stepper { gap: 0; }
-    .loop-stepper .loop-step { padding-inline: 6px; }
+    .loop-stepper .loop-step, .loop-stepper .room-nav-btn { padding-inline: 6px; }
     .loop-stepper .active::after { left: 5px; right: 5px; }
     .workspace-tab-button { padding-inline: 3px; }
     .ai-popover { right: 5px; width: min(428px, calc(100vw - 10px)); }
