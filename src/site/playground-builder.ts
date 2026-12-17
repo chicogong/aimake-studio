@@ -6,6 +6,8 @@ import { getPlaygroundCopy, type PlaygroundLocale } from './playground/i18n.js';
 import {
   buildPlaygroundSamples,
   escapeJsonForScript,
+  EVERGREEN_LIVE_DEMO_WORKS,
+  EVERGREEN_SCENE_LIST,
   loadPlaygroundTemplatePayloads,
   serializePlaygroundWorks,
 } from './playground/samples.js';
@@ -45,6 +47,8 @@ export async function buildWebPlaygroundHtml(
   const featuredWorks = options.featuredWorks ?? [];
   const works = serializePlaygroundWorks(featuredWorks, options.asOf);
   const jsonWorks = escapeJsonForScript(works);
+  const jsonEvergreenWorks = escapeJsonForScript(EVERGREEN_LIVE_DEMO_WORKS);
+  const jsonEvergreenScenes = escapeJsonForScript(EVERGREEN_SCENE_LIST);
   const samples = buildPlaygroundSamples(featuredWorks);
   const jsonSamples = escapeJsonForScript(samples);
   const jszipBrowserSource =
@@ -57,6 +61,8 @@ export async function buildWebPlaygroundHtml(
       jsonTemplates,
       jsonSamples,
       jsonWorks,
+      jsonEvergreenWorks,
+      jsonEvergreenScenes,
       featuredWorks,
     }),
     buildPlaygroundParserScript(),

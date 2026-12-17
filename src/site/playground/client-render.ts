@@ -255,6 +255,9 @@ export function buildPlaygroundRenderScript(): string {
       if (!isApplyingFromCard) {
         syncCardFormFromMarkdown();
       }
+      if (typeof syncDemoBarState === 'function') {
+        syncDemoBarState(tpl.id, aspect);
+      }
     }
 
     // Card Form Bi-directional Sync

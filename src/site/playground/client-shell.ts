@@ -3,21 +3,26 @@ import { embeddedCoverPattern, maxEmbeddedCoverLength } from '../../renderer/emb
 import { readerCitation, readerCitationElement } from '../../renderer/reader-citation.js';
 import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from '../../renderer/photo-essay.js';
 import type { FeaturedWork } from '../featured-works.js';
+import { shouldSuggestPlainTextSplit, splitPlainTextToDeck } from './plain-text-splitter.js';
 
 export interface PlaygroundBootstrapScriptInput {
   jsonTemplates: string;
   jsonSamples: string;
   jsonWorks: string;
+  jsonEvergreenWorks: string;
+  jsonEvergreenScenes: string;
   featuredWorks: FeaturedWork[];
 }
 
 export function buildPlaygroundShellBootstrapScript(
   input: PlaygroundBootstrapScriptInput
 ): string {
-  const { jsonTemplates, jsonSamples, jsonWorks, featuredWorks } = input;
+  const { jsonTemplates, jsonSamples, jsonWorks, jsonEvergreenWorks, jsonEvergreenScenes, featuredWorks } = input;
   return `    const TEMPLATES_DATA = ${jsonTemplates};
     const TEMPLATE_MAP = new Map(TEMPLATES_DATA.map(t => [t.id, t]));
     const SAMPLES = ${jsonSamples};
+    const shouldSuggestPlainTextSplit = ${shouldSuggestPlainTextSplit.toString()};
+    const splitPlainTextToDeck = ${splitPlainTextToDeck.toString()};
     const readerCitation = ${readerCitation.toString()};
     const readerCitationElement = ${readerCitationElement.toString()};
     const isPhotoEssay = ${isPhotoEssay.toString()};
@@ -28,7 +33,11 @@ export function buildPlaygroundShellBootstrapScript(
     const COVER_DATA = new RegExp(${JSON.stringify(embeddedCoverPattern.source)});
     const MAX_COVER_SIZE = ${maxEmbeddedCoverLength};
     const WORKS_LIST = ${jsonWorks}.filter(work => Date.now() < work.expiresAt);
-    const DEFAULT_SAMPLE = WORKS_LIST[0]?.sampleKey ?? 'starter';
+    const EVERGREEN_WORKS = ${jsonEvergreenWorks};
+    const EVERGREEN_SCENES = ${jsonEvergreenScenes};
+    const EVERGREEN_SCENE_MAP = new Map(EVERGREEN_SCENES.map(s => [s.id, s]));
+    const DISPLAY_WORKS = WORKS_LIST.length > 0 ? [...WORKS_LIST, ...EVERGREEN_WORKS] : [...EVERGREEN_WORKS];
+    const DEFAULT_SAMPLE = WORKS_LIST[0]?.sampleKey ?? EVERGREEN_WORKS[0]?.sampleKey ?? 'starter';
 
     // DOM Elements
     const elFrame = document.getElementById('preview-frame');
@@ -56,6 +65,7 @@ export function buildPlaygroundShellBootstrapScript(
     let userZoomScale = 'auto';
     let isApplyingFromCard = false;
     let activeSampleKey = DEFAULT_SAMPLE;
+    let activeEvergreenScene = EVERGREEN_SCENE_MAP.has(DEFAULT_SAMPLE) ? DEFAULT_SAMPLE : (EVERGREEN_SCENES[0]?.id || 'demo_xhs_cafe');
     let draftContext = '';
     let lastDraftText = '';
     let manuscriptLineEnding = '\\n';
@@ -138,10 +148,17 @@ export function buildPlaygroundShellBootstrapScript(
     function setManuscript(markdown, sample, page) {
       imageSelectionVersion++;
       activeSampleKey = sample === 'imported' || Object.hasOwn(SAMPLES, sample) ? sample : DEFAULT_SAMPLE;
+      if (EVERGREEN_SCENE_MAP.has(activeSampleKey)) {
+        activeEvergreenScene = activeSampleKey;
+      } else {
+        const matchedSkeleton = EVERGREEN_SCENES.find(s => s.skeletonKey === activeSampleKey);
+        if (matchedSkeleton) activeEvergreenScene = matchedSkeleton.id;
+      }
       currentSlideIdx = Number.isInteger(page) ? Math.max(0, page) : 0;
       manuscriptLineEnding = markdown.match(/\\r\\n|\\r|\\n/)?.[0] || '\\n';
       elInput.value = markdown;
       lastDraftText = elInput.value;
+      if (typeof resetSplitBanner === 'function') resetSplitBanner();
       if (!Array.from(elSample.options).some(option => option.value === activeSampleKey)) {
         const title = parseClientMarkdown(markdown).fm.title || '导入作品';
         elSample.add(new Option(title, activeSampleKey));
@@ -219,9 +236,9 @@ export function buildPlaygroundShellBootstrapScript(
       }
     });
 
-    // The rail presents the same editorial samples as the public gallery.
+    // The rail presents the same editorial samples as the public gallery, with evergreen fallback.
     const deckListEl = document.getElementById('pg-deck-list');
-    const sampleEntries = [...WORKS_LIST,
+    const sampleEntries = [...DISPLAY_WORKS,
       { sampleKey: 'starter', title: '从空白卡片开始', meta: '瑞士网格 · 3:4' }
     ];
     sampleEntries.forEach(work => elSample.add(new Option(work.title, work.sampleKey)));
@@ -672,6 +689,229 @@ export function buildPlaygroundShellFooterScript(): string {
       showToast('已切换设计模板: ' + tplId);
     }
     window.applyTemplateFromDrawer = applyTemplateFromDrawer;
+
+    // Live Demo Strip (4 Evergreen Scenes + Skeleton + Quick Style/Aspect + BYOA)
+    const liveDemoBar = document.getElementById('pg-live-demo-bar');
+    const demoSceneBtns = Array.from(document.querySelectorAll('[data-demo-scene]'));
+    const demoStyleBtns = Array.from(document.querySelectorAll('[data-demo-style]'));
+    const demoAspectBtns = Array.from(document.querySelectorAll('[data-demo-aspect]'));
+    const btnDemoSkeleton = document.getElementById('btn-demo-skeleton');
+    const btnDemoByoa = document.getElementById('btn-demo-byoa');
+    const btnToggleDemoBar = document.getElementById('btn-toggle-demo-bar');
+
+    function syncDemoBarState(tplId, aspect) {
+      demoSceneBtns.forEach(btn => {
+        const sceneId = btn.getAttribute('data-demo-scene');
+        const sceneMeta = EVERGREEN_SCENE_MAP.get(sceneId);
+        const isActive = activeSampleKey === sceneId || (sceneMeta && activeSampleKey === sceneMeta.skeletonKey);
+        btn.classList.toggle('active', Boolean(isActive));
+        btn.setAttribute('aria-pressed', String(Boolean(isActive)));
+      });
+      demoStyleBtns.forEach(btn => {
+        const isActive = btn.getAttribute('data-demo-style') === tplId;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
+      demoAspectBtns.forEach(btn => {
+        const isActive = btn.getAttribute('data-demo-aspect') === aspect;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
+    }
+
+    demoSceneBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sceneId = btn.getAttribute('data-demo-scene');
+        if (!sceneId || !Object.hasOwn(SAMPLES, sceneId)) return;
+        activeEvergreenScene = sceneId;
+        loadSampleKey(sceneId);
+        showToast('已切换活演示场景: ' + (btn.textContent || sceneId));
+      });
+    });
+
+    demoStyleBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tplId = btn.getAttribute('data-demo-style');
+        if (!tplId || !TEMPLATE_MAP.has(tplId)) return;
+        elInput.value = setFrontmatter(elInput.value, 'template', tplId);
+        compileNow();
+        showToast('已切换风格模板: ' + (btn.textContent || tplId));
+      });
+    });
+
+    demoAspectBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextAspect = btn.getAttribute('data-demo-aspect');
+        if (!nextAspect || !allowedAspects.includes(nextAspect)) return;
+        elInput.value = setFrontmatter(elInput.value, 'aspect', nextAspect);
+        compileNow();
+        showToast('已切换画幅比例: ' + nextAspect);
+      });
+    });
+
+    if (btnDemoSkeleton) {
+      btnDemoSkeleton.addEventListener('click', () => {
+        const sceneMeta = EVERGREEN_SCENE_MAP.get(activeEvergreenScene) || EVERGREEN_SCENES[0];
+        const skeletonKey = sceneMeta?.skeletonKey || 'skeleton_xhs_cafe';
+        if (Object.hasOwn(SAMPLES, skeletonKey)) {
+          loadSampleKey(skeletonKey);
+        }
+        setLoopStep('author');
+        switchEditorTab('card');
+        showToast('已载入填空骨架，可直接逐页修改卡片文字');
+      });
+    }
+
+    if (btnDemoByoa) {
+      btnDemoByoa.addEventListener('click', () => {
+        if (typeof openByoaDialog === 'function') {
+          openByoaDialog(activeEvergreenScene);
+        } else {
+          document.getElementById('local-ai-dialog')?.showModal();
+        }
+      });
+    }
+
+    if (btnToggleDemoBar && liveDemoBar) {
+      btnToggleDemoBar.addEventListener('click', () => {
+        const collapsed = liveDemoBar.classList.toggle('collapsed');
+        const expanded = !collapsed;
+        btnToggleDemoBar.setAttribute('aria-expanded', String(expanded));
+        const nextLabel = expanded
+          ? (btnToggleDemoBar.dataset.labelCollapse || '收起活演示条')
+          : (btnToggleDemoBar.dataset.labelExpand || '展开活演示条');
+        btnToggleDemoBar.setAttribute('aria-label', nextLabel);
+        btnToggleDemoBar.title = nextLabel;
+        triggerStageResize();
+      });
+    }
+
+    // Plain-Text Split Light Banner (Non-Intrusive, Local Deterministic Rules + Undo)
+    const splitBanner = document.getElementById('pg-split-banner');
+    const splitBannerText = document.getElementById('pg-split-banner-text');
+    const btnApplySplit = document.getElementById('btn-apply-split');
+    const btnUndoSplit = document.getElementById('btn-undo-split');
+    const btnDismissSplit = document.getElementById('btn-dismiss-split');
+    const defaultSplitPromptText = splitBannerText?.textContent || '检测到长文本，要按段落一键拆成多页卡片吗？';
+
+    let splitUndoMarkdown = null;
+    let splitUndoSlideIdx = 0;
+    let splitPendingText = null;
+    let splitDismissedSignature = '';
+
+    function splitSignature(text) {
+      const str = String(text || '').trim();
+      return str.slice(0, 120) + ':' + str.length;
+    }
+
+    function resetSplitBanner() {
+      splitUndoMarkdown = null;
+      splitUndoSlideIdx = 0;
+      splitPendingText = null;
+      splitDismissedSignature = '';
+      if (splitBanner) splitBanner.hidden = true;
+      if (btnApplySplit) btnApplySplit.hidden = false;
+      if (btnUndoSplit) btnUndoSplit.hidden = true;
+      if (splitBannerText) splitBannerText.textContent = defaultSplitPromptText;
+    }
+
+    function evaluateSplitSuggestion(rawText, fromCardPaste) {
+      if (!splitBanner) return;
+      const text = String(rawText || '');
+      if (shouldSuggestPlainTextSplit(text)) {
+        const sig = splitSignature(text);
+        if (sig === splitDismissedSignature) return;
+        splitPendingText = fromCardPaste ? text : null;
+        splitUndoMarkdown = null;
+        if (splitBannerText) splitBannerText.textContent = defaultSplitPromptText;
+        if (btnApplySplit) btnApplySplit.hidden = false;
+        if (btnUndoSplit) btnUndoSplit.hidden = true;
+        splitBanner.hidden = false;
+      } else if (!fromCardPaste && splitUndoMarkdown === null) {
+        splitPendingText = null;
+        splitBanner.hidden = true;
+      }
+    }
+
+    if (elInput) {
+      elInput.addEventListener('input', () => {
+        if (splitUndoMarkdown !== null) {
+          splitUndoMarkdown = null;
+          if (btnUndoSplit) btnUndoSplit.hidden = true;
+        }
+        evaluateSplitSuggestion(elInput.value, false);
+      });
+      elInput.addEventListener('paste', () => {
+        setTimeout(() => evaluateSplitSuggestion(elInput.value, false), 0);
+      });
+    }
+
+    [document.getElementById('card-bullets'), document.getElementById('card-extra')].forEach(fieldEl => {
+      if (!fieldEl) return;
+      fieldEl.addEventListener('paste', (event) => {
+        const pasted = event.clipboardData?.getData('text/plain') || '';
+        if (shouldSuggestPlainTextSplit(pasted)) {
+          splitDismissedSignature = '';
+          evaluateSplitSuggestion(pasted, true);
+        }
+      });
+    });
+
+    if (btnApplySplit) {
+      btnApplySplit.addEventListener('click', () => {
+        const rawSource = splitPendingText !== null ? splitPendingText : elInput.value;
+        if (!String(rawSource || '').trim()) return;
+        splitUndoMarkdown = elInput.value;
+        splitUndoSlideIdx = currentSlideIdx;
+        const tplId = elTemplate?.value || 'xhs-swiss-grid';
+        const tplMeta = TEMPLATE_MAP.get(tplId);
+        const curAspect = elAspect?.value === 'auto' ? (tplMeta?.aspect || '3:4') : (elAspect?.value || '3:4');
+        const curLocale = elLocale?.value || 'zh-CN';
+        const result = splitPlainTextToDeck(rawSource, {
+          template: tplId,
+          aspect: curAspect,
+          locale: curLocale,
+        });
+        splitPendingText = null;
+        elInput.value = result.markdown;
+        currentSlideIdx = 0;
+        compileNow(true);
+        if (splitBannerText) {
+          splitBannerText.textContent = '已按段落拆成 ' + result.slideCount + ' 页卡片';
+        }
+        if (btnApplySplit) btnApplySplit.hidden = true;
+        if (btnUndoSplit) btnUndoSplit.hidden = false;
+        if (splitBanner) splitBanner.hidden = false;
+        showToast('已一键拆成 ' + result.slideCount + ' 页卡片');
+      });
+    }
+
+    if (btnUndoSplit) {
+      btnUndoSplit.addEventListener('click', () => {
+        if (splitUndoMarkdown === null) return;
+        const previous = splitUndoMarkdown;
+        const previousIdx = splitUndoSlideIdx;
+        splitUndoMarkdown = null;
+        splitPendingText = null;
+        elInput.value = previous;
+        currentSlideIdx = previousIdx;
+        compileNow();
+        if (btnUndoSplit) btnUndoSplit.hidden = true;
+        if (btnApplySplit) btnApplySplit.hidden = false;
+        if (splitBannerText) splitBannerText.textContent = defaultSplitPromptText;
+        if (splitBanner) splitBanner.hidden = !shouldSuggestPlainTextSplit(previous);
+        showToast('已撤回拆分，恢复原文本');
+      });
+    }
+
+    if (btnDismissSplit) {
+      btnDismissSplit.addEventListener('click', () => {
+        splitDismissedSignature = splitSignature(splitPendingText !== null ? splitPendingText : elInput.value);
+        splitUndoMarkdown = null;
+        splitPendingText = null;
+        if (splitBanner) splitBanner.hidden = true;
+      });
+    }
 
     const params = new URLSearchParams(window.location.search);
     const sample = params.get('sample');

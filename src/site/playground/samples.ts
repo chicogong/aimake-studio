@@ -26,6 +26,465 @@ export interface PlaygroundWorkEntry {
   expiresAt: number;
 }
 
+export interface EvergreenSceneMeta {
+  id: 'demo_xhs_cafe' | 'demo_ppt_review' | 'demo_edu_notes' | 'demo_tech_brief';
+  skeletonKey: 'skeleton_xhs_cafe' | 'skeleton_ppt_review' | 'skeleton_edu_notes' | 'skeleton_tech_brief';
+  template: string;
+  aspect: '3:4' | '16:9';
+  title: string;
+  meta: string;
+  topicExample: string;
+}
+
+export const EVERGREEN_SCENE_LIST: EvergreenSceneMeta[] = [
+  {
+    id: 'demo_xhs_cafe',
+    skeletonKey: 'skeleton_xhs_cafe',
+    template: 'xhs-warm-magazine',
+    aspect: '3:4',
+    title: '白日烘焙所 · 探店上新卡',
+    meta: '常青演示 · 3:4 · 4 页',
+    topicExample: '上海静安寺新开的社区酸种烘焙店，主打现烤无花果欧包和手冲瑰夏',
+  },
+  {
+    id: 'demo_ppt_review',
+    skeletonKey: 'skeleton_ppt_review',
+    template: 'ppt-executive-16x9',
+    aspect: '16:9',
+    title: 'Q4 增长复盘 · 职场汇报',
+    meta: '常青演示 · 16:9 · 4 页',
+    topicExample: 'Q4 团队 SaaS 增长复盘：留存率提升 9%、交付周期缩短一半，以及 Q1 三个重点项目',
+  },
+  {
+    id: 'demo_edu_notes',
+    skeletonKey: 'skeleton_edu_notes',
+    template: 'xhs-paper-editorial',
+    aspect: '3:4',
+    title: '卡片盒笔记法 · 读书知识卡',
+    meta: '常青演示 · 3:4 · 4 页',
+    topicExample: '《卡片笔记写作法》核心拆解：如何把日常零散阅读沉淀成可复用的知识卡片',
+  },
+  {
+    id: 'demo_tech_brief',
+    skeletonKey: 'skeleton_tech_brief',
+    template: 'xhs-swiss-grid',
+    aspect: '3:4',
+    title: '端侧视觉编译器 · 科技图刊',
+    meta: '常青演示 · 3:4 · 4 页',
+    topicExample: '本地优先的 AI 视觉编译管线：一份 Markdown 如何同时输出小红书图卡、PPT 与公众号长文',
+  },
+];
+
+export const EVERGREEN_LIVE_DEMO_WORKS: PlaygroundWorkEntry[] = EVERGREEN_SCENE_LIST.map((scene) => ({
+  sampleKey: scene.id,
+  title: scene.title,
+  thumbnail: '',
+  meta: scene.meta,
+  expiresAt: Number.MAX_SAFE_INTEGER,
+}));
+
+export const EVERGREEN_LIVE_DEMOS: Record<string, string> = {
+  demo_xhs_cafe: `---
+title: "白日烘焙所：社区巷弄里的现烤酸种与手冲"
+template: xhs-warm-magazine
+locale: zh-CN
+aspect: 3:4
+author: Aimake Studio
+handle: "@aimake.cc"
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: 探店上新 · 3:4 -->
+# 白日烘焙所：社区巷弄里的现烤酸种与手冲
+## 自然发酵 24 小时的脆壳麦香，搭配单产地浅烘手冲
+
+\`\`\`metric
+- 现烤出炉: 09:00 (每日三轮出炉)
+- 单品手冲: ¥38 (埃塞水洗瑰夏)
+- 酸种发酵: 24h (低温慢酵鲁邦种)
+- 老客复购: 74% (周边步行 10 分钟)
+\`\`\`
+
+---
+
+<!-- scene: menu | layout: bullets | eyebrow: 必点三件套 · 02 -->
+# 第一次进店直接点这三样
+## 每款都经过主理人三个月配方打磨
+
+- **无花果核桃酸种（¥32）**：外皮焦脆带微酸麦香，内芯气孔湿润，回烤 2 分钟香气拉满。
+- **柑橘冷萃气泡（¥36）**：浅烘肯尼亚冷萃配鲜切西柚皮，清爽解腻适合午后提神。
+- **海盐黄油卷（¥18）**：底部焦糖化黄油脆壳，刚出炉时手撕拉丝感十足。
+
+---
+
+<!-- scene: guide | layout: comparison | eyebrow: 时段对比 · 03 -->
+# 上午静享 vs 午后外带怎么选
+
+\`\`\`compare
+上午 09:30 前 :: 现烤品类最全 | 靠窗自然光适合拍照阅读 | 手冲吧台可与咖啡师交流豆单
+下午 14:30 后 :: 热门欧包可提前小程序预订 | 适合打包带走搭配下午茶 | 室外长椅微风舒适
+\`\`\`
+
+---
+
+<!-- scene: outro | layout: quote | eyebrow: 实用信息 · 04 -->
+# 营业时间与打卡速览
+## 周二至周日 08:30 – 19:00 · 宠物友好
+
+- **位置提示**：地铁 2 号线步行 6 分钟，转角红砖窗台即为门店入口。
+- **外带贴士**：酸种面包切片密封冷冻可存 14 天，喷水复烤还原出炉口感。
+
+> 好面包与好咖啡共享同一条标准：原料克制、火候稳定、每天都想再来。 — 白日烘焙所主理人
+`,
+
+  demo_ppt_review: `---
+title: "Q4 增长复盘与下季度执行路线"
+template: ppt-executive-16x9
+locale: zh-CN
+aspect: 16:9
+author: Aimake Studio
+handle: "@aimake.cc"
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: Q4 BUSINESS REVIEW · 16:9 -->
+# Q4 增长复盘与下季度执行路线
+## 产品留存与交付效率双提升，确立下季度规模化增长底座
+
+\`\`\`metric
+- 新增活跃客户: 4,280 (+34% QoQ)
+- 首月留存率: 68.4% (+9.2pp)
+- 平均交付周期: 1.8 天 (-42%)
+- 自然推荐占比: 41% (+13pp)
+\`\`\`
+
+---
+
+<!-- scene: compare | layout: comparison | eyebrow: OPERATIONAL SHIFT · 02 -->
+# 本季度交付体系升级前后对照
+
+\`\`\`compare
+Q3 分散手工协作 :: 需求文档与视觉稿各自维护 | 跨渠道改版平均耗时 3 天 | 复盘数据依赖月底手工汇总
+Q4 标准化流水线 :: 一份原稿直出多端交付物 | 模板化改版 30 分钟完成 | 关键转化指标按周自动回流
+\`\`\`
+
+---
+
+<!-- scene: roadmap | layout: bullets | eyebrow: Q1 PRIORITIES · 03 -->
+# 下季度四大核心增长抓手
+## 围绕激活效率、内容分发与高客单转化同步推进
+
+- **首日激活体验升级**：上线 4 套高频场景活演示，将新访客首作品产出耗时压缩至 2 分钟内。
+- **模板与案例生态扩容**：围绕行业细分场景每月新增 8 套可商用设计模板，提升自然搜索入口。
+- **自动化分发闭环**：打通图文、演示稿与长文一键打包交付，降低团队周更内容人力成本。
+- **企业工作区试点**：面向 20 家设计工作室与咨询团队推出共享品牌色板与审校工作流。
+
+---
+
+<!-- scene: outro | layout: bullets | eyebrow: MILESTONES · 04 -->
+# Q1 关键里程碑与推进节奏
+## 按月锁定可验证的交付成果
+
+- **1 月 · 体验基建**：完成网页端交互式活演示与引导骨架上线，追踪首日导出完成率。
+- **2 月 · 分发增速**：上线多平台素材打包清单，推动每周高频创作者留存突破 75%。
+- **3 月 · 商业验证**：落地首批团队版订阅客户，完成年度 ARR 目标首季 110% 达成。
+`,
+
+  demo_edu_notes: `---
+title: "卡片盒笔记法：把零散阅读沉淀成复利知识"
+template: xhs-paper-editorial
+locale: zh-CN
+aspect: 3:4
+author: Aimake Studio
+handle: "@aimake.cc"
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: 读书知识卡 · 3:4 -->
+# 卡片盒笔记法：把零散阅读沉淀成复利知识
+## 用原子化卡片替代堆积如山的划线摘抄，让写作从整理卡片开始
+
+\`\`\`metric
+- 单卡信息上限: 1 观点 (约 150 字)
+- 跨主题联结率: 3.4x (网状索引)
+- 成稿启动耗时: -65% (直接拼装)
+\`\`\`
+
+---
+
+<!-- scene: steps | layout: bullets | eyebrow: 三步流水线 · 02 -->
+# 建立永久卡片的三步日常流程
+## 每次阅读只花 10 分钟完成蒸馏
+
+- **01 闪念记录**：读书或听播客时随手记下触发思考的关键词与页码，保留灵感上下文。
+- **02 文献转述**：合上书本，用自己的语言把核心机制写成 3 句话，检验是否真正理解。
+- **03 永久入盒**：为这张卡片找 1–2 张已有相关卡片建立双向链接，放进知识网络生长。
+
+---
+
+<!-- scene: compare | layout: comparison | eyebrow: 方法对照 · 03 -->
+# 传统摘抄笔记 vs 原子卡片盒
+
+\`\`\`compare
+传统按书归档 :: 划线越攒越多很难重读 | 写文章时仍需从零构思 | 知识点彼此孤立难迁移
+原子卡片盒 :: 每张卡片聚焦单一清晰命题 | 跨书观点自动碰撞新选题 | 积累越多写作速度越快
+\`\`\`
+
+---
+
+<!-- scene: outro | layout: quote | eyebrow: 今日实践卡 · 04 -->
+# 写下你的第一张永久卡片
+## 从今天读完的一篇文章里挑出 1 个最值得复用的判断
+
+- **卡片标题**：用完整结论句命名，例如「好笔记按未来使用场景分类」。
+- **卡片正文**：写清前提、做法与一个具体生活案例。
+
+> 写作从整理已有卡片开始，思考在落笔的那一刻才真正变得清晰。 — 《卡片笔记写作法》精读笔记
+`,
+
+  demo_tech_brief: `---
+title: "端侧视觉编译器：一份 Markdown 直出五种介质"
+template: xhs-swiss-grid
+locale: zh-CN
+aspect: 3:4
+author: Aimake Studio
+handle: "@aimake.cc"
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: 科技图刊 · 3:4 -->
+# 端侧视觉编译器：一份 Markdown 直出五种介质
+## 确定性 AST 排版引擎配合 36 套参数化皮肤，浏览器本地秒级出图
+
+\`\`\`metric
+- 本地编译延迟: 85 ms (零后端等待)
+- 参数化设计系统: 36 套 (覆盖全画幅)
+- 高清输出精度: 3x (视网膜无损)
+- 原稿隐私留存: 100% (纯本地存储)
+\`\`\`
+
+---
+
+<!-- scene: arch | layout: diagram | eyebrow: 编译管线 · 02 -->
+# 确定性多模态编译管线
+## 同一份结构化原稿无损切换画幅与设计模板
+
+\`\`\`mermaid
+flowchart LR
+  MD[Markdown 原稿] --> AST{AST 布局编译器}
+  AST -->|36 套模板| Stage[HTML5 舞台]
+  Stage --> Out([PNG · PPTX · 公众号 · HTML])
+\`\`\`
+
+---
+
+<!-- scene: cli | layout: code | eyebrow: 一行命令 · 03 -->
+# 与任意 AI 助手协同完成批量渲染
+## 兼容 Claude Code、Codex、Gemini CLI 与 Cursor
+
+- **纯文本原稿**：方便 Git 版本管理与 AI Agent 精准增量修改。
+- **离线可复用**：导出单文件 HTML 与高清图集，随时断网演示与归档。
+
+\`\`\`bash
+aimake new tech-brief --template xhs-swiss-grid
+aimake render tech-brief.deck.md -f png -o dist/
+\`\`\`
+
+---
+
+<!-- scene: outro | layout: bullets | eyebrow: 适用场景 · 04 -->
+# 谁最适合用端侧视觉编译器？
+## 让创作者与工程师专注内容本身
+
+- **独立开发者与技术博主**：直接把项目文档和架构图编成高颜值分享卡片。
+- **内容团队与产品经理**：统一视觉规范，一键输出小红书、公众号与 16:9 演示稿。
+`,
+};
+
+export const EVERGREEN_SKELETONS: Record<string, string> = {
+  skeleton_xhs_cafe: `---
+title: "【店名/新品名】一句话种草标题"
+template: xhs-warm-magazine
+locale: zh-CN
+aspect: 3:4
+author: 你的署名
+---
+
+<!-- scene: cover | layout: cover | eyebrow: 探店上新 · 01 -->
+# 【店名或新品名】最打动人的一句话卖点
+## 补充地点、特色氛围或适合人群
+
+- **人均 / 价格**：填写具体参考价位
+- **核心亮点**：填写最值得推荐的特色
+
+---
+
+<!-- scene: highlight-1 | layout: bullets | eyebrow: 必点推荐 · 02 -->
+# 必点清单 / 核心功能 3 件事
+## 把最值得尝试的细节写具体
+
+- **推荐项 01（¥价格）**：描述口感、材质或第一眼体验
+- **推荐项 02（¥价格）**：补充搭配建议或差异化细节
+- **推荐项 03（¥价格）**：写下让人愿意复购的理由
+
+---
+
+<!-- scene: highlight-2 | layout: bullets | eyebrow: 实测细节 · 03 -->
+# 空间氛围与避峰小贴士
+## 给读者的实用行动参考
+
+- **最佳时段**：写下光线最好或不用排队的到店时间
+- **拍照/体验位**：推荐一个出片机位或隐藏玩法
+
+---
+
+<!-- scene: outro | layout: outro | eyebrow: 实用信息 · 04 -->
+# 地址、营业时间与总结
+## 方便读者直接收藏转发
+
+- **地址 / 购买入口**：填写位置或获取方式
+- **一句话总结**：写下适合谁去、什么时候去最值
+`,
+
+  skeleton_ppt_review: `---
+title: "【季度/项目名】阶段复盘与下一步计划"
+template: ppt-executive-16x9
+locale: zh-CN
+aspect: 16:9
+author: 汇报人姓名
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: REVIEW · 01 -->
+# 【Q4 / 项目名】核心成果与下阶段计划
+## 用一句话交代本次汇报的核心结论
+
+\`\`\`metric
+- 核心指标一: 120% (同比 +25%)
+- 核心指标二: 68.5% (达成目标)
+- 关键效率项: 1.5 天 (-40%)
+\`\`\`
+
+---
+
+<!-- scene: wins | layout: bullets | eyebrow: KEY WINS · 02 -->
+# 本阶段做对了哪三件事
+## 聚焦可复用的动作与结果证据
+
+- **关键突破 01**：写清动作、对象与可量化结果
+- **关键突破 02**：补充跨团队协作或效率提升亮点
+- **关键突破 03**：沉淀下来的标准方法或资产
+
+---
+
+<!-- scene: challenges | layout: bullets | eyebrow: LESSONS · 03 -->
+# 当前瓶颈与改进方案
+## 直面问题并给出明确解法
+
+- **瓶颈一与解法**：说明卡点原因及下一步调整动作
+- **瓶颈二与解法**：明确资源需求与预期改善幅度
+
+---
+
+<!-- scene: outro | layout: bullets | eyebrow: NEXT PLAN · 04 -->
+# 下阶段里程碑与负责人
+## 锁定时间节点与交付标准
+
+- **第 1 个月**：填写首个关键交付物与目标值
+- **第 2 个月**：填写核心增长实验或版本上线节点
+- **第 3 个月**：填写季度收官验收指标
+`,
+
+  skeleton_edu_notes: `---
+title: "【书名/课程名】核心知识精读卡"
+template: xhs-paper-editorial
+locale: zh-CN
+aspect: 3:4
+author: 笔记作者
+---
+
+<!-- scene: cover | layout: cover | eyebrow: 知识笔记 · 01 -->
+# 【书名或课程名】最值得带走的核心洞见
+## 一句话说明这份笔记解决什么问题
+
+- **适合读者**：填写最受益的人群与场景
+- **阅读收获**：3 分钟掌握 3 个可迁移模型
+
+---
+
+<!-- scene: concept-1 | layout: bullets | eyebrow: 核心概念 · 02 -->
+# 概念拆解：底层机制是什么
+## 用自己的话讲清楚关键原理
+
+- **核心定义**：用 1–2 句话直白解释概念本质
+- **常见误区**：指出平时容易忽略的细节
+- **生活案例**：举一个一看就懂的真实例子
+
+---
+
+<!-- scene: concept-2 | layout: bullets | eyebrow: 操作步骤 · 03 -->
+# 落地方法：三步立刻用起来
+## 把理论变成今天就能做的动作
+
+- **第一步**：填写最轻量的启动动作
+- **第二步**：填写每天/每周的固定执行节奏
+- **第三步**：填写检验效果的反馈标准
+
+---
+
+<!-- scene: outro | layout: outro | eyebrow: 金句复盘 · 04 -->
+# 今日实践与金句摘录
+## 收藏这份卡片随时回看
+
+- **马上尝试**：写下今天就能完成的 1 个小行动
+
+> 在这里写下一句最启发你的原文金句或个人感悟。
+`,
+
+  skeleton_tech_brief: `---
+title: "【技术主题/项目名】架构与实战速览"
+template: xhs-swiss-grid
+locale: zh-CN
+aspect: 3:4
+author: 你的 GitHub / 署名
+---
+
+<!-- scene: cover | layout: metrics | eyebrow: 科技图刊 · 01 -->
+# 【项目或技术主题】核心原理与实测拆解
+## 一句话概括它解决了什么工程难题
+
+\`\`\`metric
+- 性能表现: < 100ms (实测数据)
+- 部署方式: 100% 本地 (零外部依赖)
+- 上手成本: 3 分钟 (一行命令)
+\`\`\`
+
+---
+
+<!-- scene: architecture | layout: bullets | eyebrow: 架构设计 · 02 -->
+# 系统是如何运转的
+## 按数据流拆解 3 个关键模块
+
+- **输入层**：说明原始输入格式与预处理方式
+- **核心引擎**：交代关键算法、协议或确定性规则
+- **输出交付**：列出最终生成的产物或接口形态
+
+---
+
+<!-- scene: practice | layout: bullets | eyebrow: 实战命令 · 03 -->
+# 三步快速跑通本地演示
+## 给出可直接复制执行的步骤
+
+- **环境准备**：填写依赖版本或安装命令
+- **运行验证**：填写核心 CLI 命令与预期输出
+- **踩坑提示**：分享一条最省时间的实战经验
+
+---
+
+<!-- scene: outro | layout: outro | eyebrow: 总结 · 04 -->
+# 适用场景与后续延展
+## 附上项目地址或学习参考
+
+- **推荐使用场景**：写明最适合哪类项目或团队落地
+- **延伸阅读**：填写官方文档或仓库链接说明
+`,
+};
+
 export const DEFAULT_STARTER_DECK = [
   '---',
   'title: 我的第一张卡片',
@@ -751,6 +1210,8 @@ export function serializePlaygroundWorks(
 export function buildPlaygroundSamples(featuredWorks: FeaturedWork[]): Record<string, string> {
   return {
     starter: DEFAULT_STARTER_DECK,
+    ...EVERGREEN_LIVE_DEMOS,
+    ...EVERGREEN_SKELETONS,
     ...STARTER_SAMPLES,
     ...Object.fromEntries(featuredWorks.map((work) => [work.key, work.markdown])),
   };

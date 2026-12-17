@@ -104,7 +104,7 @@ export function buildPlaygroundStyles(): string {
     @media (pointer: coarse) { .card-image-actions .plain-action { min-height:44px; } }
     #btn-open-draft { margin-inline-start: auto; }
     .pg-dialog {
-      width: min(440px, calc(100% - 32px)); padding: 22px;
+      width: min(540px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; padding: 22px;
       background: var(--surface); color: var(--ink); border: 1px solid var(--border);
       border-radius: var(--radius-md); font: inherit; box-shadow: var(--shadow-lg);
     }
@@ -114,6 +114,41 @@ export function buildPlaygroundStyles(): string {
     .pg-dialog h2 { margin: 0; font-size: 16px; }
     .pg-dialog p { color: var(--ink-muted); line-height: 1.65; font-size: 13px; }
     .pg-dialog a { text-decoration: none; }
+    .byoa-recipe-box {
+      margin: 12px 0 14px; padding: 12px; border-radius: var(--radius-sm);
+      background: var(--surface-subtle); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .byoa-recipe-title {
+      font-size: 12.5px; font-weight: 650; color: var(--ink);
+    }
+    .byoa-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 8px;
+    }
+    @media (max-width: 560px) {
+      .byoa-row { grid-template-columns: minmax(0, 1fr); }
+    }
+    .byoa-field {
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    }
+    .byoa-field label {
+      font-size: 11px; font-weight: 600; color: var(--ink-secondary);
+    }
+    .byoa-input, .byoa-select, .byoa-preview {
+      width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: 12.5px;
+      box-sizing: border-box;
+    }
+    .byoa-preview {
+      font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5;
+      resize: vertical; min-height: 118px;
+    }
+    .byoa-recipe-actions {
+      display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    }
+    .pg-dialog-divider {
+      border: 0; border-top: 1px solid var(--border); margin: 12px 0;
+    }
     .icon-btn { width: var(--control-size); padding: 0; }
     .pg-brand {
       display: flex; align-items: center; gap: 8px;
@@ -370,6 +405,17 @@ export function buildPlaygroundStyles(): string {
       background: transparent; color: var(--ink); font-family: var(--font-mono);
       font-size: 12.5px; line-height: 1.6; resize: none; white-space: pre; overflow: auto;
     }
+    .pg-split-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      padding: 8px 12px; border-top: 1px solid var(--border);
+      background: var(--surface-subtle); color: var(--ink); font-size: 12px;
+    }
+    .pg-split-banner[hidden] { display: none !important; }
+    .pg-split-banner-text { flex: 1; min-width: 140px; line-height: 1.4; font-weight: 500; }
+    .pg-split-banner-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .pg-split-btn { height: 28px; padding: 0 10px; font-size: 11.5px; }
+    .pg-split-btn[hidden] { display: none !important; }
+    .pg-split-close { width: 26px; min-height: 26px; }
     .editor-footer {
       height: 28px; padding: 0 12px; border-top: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
@@ -379,7 +425,7 @@ export function buildPlaygroundStyles(): string {
     /* Preview layout */
     .stage-pane {
       flex: 1; min-width: 0; min-height: 0;
-      display: grid; grid-template-rows: 42px minmax(0, 1fr);
+      display: grid; grid-template-rows: 42px auto minmax(0, 1fr);
       background: var(--stage-bg); overflow: hidden; padding: 0 20px;
     }
     .stage-status-bar {
@@ -394,6 +440,74 @@ export function buildPlaygroundStyles(): string {
       display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none;
     }
     .status-tactile-select { font: inherit; padding-inline: 4px; }
+
+    /* Live Demo Strip */
+    .pg-live-demo-bar {
+      display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+      padding: 4px 8px; margin-bottom: 6px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      user-select: none;
+    }
+    .demo-bar-track {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+      overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .demo-bar-track::-webkit-scrollbar { display: none; }
+    .demo-bar-group {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .demo-bar-cta-group { margin-left: auto; }
+    .demo-bar-badge {
+      font-size: 10.5px; font-weight: 650; color: var(--ink-muted); letter-spacing: 0.02em;
+      padding: 2px 6px; border-radius: 5px; background: var(--surface-subtle); white-space: nowrap;
+    }
+    .demo-pill, .demo-chip {
+      height: 26px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid transparent; background: transparent; color: var(--ink-secondary);
+      font-size: 11.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .demo-pill:hover, .demo-chip:hover {
+      background: var(--surface-hover); color: var(--ink);
+    }
+    .demo-pill.active, .demo-chip.active {
+      background: var(--accent); color: var(--accent-ink); font-weight: 600;
+    }
+    .demo-pill-subtle {
+      border-color: var(--border); background: var(--surface-subtle); color: var(--ink);
+    }
+    .demo-pill-subtle:hover {
+      border-color: var(--border-strong); background: var(--surface-hover);
+    }
+    .demo-pill-accent {
+      border-color: var(--border-strong); background: var(--surface-subtle); color: var(--ink); font-weight: 600;
+    }
+    .demo-pill-accent:hover {
+      background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+    }
+    .demo-chip-mono {
+      font-family: var(--font-mono); font-size: 11px; padding: 0 7px;
+    }
+    .demo-bar-divider {
+      height: 14px; border-left: 1px solid var(--border); flex-shrink: 0;
+    }
+    .demo-bar-toggle {
+      width: 26px; min-height: 26px; height: 26px; flex-shrink: 0;
+    }
+    .demo-bar-toggle svg { transition: transform 0.18s ease; }
+    .pg-live-demo-bar.collapsed {
+      padding: 2px 8px;
+    }
+    .pg-live-demo-bar.collapsed .demo-bar-track > *:not(.demo-bar-scenes) {
+      display: none;
+    }
+    .pg-live-demo-bar.collapsed .demo-bar-scenes > *:not(.demo-bar-badge) {
+      display: none;
+    }
+    .pg-live-demo-bar.collapsed .demo-bar-toggle svg {
+      transform: rotate(180deg);
+    }
 
     .stage-viewport { width: 100%; height: 100%; min-height: 0; }
     #preview-frame { display: block; width: 100%; height: 100%; border: 0; }
@@ -548,7 +662,10 @@ export function buildPlaygroundStyles(): string {
       .sidebar.mobile-open.collapsed { width: min(280px, 88vw) !important; margin-left: 0 !important; }
       .editor-pane { width: 100%; border-right: 0; }
       #shell-body[data-pane="editor"] .stage-pane { display: none; }
-      .stage-pane { grid-template-rows: 38px minmax(0, 1fr); padding: 0 8px; }
+      .stage-pane { grid-template-rows: 38px auto minmax(0, 1fr); padding: 0 8px; }
+      .pg-live-demo-bar { padding: 3px 6px; margin-bottom: 4px; gap: 4px; }
+      .demo-pill, .demo-chip { height: 26px; padding: 0 8px; font-size: 11px; }
+      .demo-bar-cta-group { margin-left: 0; }
       .stage-status-bar { gap: 4px; }
       .stage-tools { gap: 1px; }
       .pg-workbar { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); }
@@ -572,7 +689,7 @@ export function buildPlaygroundStyles(): string {
     @media (max-width: 760px) and (pointer: coarse) {
       :root { --topbar-height: 96px; --workbar-height: 48px; }
       header.pg-topbar { grid-template-rows: 46px 46px; }
-      .stage-pane { grid-template-rows: 40px minmax(0, 1fr); }
+      .stage-pane { grid-template-rows: 40px auto minmax(0, 1fr); }
     }
     ${WORKSPACE_INTERACTION_CSS}
   `;
