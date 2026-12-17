@@ -187,8 +187,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '尽管想象，',
     heroTitleAccent: '自由创作',
     heroSub: [
-      '写完纯文本原稿，不用再手动调排版。',
-      '本机直接编译小红书图卡、公众号排版、可编辑 PPTX 与短视频。',
+      '抛出一个想法，剩下的交给工坊。',
+      '从抓取全网资料、自动成稿排版，到多端发布、监控与运营，全部在本机完成。',
     ],
     primaryCta: '开始创作',
     downloadCta: '下载 macOS 预览版 (v2.1.2 · Apple Silicon)',
@@ -376,8 +376,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: 'Imagine freely.',
     heroTitleAccent: 'Make it real.',
     heroSub: [
-      'Write once in plain text, skip manual layout.',
-      'Compile locally to social cards, inline newsletter HTML, editable PPTX, and short video.',
+      'Drop an idea, let the studio handle the rest.',
+      'From live web research and auto-layout to multi-platform publishing, monitoring, and operations — all locally.',
     ],
     primaryCta: 'Start creating',
     downloadCta: 'Download macOS preview (v2.1.2 · Apple Silicon)',
@@ -565,8 +565,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '自由に想像して、',
     heroTitleAccent: '作品にしよう',
     heroSub: [
-      'プレーンテキストを書くだけで、手作業のレイアウトは不要。',
-      'ローカル環境でSNSカード、記事HTML、編集可能なPPTX、ショート動画を一括出力。',
+      'アイデアをひとつ投げるだけ、あとは工房におまかせ。',
+      'Web資料の収集・自動組版から、各媒体への公開・モニタリング・運用までローカルで完結。',
     ],
     primaryCta: '制作を始める',
     downloadCta: 'macOS プレビュー版 (v2.1.2 · Apple Silicon)',
@@ -746,8 +746,8 @@ const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '자유롭게 상상하고,',
     heroTitleAccent: '작품으로',
     heroSub: [
-      '플레인 텍스트로 초안만 쓰면 수동 편집은 끝입니다.',
-      '로컬에서 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 컴파일하세요.',
+      '아이디어 하나만 던지세요, 나머지는 스튜디오가 처리합니다.',
+      '웹 자료 수집과 자동 조판부터 다채널 발행, 모니터링, 운영까지 모두 로컬에서 완결합니다.',
     ],
     primaryCta: '창작 시작하기',
     downloadCta: 'macOS 프리뷰 다운로드 (v2.1.2 · Apple Silicon)',
