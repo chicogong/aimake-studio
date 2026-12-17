@@ -1,8 +1,13 @@
 import { releaseVersion } from '../version.js';
+import { spawn } from 'node:child_process';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
-import { parseDeckMarkdown } from '../renderer/deck-parser.js';
+import { fileURLToPath } from 'node:url';
+import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parser.js';
+import { applyChatSnapshot, rollbackChatSnapshot } from '../studio/chat-engine.js';
+import type { AspectRatio, DeckSlide } from '../schema/types.js';
 import { compileDeckToHtml, listTemplates } from '../renderer/html-compiler.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
 import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
@@ -237,6 +242,67 @@ const MCP_TOOLS = [
         deckRel: { type: 'string', description: 'Optional relative path to deck inside workspace (e.g. decks/launch.deck.md)' },
         slideIndex: { type: 'number', description: 'Optional 0-based slide index to focus' },
         message: { type: 'string', description: 'Optional toast message shown in Aimake Studio (defaults to "AI 已更新第 X 页")' },
+        revisionId: { type: 'string', description: 'Optional revision ID so Aimake Studio renders an inline Undo button on the toast' },
+        autoLaunch: { type: 'boolean', description: 'If true and Studio is not running, automatically launch Aimake Studio for this workspace first' },
+      },
+    },
+  },
+  {
+    name: 'aimake_studio_open',
+    description: 'Open or focus Aimake Studio for a local workspace so the user can watch AI edits live on the visual stage. Reuses a running instance if healthy, or launches Aimake Studio detached when launch is not false.',
+    inputSchema: {
+      type: 'object',
+      required: ['workspaceDir'],
+      properties: {
+        workspaceDir: { type: 'string', description: 'Path to local Aimake workspace directory' },
+        deckRel: { type: 'string', description: 'Optional relative path to deck inside workspace' },
+        slideIndex: { type: 'number', description: 'Optional 0-based slide index to focus' },
+        message: { type: 'string', description: 'Optional status banner message' },
+        launch: { type: 'boolean', default: true, description: 'Whether to spawn Aimake Studio if no healthy instance is running (set false to check only)' },
+        timeoutMs: { type: 'number', default: 8000, description: 'Maximum wait time in ms for Studio health check when launching' },
+      },
+    },
+  },
+  {
+    name: 'aimake_deck_inspect',
+    description: 'Inspect a .deck.md storyboard and return structured JSON frontmatter and slide nodes (index, id, layout, eyebrow, title, subtitle, bullets, bodyParagraphs, metrics, quote, comparison, speech, cite, imageUrl) for surgical AI edits.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deckPath: { type: 'string', description: 'Absolute path to .deck.md file (or provide workspaceDir + deckRel)' },
+        workspaceDir: { type: 'string', description: 'Optional workspace root when using deckRel' },
+        deckRel: { type: 'string', description: 'Optional workspace-relative path to .deck.md' },
+      },
+    },
+  },
+  {
+    name: 'aimake_slide_patch',
+    description: 'Surgically update, insert, or delete a single slide (and/or deck frontmatter) in a .deck.md file with an automatic .aimake/revisions/ rollback snapshot, then live-focus Aimake Studio with an inline Undo button.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deckPath: { type: 'string', description: 'Absolute path to .deck.md file (or provide workspaceDir + deckRel)' },
+        workspaceDir: { type: 'string', description: 'Optional workspace root for revisions and live Studio focus notification' },
+        deckRel: { type: 'string', description: 'Optional workspace-relative path to .deck.md' },
+        action: { type: 'string', enum: ['update', 'insert', 'delete'], default: 'update', description: 'Slide mutation action' },
+        slideIndex: { type: 'number', default: 0, description: '0-based slide index (for insert, inserts at this index or after when > length)' },
+        patch: { type: 'object', description: 'Partial slide fields (layout, eyebrow, title, subtitle, bullets, bodyParagraphs, metrics, quote, comparison, speech, cite, imageUrl)' },
+        frontmatter: { type: 'object', description: 'Optional frontmatter fields to update (title, template, aspect, locale, author)' },
+        summary: { type: 'string', description: 'Short human-readable summary stored in revision history and Studio toast' },
+        autoLaunch: { type: 'boolean', default: false, description: 'If true, auto-launch Aimake Studio if not already running' },
+      },
+    },
+  },
+  {
+    name: 'aimake_deck_undo',
+    description: 'Roll back a .deck.md file to its previous disk snapshot in .aimake/revisions/ and notify Aimake Studio to refresh the live stage.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deckPath: { type: 'string', description: 'Absolute path to .deck.md file (or provide workspaceDir + deckRel)' },
+        workspaceDir: { type: 'string', description: 'Optional workspace root for revisions and live Studio notification' },
+        deckRel: { type: 'string', description: 'Optional workspace-relative path to .deck.md' },
+        revisionId: { type: 'string', description: 'Optional specific revisionId to roll back (defaults to most recent revision for this deck)' },
       },
     },
   },
@@ -876,11 +942,361 @@ async function inspectWorkspacePipeline(workspaceDir: string): Promise<Record<st
   };
 }
 
+function resolveCliPathForMcp(): string {
+  let cursor = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 4; i += 1) {
+    const pkgPath = path.join(cursor, 'package.json');
+    const distCli = path.join(cursor, 'dist', 'cli.js');
+    if (fsSync.existsSync(pkgPath) && fsSync.existsSync(distCli)) {
+      return distCli;
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  return path.resolve(process.cwd(), 'dist', 'cli.js');
+}
+
+async function pingStudioHealth(studioUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${studioUrl}/api/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(1200),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return Boolean(data && data.ok === true);
+  } catch {
+    return false;
+  }
+}
+
+async function openStudioForWorkspace(args: {
+  workspaceDir: string;
+  deckRel?: string;
+  slideIndex?: number;
+  message?: string;
+  launch?: boolean;
+  timeoutMs?: number;
+}): Promise<Record<string, unknown>> {
+  const workspaceDir = path.resolve(args.workspaceDir);
+  const stat = await fs.stat(workspaceDir).catch(() => null);
+  if (!stat || !stat.isDirectory()) {
+    throw new Error(`Workspace directory not found: ${workspaceDir}`);
+  }
+
+  const existingUrl = await readLoopbackStudioUrl(workspaceDir);
+  if (existingUrl && (await pingStudioHealth(existingUrl))) {
+    if (args.deckRel || typeof args.slideIndex === 'number' || args.message) {
+      await notifyStudioStageFocus({
+        workspaceDir,
+        deckRel: args.deckRel,
+        slideIndex: args.slideIndex,
+        message: args.message,
+        source: 'mcp',
+      });
+    }
+    return {
+      ok: true,
+      launched: false,
+      alreadyRunning: true,
+      studioUrl: existingUrl,
+      deckRel: args.deckRel,
+      slideIndex: args.slideIndex,
+    };
+  }
+
+  if (args.launch === false) {
+    return {
+      ok: false,
+      launched: false,
+      running: false,
+      reason: 'Aimake Studio is not running for this workspace',
+      workspaceDir,
+    };
+  }
+
+  const cliPath = resolveCliPathForMcp();
+  if (!fsSync.existsSync(cliPath)) {
+    return {
+      ok: false,
+      launched: false,
+      running: false,
+      reason: `CLI entrypoint not built: ${cliPath}`,
+    };
+  }
+
+  const child = spawn(process.execPath, [cliPath, 'studio', '--workspace', workspaceDir], {
+    cwd: workspaceDir,
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+
+  const deadline = Date.now() + Math.max(1000, Math.min(20000, Number(args.timeoutMs ?? 8000)));
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const url = await readLoopbackStudioUrl(workspaceDir);
+    if (url && (await pingStudioHealth(url))) {
+      if (args.deckRel || typeof args.slideIndex === 'number' || args.message) {
+        await notifyStudioStageFocus({
+          workspaceDir,
+          deckRel: args.deckRel,
+          slideIndex: args.slideIndex,
+          message: args.message,
+          source: 'mcp',
+        });
+      }
+      return {
+        ok: true,
+        launched: true,
+        alreadyRunning: false,
+        studioUrl: url,
+        deckRel: args.deckRel,
+        slideIndex: args.slideIndex,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    launched: true,
+    running: false,
+    reason: 'Timed out waiting for Aimake Studio /api/health',
+    workspaceDir,
+  };
+}
+
+function resolveDeckTarget(args: {
+  deckPath?: string;
+  workspaceDir?: string;
+  deckRel?: string;
+}): { deckPath: string; workspaceDir?: string; deckRel?: string } {
+  const workspaceDir = args.workspaceDir ? path.resolve(args.workspaceDir) : undefined;
+  if (args.deckPath && args.deckPath.trim()) {
+    const deckPath = path.resolve(args.deckPath.trim());
+    let deckRel = args.deckRel?.trim() || undefined;
+    if (!deckRel && workspaceDir) {
+      const rel = path.relative(workspaceDir, deckPath);
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+        deckRel = rel.split(path.sep).join('/');
+      }
+    }
+    return { deckPath, workspaceDir, deckRel };
+  }
+  if (workspaceDir && args.deckRel && args.deckRel.trim()) {
+    const deckPath = path.resolve(workspaceDir, args.deckRel.trim());
+    const rel = path.relative(workspaceDir, deckPath);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      throw new Error(`deckRel must stay inside workspaceDir: ${args.deckRel}`);
+    }
+    return { deckPath, workspaceDir, deckRel: rel.split(path.sep).join('/') };
+  }
+  throw new Error('Provide deckPath or both workspaceDir and deckRel');
+}
+
+async function inspectDeckStructured(deckPath: string): Promise<Record<string, unknown>> {
+  const raw = await fs.readFile(deckPath, 'utf8');
+  const doc = parseDeckMarkdown(raw, deckPath);
+  return {
+    deckPath,
+    frontmatter: doc.frontmatter,
+    slideCount: doc.slides.length,
+    slides: doc.slides.map((s) => ({
+      index: s.index,
+      id: s.id,
+      layout: s.layout,
+      eyebrow: s.eyebrow,
+      title: s.title,
+      subtitle: s.subtitle,
+      bullets: s.bullets,
+      bodyParagraphs: s.bodyParagraphs,
+      metrics: s.metrics,
+      quote: s.quote,
+      comparison: s.comparison,
+      speech: s.speech,
+      cite: s.cite,
+      imageUrl: s.imageUrl,
+    })),
+  };
+}
+
+async function patchDeckSlide(args: {
+  deckPath?: string;
+  workspaceDir?: string;
+  deckRel?: string;
+  action?: 'update' | 'insert' | 'delete';
+  slideIndex?: number;
+  patch?: Record<string, unknown>;
+  frontmatter?: Record<string, unknown>;
+  summary?: string;
+  autoLaunch?: boolean;
+}): Promise<Record<string, unknown>> {
+  const target = resolveDeckTarget(args);
+  const beforeMd = await fs.readFile(target.deckPath, 'utf8');
+  const doc = parseDeckMarkdown(beforeMd, target.deckPath);
+  const nextDoc = structuredClone(doc);
+  const action = args.action || 'update';
+
+  if (args.frontmatter && typeof args.frontmatter === 'object') {
+    const fm = args.frontmatter;
+    if (typeof fm.title === 'string') nextDoc.frontmatter.title = fm.title;
+    if (typeof fm.template === 'string') nextDoc.frontmatter.template = fm.template;
+    if (typeof fm.aspect === 'string') nextDoc.frontmatter.aspect = fm.aspect as AspectRatio;
+    if (typeof fm.locale === 'string') nextDoc.frontmatter.locale = fm.locale as SupportedLocale;
+    if (typeof fm.author === 'string') nextDoc.frontmatter.author = fm.author;
+  }
+
+  const applySlideFields = (slide: DeckSlide, patch: Record<string, unknown>): void => {
+    if (typeof patch.layout === 'string') slide.layout = patch.layout as DeckSlide['layout'];
+    if (typeof patch.eyebrow === 'string') slide.eyebrow = patch.eyebrow;
+    if (typeof patch.title === 'string') slide.title = patch.title;
+    if (typeof patch.subtitle === 'string') slide.subtitle = patch.subtitle;
+    if (Array.isArray(patch.bullets)) slide.bullets = patch.bullets.map(String);
+    if (Array.isArray(patch.bodyParagraphs)) slide.bodyParagraphs = patch.bodyParagraphs.map(String);
+    if (Array.isArray(patch.metrics)) slide.metrics = patch.metrics as DeckSlide['metrics'];
+    if (patch.quote && typeof patch.quote === 'object') slide.quote = patch.quote as DeckSlide['quote'];
+    if (patch.comparison && typeof patch.comparison === 'object') {
+      slide.comparison = patch.comparison as DeckSlide['comparison'];
+    }
+    if (typeof patch.speech === 'string') slide.speech = patch.speech;
+    if (typeof patch.cite === 'string') slide.cite = patch.cite;
+    if (typeof patch.imageUrl === 'string') slide.imageUrl = patch.imageUrl;
+  };
+
+  let affectedSlideIndex = 0;
+  if (action === 'insert') {
+    const rawIdx = typeof args.slideIndex === 'number' ? Math.floor(args.slideIndex) : nextDoc.slides.length;
+    const insertAt = Math.max(0, Math.min(nextDoc.slides.length, rawIdx));
+    const newSlide: DeckSlide = {
+      index: insertAt,
+      id: `scene-mcp-${Date.now().toString(36)}`,
+      layout: 'bullets',
+      title: '新页面',
+      bullets: [],
+      bodyParagraphs: [],
+      metrics: [],
+    };
+    if (args.patch && typeof args.patch === 'object') {
+      applySlideFields(newSlide, args.patch);
+    }
+    nextDoc.slides.splice(insertAt, 0, newSlide);
+    affectedSlideIndex = insertAt;
+  } else if (action === 'delete') {
+    if (nextDoc.slides.length <= 1) {
+      throw new Error('Cannot delete the last remaining slide in a deck');
+    }
+    const idx = Math.max(0, Math.min(nextDoc.slides.length - 1, Math.floor(args.slideIndex ?? 0)));
+    nextDoc.slides.splice(idx, 1);
+    affectedSlideIndex = Math.max(0, Math.min(nextDoc.slides.length - 1, idx));
+  } else {
+    const idx = Math.max(0, Math.min(nextDoc.slides.length - 1, Math.floor(args.slideIndex ?? 0)));
+    const slide = nextDoc.slides[idx];
+    if (!slide) throw new Error(`Slide index out of range: ${idx}`);
+    if (args.patch && typeof args.patch === 'object') {
+      applySlideFields(slide, args.patch);
+    }
+    affectedSlideIndex = idx;
+  }
+
+  nextDoc.slides.forEach((s, i) => {
+    s.index = i;
+  });
+
+  const summary =
+    args.summary && args.summary.trim()
+      ? args.summary.trim()
+      : action === 'insert'
+        ? `AI 新增第 ${affectedSlideIndex + 1} 页`
+        : action === 'delete'
+          ? `AI 删除第 ${(args.slideIndex ?? 0) + 1} 页`
+          : `AI 微调第 ${affectedSlideIndex + 1} 页`;
+
+  const nextMd = serializeDeckMarkdown(nextDoc);
+  const applied = await applyChatSnapshot(
+    target.deckPath,
+    nextMd,
+    summary,
+    target.workspaceDir,
+    beforeMd
+  );
+  if (!applied.success) {
+    throw new Error(applied.message);
+  }
+
+  let focusResult: Record<string, unknown> | undefined;
+  if (target.workspaceDir) {
+    focusResult = await notifyStudioStageFocus({
+      workspaceDir: target.workspaceDir,
+      deckRel: target.deckRel,
+      slideIndex: affectedSlideIndex,
+      message: summary,
+      revisionId: applied.revisionId,
+      source: 'mcp',
+      autoLaunch: Boolean(args.autoLaunch),
+    });
+  }
+
+  return {
+    ok: true,
+    action,
+    deckPath: target.deckPath,
+    deckRel: target.deckRel,
+    affectedSlideIndex,
+    slideCount: nextDoc.slides.length,
+    revisionId: applied.revisionId,
+    summary,
+    studio: focusResult,
+  };
+}
+
+async function undoDeckRevision(args: {
+  deckPath?: string;
+  workspaceDir?: string;
+  deckRel?: string;
+  revisionId?: string;
+}): Promise<Record<string, unknown>> {
+  const target = resolveDeckTarget(args);
+  const rolled = await rollbackChatSnapshot(
+    target.deckPath,
+    args.revisionId,
+    target.workspaceDir
+  );
+  if (!rolled.success) {
+    return {
+      ok: false,
+      deckPath: target.deckPath,
+      message: rolled.message,
+    };
+  }
+
+  let focusResult: Record<string, unknown> | undefined;
+  if (target.workspaceDir) {
+    focusResult = await notifyStudioStageFocus({
+      workspaceDir: target.workspaceDir,
+      deckRel: target.deckRel,
+      message: rolled.message,
+      source: 'mcp',
+    });
+  }
+
+  return {
+    ok: true,
+    deckPath: target.deckPath,
+    slideCount: rolled.restoredDeck?.slides.length,
+    message: rolled.message,
+    studio: focusResult,
+  };
+}
+
 async function notifyStudioStageFocus(args: {
   workspaceDir: string;
   deckRel?: string;
   slideIndex?: number;
   message?: string;
+  revisionId?: string;
+  source?: string;
+  autoLaunch?: boolean;
 }): Promise<Record<string, unknown>> {
   const workspaceDir = path.resolve(args.workspaceDir);
   const slideIndex =
@@ -894,7 +1310,13 @@ async function notifyStudioStageFocus(args: {
         ? `AI 已更新第 ${slideIndex + 1} 页`
         : 'AI 已更新当前作品舞台';
 
-  const studioUrl = await readLoopbackStudioUrl(workspaceDir);
+  let studioUrl = await readLoopbackStudioUrl(workspaceDir);
+  if (!studioUrl && args.autoLaunch) {
+    const opened = await openStudioForWorkspace({ workspaceDir, launch: true });
+    if (typeof opened.studioUrl === 'string') {
+      studioUrl = opened.studioUrl;
+    }
+  }
   if (!studioUrl) {
     return {
       ok: true,
@@ -903,6 +1325,7 @@ async function notifyStudioStageFocus(args: {
       deckRel: args.deckRel,
       slideIndex,
       message,
+      revisionId: args.revisionId,
     };
   }
 
@@ -914,7 +1337,8 @@ async function notifyStudioStageFocus(args: {
         deckRel: args.deckRel,
         slideIndex,
         message,
-        source: 'mcp',
+        revisionId: args.revisionId,
+        source: args.source || 'mcp',
       }),
       signal: AbortSignal.timeout(2000),
     });
@@ -926,6 +1350,7 @@ async function notifyStudioStageFocus(args: {
       deckRel: args.deckRel,
       slideIndex,
       message,
+      revisionId: args.revisionId,
     };
   } catch (err) {
     return {
@@ -936,6 +1361,7 @@ async function notifyStudioStageFocus(args: {
       deckRel: args.deckRel,
       slideIndex,
       message,
+      revisionId: args.revisionId,
     };
   }
 }
@@ -1184,8 +1610,60 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           deckRel: typeof args.deckRel === 'string' ? args.deckRel : undefined,
           slideIndex: typeof args.slideIndex === 'number' ? args.slideIndex : undefined,
           message: typeof args.message === 'string' ? args.message : undefined,
+          revisionId: typeof args.revisionId === 'string' ? args.revisionId : undefined,
+          autoLaunch: Boolean(args.autoLaunch),
         });
         return okTool(req.id, focusRes);
+      }
+
+      if (toolName === 'aimake_studio_open') {
+        if (!args.workspaceDir || typeof args.workspaceDir !== 'string') {
+          throw new Error('workspaceDir is required');
+        }
+        const openRes = await openStudioForWorkspace({
+          workspaceDir: args.workspaceDir,
+          deckRel: typeof args.deckRel === 'string' ? args.deckRel : undefined,
+          slideIndex: typeof args.slideIndex === 'number' ? args.slideIndex : undefined,
+          message: typeof args.message === 'string' ? args.message : undefined,
+          launch: args.launch !== false,
+          timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
+        });
+        return okTool(req.id, openRes);
+      }
+
+      if (toolName === 'aimake_deck_inspect') {
+        const target = resolveDeckTarget({
+          deckPath: typeof args.deckPath === 'string' ? args.deckPath : undefined,
+          workspaceDir: typeof args.workspaceDir === 'string' ? args.workspaceDir : undefined,
+          deckRel: typeof args.deckRel === 'string' ? args.deckRel : undefined,
+        });
+        const inspected = await inspectDeckStructured(target.deckPath);
+        return okTool(req.id, inspected);
+      }
+
+      if (toolName === 'aimake_slide_patch') {
+        const patched = await patchDeckSlide({
+          deckPath: typeof args.deckPath === 'string' ? args.deckPath : undefined,
+          workspaceDir: typeof args.workspaceDir === 'string' ? args.workspaceDir : undefined,
+          deckRel: typeof args.deckRel === 'string' ? args.deckRel : undefined,
+          action: (args.action === 'insert' || args.action === 'delete' ? args.action : 'update'),
+          slideIndex: typeof args.slideIndex === 'number' ? args.slideIndex : undefined,
+          patch: args.patch && typeof args.patch === 'object' ? (args.patch as Record<string, unknown>) : undefined,
+          frontmatter: args.frontmatter && typeof args.frontmatter === 'object' ? (args.frontmatter as Record<string, unknown>) : undefined,
+          summary: typeof args.summary === 'string' ? args.summary : undefined,
+          autoLaunch: Boolean(args.autoLaunch),
+        });
+        return okTool(req.id, patched);
+      }
+
+      if (toolName === 'aimake_deck_undo') {
+        const undone = await undoDeckRevision({
+          deckPath: typeof args.deckPath === 'string' ? args.deckPath : undefined,
+          workspaceDir: typeof args.workspaceDir === 'string' ? args.workspaceDir : undefined,
+          deckRel: typeof args.deckRel === 'string' ? args.deckRel : undefined,
+          revisionId: typeof args.revisionId === 'string' ? args.revisionId : undefined,
+        });
+        return okTool(req.id, undone);
       }
 
       if (toolName === 'aimake_publish_content') {

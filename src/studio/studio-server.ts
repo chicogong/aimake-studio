@@ -1124,6 +1124,17 @@ export async function startStudioServer(
       // =======================================================================
       // LIVE SSE STREAM & EXTERNAL AI STAGE FOCUS NOTIFICATIONS
       // =======================================================================
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        sendJson(res, 200, {
+          ok: true,
+          workspaceDir,
+          activeDeckRel: absDeckPath === workspaceDir ? '' : toRelPosix(workspaceDir, absDeckPath),
+          port: actualPort,
+          pid: process.pid,
+        });
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/events') {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1169,11 +1180,21 @@ export async function startStudioServer(
           : slideIndex !== undefined
             ? `AI 已更新第 ${slideIndex + 1} 页`
             : 'AI 已实时更新工作区作品';
+        const revisionId =
+          typeof body.revisionId === 'string' && body.revisionId.trim()
+            ? body.revisionId.trim()
+            : undefined;
+        const source =
+          typeof body.source === 'string' && body.source.trim()
+            ? body.source.trim()
+            : 'external';
         broadcastSse({
           type: 'stage-focus',
           rel: toRelPosix(workspaceDir, absDeckPath),
           slideIndex,
           message,
+          revisionId,
+          source,
           ts: Date.now(),
         });
         sendJson(res, 200, { ok: true, clients: sseClients.size });

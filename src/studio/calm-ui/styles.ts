@@ -2771,4 +2771,173 @@ export const CALM_STUDIO_CSS = `
     border: 0;
     box-shadow: none;
   }
+
+  /* AI Spatial Presence Pulse + Inline Undo */
+  .stage-viewport.ai-pulse {
+    box-shadow: inset 0 0 0 2px rgba(26, 115, 232, 0.55), 0 0 0 3px rgba(26, 115, 232, 0.12);
+    animation: aimakeAiPresence 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes aimakeAiPresence {
+    0% {
+      box-shadow: inset 0 0 0 2px rgba(26, 115, 232, 0.78), 0 0 0 5px rgba(26, 115, 232, 0.22);
+    }
+    100% {
+      box-shadow: inset 0 0 0 1px rgba(26, 115, 232, 0), 0 0 0 0 rgba(26, 115, 232, 0);
+    }
+  }
+  .stage-sync-message {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .live-sync-undo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .live-sync-undo:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .live-sync-undo[hidden] {
+    display: none;
+  }
+
+  /* Cursor-style Canvas Inline AI Micro-Edit Bar (⌘⇧K) */
+  .inline-ai-bar {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%) translateY(8px);
+    width: min(620px, calc(100% - 32px));
+    background: var(--surface-elev, #ffffff);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+    padding: 10px 12px;
+    z-index: 42;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  .inline-ai-bar.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .inline-ai-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .inline-ai-badge {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent, #1a73e8);
+    background: rgba(26, 115, 232, 0.08);
+    border: 1px solid rgba(26, 115, 232, 0.2);
+    border-radius: 7px;
+    padding: 3px 7px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+  .inline-ai-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink, #202124);
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 4px 2px;
+  }
+  .inline-ai-input::placeholder {
+    color: var(--ink-muted, #6b7280);
+  }
+  .inline-ai-result {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .inline-ai-result[hidden] {
+    display: none;
+  }
+  .inline-ai-diff-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  /* Screen Studio / Descript Director Coordinate Picker */
+  .director-pick-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 36;
+    display: none;
+    cursor: crosshair;
+    background: rgba(26, 115, 232, 0.04);
+    border: 1.5px dashed rgba(26, 115, 232, 0.55);
+  }
+  .director-pick-overlay.active {
+    display: block;
+  }
+  .director-pick-hint {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(20, 22, 26, 0.88);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  }
+  .director-pick-ripple {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    margin-top: -9px;
+    border-radius: 999px;
+    border: 2px solid #1a73e8;
+    background: rgba(26, 115, 232, 0.25);
+    pointer-events: none;
+    animation: aimakePickRipple 0.7s ease-out forwards;
+  }
+  @keyframes aimakePickRipple {
+    0% {
+      transform: scale(0.4);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
+    }
+  }
+  #btn-director-pick[aria-pressed="true"] {
+    background: rgba(26, 115, 232, 0.12);
+    color: var(--accent, #1a73e8);
+    border-color: rgba(26, 115, 232, 0.35);
+  }
 `;

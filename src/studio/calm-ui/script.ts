@@ -91,16 +91,41 @@ export const CALM_STUDIO_SCRIPT = `
   }
 
   let syncBannerTimer = null;
-  function showLiveSyncBanner(msg) {
+  let aiPulseTimer = null;
+  function showLiveSyncBanner(msg, options) {
+    const opts = options || {};
     const banner = $('live-sync-banner');
     const text = $('live-sync-text');
+    const undoBtn = $('btn-live-sync-undo');
     if (text) text.textContent = msg || '作品已同步';
+    if (undoBtn) {
+      if (opts.revisionId) {
+        undoBtn.hidden = false;
+        undoBtn.disabled = false;
+        undoBtn.textContent = '撤回';
+        undoBtn.dataset.revisionId = opts.revisionId;
+      } else {
+        undoBtn.hidden = true;
+        delete undoBtn.dataset.revisionId;
+      }
+    }
+    if (opts.pulse) {
+      const vp = $('stage-viewport') || document.querySelector('.stage-viewport');
+      if (vp) {
+        vp.classList.remove('ai-pulse');
+        void vp.offsetWidth;
+        vp.classList.add('ai-pulse');
+        clearTimeout(aiPulseTimer);
+        aiPulseTimer = setTimeout(() => vp.classList.remove('ai-pulse'), 1650);
+      }
+    }
     if (banner) banner.classList.add('show');
     clearTimeout(syncBannerTimer);
     syncBannerTimer = setTimeout(() => {
       if (text) text.textContent = '';
+      if (undoBtn) undoBtn.hidden = true;
       if (banner) banner.classList.remove('show');
-    }, 3400);
+    }, opts.revisionId ? 7000 : 3400);
   }
 
   async function apiJson(url, opts) {
@@ -1347,7 +1372,10 @@ export const CALM_STUDIO_SCRIPT = `
           if (typeof msg.slideIndex === 'number') {
             setTimeout(() => focusSlideInFrame(msg.slideIndex), 280);
           }
-          showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步');
+          showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步', {
+            revisionId: msg.revisionId,
+            pulse: msg.type === 'stage-focus' || msg.type === 'chat_apply',
+          });
         } else if (msg.type === 'workspace-changed') {
           await refreshWorkspaceAndEcosystem();
           if (!editingNote && state.previewSourceRel && msg.files?.includes(state.previewSourceRel)) {
@@ -1402,6 +1430,8 @@ export const CALM_STUDIO_SCRIPT = `
   // Command Palette (⌘K)
   function getCommands() {
     return [
+      { label: '画布内联微调本页 (Cursor 风格)', kbd: '⌘⇧K', run: () => openInlineAiBar() },
+      { label: '拾取导演焦点坐标 [x, y]', kbd: 'PICK', run: () => toggleDirectorPicker() },
       { label: '打开内嵌终端 (ttyd / OpenCode / Codex)', kbd: '⌘\`', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('terminal', true); } },
       { label: '打开 ACP 协议工作台 (Aimake / OpenCode ACP)', kbd: 'ACP', run: () => { if (typeof openWorkbenchTab === 'function') openWorkbenchTab('acp', true); } },
       { label: '打开灵感雷达', kbd: 'RADAR', run: openRadar },
@@ -2894,6 +2924,13 @@ export const CALM_STUDIO_SCRIPT = `
       openSourceEditor();
       return;
     }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const bar = $('inline-ai-bar');
+      if (bar && bar.classList.contains('open')) closeInlineAiBar();
+      else openInlineAiBar();
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openCmdk();
@@ -2910,6 +2947,8 @@ export const CALM_STUDIO_SCRIPT = `
       return;
     }
     if (e.key === 'Escape') {
+      closeInlineAiBar();
+      setDirectorPickerActive(false);
       if ($('popover-ai').classList.contains('open')) {
         closeAllPopovers();
         if (aiLauncherTrigger?.isConnected) aiLauncherTrigger.focus();
@@ -4041,6 +4080,265 @@ export const CALM_STUDIO_SCRIPT = `
 
   ${WORKBENCH_SCRIPT}
   ${JOBS_ROOM_SCRIPT}
+
+  // =========================================================================
+  // LIVE SYNC UNDO + CURSOR INLINE AI BAR (⌘⇧K) + DIRECTOR COORDINATE PICKER
+  // =========================================================================
+  const liveSyncUndoBtn = $('btn-live-sync-undo');
+  if (liveSyncUndoBtn) {
+    liveSyncUndoBtn.addEventListener('click', async () => {
+      const revId = liveSyncUndoBtn.dataset.revisionId;
+      if (!revId) return;
+      liveSyncUndoBtn.disabled = true;
+      liveSyncUndoBtn.textContent = '撤回中…';
+      try {
+        const res = await apiJson('/api/chat/rollback', {
+          method: 'POST',
+          body: JSON.stringify({
+            revisionId: revId,
+            workspaceDir: state.workspaceDir,
+            deckRel: state.activeDeckRel,
+          }),
+        });
+        liveSyncUndoBtn.hidden = true;
+        await refreshState(true);
+        showToast(res.message || '已撤回 AI 修改');
+      } catch (err) {
+        liveSyncUndoBtn.disabled = false;
+        liveSyncUndoBtn.textContent = '撤回';
+        showToast('撤回失败：' + err.message);
+      }
+    });
+  }
+
+  let inlineAiPendingProposalId = '';
+  let inlineAiAppliedRevisionId = '';
+
+  function openInlineAiBar(prefill) {
+    const bar = $('inline-ai-bar');
+    const input = $('inline-ai-input');
+    const badge = $('inline-ai-slide-badge');
+    const btn = $('btn-inline-ai');
+    if (!bar || !input) return;
+    if (!state.activeDeckRel) {
+      showToast('请先打开或新建一份作品');
+      return;
+    }
+    if (badge) {
+      badge.textContent = 'P' + String((state.activeSlideIndex || 0) + 1).padStart(2, '0') + ' · ⌘⇧K';
+    }
+    bar.classList.add('open');
+    bar.setAttribute('aria-hidden', 'false');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (typeof prefill === 'string') {
+      input.value = prefill;
+    }
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 15);
+  }
+
+  function closeInlineAiBar() {
+    const bar = $('inline-ai-bar');
+    const btn = $('btn-inline-ai');
+    if (!bar) return;
+    bar.classList.remove('open');
+    bar.setAttribute('aria-hidden', 'true');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  async function runInlineAiEdit() {
+    const input = $('inline-ai-input');
+    const runBtn = $('btn-inline-ai-run');
+    const resultBox = $('inline-ai-result');
+    const summaryEl = $('inline-ai-summary');
+    const applyBtn = $('btn-inline-ai-apply');
+    const discardBtn = $('btn-inline-ai-discard');
+    const rollbackBtn = $('btn-inline-ai-rollback');
+    if (!input || !runBtn || !resultBox || !summaryEl) return;
+    const message = input.value.trim();
+    if (!message || !state.activeDeckRel) return;
+    runBtn.disabled = true;
+    runBtn.textContent = '生成中…';
+    inlineAiPendingProposalId = '';
+    inlineAiAppliedRevisionId = '';
+    if (rollbackBtn) rollbackBtn.hidden = true;
+    try {
+      const modeSelector = $('chat-mode-selector');
+      const backend = (modeSelector && modeSelector.value) || 'auto';
+      const res = await apiJson('/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message,
+          activeSlideIndex: state.activeSlideIndex,
+          workspaceDir: state.workspaceDir,
+          deckRel: state.activeDeckRel,
+          backend,
+        }),
+      });
+      resultBox.hidden = false;
+      summaryEl.textContent = res.changeSummary || res.message || '已生成本页微调提案';
+      if (res.proposalId) {
+        inlineAiPendingProposalId = res.proposalId;
+        if (applyBtn) { applyBtn.hidden = false; applyBtn.disabled = false; }
+        if (discardBtn) { discardBtn.hidden = false; discardBtn.disabled = false; }
+      } else {
+        if (applyBtn) applyBtn.hidden = true;
+        if (discardBtn) discardBtn.hidden = true;
+      }
+    } catch (err) {
+      resultBox.hidden = false;
+      summaryEl.textContent = '生成失败：' + err.message;
+      if (applyBtn) applyBtn.hidden = true;
+      if (discardBtn) discardBtn.hidden = true;
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = '生成改稿';
+    }
+  }
+
+  const btnInlineAi = $('btn-inline-ai');
+  if (btnInlineAi) {
+    btnInlineAi.addEventListener('click', () => {
+      const bar = $('inline-ai-bar');
+      if (bar && bar.classList.contains('open')) closeInlineAiBar();
+      else openInlineAiBar();
+    });
+  }
+  const btnInlineAiClose = $('btn-inline-ai-close');
+  if (btnInlineAiClose) btnInlineAiClose.addEventListener('click', closeInlineAiBar);
+  const btnInlineAiRun = $('btn-inline-ai-run');
+  if (btnInlineAiRun) btnInlineAiRun.addEventListener('click', runInlineAiEdit);
+  const inlineAiInput = $('inline-ai-input');
+  if (inlineAiInput) {
+    inlineAiInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        runInlineAiEdit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeInlineAiBar();
+      }
+    });
+  }
+  const btnInlineAiApply = $('btn-inline-ai-apply');
+  if (btnInlineAiApply) {
+    btnInlineAiApply.addEventListener('click', async () => {
+      if (!inlineAiPendingProposalId) return;
+      btnInlineAiApply.disabled = true;
+      try {
+        const result = await apiJson('/api/chat/apply', {
+          method: 'POST',
+          body: JSON.stringify({ proposalId: inlineAiPendingProposalId }),
+        });
+        inlineAiPendingProposalId = '';
+        inlineAiAppliedRevisionId = result.revisionId || '';
+        btnInlineAiApply.hidden = true;
+        const discardBtn = $('btn-inline-ai-discard');
+        if (discardBtn) discardBtn.hidden = true;
+        const rollbackBtn = $('btn-inline-ai-rollback');
+        if (rollbackBtn && inlineAiAppliedRevisionId) {
+          rollbackBtn.hidden = false;
+          rollbackBtn.disabled = false;
+        }
+        await refreshState(true);
+        if (typeof result.affectedSlideIndex === 'number') focusSlideInFrame(result.affectedSlideIndex);
+        showLiveSyncBanner('已应用本页内联微调', { revisionId: inlineAiAppliedRevisionId, pulse: true });
+      } catch (err) {
+        btnInlineAiApply.disabled = false;
+        showToast('应用失败：' + err.message);
+      }
+    });
+  }
+  const btnInlineAiDiscard = $('btn-inline-ai-discard');
+  if (btnInlineAiDiscard) {
+    btnInlineAiDiscard.addEventListener('click', async () => {
+      if (inlineAiPendingProposalId) {
+        try {
+          await apiJson('/api/chat/discard', {
+            method: 'POST',
+            body: JSON.stringify({ proposalId: inlineAiPendingProposalId }),
+          });
+        } catch (_) {}
+      }
+      inlineAiPendingProposalId = '';
+      const resultBox = $('inline-ai-result');
+      if (resultBox) resultBox.hidden = true;
+      closeInlineAiBar();
+    });
+  }
+  const btnInlineAiRollback = $('btn-inline-ai-rollback');
+  if (btnInlineAiRollback) {
+    btnInlineAiRollback.addEventListener('click', async () => {
+      if (!inlineAiAppliedRevisionId) return;
+      btnInlineAiRollback.disabled = true;
+      try {
+        await apiJson('/api/chat/rollback', {
+          method: 'POST',
+          body: JSON.stringify({
+            revisionId: inlineAiAppliedRevisionId,
+            workspaceDir: state.workspaceDir,
+            deckRel: state.activeDeckRel,
+          }),
+        });
+        inlineAiAppliedRevisionId = '';
+        btnInlineAiRollback.hidden = true;
+        await refreshState(true);
+        showToast('已撤回本页微调');
+      } catch (err) {
+        btnInlineAiRollback.disabled = false;
+        showToast('撤回失败：' + err.message);
+      }
+    });
+  }
+
+  function setDirectorPickerActive(active) {
+    const overlay = $('director-pick-overlay');
+    const btn = $('btn-director-pick');
+    if (!overlay || !btn) return;
+    overlay.classList.toggle('active', Boolean(active));
+    overlay.setAttribute('aria-hidden', String(!active));
+    btn.setAttribute('aria-pressed', String(Boolean(active)));
+  }
+
+  function toggleDirectorPicker() {
+    const overlay = $('director-pick-overlay');
+    if (!overlay) return;
+    setDirectorPickerActive(!overlay.classList.contains('active'));
+  }
+
+  const btnDirectorPick = $('btn-director-pick');
+  if (btnDirectorPick) {
+    btnDirectorPick.addEventListener('click', toggleDirectorPicker);
+  }
+  const directorOverlay = $('director-pick-overlay');
+  if (directorOverlay) {
+    directorOverlay.addEventListener('click', async (e) => {
+      const rect = directorOverlay.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const xStr = nx.toFixed(2);
+      const yStr = ny.toFixed(2);
+      const ripple = document.createElement('div');
+      ripple.className = 'director-pick-ripple';
+      ripple.style.left = (nx * 100).toFixed(2) + '%';
+      ripple.style.top = (ny * 100).toFixed(2) + '%';
+      directorOverlay.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 750);
+
+      const coordText = 'focus: [' + xStr + ', ' + yStr + ']';
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(coordText);
+        }
+      } catch (_) {}
+      setDirectorPickerActive(false);
+      showToast('已复制导演焦点坐标 ' + coordText);
+      openInlineAiBar('把镜头放大到 [' + xStr + ', ' + yStr + '] 并加点击波纹');
+    });
+  }
 
   // Boot
   syncPreferences(true);

@@ -8,12 +8,12 @@ import { WORKSPACE_THEME_CSS } from '../src/studio/calm-ui/theme.js';
 import { startStudioServer, type StudioServerHandle } from '../src/studio/studio-server.js';
 
 describe('Desktop Studio Calm Control Room (Step 3)', () => {
-  it('uses the Gallery-White Editorial light theme tokens matching aimake.cc', () => {
-    expect(WORKSPACE_THEME_CSS).toContain('--stage-bg: #f4f4f1;');
-    expect(WORKSPACE_THEME_CSS).toContain('--chrome-bg: #fafaf9;');
-    expect(WORKSPACE_THEME_CSS).toContain('--sidebar-bg: #fafaf9;');
-    expect(WORKSPACE_THEME_CSS).toContain('--ink: #111111;');
-    expect(WORKSPACE_THEME_CSS).toContain('--accent: #111111;');
+  it('uses the Calm Optical neutral light theme tokens', () => {
+    expect(WORKSPACE_THEME_CSS).toContain('--stage-bg: #f1f2f3;');
+    expect(WORKSPACE_THEME_CSS).toContain('--chrome-bg: #ffffff;');
+    expect(WORKSPACE_THEME_CSS).toContain('--sidebar-bg: #ffffff;');
+    expect(WORKSPACE_THEME_CSS).toContain('--ink: #202124;');
+    expect(WORKSPACE_THEME_CSS).toContain('--accent: #1a1b1e;');
   });
 
   it('keeps the topbar clean (2 modes) and mounts the unified editorial Jobs & Ops workspace view', () => {
