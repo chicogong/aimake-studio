@@ -1345,6 +1345,7 @@ export async function startStudioServer(
             : typeof body.channels === 'string'
               ? body.channels
               : undefined;
+          const jobsRootExisted = fsSync.existsSync(jobsRoot);
           const created = await initJob(idea, {
             workspaceDir,
             template,
@@ -1356,7 +1357,7 @@ export async function startStudioServer(
             absDeckPath = draftPath;
             setupWatchers();
             await writeRuntimeDiscoveryFile();
-          } else {
+          } else if (!jobsRootExisted) {
             setupWatchers();
           }
           broadcastSse({
