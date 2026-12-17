@@ -11,6 +11,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { registerChannelCommands } from './publisher/channel-cli.js';
+import { registerJobCommands } from './jobs/job-cli.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocale } from './schema/types.js';
@@ -198,6 +199,7 @@ program
   .option('--json', 'Emit machine-readable JSON');
 
 registerFeedWorkerCommand(program);
+registerJobCommands(program, { printResult, CliError, EXIT_CODES });
 
 program.configureOutput({
   writeErr: (str) => {
