@@ -10,6 +10,16 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function buildWorkAiRemixPrompt(work: FeaturedNewsWork, slideCount: number): string {
+  const formatLabel = work.format === 'presentation' ? '演示稿' : '图文杂志';
+  return [
+    `请使用 Aimake CLI（如未安装先执行 npm i -g aimake-studio 并运行 aimake workspace agents journal --configure），参考《${work.title}》的版式节奏，为我创作一份新的「${formatLabel}」：`,
+    `- 模板与画幅：template=${work.template}，aspect=${work.aspect}，共 ${slideCount} 页`,
+    `- 我的主题：[替换成你的选题 / 链接 / 笔记]`,
+    `- 质量要求：先核验关键事实与出处，封面用杂志级摄影配图而非纯字白底；生成本地 .deck.md 后导出 HTML、公众号与 PPTX，并可直接用 aimake studio 在线微调。`,
+  ].join('\n');
+}
+
 export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWork): Promise<void> {
   const route = featuredWorkPagePath(work);
   const canonical = 'https://aimake.cc' + route;
@@ -39,6 +49,7 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
   for (const picture of pictures) reader = reader.replaceAll(picture.data, picture.url);
   const title = escapeHtml(work.title);
   const description = escapeHtml(work.description.zh);
+  const aiRemixPrompt = buildWorkAiRemixPrompt(work, doc.slides.length);
   const maxWidth = work.aspect === '16:9' ? 1040 : 660;
   const meta = `
     <link rel="canonical" href="${canonical}">
@@ -58,7 +69,7 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
         body { padding: 0 0 36px !important; }
         #aimake-deck-root { zoom: min(var(--reader-scale, 1), ${maxWidth / compiled.manifest.width}) !important; }
       }
-      .work-nav, .work-notes, .work-text {
+      .work-nav, .work-ai-remix, .work-notes, .work-text {
         width: min(calc(100% - 24px), ${maxWidth}px);
         color: #252622;
         font: 15px/1.6 system-ui, "PingFang SC", sans-serif;
@@ -72,17 +83,113 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
       .work-nav button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 4px; }
       .work-nav a:hover, .work-nav button:hover { text-decoration: underline; }
       .work-nav .remix { padding: 6px 14px; background: #252622; color: #fafaf7; border-radius: 6px; font-weight: 600; }
+      .work-ai-remix {
+        margin: 0 auto 18px;
+        padding: 16px 18px;
+        background: #fafaf7;
+        border: 1px solid #dcdbd3;
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(24, 25, 23, 0.04);
+      }
+      .work-ai-remix-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 14px;
+        margin-bottom: 10px;
+      }
+      .work-ai-remix-kicker {
+        margin: 0 0 2px;
+        font: 600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6b6d64;
+      }
+      .work-ai-remix-title {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.35;
+        font-weight: 650;
+        color: #1c1d1a;
+      }
+      .work-ai-remix-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .work-ai-copy-btn {
+        font: 600 13px/1 system-ui, "PingFang SC", sans-serif;
+        padding: 9px 14px;
+        border-radius: 8px;
+        border: 1px solid #1c1d1a;
+        background: #1c1d1a;
+        color: #fafaf7;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+      }
+      .work-ai-copy-btn:hover { opacity: 0.88; }
+      .work-ai-guide-link {
+        font-size: 13px;
+        color: #4f524a;
+        text-decoration: none;
+      }
+      .work-ai-guide-link:hover { text-decoration: underline; }
+      .work-ai-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        margin-bottom: 10px;
+        font-size: 12px;
+        color: #5b5e55;
+      }
+      .work-ai-meta span {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #efeee8;
+      }
+      .work-ai-prompt {
+        margin: 0;
+        padding: 12px 14px;
+        background: #f3f2ed;
+        border: 1px solid #e3e2da;
+        border-radius: 8px;
+        font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+        color: #252622;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
       .work-notes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 22px 0 12px; }
       .work-text { border-top: 1px solid #c9c9c1; padding-top: 10px; }
       .work-text summary { cursor: pointer; }
       .work-text[open] summary { margin-bottom: 12px; }
-      @media print { .work-nav, .work-notes, .work-text { display: none; } }
+      @media print { .work-nav, .work-ai-remix, .work-notes, .work-text { display: none; } }
     </style>`;
   const nav = `<nav class="work-nav" aria-label="作品">
     <a class="work-brand" href="/#works">Aimake Studio</a>
     <button type="button" id="copy-work-link" aria-live="polite" hidden>复制链接</button>
     <a class="remix" href="${escapeHtml(featuredWorkUrl(work))}">做同款 <span aria-hidden="true">↗</span></a>
-  </nav>`;
+  </nav>
+  <section class="work-ai-remix" aria-label="用 AI 工具复刻同款">
+    <div class="work-ai-remix-head">
+      <div>
+        <p class="work-ai-remix-kicker">BYOA · 同款复用</p>
+        <h2 class="work-ai-remix-title">复制给你的 AI 工具，直接生成同款排版</h2>
+      </div>
+      <div class="work-ai-remix-actions">
+        <button type="button" class="work-ai-copy-btn" id="copy-work-ai-prompt" aria-live="polite">复制 AI 同款指令</button>
+        <a class="work-ai-guide-link" href="/#cli">工具搭配指南 ↗</a>
+      </div>
+    </div>
+    <div class="work-ai-meta">
+      <span>模板：${escapeHtml(work.template)}</span>
+      <span>画幅：${escapeHtml(work.aspect)}</span>
+      <span>${doc.slides.length} 页结构</span>
+      <span>Claude Code / Codex / Cursor / Gemini CLI</span>
+    </div>
+    <pre class="work-ai-prompt" id="work-ai-prompt">${escapeHtml(aiRemixPrompt)}</pre>
+  </section>`;
   const readingNotes = `<footer class="work-notes">
     <time datetime="${work.news.publishedAt}">${work.news.publishedAt}</time>
     <a href="${escapeHtml(work.news.sourceUrl)}">${escapeHtml(work.news.publisher)} · 发布原文</a>
@@ -111,6 +218,34 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
           copyWorkLink.textContent = '已复制';
         } catch {
           copyWorkLink.textContent = '请复制地址栏链接';
+        }
+      });
+    }
+    const copyAiPromptBtn = document.getElementById('copy-work-ai-prompt');
+    const aiPromptEl = document.getElementById('work-ai-prompt');
+    if (copyAiPromptBtn && aiPromptEl) {
+      copyAiPromptBtn.addEventListener('click', async () => {
+        const text = aiPromptEl.textContent || '';
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch {}
+        }
+        if (!copied) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { copied = document.execCommand('copy'); } catch {}
+          ta.remove();
+        }
+        copyAiPromptBtn.textContent = copied ? '已复制 · 粘贴给你的 AI 工具' : '请手动选中上方指令复制';
+        if (copied) {
+          setTimeout(() => { copyAiPromptBtn.textContent = '复制 AI 同款指令'; }, 2400);
         }
       });
     }
