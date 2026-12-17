@@ -1,3 +1,4 @@
+import { attachPromoMediaToHandoff, runSellerPublish } from '../publisher/seller-router.js';
 import { releaseVersion } from '../version.js';
 import { spawn } from 'node:child_process';
 import fsSync from 'node:fs';
@@ -380,6 +381,39 @@ const MCP_TOOLS = [
         workspaceDir: { type: 'string', default: '.', description: 'Path to workspace directory' },
         title: { type: 'string', description: 'Optional explicit title' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags to attach to the ingested source' },
+      },
+    },
+  },
+  {
+    name: 'aimake_publish_handoff',
+    description: 'Build or update PublishHandoff v2 for a job, optionally mounting promo-studio MP4 video(s) and cover image with UTM attribution.',
+    inputSchema: {
+      type: 'object',
+      required: ['jobDir'],
+      properties: {
+        jobDir: { type: 'string', description: 'Path to the job directory (jobs/<id>)' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Target channels (e.g. ["xhs", "x", "wechat"])' },
+        videoFiles: { type: 'array', items: { type: 'string' }, description: 'promo-studio rendered MP4 file path(s) to mount' },
+        coverImage: { type: 'string', description: 'Cover image path to mount' },
+        campaign: { type: 'string', description: 'Optional UTM campaign slug' },
+        copyIntoJob: { type: 'boolean', description: 'Copy media into job assets/ (default true)' },
+      },
+    },
+  },
+  {
+    name: 'aimake_publish_draft',
+    description: 'Run the unified Seller Publish Router for x (API), xhs (local Chrome CDP draft), or wechat (Official Account draft) with pre-flight security check, human confirmation gate, and idempotent ChannelReceipt.',
+    inputSchema: {
+      type: 'object',
+      required: ['jobDir', 'channels'],
+      properties: {
+        jobDir: { type: 'string', description: 'Path to the job directory (jobs/<id>)' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Target channel(s): x, xhs, wechat' },
+        mode: { type: 'string', enum: ['api_auto', 'api_draft', 'cdp_draft', 'manual_pack'], description: 'Optional publish mode override' },
+        dryRun: { type: 'boolean', description: 'Preview pre-flight check & payload without sending' },
+        confirm: { type: 'boolean', description: 'Explicit human confirmation required for live api_auto posting' },
+        chromePort: { type: 'number', description: 'Local Chrome CDP debug port (default 9222)' },
+        account: { type: 'string', description: 'Optional account handle or WeChat AppID' },
       },
     },
   },
@@ -1720,6 +1754,38 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           template: typeof args.template === 'string' ? args.template : undefined,
           aspectRatio: args.aspectRatio as '3:4' | '16:9' | '4:5' | '9:16' | undefined,
         }));
+      }
+      if (toolName === 'aimake_publish_handoff') {
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required');
+        }
+        const res = await attachPromoMediaToHandoff(args.jobDir, {
+          channels: Array.isArray(args.channels) ? (args.channels.map(String) as any) : undefined,
+          videoFiles: Array.isArray(args.videoFiles) ? args.videoFiles.map(String) : undefined,
+          coverImage: typeof args.coverImage === 'string' ? args.coverImage : undefined,
+          campaign: typeof args.campaign === 'string' ? args.campaign : undefined,
+          copyIntoJob: typeof args.copyIntoJob === 'boolean' ? args.copyIntoJob : true,
+        });
+        return okTool(req.id, { ok: true, ...res });
+      }
+      if (toolName === 'aimake_publish_draft') {
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required');
+        }
+        const res = await runSellerPublish({
+          jobDir: args.jobDir,
+          channels: Array.isArray(args.channels)
+            ? (args.channels.map(String) as any)
+            : typeof args.channels === 'string'
+              ? args.channels
+              : undefined,
+          mode: typeof args.mode === 'string' ? (args.mode as any) : undefined,
+          dryRun: Boolean(args.dryRun),
+          confirm: Boolean(args.confirm),
+          chromePort: typeof args.chromePort === 'number' ? args.chromePort : 9222,
+          account: typeof args.account === 'string' ? args.account : undefined,
+        });
+        return okTool(req.id, res);
       }
       if (toolName === 'aimake_intake_source') {
         if (!args.source || typeof args.source !== 'string') {

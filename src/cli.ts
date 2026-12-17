@@ -93,7 +93,7 @@ import {
   readWorkspaceState,
 } from './workspace/index.js';
 import type { AgentHostId, WorkspaceScenarioPreset } from './workspace/index.js';
-import { publishContent } from './publisher/index.js';
+import { publishContent, runSellerPublish } from './publisher/index.js';
 import { normalizeSource } from './intake/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1725,6 +1725,13 @@ program
   .command('publish <file>')
   .description('Prepare a local publication kit from a manuscript, preserving sources, artwork and a delivery receipt')
   .option('-t, --target <targets>', 'Comma-separated target platforms: wechat | zhihu | juejin | xiaohongshu | pack | all', 'all')
+  .option('--channel <channels>', 'Unified Seller Publish Router channels (x | xhs | wechat | all) targeting a job directory')
+  .option('--mode <mode>', 'Publish mode override: api_auto | api_draft | cdp_draft | manual_pack')
+  .option('--dry-run', 'Preview pre-flight check & payload without sending to external platforms')
+  .option('-y, --confirm', 'Explicitly confirm live public posting (required for api_auto channels like X)')
+  .option('--account <id>', 'Target channel account handle or Official Account AppID')
+  .option('--thumb-media-id <id>', 'Existing WeChat permanent cover media ID')
+  .option('--recover-media-id <id>', 'Verify an uncertain WeChat draft media ID without creating another')
   .option('--draft', 'Prepare local channel drafts (default)', true)
   .option('--no-draft', 'Request direct platform publishing (currently unsupported)')
   .option('--browser', 'Open supported platform editors for handoff using a local Chrome session')
@@ -1739,6 +1746,13 @@ program
   .option('--json', 'Emit machine-readable JSON')
   .action(async (file: string, opts: {
     target: string;
+    channel?: string;
+    mode?: 'api_auto' | 'api_draft' | 'cdp_draft' | 'manual_pack';
+    dryRun?: boolean;
+    confirm?: boolean;
+    account?: string;
+    thumbMediaId?: string;
+    recoverMediaId?: string;
     draft: boolean;
     browser?: boolean;
     port?: string;
@@ -1751,6 +1765,34 @@ program
     topics?: string;
     json?: boolean;
   }) => {
+    if (opts.channel) {
+      const chromePort = opts.port ? parseInt(opts.port, 10) : 9222;
+      const routerRes = await runSellerPublish({
+        jobDir: file,
+        workspaceDir: opts.workspace,
+        channels: opts.channel,
+        mode: opts.mode,
+        dryRun: opts.dryRun,
+        confirm: opts.confirm,
+        chromePort,
+        account: opts.account,
+        thumbMediaId: opts.thumbMediaId,
+        recoverMediaId: opts.recoverMediaId,
+      });
+      const lines = [
+        `Seller Publish Router (${routerRes.jobId}):`,
+        `  Handoff: ${routerRes.handoffPath}`,
+        ...routerRes.outcomes.map(
+          (o) =>
+            `  • [${o.channel}/${o.effectiveMode}] ${o.status}: ${o.message}` +
+            (o.receiptId ? ` (receipt=${o.receiptId})` : '') +
+            (o.externalUrl ? ` -> ${o.externalUrl}` : '')
+        ),
+      ];
+      printResult(routerRes, opts.json || program.opts().json, lines.join('\n'));
+      if (!routerRes.ok) process.exitCode = 1;
+      return;
+    }
     const targets = opts.target.split(',').map((s) => s.trim().toLowerCase()) as any;
     const tags = opts.tags ? opts.tags.split(',').map((s) => s.trim()) : undefined;
     const topics = opts.topics ? opts.topics.split(',').map((s) => s.trim()) : undefined;

@@ -1,3 +1,4 @@
+import { attachPromoMediaToHandoff } from '../publisher/seller-router.js';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
@@ -271,5 +272,44 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
       };
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
+    });
+
+  jobCmd
+    .command('bundle [jobDir]')
+    .description('Attach promo-studio MP4 video(s) and/or cover image into PublishHandoff v2 with UTM attribution')
+    .option('-c, --channels <list>', 'Comma-separated target channels (e.g. xhs,x,wechat,youtube)')
+    .option('--video <paths>', 'Comma-separated promo-studio MP4 video path(s) to mount')
+    .option('--cover <path>', 'Cover image path to mount into channel assets')
+    .option('--campaign <name>', 'UTM campaign slug override')
+    .option('--target-url <url>', 'Target landing URL base before UTM injection')
+    .option('--no-copy', 'Reference source video/cover paths directly without copying into job assets/')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(async (jobDir: string | undefined, opts: {
+      channels?: string;
+      video?: string;
+      cover?: string;
+      campaign?: string;
+      targetUrl?: string;
+      copy?: boolean;
+      json?: boolean;
+    }) => {
+      const target = resolveJobDir(jobDir);
+      if (!fsSync.existsSync(path.join(target, 'job.json'))) {
+        throw new CliError(`Job manifest not found at ${target}/job.json`, EXIT_CODES.NOT_FOUND);
+      }
+      const videoFiles = opts.video ? opts.video.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+      const res = await attachPromoMediaToHandoff(target, {
+        channels: opts.channels,
+        videoFiles,
+        coverImage: opts.cover,
+        campaign: opts.campaign,
+        targetBaseUrl: opts.targetUrl,
+        copyIntoJob: opts.copy !== false,
+      });
+      printResult(
+        { ok: true, ...res },
+        opts.json,
+        `Updated PublishHandoff v2 at ${res.handoffPath} (videos=${res.mountedVideos.length}, cover=${res.mountedCover || 'none'})`
+      );
     });
 }
