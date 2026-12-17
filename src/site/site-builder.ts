@@ -9,7 +9,9 @@ import { buildWebPlaygroundHtml, extractTemplatePaletteFromCss } from './playgro
 import { buildFeaturedWorks, featuredWorkPagePath, featuredWorkUrl, type FeaturedNewsWork } from './featured-works.js';
 import { journalDownloadPath, writeJournalDownload } from './workspace-download.js';
 import { writeFeaturedWorkPage } from './work-page.js';
-import { newsExpiresAt, recentNews } from '../samples/catalog.js';
+import { CURATED_TECH_SAMPLES, newsExpiresAt, recentNews, type CuratedTechSample } from '../samples/catalog.js';
+
+export const INITIAL_VISIBLE_TEMPLATES = 10;
 
 export const paletteCache = new Map<string, { bg: string; surface: string; ink: string; accent: string }>();
 export function getTemplatePalette(tplId: string): { bg: string; surface: string; ink: string; accent: string } {
@@ -3137,7 +3139,7 @@ function renderTopNav(lang: SiteLang, activeSuffix = ''): string {
   const langs = Object.keys(languages) as SiteLang[];
   const sectionLinks = [
     ['works', copy.navWorks], ['radar', copy.navRadar], ['templates', copy.navTemplates], ['cli', copy.navCli],
-  ].map(([section, label]) => `<a href="/${lang}/#${section}">${esc(label)}</a>`).join('');
+  ].map(([section, label]) => `<a href="/${lang}/#${section}" data-nav-section="${section}">${esc(label)}</a>`).join('');
   return `
   <nav class="topbar">
     <div class="container nav-inner">
@@ -3147,7 +3149,7 @@ function renderTopNav(lang: SiteLang, activeSuffix = ''): string {
           <span>Aimake Studio</span>
         </a>
       </div>
-      <div class="nav-links">${sectionLinks}</div>
+      <div class="nav-links" data-testid="site-nav-links">${sectionLinks}</div>
       <div class="nav-actions">
         <a href="/playground/" class="nav-cta-btn">
           <span>${esc(copy.navPlayground)}</span>
@@ -3301,7 +3303,6 @@ function renderLandingHtml(
     })
     .join('\n');
 
-  const INITIAL_VISIBLE_TEMPLATES = 10;
   const tplCategoryCounts: Record<string, number> = {};
   for (const t of templates) {
     tplCategoryCounts[t.category] = (tplCategoryCounts[t.category] || 0) + 1;
@@ -3361,7 +3362,7 @@ function renderLandingHtml(
     ko: { heading: '최근 30일의 큐레이션 주제', source: '원문 출처', discussion: '관련 기사', json: '주제 JSON', empty: '최근 30일간 확인된 기사가 없습니다.' },
   }[lang];
   const radarCardsHtml = featuredWorks.map(work => `
-    <article class="radar-card" data-news-expires="${newsExpiresAt(work.news)}">
+    <article class="radar-card" data-testid="radar-card" data-sample-key="${esc(work.key)}" data-news-expires="${newsExpiresAt(work.news)}">
       <div>
         <div class="radar-card-head">
           <time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time>
@@ -3460,7 +3461,7 @@ function renderLandingHtml(
     ko: { heading: '추천 작품', cards: '소셜 카드', presentation: '프레젠테이션' },
   }[lang];
   const featuredWorksHtml = featuredWorks.map((work) => `
-    <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
+    <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-testid="featured-work-card" data-sample-key="${esc(work.key)}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
       <div class="featured-work-media">
         <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
       </div>
@@ -3557,28 +3558,28 @@ function renderLandingHtml(
   <header class="hero">
     <div class="container hero-split">
       <div>
-        <h1 class="hero-headline">
+        <h1 class="hero-headline" data-testid="hero-headline">
           <span>${esc(copy.heroTitleMain)}</span>
           <span class="hero-headline-accent">${esc(copy.heroTitleAccent)}</span>
         </h1>
         <p class="lead">${copy.heroSub.map(line => `<span>${esc(line)}</span>`).join(' ')}</p>
         <div class="hero-cta-group">
-          <a class="btn-primary" href="/playground/">
+          <a class="btn-primary" data-testid="hero-primary-cta" href="/playground/">
             ${esc(copy.primaryCta)} <span aria-hidden="true">→</span>
           </a>
           <a class="btn-secondary" href="${MACOS_RELEASE_URL}">${esc(copy.downloadCta)}</a>
         </div>
-        <a class="hero-workspace-link" href="${journalDownloadPath}" download>${esc(sampleDownload)}</a>
+        <a class="hero-workspace-link" data-testid="hero-workspace-download" href="${journalDownloadPath}" download>${esc(sampleDownload)}</a>
       </div>
       ${heroWork ? `
-      <figure class="hero-sample"${featuredWorks.length ? '' : ' id="works"'}>
+      <figure class="hero-sample" data-testid="hero-sample" data-sample-key="${esc(heroWork.key)}"${featuredWorks.length ? '' : ' id="works"'}>
         <a class="hero-sample-art" href="${esc(featuredWorkPagePath(heroWork))}" aria-label="${esc(heroWork.title)}">
           <img class="hero-sample-cover" src="${esc(heroWork.coverUrl)}" width="768" height="1024" fetchpriority="high" alt="${esc(copy.heroSample.coverAlt)}">
-          <img class="hero-sample-checklist" src="${esc(heroWork.secondaryCoverUrl || '')}" width="690" height="920" alt="${esc(copy.heroSample.checklistAlt)}">
+          ${heroWork.secondaryCoverUrl ? `<img class="hero-sample-checklist" src="${esc(heroWork.secondaryCoverUrl)}" width="690" height="920" alt="${esc(copy.heroSample.checklistAlt)}">` : ''}
         </a>
         <figcaption>
           <span class="hero-sample-details"><strong>${esc(copy.heroSample.title)}</strong> ${esc(copy.heroSample.details)} · <time datetime="${esc(heroWork.news.publishedAt)}">${esc(heroWork.news.publishedAt)}</time></span>
-          <a class="hero-sample-link" href="${esc(featuredWorkUrl(heroWork))}">${esc(copy.heroSample.action)} <span aria-hidden="true">↗</span></a>
+          <a class="hero-sample-link" data-testid="hero-sample-remix" href="${esc(featuredWorkUrl(heroWork))}">${esc(copy.heroSample.action)} <span aria-hidden="true">↗</span></a>
         </figcaption>
       </figure>` : ''}
     </div>
@@ -3737,10 +3738,10 @@ function renderLandingHtml(
       </div>
 
       <div class="market-controls">
-        <input id="site-market-search" type="search" placeholder="${esc(copy.searchTemplates)}" aria-label="${esc(copy.searchTemplates)}" aria-controls="site-market-grid" />
+        <input id="site-market-search" data-testid="market-search" type="search" placeholder="${esc(copy.searchTemplates)}" aria-label="${esc(copy.searchTemplates)}" aria-controls="site-market-grid" />
         <div id="site-market-filters">${filterButtons}</div>
       </div>
-      <p id="site-market-empty" role="status" hidden>${esc(copy.noTemplates)}</p>
+      <p id="site-market-empty" data-testid="market-empty" role="status" hidden>${esc(copy.noTemplates)}</p>
       <div class="grid" id="site-market-grid">${cardsHtml}</div>
       ${
         templates.length > INITIAL_VISIBLE_TEMPLATES
@@ -3970,7 +3971,10 @@ function renderLandingHtml(
 </html>`;
 }
 
-export async function buildStaticSite(outDir: string, { asOf = new Date() }: { asOf?: Date } = {}): Promise<{
+export async function buildStaticSite(
+  outDir: string,
+  { asOf = new Date(), samples = CURATED_TECH_SAMPLES }: { asOf?: Date; samples?: readonly CuratedTechSample[] } = {},
+): Promise<{
   pagesWritten: number;
   sitemapUrlCount: number;
 }> {
@@ -3999,11 +4003,17 @@ export async function buildStaticSite(outDir: string, { asOf = new Date() }: { a
     await fs.writeFile(path.join(outDir, 'brand', 'icon-192.png'), minimalPng);
   }
 
-  const [featuredWorks] = await Promise.all([buildFeaturedWorks(PACKAGE_ROOT, outDir), writeJournalDownload(outDir)]);
+  const [featuredWorks] = await Promise.all([buildFeaturedWorks(PACKAGE_ROOT, outDir, samples), writeJournalDownload(outDir)]);
   const currentWorks = recentNews(featuredWorks, asOf);
+  const asOfDate = asOf.toISOString().slice(0, 10);
   // The showcase is a dated example. Only the radar and the recent-work shelf expire.
-  const heroWork = featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'pantone_2027_aqua'
-    && Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOf.toISOString().slice(0, 10));
+  const heroWork =
+    featuredWorks.find((work): work is FeaturedNewsWork => work.key === 'pantone_2027_aqua'
+      && Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOfDate)
+    ?? currentWorks.find((work): work is FeaturedNewsWork => Boolean(work.secondaryCoverUrl))
+    ?? featuredWorks.find((work): work is FeaturedNewsWork => Boolean(work.secondaryCoverUrl) && !!work.news && work.news.publishedAt <= asOfDate)
+    ?? currentWorks[0]
+    ?? featuredWorks.find((work): work is FeaturedNewsWork => !!work.news && work.news.publishedAt <= asOfDate);
 
   const urls: string[] = [
     'https://aimake.cc/',

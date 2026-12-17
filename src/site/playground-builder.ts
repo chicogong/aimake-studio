@@ -1365,18 +1365,18 @@ export async function buildWebPlaygroundHtml(
       </a>
 
       <span class="playground-note" style="padding:2px 7px;border-radius:5px;background:var(--surface-subtle);border:1px solid var(--border);">体验馆</span>
-      <button type="button" class="plain-action" id="btn-restore-draft" hidden>恢复上次草稿</button>
+      <button type="button" class="plain-action" id="btn-restore-draft" data-testid="pg-restore-draft" hidden>恢复上次草稿</button>
     </div>
 
     <!-- Center: Minimal 2-Mode Switcher (Preview First) -->
     <nav class="loop-stepper" aria-label="视图切换">
-      <button class="loop-step active" id="step-stage" title="沉浸大画布预览">预览</button>
-      <button class="loop-step" id="step-author" title="编辑文字、原稿或配图">编辑</button>
+      <button class="loop-step active" id="step-stage" data-testid="pg-mode-preview" title="沉浸大画布预览">预览</button>
+      <button class="loop-step" id="step-author" data-testid="pg-mode-edit" title="编辑文字、原稿或配图">编辑</button>
     </nav>
 
     <!-- Right: 4 Crisp Controls -->
     <div class="topbar-right">
-      <button class="plain-action" id="btn-open-templates" aria-label="选择模板">
+      <button class="plain-action" id="btn-open-templates" data-testid="pg-open-templates" aria-label="选择模板">
         ${lucideIcon('layoutGrid')}
         <span class="btn-text">模板</span>
       </button>
@@ -1463,8 +1463,8 @@ export async function buildWebPlaygroundHtml(
           <textarea class="card-textarea" id="card-bullets" rows="4" placeholder="- 第一条论据&#10;- 第二条数据支撑"></textarea>
         </div>
         <div class="card-image-actions" role="group" aria-label="本页图片">
-          <button type="button" class="plain-action" id="btn-page-image">${lucideIcon('image')} <span>添加本页插图</span></button>
-          <button type="button" class="plain-action" id="btn-cover-background" hidden>用作封面背景</button>
+          <button type="button" class="plain-action" id="btn-page-image" data-testid="pg-page-image">${lucideIcon('image')} <span>添加本页插图</span></button>
+          <button type="button" class="plain-action" id="btn-cover-background" data-testid="pg-cover-background" hidden>用作封面背景</button>
           <input type="file" id="cover-background-file" accept="image/jpeg,image/png" hidden>
         </div>
         <div class="card-field">
@@ -1582,7 +1582,7 @@ export async function buildWebPlaygroundHtml(
     <p>把当前原稿带到本地 Aimake 工坊，配合你的 Gemini App、Codex、Claude Code 或 Grok Bot，在本机完成全网调研、原生生图、批量渲染与多端发布。</p>
     <div class="pg-dialog-actions">
       <button type="button" class="btn btn-primary" id="btn-download-for-ai">下载 .deck.md 原稿</button>
-      <a class="plain-action" href="aimake://pane/import-draft">在桌面端导入 ↗</a>
+      <a class="plain-action" data-testid="pg-local-ai-desktop-link" href="aimake://pane/import-draft">在桌面端导入 ↗</a>
     </div>
     <p>在终端运行 <code>npx aimake-studio</code> 启动本地工坊，或直接拖入已下载的原稿继续协作。</p>
   </dialog>
@@ -1643,10 +1643,10 @@ export async function buildWebPlaygroundHtml(
           <div>
             <div class="export-option-title">导出当前页 PNG</div>
             <div class="export-option-desc">按画稿尺寸生成 2 倍分辨率图片</div>
-            <a id="png-download-link" hidden>下载已生成的 PNG</a>
+            <a id="png-download-link" data-testid="pg-png-download-link" hidden>下载已生成的 PNG</a>
           </div>
         </div>
-        <button type="button" class="btn" aria-label="导出当前页 PNG">导出</button>
+        <button type="button" class="btn" data-testid="pg-export-png" aria-label="导出当前页 PNG">导出</button>
       </div>
 
       <div class="export-option-card" id="btn-drawer-png-zip">
@@ -1655,10 +1655,10 @@ export async function buildWebPlaygroundHtml(
           <div>
             <div class="export-option-title">下载整套 PNG</div>
             <div class="export-option-desc" id="png-zip-status" aria-live="polite" aria-atomic="true">所有页面按顺序打包为 ZIP</div>
-            <a id="png-zip-link" hidden>下载已生成的 ZIP</a>
+            <a id="png-zip-link" data-testid="pg-png-zip-link" hidden>下载已生成的 ZIP</a>
           </div>
         </div>
-        <button type="button" class="btn" aria-label="下载整套 PNG（ZIP）">下载 ZIP</button>
+        <button type="button" class="btn" data-testid="pg-export-zip" aria-label="下载整套 PNG（ZIP）">下载 ZIP</button>
       </div>
 
       <div class="export-option-card" id="btn-drawer-html">
@@ -1669,7 +1669,7 @@ export async function buildWebPlaygroundHtml(
             <div class="export-option-desc">一个文件包含全部页面和配图，可离线阅读</div>
           </div>
         </div>
-        <button type="button" class="btn" aria-label="下载 HTML 作品">下载</button>
+        <button type="button" class="btn" data-testid="pg-export-html" aria-label="下载 HTML 作品">下载</button>
       </div>
 
       <div class="export-option-card" id="btn-drawer-print-pdf">
