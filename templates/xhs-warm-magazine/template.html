@@ -392,6 +392,16 @@
       object-fit: cover;
       object-position: center 44%;
     }
+    .aimake-slide:not(.photo-background) .content-zone {
+      justify-content: flex-start;
+      padding-top: 26px;
+      gap: calc(26px * var(--content-scale));
+    }
+    .aimake-slide:not(.photo-background) .quote-box {
+      font-size: calc(29px * var(--content-scale));
+      line-height: 1.62;
+      padding: calc(30px * var(--content-scale)) calc(32px * var(--content-scale));
+    }
     .photo-background .content-zone { justify-content: flex-end !important; }
     .photo-background .top-bar { border-color: rgba(255, 255, 255, 0.5); }
     .photo-background .footer-bar { border-color: rgba(255, 255, 255, 0.32); }
