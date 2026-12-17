@@ -24,6 +24,84 @@ export interface CuratedTechSample {
 
 export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
   {
+    key: 'titlis_tower_2026',
+    folder: 'news-titlis-tower',
+    deck: 'xiaohongshu.deck.md',
+    cover: 'showcase/titlis-tower.webp',
+    photo: 'titlis-tower.jpg',
+    notes: 'fact-check.md',
+    news: {
+      publishedAt: '2026-12-14',
+      publisher: 'Dezeen',
+      sourceUrl: 'https://www.dezeen.com/2026/12/14/best-architecture-2026-review/',
+      discussionUrl: 'https://www.dezeen.com/2026/06/11/herzog-de-meuron-titlis-tower/',
+    },
+    format: 'cards',
+    description: {
+      zh: 'Herzog & de Meuron 把阿尔卑斯雪山旧天线塔改造成十字悬挑观景雕塑，入选 2026 年度全球最佳建筑。',
+      en: 'Herzog & de Meuron turns an Alpine antenna tower into a cantilevered glass landmark, leading the best architecture of 2026.',
+      ja: 'ヘルツォーク＆ド・ムーロンがアルプスの旧電波塔をガラスの展望彫刻へ刷新。2026年の注目建築を巡る。',
+      ko: '헤르조그 앤 드 뫼롱이 알프스 옛 송신탑을 유리 전망 타워로 재탄생시켰다. 2026년 최고의 건축을 살펴본다.',
+    },
+  },
+  {
+    key: 'la_marzocco_retro',
+    folder: 'news-la-marzocco',
+    deck: 'xiaohongshu.deck.md',
+    cover: 'showcase/la-marzocco.webp',
+    photo: 'la-marzocco.jpg',
+    notes: 'fact-check.md',
+    news: {
+      publishedAt: '2026-12-10',
+      publisher: 'La Marzocco',
+      sourceUrl: 'https://www.dezeen.com/2026/12/10/new-colourways-la-marzocco-coffee-machines/',
+      discussionUrl: 'https://www.youtube.com/shorts/Nzo-enX-D3U',
+    },
+    format: 'cards',
+    description: {
+      zh: '创立于 1927 年的佛罗伦萨咖啡机品牌推出奶油白、深蓝与拉丝钢三款家用新色，并拿下首个意式机 B Corp 认证。',
+      en: 'La Marzocco brings Crème, Blue, and Brushed Steel to its home espresso line while earning B Corp certification.',
+      ja: '1927年創業のラ・マルゾッコが家庭用モデルに新3色を追加。レトロな造形と耐久設計の魅力を紐解く。',
+      ko: '1927년 설립된 라 마르조코가 홈 에스프레소 라인에 크림·블루·브러시드 스틸 신색상을 선보였다.',
+    },
+  },
+  {
+    key: 'ai_economy_dec_2026',
+    folder: 'news-ai-economy-2026',
+    deck: 'briefing.deck.md',
+    cover: 'showcase/ai-economy-2026.webp',
+    notes: 'fact-check.md',
+    format: 'presentation',
+    description: {
+      zh: '闭源模型降价 46%、企业预算 86% 集中在头部两家、AI 岗位同比大增 72%——一页看清 2026 年末行业格局。',
+      en: 'Closed-model prices down 46%, 86% of enterprise API spend concentrated at the top two labs, and AI jobs up 72% YoY.',
+      ja: '商用モデルの価格46%下落、企業予算の86%集中、AI求人72%増——2026年末の業界動向を4つの指標で整理。',
+      ko: '폐쇄형 모델 가격 46% 하락, 기업 API 지출 86% 집중, AI 채용 72% 증가 — 2026년 말 AI 산업을 4개 지표로 본다.',
+    },
+  },
+  {
+    key: 'pantone_2027_aqua',
+    folder: 'news-pantone-2027',
+    deck: 'xiaohongshu.deck.md',
+    cover: 'showcase/pantone-2027.webp',
+    secondaryCover: 'showcase/pantone-palette.webp',
+    photo: 'aqua-splash.jpg',
+    notes: 'fact-check.md',
+    news: {
+      publishedAt: '2026-12-01',
+      publisher: 'Pantone',
+      sourceUrl: 'https://www.jukeboxprint.com/blog/pantone-color-of-the-year-2027',
+      discussionUrl: 'https://www.dezeen.com/2026/12/11/20x20-dezeen-weekly/',
+    },
+    format: 'cards',
+    description: {
+      zh: 'Pantone 2027 年度色 Aqua Splash（#85CED1）从纯白回归海玻璃水青，附屏幕/印刷色值与三组实用配色方案。',
+      en: 'Pantone names Aqua Splash (#85CED1) for 2027 — HEX, RGB, CMYK specs and three print-ready colour pairings.',
+      ja: 'Pantone 2027年の色は「Aqua Splash（#85CED1）」。印刷・画面の色値と3つの配色アイデアを解説。',
+      ko: '팬톤 2027 올해의 컬러 Aqua Splash(#85CED1). HEX·RGB·CMYK 수치와 실전 배색 3가지를 정리했다.',
+    },
+  },
+  {
     key: 'cygnus_xl',
     folder: 'news-cygnus-xl',
     deck: 'xiaohongshu.deck.md',
@@ -53,12 +131,6 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     secondaryCover: 'showcase/bonsai-benchmarks.webp',
     photo: 'compression.jpg',
     notes: 'fact-check.md',
-    news: {
-      publishedAt: '2026-11-24',
-      publisher: 'PrismML',
-      sourceUrl: 'https://prismml.com/news/bonsai-2-5-27b',
-      discussionUrl: 'https://www.reddit.com/r/LocalLLM/comments/1y4v372/ternary_bonsai_25_27b_coding_agent_on_an_8_gb/',
-    },
     format: 'cards',
     description: {
       zh: '权重约 5.9 GB。8 GB 显卡跑短任务的社区经验，能用来判断长期运行吗？',
@@ -74,12 +146,6 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     cover: 'showcase/genie-4-weather.webp',
     photo: 'weather-shift.jpg',
     notes: 'fact-check.md',
-    news: {
-      publishedAt: '2026-11-18',
-      publisher: 'Google DeepMind',
-      sourceUrl: 'https://blog.google/innovation-and-ai/models-and-research/google-deepmind/genie-4-now-available-project-genie/',
-      discussionUrl: 'https://x.com/GoogleDeepMind/status/2123117733709586849',
-    },
     format: 'cards',
     description: {
       zh: 'Genie 4 上线 Project Genie。让雨停后，环境声能跟着变吗？走回来还认识这条路吗？',
@@ -94,12 +160,6 @@ export const CURATED_TECH_SAMPLES: readonly CuratedTechSample[] = [
     deck: 'briefing.deck.md',
     cover: 'showcase/gpt-62-context.webp',
     notes: 'fact-check.md',
-    news: {
-      publishedAt: '2026-11-17',
-      publisher: 'OpenAI',
-      sourceUrl: 'https://openai.com/index/introducing-gpt-6-2-astra-sol/',
-      discussionUrl: 'https://github.com/openai/codex/issues/62638',
-    },
     format: 'presentation',
     description: {
       zh: 'GPT‑6.2 的 API 上限和 Codex 用户报告的会话预算，怎样核对？换个会话又要带走哪些资料？',
