@@ -3490,10 +3490,10 @@ function renderLandingHtml(
           preload="metadata"
           crossorigin="anonymous"
           poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
-          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/promo.mp4"
+          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v6-calm-byoa/promo.mp4"
           aria-label="${esc(promoVideoLabels.aria)}"
         >
-          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v5-light-narrated/subtitles.vtt" srclang="zh" label="中文字幕" />
+          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v6-calm-byoa/subtitles.vtt" srclang="zh" label="中文字幕" />
         </video>
       </div>
     </div>
