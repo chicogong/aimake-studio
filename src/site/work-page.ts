@@ -365,12 +365,12 @@ export async function writeFeaturedWorkPage(outDir: string, work: FeaturedNewsWo
   const nav = `<div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
   <nav class="work-nav" aria-label="作品">
     <a class="work-brand" href="/#works">Aimake Studio</a>
-    <button type="button" id="copy-work-link" aria-live="polite" hidden>复制链接</button>
-    <a class="remix" href="${escapeHtml(featuredWorkUrl(work))}">做同款 <span aria-hidden="true">↗</span></a>
+    <button type="button" id="copy-work-link" data-testid="work-copy-link" aria-live="polite" hidden>复制链接</button>
+    <a class="remix" data-testid="work-remix-link" href="${escapeHtml(featuredWorkUrl(work))}">做同款 <span aria-hidden="true">↗</span></a>
   </nav>`;
   const readingNotes = `<footer class="work-notes">
     <time datetime="${work.news.publishedAt}">${work.news.publishedAt}</time>
-    <a href="${escapeHtml(work.news.sourceUrl)}">${escapeHtml(work.news.publisher)} · 发布原文</a>
+    <a data-testid="work-source-link" href="${escapeHtml(work.news.sourceUrl)}">${escapeHtml(work.news.publisher)} · 发布原文</a>
     <a href="${escapeHtml(work.news.discussionUrl)}">讨论原帖</a>
     ${work.notes ? '<a href="' + escapeHtml(work.notes.url) + '">编辑核验稿</a>' : ''}
   </footer>
@@ -587,7 +587,7 @@ async function writeSourceNotes(
   h1 { font-size: clamp(1.45rem, 4vw, 2.15rem); line-height: 1.35; }
   h2 { font-size: 1.22rem; }
 </style></head><body>
-<nav aria-label="核验稿"><a href="${escapeHtml(route)}">← ${escapeHtml(work.title)}</a><a href="fact-check.md" download>下载原稿</a></nav>
+<nav aria-label="核验稿"><a data-testid="work-notes-back-link" href="${escapeHtml(route)}">← ${escapeHtml(work.title)}</a><a href="fact-check.md" download>下载原稿</a></nav>
 <main aria-label="编辑核验稿">${lines}</main></body></html>`;
   const dir = path.join(outDir, notes.url);
   await fs.mkdir(dir, { recursive: true });
