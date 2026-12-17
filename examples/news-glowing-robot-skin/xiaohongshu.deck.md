@@ -1,10 +1,10 @@
 ---
 title: 会发光的软体皮肤
-template: xhs-warm-magazine
+template: xhs-neon-tech
 locale: zh-CN
 aspect: "3:4"
 author: 机器人与材料科学
-accentColor: "#0e7490"
+accentColor: "#38bdf8"
 watermark: false
 ---
 
@@ -12,32 +12,39 @@ watermark: false
 
 # 会发光的软体皮肤
 
-## 无需电池，弯曲即用光线感知世界
+## 无需电池，弯曲即时用光线反馈力量
 
-![半透明柔性光纤软体机械抓手在火山岩上泛出青金微光，概念图](./assets/glowing-robot-skin.jpg)
-
----
-
-<!-- scene: mechanism | layout: bullets | eyebrow: 零电池传感 | cite: sources/fact-check.md#L5-L10 -->
-
-# 把机械形变直接转成可见光
-
-- 研究团队开发出柔性光学纤维，让软体机器人在每次弯曲和抓取时自动发光。
-- 整个传感过程**不需要电池或复杂电子电路**，直接把机械应力转化为可见光信号。
-- 相机或光学读取器只需捕捉亮度与色泽变化，就能实时还原机械爪的弯曲姿态。
+![暗背景微距摄影下的半透明软体机械手，指节内嵌柔性发光光纤，概念图](./assets/glowing-robot-skin.jpg)
 
 ---
 
-<!-- scene: impact | layout: bullets | eyebrow: 应用场景 | cite: sources/fact-check.md#L12-L16 -->
+<!-- scene: mechanism | layout: bullets | eyebrow: 零电池传感原理 | cite: sources/fact-check.md#L5-L10 -->
 
-# 从废墟搜救到柔性穿戴
+# 像深海生物一样，靠弯曲直接发光
 
-- **搜救与医疗机器人**：省去刚性传感器与线束后，软体结构更轻、更能钻入狭小缝隙。
-- **人造皮肤与可穿戴**：为新一代无源触觉交互与康复监测提供高耐用柔性方案。
-- **论文刊发**：成果发表于材料科学期刊 *Small Structures* 封面文章。
+```steps
+1. 柔软接触与形变 :: 硅胶软体指节接触易碎物体或障碍物，产生微米级局部弯曲
+2. 柔性光纤实时导光 :: 嵌在皮肤内部的弹力光导纤维捕获应力变化，无需电池与芯片
+3. 可见光直接反馈 :: 不同弯曲幅度输出对应亮度的可见光，视觉相机或肉眼即时读取
+```
+
+---
+
+<!-- scene: compare | layout: bullets | eyebrow: 技术路线对比 | cite: sources/fact-check.md#L12-L16 -->
+
+# 为什么它能绕开电子皮肤的瓶颈？
+
+| 维度 | 传统电子皮肤 | 零电池发光光纤皮肤 |
+| :--- | :--- | :--- |
+| 供电与布线 | 依赖电池与复杂柔性电路 | 零电池、无金属导线 |
+| 电磁抗干扰 | 易受核磁与强电场干扰 | 天然抗电磁干扰 |
+| 极端环境 | 高湿与弯曲易断线老化 | 适配医疗内窥与水下搜救 |
+| 信号读取 | 需专用采集板与 ADC | 直接输出可见光信号 |
 
 ---
 
 <!-- scene: takeaway | layout: quote | eyebrow: 观察笔记 -->
 
-# 当材料本身就是传感器，机器人就不必再背着沉重的电路上路。
+# 材料本身，正在变成传感器
+
+> 登上《Small Structures》封面的意义不止是更轻的机械手，而是让结构材料直接承担感知与表达——省掉电池和电路，机器人第一次拥有了接近生物皮肤的简洁。 — 材料科学观察 · 2026.12

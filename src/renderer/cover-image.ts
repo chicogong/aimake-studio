@@ -12,6 +12,9 @@ const imageTypes: Readonly<Record<string, string>> = {
 const illustratedCoverTemplates = new Set([
   'apple-bento-launch',
   'xhs-warm-magazine',
+  'xhs-swiss-grid',
+  'xhs-paper-editorial',
+  'xhs-neon-tech',
   'linkedin-exec-carousel',
 ]);
 

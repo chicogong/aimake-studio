@@ -1,10 +1,10 @@
 ---
 title: 把黑胶唱机做成雕塑
-template: xhs-warm-magazine
+template: xhs-paper-editorial
 locale: zh-CN
 aspect: "3:4"
-author: 器物与工业设计
-accentColor: "#92400e"
+author: 声学与工业设计
+accentColor: "#b45309"
 watermark: false
 ---
 
@@ -14,29 +14,37 @@ watermark: false
 
 ## McIntosh × Virgil Abloh 未公开设计落地
 
-![暖阳下置于洞石台面上的拉丝铝与烟熏玻璃极简黑胶唱机，概念图](./assets/virgil-turntable.jpg)
+![暖木客厅与午后光影下的玻璃与拉丝金属精密黑胶唱机，概念图](./assets/virgil-turntable.jpg)
 
 ---
 
-<!-- scene: object | layout: bullets | eyebrow: 跨界器物 | cite: sources/fact-check.md#L5-L10 -->
+<!-- scene: object | layout: bullets | eyebrow: 跨界器物演进 | cite: sources/fact-check.md#L5-L10 -->
 
-# 经典声学与建筑几何的相遇
+# 从未公开手稿，到 2026 年度声学雕塑
 
-- 美国殿堂级音响品牌 McIntosh 正式将设计师 Virgil Abloh 生前未公开的黑胶唱机概念变为现实。
-- 摒弃传统厚重黑匣子造型，以拉丝金属、透明结构与利落工业比例重塑家用声学器物。
-- 与 Designboom 2026 年度热议榜单中的「发光虫胶雕塑」「可演奏木雕」一起，指向同一股**触感器物回归潮**。
+```timeline
+原始构想 :: Virgil Abloh 跨界声学手稿 :: 把发烧级黑胶唱机从黑色功放机柜中解放，重塑为建筑感透明体量
+工艺转译 :: McIntosh 精密机械落地 :: 保留标志性精密唱臂与避震底座，用玻璃与拉丝金属露出完整机械结构
+2026.12 :: 入选 Designboom 年度器物 :: 与可触摸声学装置一起，成为 2026 实体器物回潮的年度注脚
+```
 
 ---
 
 <!-- scene: trend | layout: bullets | eyebrow: 2026 设计共识 | cite: sources/fact-check.md#L12-L16 -->
 
-# 为什么今年爆红的设计都在强调「可触摸」？
+# 屏幕之外，2026 年触感器物的四个样本
 
-- **反屏幕疲劳**：在生成式影像泛滥的 2026 年，真实金属、石材、木纹与机械阻尼反而更具稀缺性。
-- **空间雕塑化**：从意式咖啡机到黑胶唱机，日用家电正从「藏进柜子」转向「摆在客厅中央」。
+```grid
+McIntosh × Abloh :: 把精密声学机械透明化，让听音乐重新成为有仪式感的空间体验 :: 声学雕塑
+发光天然虫胶 :: 将有机树脂与微弱光学响应结合，让家居表面随光线呼吸 :: 生物材料
+发声石雕装置 :: 抛弃隐形音箱思路，用天然石材共振呈现物理声场的温度 :: 物理声场
+去屏幕化日用品 :: 旋钮、刻度与机械阻尼回归，对抗千篇一律的玻璃触控板 :: 触感回归
+```
 
 ---
 
 <!-- scene: takeaway | layout: quote | eyebrow: 编辑手记 -->
 
-# 好的工业设计从不喧哗，它只是在下午四点的阳光里安静地发光。
+# 越是数字饱和的时代，人越渴望真实重量
+
+> 当流媒体让一切音乐变得毫无重量，一台需要亲手落针、看得见金属与玻璃运转的唱机，本身就是对注意力最温柔的挽留。 — 工业设计评论 · 2026.12
