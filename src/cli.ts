@@ -3,7 +3,7 @@ import { releaseVersion } from './version.js';
 import { registerFeedWorkerCommand } from './radar/feed-worker-cli.js';
 import { distillWorkspace } from './wiki/distill.js';
 import { listCreativeMemories, readCreativeMemory } from './wiki/creative-memory.js';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -720,6 +720,7 @@ async function handleDeckCreate(
     locale: SupportedLocale;
     recipe?: string;
     backend: ChatBackendId;
+    scaffold?: boolean;
     json?: boolean;
   }
 ) {
@@ -764,20 +765,80 @@ async function handleDeckCreate(
   else if (opts.recipe === 'bilingual-translate') recipeIntent = 'bilingual_translate';
 
   const wsDir = opts.workspace ? path.resolve(opts.workspace) : undefined;
-  const chatRes = await processChatMessage({
-    workspaceDir: wsDir ?? process.cwd(),
-    message: promptText,
-    intent: recipeIntent,
-    activeSlideIndex: 0,
-    deck: initialDeck,
-    backend: opts.backend,
-    targetLocale: opts.locale,
-  });
+  let finalDeck: DeckDocument | undefined;
+  let engineUsed = '离线结构骨架 · 无 AI 编造';
+  let changeSummary = '已生成可编辑的离线规则骨架 .deck.md（未调用 AI）';
+  let suggestedActions: string[] = [
+    '编辑骨架中的待填入要点与指标',
+    '运行 aimake studio 打开可视化精修台',
+    '运行 aimake render -f png 或 -f wechat 导出成品',
+  ];
 
-  const finalDeck = chatRes.updatedDeck;
-  if (chatRes.needsAiSetup || !finalDeck) {
-    const details = { engineUsed: chatRes.engineUsed, needsAiSetup: Boolean(chatRes.needsAiSetup), suggestedActions: chatRes.suggestedActions };
-    throw new CliError(chatRes.message, chatRes.needsAiSetup ? EXIT_CODES.ENV_OR_AUTH_ERROR : EXIT_CODES.GENERAL_ERROR, details);
+  if (opts.scaffold) {
+    finalDeck = {
+      frontmatter: {
+        ...initialDeck.frontmatter,
+        title: cleanTitle || '新创作作品',
+      },
+      slides: [
+        {
+          index: 0,
+          id: 'slide-1',
+          layout: 'cover',
+          title: cleanTitle || '新创作作品',
+          subtitle: promptText !== cleanTitle ? promptText.slice(0, 80) : '离线结构骨架 · 请替换为你的核心观点',
+          bullets: [],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+        {
+          index: 1,
+          id: 'slide-2',
+          layout: 'bullets',
+          title: '核心要点拆解',
+          bullets: [
+            '要点 1：待填入具体事实或结论',
+            '要点 2：待填入关键对比或案例',
+            '要点 3：待填入可执行建议或下一步',
+          ],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+        {
+          index: 2,
+          id: 'slide-3',
+          layout: 'quote',
+          title: '一句话总结',
+          subtitle: '待填入给读者的收尾金句或行动号召',
+          bullets: [],
+          bodyParagraphs: [],
+          metrics: [],
+        },
+      ],
+    };
+  } else {
+    const chatRes = await processChatMessage({
+      workspaceDir: wsDir ?? process.cwd(),
+      message: promptText,
+      intent: recipeIntent,
+      activeSlideIndex: 0,
+      deck: initialDeck,
+      backend: opts.backend,
+      targetLocale: opts.locale,
+    });
+
+    finalDeck = chatRes.updatedDeck;
+    engineUsed = chatRes.engineUsed;
+    changeSummary = chatRes.changeSummary || '已生成作品';
+    suggestedActions = chatRes.suggestedActions;
+
+    if (chatRes.needsAiSetup || !finalDeck) {
+      const scaffoldHint = '提示：若只想先离线生成可编辑骨架，可追加 --scaffold 参数（如 aimake create "选题" --backend offline --scaffold）。';
+      const msg = chatRes.message.includes('--scaffold') ? chatRes.message : `${chatRes.message}
+${scaffoldHint}`;
+      const details = { engineUsed: chatRes.engineUsed, needsAiSetup: Boolean(chatRes.needsAiSetup), suggestedActions: chatRes.suggestedActions };
+      throw new CliError(msg, chatRes.needsAiSetup ? EXIT_CODES.ENV_OR_AUTH_ERROR : EXIT_CODES.GENERAL_ERROR, details);
+    }
   }
   const slug = (cleanTitle || 'created')
     .toLowerCase()
@@ -794,12 +855,12 @@ async function handleDeckCreate(
       ok: true,
       outputPath: outAbs,
       slideCount: finalDeck.slides.length,
-      engineUsed: chatRes.engineUsed,
-      changeSummary: chatRes.changeSummary,
-      suggestedActions: chatRes.suggestedActions,
+      engineUsed,
+      changeSummary,
+      suggestedActions,
     },
     opts.json,
-    `✨ Stage ③ [创作 Create] Creation Complete!\n  Output: ${outAbs}\n  Slides: ${finalDeck.slides.length} pages\n  Engine: ${chatRes.engineUsed}\n  Summary: ${chatRes.changeSummary || '已生成作品'}\n  Suggested Next: ${chatRes.suggestedActions.join(' | ')}`
+    `✨ Stage ③ [创作 Create] Creation Complete!\n  Output: ${outAbs}\n  Slides: ${finalDeck.slides.length} pages\n  Engine: ${engineUsed}\n  Summary: ${changeSummary}\n  Suggested Next: ${suggestedActions.join(' | ')}`
   );
 }
 
@@ -814,6 +875,7 @@ deckCmd
   .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
   .option('--recipe <recipeId>', 'Recipe ID (quote-extract, bento-style, presentation-outline, bilingual-translate, xhs-viral, apple-bento-ppt)')
   .option('-b, --backend <backend>', 'AI backend (auto, offline, api, cli:<id>)', 'auto')
+  .option('--scaffold', 'Generate an editable rule-based offline .deck.md skeleton without requiring an AI backend')
   .option('--json', 'Emit machine-readable JSON')
   .action(handleDeckCreate);
 
@@ -1118,6 +1180,7 @@ program
   .option('--preview-at <sec>', 'Capture a single video-stage PNG frame at <sec> seconds instead of encoding a full MP4')
   .option('--install-local', 'Auto-install CapCut project directly into local CapCut/JianYing application library')
   .option('--target-app <app>', 'Target application for local install: capcut | jianying | auto')
+  .option('--copy', 'Copy rendered WeChat HTML to system clipboard on macOS (rich-text one-click copy is also available in Studio GUI)')
   .option('--json', 'Emit machine-readable JSON')
   .action(
     async (
@@ -1139,6 +1202,7 @@ program
         previewAt?: string;
         installLocal?: boolean;
         targetApp?: 'capcut' | 'jianying' | 'auto';
+        copy?: boolean;
         json?: boolean;
       }
     ) => {
@@ -1165,6 +1229,28 @@ program
         if (!fsSync.existsSync(bgmTrackPath)) {
           throw new CliError(`BGM file not found: ${bgmTrackPath}`, EXIT_CODES.NOT_FOUND);
         }
+      }
+      let parsedFps: number | undefined;
+      if (opts.fps !== undefined) {
+        const n = Number(opts.fps);
+        if (!Number.isFinite(n) || n <= 0) {
+          throw new CliError(
+            `Invalid --fps "${opts.fps}". Must be a positive number.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        parsedFps = n;
+      }
+      let parsedSecondsPerSlide: number | undefined;
+      if (opts.secondsPerSlide !== undefined) {
+        const n = Number(opts.secondsPerSlide);
+        if (!Number.isFinite(n) || n <= 0) {
+          throw new CliError(
+            `Invalid --seconds-per-slide "${opts.secondsPerSlide}". Must be a positive number.`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        parsedSecondsPerSlide = n;
       }
       let bgmVolume: number | undefined;
       if (opts.bgmVolume !== undefined) {
@@ -1257,8 +1343,8 @@ program
         : 'zho';
 
       const artifacts = await exportDeckBundle(doc, opts.format, outAbs, {
-        fps: opts.fps ? Number(opts.fps) : undefined,
-        secondsPerSlide: opts.secondsPerSlide ? Number(opts.secondsPerSlide) : undefined,
+        fps: parsedFps,
+        secondsPerSlide: parsedSecondsPerSlide,
         audioTrackPath,
         bgmTrackPath,
         bgmVolume,
@@ -1278,6 +1364,36 @@ program
         compoundedPath = await compoundOutputToWiki(path.resolve(opts.vault), doc, artifacts, opts.editorNote);
       }
 
+      let copiedToClipboard: boolean | undefined;
+      let clipboardNote: string | undefined;
+      if (opts.format === 'wechat' && opts.copy && artifacts[0]) {
+        const htmlContent = await fs.readFile(artifacts[0], 'utf8');
+        if (process.platform === 'darwin') {
+          const hexHtml = Buffer.from(htmlContent, 'utf8').toString('hex');
+          const res = spawnSync('osascript', ['-e', `set the clipboard to {«class HTML»:«data HTML${hexHtml}», string:"${artifacts[0].replace(/["\\]/g, '\\$&')}"}`], {
+            stdio: 'ignore',
+            timeout: 5000,
+          });
+          if (res.status === 0) {
+            copiedToClipboard = true;
+            clipboardNote = '已写入 macOS 富文本剪贴板，可直接到微信公众号后台粘贴。';
+          } else {
+            copiedToClipboard = false;
+            clipboardNote = '当前无界面或沙箱环境无法写入系统剪贴板；请在 Aimake Studio 中点击「一键复制微信公众号富文本」或用浏览器打开 HTML 复制。';
+          }
+        } else {
+          copiedToClipboard = false;
+          clipboardNote = '当前平台暂不支持 CLI 富文本剪贴板写入；请在 Aimake Studio 中点击「一键复制微信公众号富文本」。';
+        }
+      }
+
+      const wechatNextStep =
+        opts.format === 'wechat'
+          ? (clipboardNote
+              ? `\n  Clipboard: ${clipboardNote}`
+              : '\n  Next: 可追加 --copy 写入 macOS 富文本剪贴板，或在 Aimake Studio 中点击「一键复制微信公众号富文本」直接粘贴到公众号后台。')
+          : '';
+
       printResult(
         {
           ok: true,
@@ -1286,9 +1402,10 @@ program
           artifacts,
           compoundedPath,
           ...(opts.format === 'capcut' ? { draftDir: outAbs } : {}),
+          ...(copiedToClipboard !== undefined ? { copiedToClipboard, clipboardNote } : {}),
         },
         opts.json,
-        `Rendered ${artifacts.length} ${opts.format.toUpperCase()} artifact(s) -> ${artifacts.join(', ')}`
+        `Rendered ${artifacts.length} ${opts.format.toUpperCase()} artifact(s) -> ${artifacts.join(', ')}${wechatNextStep}`
       );
     }
   );
@@ -1702,6 +1819,7 @@ program
   .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
   .option('--recipe <recipeId>', 'Recipe ID (quote-extract, bento-style, presentation-outline, bilingual-translate, xhs-viral, apple-bento-ppt)')
   .option('-b, --backend <backend>', 'AI backend (auto, offline, api, cli:<id>)', 'auto')
+  .option('--scaffold', 'Generate an editable rule-based offline .deck.md skeleton without requiring an AI backend')
   .option('--json', 'Emit machine-readable JSON')
   .action(handleDeckCreate);
 

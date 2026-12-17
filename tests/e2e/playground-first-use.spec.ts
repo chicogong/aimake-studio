@@ -76,7 +76,7 @@ test('localized template search finds the displayed title and recovers from an e
   await search.fill('');
   await page.getByRole('button', { name: /^전체 / }).click();
   await expect(page.locator('#site-market-empty')).toBeHidden();
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
 });
 
 test('the homepage downloads a portable example workspace with offline editions and their sources', async ({ page }) => {
@@ -103,7 +103,7 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   await page.locator('#theme-toggle-btn').click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('header.hero h1')).toHaveText(/一份 Markdown，\s*编出所有交付/);
+  await expect(page.locator('header.hero h1')).toHaveText(/尽管想象，\s*自由创作/);
   await expect(page.locator('header.hero').getByRole('link', { name: '开始创作', exact: true })).toHaveAttribute('href', '/playground/');
   await expect(page.locator('#works .featured-work')).toHaveCount(recentNews(CURATED_TECH_SAMPLES, asOf).length);
   const remix = page.locator('a[href*="sample=pantone_2027_aqua"]').first();
@@ -134,11 +134,11 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   expect(portable).not.toContain('/samples/news-pantone-2027/aqua-splash.jpg');
   expect(await readCoverImage(deck, deck.slides[0])).toMatch(/^data:image\/jpeg;base64,/);
 
-  await page.locator('[data-sample-key="genie_4_weather"]').click();
-  await expect(frame.getByRole('img', { name: '雨后海边观测站，AI 概念图' })).toBeVisible();
+  await page.locator('[data-sample-key="titlis_tower_2026"]').click();
+  await expect(frame.getByRole('img', { name: '瑞士雪山之巅的现代玻璃与拉丝钢悬挑观景塔，概念图' })).toBeVisible();
   await page.getByRole('button', { name: '预览', exact: true }).click();
   await page.locator('#pg-next-slide').click();
-  await expect(frame.getByRole('heading', { name: '在场景里直接改天气' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: '铁力士山顶：把旧天线塔改成悬挑雕塑' })).toBeVisible();
 });
 
 test('editing one title preserves every other byte of an imported narrated manuscript', async ({ page }) => {
@@ -260,26 +260,27 @@ test('a radar topic opens its shareable work with sources and remixes the comple
   await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(baseUrl);
-  const path = '/works/genie-4-weather/';
-  await expect(page.locator('#works a', { hasText: '让雨停下来' })).toHaveAttribute('href', path);
-  await page.locator('#radar').getByRole('link', { name: '让雨停下来' }).click();
+  const titlis = CURATED_TECH_SAMPLES.find(item => item.key === 'titlis_tower_2026')!;
+  const path = '/works/titlis-tower-2026/';
+  await expect(page.locator('#works a', { hasText: '2026 全球最佳建筑' })).toHaveAttribute('href', path);
+  await page.locator('#radar').getByRole('link', { name: '2026 全球最佳建筑' }).click();
   await expect(page).toHaveURL(baseUrl + path);
-  await expect(page.locator('.photo-essay')).toHaveCount(4);
+  await expect(page.locator('.aimake-slide')).toHaveCount(4);
   await expect.poll(() => page.locator('.work-nav').evaluate(el => el.getBoundingClientRect().width)).toBe(366);
-  await expect.poll(() => page.locator('.photo-essay').first().evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(366, 0);
+  await expect.poll(() => page.locator('.aimake-slide').first().evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(366, 0);
   await expect.poll(() => page.locator('.cover-backdrop').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('[property="og:url"]')).toHaveAttribute('content', 'https://aimake.cc' + path);
-  await expect(page.locator('[property="og:image"]')).toHaveAttribute('content', 'https://aimake.cc/brand/showcase/genie-4-weather.webp');
-  await expect(page.getByRole('link', { name: 'Google DeepMind · 发布原文' })).toHaveAttribute('href', /^https:\/\/blog.google\//);
+  await expect(page.locator('[property="og:image"]')).toHaveAttribute('content', 'https://aimake.cc/brand/' + titlis.cover);
+  await expect(page.getByRole('link', { name: titlis.news!.publisher + ' · 发布原文' })).toHaveAttribute('href', titlis.news!.sourceUrl);
   await page.getByRole('button', { name: '复制链接' }).click();
   await expect(page.getByRole('button', { name: '已复制' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(baseUrl + path);
   await page.getByRole('link', { name: '做同款' }).click();
-  await expect(page).toHaveURL(/sample=genie_4_weather/);
+  await expect(page).toHaveURL(/sample=titlis_tower_2026/);
   const preview = page.frameLocator('#preview-frame');
-  await expect(preview.getByRole('heading', { name: '让雨停下来' })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: '2026 全球最佳建筑' })).toBeVisible();
   await page.locator('#pg-next-slide').click();
-  await expect(preview.getByRole('heading', { name: '在场景里直接改天气' })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: '铁力士山顶：把旧天线塔改成悬挑雕塑' })).toBeVisible();
 });
 
 test('the Cygnus reader and its remix keep both NASA photographs in the exported manuscript', async ({ page }) => {
@@ -646,25 +647,26 @@ test('hands the same photo draft to local AI and reopens it in Playground', asyn
 });
 
 test('sources appear as a quiet action only when the manuscript has citations', async ({ page }) => {
-  await page.goto(baseUrl + '/playground/?sample=bonsai_27b');
+  const pantone = CURATED_TECH_SAMPLES.find(item => item.key === 'pantone_2027_aqua')!;
+  await page.goto(baseUrl + '/playground/?sample=pantone_2027_aqua');
   const sources = page.getByRole('button', { name: '来源 (3)', exact: true });
   await expect(sources).toBeVisible();
   await expect(sources).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await sources.click();
   const drawer = page.getByRole('dialog', { name: '作品来源' });
   await expect(drawer.getByRole('listitem')).toHaveCount(3);
-  const firstNote = drawer.getByRole('link', { name: '编辑核验稿 · L5–8' });
-  await expect(firstNote).toHaveAttribute('href', baseUrl + '/works/bonsai-27b/sources/#L5-L8');
+  const firstNote = drawer.getByRole('link', { name: '编辑核验稿 · L5–9' });
+  await expect(firstNote).toHaveAttribute('href', baseUrl + '/works/pantone-2027-aqua/sources/#L5-L9');
   const [notes] = await Promise.all([page.waitForEvent('popup'), firstNote.click()]);
-  await expect(notes.locator(':target')).toHaveAttribute('id', 'L5-L8');
-  await expect(notes.getByRole('heading', { name: '发布与容量' })).toBeInViewport();
-  await expect(notes.locator('#L8')).toHaveCSS('background-color', 'rgb(217, 233, 217)');
-  await expect(notes.locator('#L9')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(notes.getByRole('link', { name: '发布原文' })).toHaveAttribute('href', /^https:\/\/prismml.com/);
-  await notes.getByRole('link', { name: '← 27B 只占 5.9 GB？' }).click();
-  await expect(notes).toHaveURL(baseUrl + '/works/bonsai-27b/');
-  await notes.locator('#aimake-deck-root').getByRole('link', { name: '编辑核验稿 · L10–13' }).click();
-  await expect(notes.locator(':target')).toHaveAttribute('id', 'L10-L13');
+  await expect(notes.locator(':target')).toHaveAttribute('id', 'L5-L9');
+  await expect(notes.getByRole('heading', { name: '色值与命名核对' })).toBeInViewport();
+  await expect(notes.locator('#L9')).toHaveCSS('background-color', 'rgb(217, 233, 217)');
+  await expect(notes.locator('#L10')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(notes.getByRole('link', { name: pantone.news!.sourceUrl })).toHaveAttribute('href', pantone.news!.sourceUrl);
+  await notes.getByRole('link', { name: '← 2027 年度色：水漾青' }).click();
+  await expect(notes).toHaveURL(baseUrl + '/works/pantone-2027-aqua/');
+  await notes.locator('#aimake-deck-root').getByRole('link', { name: '编辑核验稿 · L11–15' }).click();
+  await expect(notes.locator(':target')).toHaveAttribute('id', 'L11-L15');
   await notes.close();
   await page.keyboard.press('Escape');
   await expect(sources).toHaveAttribute('aria-expanded', 'false');

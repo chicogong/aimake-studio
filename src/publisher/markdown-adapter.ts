@@ -334,21 +334,25 @@ function extractSocialSummary(title: string, markdown: string, tags: string[], d
     const firstPara = normalizeCaptionLine(slide.bodyParagraphs[0]);
     const stripPunct = (s: string) => s.replace(/[。！？.!?;；:：\s]+$/g, '');
     const titleBase = stripPunct(slideTitle);
-    const paraStartsWithTitle = Boolean(
+    const lineStartsWithTitle = (line: string) => Boolean(
       titleBase &&
-      firstPara &&
-      (firstPara === slideTitle ||
-        stripPunct(firstPara) === titleBase ||
-        firstPara.startsWith(`${titleBase}。`) ||
-        firstPara.startsWith(`${titleBase}：`) ||
-        firstPara.startsWith(`${titleBase}:`) ||
-        firstPara.startsWith(`${titleBase} `) ||
-        firstPara.startsWith(`${titleBase}，`) ||
-        firstPara.startsWith(`${titleBase},`))
+      line &&
+      (line === slideTitle ||
+        stripPunct(line) === titleBase ||
+        line.startsWith(`${titleBase}。`) ||
+        line.startsWith(`${titleBase}：`) ||
+        line.startsWith(`${titleBase}:`) ||
+        line.startsWith(`${titleBase} `) ||
+        line.startsWith(`${titleBase}，`) ||
+        line.startsWith(`${titleBase},`) ||
+        line.startsWith(`${titleBase}—`) ||
+        line.startsWith(`${titleBase}-`))
     );
+    const paraStartsWithTitle = lineStartsWithTitle(firstPara);
+    const bulletStartsWithTitle = !firstPara && slide.bullets.some((b) => lineStartsWithTitle(normalizeCaptionLine(b)));
     if (i > 0 && slideTitle && !seen.has(slideTitle)) {
       seen.add(slideTitle);
-      if (!paraStartsWithTitle) {
+      if (!paraStartsWithTitle && !bulletStartsWithTitle) {
         parts.push(`▸ ${slideTitle}`);
       }
     }
