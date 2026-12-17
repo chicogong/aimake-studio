@@ -120,15 +120,18 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   const image = frame.getByRole('img', { name: '阳光下的水漾青海玻璃砖与釉面瓷砖静物，概念图' });
   await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-card').click();
   await page.locator('#card-title').fill('年度色怎么搭出高级感');
   await expect(frame.getByRole('heading', { name: '年度色怎么搭出高级感' })).toBeVisible();
   await expect(image).toBeVisible();
 
+  await page.locator('#btn-open-export').click();
   const [markdownDownload] = await Promise.all([
     page.waitForEvent('download'),
-    page.locator('#btn-download-md').click(),
+    page.locator('#btn-drawer-download-md button').click(),
   ]);
+  await page.locator('#btn-close-export').click();
   const portable = await fs.readFile((await markdownDownload.path())!, 'utf8');
   const deck = parseDeckMarkdown(portable);
   expect(portable).not.toContain('/samples/news-pantone-2027/aqua-splash.jpg');
@@ -158,7 +161,8 @@ test('editing one title preserves every other byte of an imported narrated manus
   await page.locator('#card-title').fill(updatedHeading.slice(2));
   await page.reload();
   await expect(page.locator('#md-input')).toHaveValue(manuscript.replace(heading, updatedHeading).replaceAll('\r\n', '\n'));
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-download-md').click()]);
+  await page.locator('#btn-open-export').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-drawer-download-md button').click()]);
   expect(await fs.readFile((await download.path())!, 'utf8')).toBe(manuscript.replace(heading, updatedHeading));
 });
 
@@ -376,7 +380,7 @@ for (const width of [390, 1440]) {
     try {
       const page = await context.newPage();
       await page.goto(baseUrl + '/playground/');
-      await page.getByRole('button', { name: '样稿', exact: true }).click();
+      if (width === 390) await page.locator('#btn-toggle-sidebar').click();
       await page.getByRole('button', { name: /从空白卡片开始/ }).click();
       await page.getByRole('button', { name: '编辑', exact: true }).click();
       const source = page.locator('#md-input');
@@ -451,9 +455,9 @@ test('a mobile diagram imported into local Studio keeps its corners and original
   const file = await diagramUpload(page, '近岸频谱.png');
   await uploadFromCard(page, '替换本页插图', file);
   await expect(page.locator('#md-input')).toHaveValue(/!\[近岸频谱\]\(data:image\/png/);
-  await page.getByRole('button', { name: '本地 AI 改稿' }).click();
+  await page.locator('#btn-local-ai').click();
   const [draft] = await Promise.all([
-    page.waitForEvent('download'), page.getByRole('button', { name: '下载当前稿' }).click(),
+    page.waitForEvent('download'), page.locator('#btn-download-for-ai').click(),
   ]);
   const filename = testInfo.outputPath('mobile.deck.md');
   await draft.saveAs(filename);
@@ -600,12 +604,12 @@ test('hands the same photo draft to local AI and reopens it in Playground', asyn
   await page.locator('#cover-background-file').setInputFiles('examples/news-ai-shopping/assets/shopping.jpg');
   await expect(preview.getByRole('img', { name: '封面背景图' })).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
   await page.locator('#pg-next-slide').click();
-  await page.getByRole('button', { name: '本地 AI 改稿' }).click();
-  const handoff = page.getByRole('dialog', { name: '在本地用 AI 改稿' });
+  await page.locator('#btn-local-ai').click();
+  const handoff = page.getByRole('dialog', { name: '在本地工坊继续创作' });
   await expect(handoff.getByRole('link', { name: /在桌面端导入/ })).toHaveAttribute('href', 'aimake://pane/import-draft');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    handoff.getByRole('button', { name: '下载当前稿' }).click(),
+    handoff.locator('#btn-download-for-ai').click(),
   ]);
   const portable = await fs.readFile((await download.path())!);
 
@@ -672,6 +676,7 @@ test('sources appear as a quiet action only when the manuscript has citations', 
   await expect(sources).toHaveAttribute('aria-expanded', 'false');
   await expect(sources).toBeFocused();
 
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-source').click();
   await page.locator('#md-input').fill(portraitDraft);
   await expect(page.locator('#btn-toggle-context-drawer')).toBeHidden();
@@ -687,9 +692,12 @@ test('WeChat copy reports rich text, plain Markdown and blocked clipboard accura
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(baseUrl + '/playground/?sample=cygnus_xl');
   await page.locator('#pg-next-slide').click();
-  const copy = page.locator('#btn-copy-wechat');
+  const triggerCopyWechat = async () => {
+    await page.locator('#btn-open-export').click();
+    await page.locator('#btn-drawer-copy-wechat').click();
+  };
   const toast = page.locator('#toast');
-  await copy.click();
+  await triggerCopyWechat();
   await expect(toast).toContainText('已复制微信公众号富文本');
   const result = await page.evaluate(async () => {
     const item = (await navigator.clipboard.read())[0]!;
@@ -708,7 +716,7 @@ test('WeChat copy reports rich text, plain Markdown and blocked clipboard accura
       configurable: true, value: { writeText: navigator.clipboard.writeText.bind(navigator.clipboard) },
     });
   });
-  await copy.click();
+  await triggerCopyWechat();
   await expect(toast).toContainText('已复制 Markdown 原稿');
   await page.evaluate(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.locator('#md-input').inputValue());
@@ -718,20 +726,22 @@ test('WeChat copy reports rich text, plain Markdown and blocked clipboard accura
       write: () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')),
     } });
   });
-  await copy.click();
+  await triggerCopyWechat();
   await expect(toast).toContainText('复制失败，请检查浏览器的剪贴板权限');
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
-  await copy.click();
+  await triggerCopyWechat();
   await expect(toast).toContainText('当前浏览器无法访问剪贴板');
 });
 
 test('linked presentation wins over an old draft and offers recovery', async ({ page }) => {
   await page.goto(baseUrl + '/playground/');
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-source').click();
   const markdown = page.locator('#md-input');
   await markdown.fill(portraitDraft);
   await expect(page.locator('#aspect-select')).toHaveValue('9:16');
   await page.reload();
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-source').click();
   await expect(markdown).toHaveValue(portraitDraft);
 
@@ -793,7 +803,9 @@ test('narrow Playground restores the same remix after reload and exports the sel
 test('PNG toolbar renders the built-in photo and paper templates retain readable dark palettes', async ({ page }) => {
   await page.goto(baseUrl + '/playground/?sample=bonsai_27b');
   let frame = page.frameLocator('#preview-frame');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-export-png').click()]);
+  await page.locator('#btn-open-export').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btn-drawer-export-png button').click()]);
+  await page.locator('#btn-close-export').click();
   const content = await fs.readFile((await download.path())!);
   const colors = await page.evaluate(async data => {
     const image = new Image();
@@ -812,6 +824,7 @@ test('PNG toolbar renders the built-in photo and paper templates retain readable
 
   const markdown = page.locator('#md-input');
   const manuscript = await markdown.inputValue();
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-source').click();
   await markdown.fill(manuscript.replace(/^---\n/, '---\ntheme: dark\n'));
   await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -832,6 +845,7 @@ test('blocked browser storage keeps an editable manuscript and explicit download
     Storage.prototype.setItem = () => { throw new Error('Storage blocked'); };
   });
   await page.goto(baseUrl + '/playground/');
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.locator('#tab-mode-source').click();
   await page.locator('#md-input').fill(portraitDraft);
   await expect(page.locator('#draft-storage-status')).toContainText('请下载原稿');
@@ -866,14 +880,16 @@ test('appearance, preview controls and template choices work across keyboard and
   await page.reload();
   await expect(appearance).toHaveValue('dark');
   await expect(page.locator('#pg-prev-slide')).toBeDisabled();
-  await footer.getByRole('button', { name: '在当前页后新增卡片' }).click();
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await page.locator('#btn-card-add-slide').click();
   await expect(page.locator('#pg-slide-indicator')).toHaveText('02 / 05');
   await expect(source).toHaveValue(/# 新卡片/);
-  await footer.getByRole('button', { name: '复制当前页' }).click();
+  await page.locator('#btn-card-dup-slide').click();
   await expect(page.locator('#pg-slide-indicator')).toHaveText('03 / 06');
-  await footer.getByRole('button', { name: '删除当前页' }).click();
+  await page.locator('#btn-card-del-slide').click();
   await page.locator('#pg-prev-slide').click();
-  await footer.getByRole('button', { name: '删除当前页' }).click();
+  await page.locator('#btn-card-del-slide').click();
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   await expect(source).toHaveValue(original);
   const templates = page.getByRole('button', { name: '选择模板' });
   await templates.click();

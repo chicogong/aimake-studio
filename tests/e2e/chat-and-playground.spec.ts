@@ -164,17 +164,18 @@ test('Aimake Web Playground: Single-Row Header, Clean Metric Rendering & Paginat
   // 1. Verify Topbar buttons never wrap into two lines (single-row height check)
   await expect(page.locator('.pg-brand strong')).toContainText('Aimake 爱创工坊');
   for (const btnId of [
-    '#btn-humanize',
-    '#btn-copy-wechat',
-    '#btn-export-png',
-    '#btn-print-pdf',
-    '#btn-download-md',
-    '#btn-fullscreen',
+    '#step-stage',
+    '#step-author',
+    '#btn-open-templates',
+    '#aspect-select',
+    '#btn-local-ai',
+    '#btn-open-export',
   ]) {
     const box = await page.locator(btnId).boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.height).toBeLessThanOrEqual(36);
+    expect(box!.height).toBeLessThanOrEqual(40);
   }
+  await expect(page.locator('#shell-body')).toHaveAttribute('data-pane', 'preview');
 
   // 2. Verify inside iframe that metric block renders WITHOUT duplicating metric lines in bullets
   const frame = page.frameLocator('#preview-frame');
@@ -187,12 +188,21 @@ test('Aimake Web Playground: Single-Row Header, Clean Metric Rendering & Paginat
   expect(slideBox).not.toBeNull();
   expect(slideBox!.width).toBeGreaterThan(slideBox!.height);
 
-  // 3. Verify Pagination Dock
+  // 3. Verify Pagination Dock & Inline Canvas Double-Click Editing
   await expect(page.locator('#pg-slide-indicator')).toContainText('01 / 03');
+  const firstTitle = frame.locator('#slide-0 .slide-title');
+  await firstTitle.dblclick();
+  await firstTitle.evaluate((el) => {
+    el.textContent = '画布双击直改标题';
+    el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+  });
+  await expect(frame.locator('#slide-0 .slide-title')).toContainText('画布双击直改标题');
+
   await page.locator('#pg-next-slide').click();
   await expect(page.locator('#pg-slide-indicator')).toContainText('02 / 03');
 
-  // 3.5 Verify Dual-Mode Card Editor syncs bidirectionally with stage & Markdown
+  // 3.5 Open Edit Mode & Verify Dual-Mode Card Editor syncs bidirectionally with stage & Markdown
+  await page.locator('#step-author').click();
   await page.locator('#tab-mode-card').click();
   await expect(page.locator('#card-editor-pane')).toBeVisible();
   await page.locator('#card-title').fill('卡片直编无代码标题');
@@ -200,7 +210,7 @@ test('Aimake Web Playground: Single-Row Header, Clean Metric Rendering & Paginat
   await page.locator('#tab-mode-source').click();
   expect(await page.locator('#md-input').inputValue()).toContain('# 卡片直编无代码标题');
 
-  // 4. Test Snippet Inserters (+mermaid & +metric), Humanizer, Template Switch, and WeChat Copy
+  // 4. Test Snippet Inserters (+mermaid & +metric), Humanizer, Template Switch, and WeChat Copy (via Export drawer)
   const textarea = page.locator('#md-input');
   await page.locator('[data-insert="mermaid"]').click();
   expect(await textarea.inputValue()).toContain('```mermaid');
@@ -218,6 +228,7 @@ test('Aimake Web Playground: Single-Row Header, Clean Metric Rendering & Paginat
   await page.locator('#template-select').selectOption('xhs-bold-headline');
   expect(await textarea.inputValue()).toContain('xhs-bold-headline');
 
-  await page.locator('#btn-copy-wechat').click();
+  await page.locator('#btn-open-export').click();
+  await page.locator('#btn-drawer-copy-wechat').click();
   await expect(page.locator('#toast')).toContainText('已复制微信公众号');
 });

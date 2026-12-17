@@ -1217,7 +1217,7 @@ export async function buildWebPlaygroundHtml(
     .source-list a { text-underline-offset: 3px; }
     .source-list a:hover { color: var(--ink); }
     .drawer-search-box {
-      position: relative; width: 100%; margin-bottom: 4px;
+      position: relative; width: 100%; margin-bottom: 4px; flex-shrink: 0;
     }
     .drawer-search-input {
       width: 100%; height: 32px; padding: 0 10px 0 32px; border-radius: var(--radius-sm);
@@ -1269,7 +1269,7 @@ export async function buildWebPlaygroundHtml(
 
     /* 4. Global Toast Notification */
     #toast {
-      position: fixed; bottom: 24px; left: 50%;
+      position: fixed; bottom: 56px; left: 50%;
       transform: translateX(-50%) translateY(20px);
       background: #18181b; color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -1408,7 +1408,7 @@ export async function buildWebPlaygroundHtml(
   </header>
 
   <!-- 2. Main Studio Shell Body -->
-  <main class="shell-body" id="shell-body" data-pane="editor">
+  <main class="shell-body" id="shell-body" data-pane="preview">
     <!-- Left Collapsible Workspace Rail -->
     <aside class="sidebar" id="pg-sidebar" aria-label="工作区导航">
       <div class="sidebar-scroll">
