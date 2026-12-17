@@ -1,17 +1,26 @@
 import { lucideIcon } from './icons.js';
 
 export const JOBS_ROOM_CSS = `
-  .room-nav-btn {
+  .loop-stepper .room-nav-btn {
     position: relative;
     height: 100%;
     padding-inline: 12px;
     border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    color: var(--ink-secondary);
   }
-  .room-nav-btn.active {
+  .loop-stepper .room-nav-btn:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
+  .loop-stepper .room-nav-btn.active {
     color: var(--ink);
     font-weight: 650;
   }
-  .room-nav-btn.active::after {
+  .loop-stepper .room-nav-btn.active::after {
     content: "";
     position: absolute;
     inset: auto 12px 0;
@@ -22,24 +31,24 @@ export const JOBS_ROOM_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 17px;
-    height: 17px;
+    min-width: 18px;
+    height: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
+    background: var(--ink);
+    color: var(--surface);
     font-size: 10.5px;
     font-weight: 600;
-    color: var(--ink-secondary);
+    line-height: 1;
     font-variant-numeric: tabular-nums;
   }
   .room-badge:empty { display: none; }
 
   .jobs-composer {
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: 14px;
-    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
     margin-bottom: 22px;
     box-shadow: var(--shadow-sm);
   }
@@ -48,6 +57,7 @@ export const JOBS_ROOM_CSS = `
     font-size: 15px;
     font-weight: 650;
     color: var(--ink);
+    letter-spacing: -0.01em;
   }
   .jobs-composer-sub {
     margin: 0 0 12px;
@@ -56,20 +66,21 @@ export const JOBS_ROOM_CSS = `
   }
   .jobs-idea-input {
     width: 100%;
-    min-height: 76px;
-    padding: 10px 12px;
+    min-height: 82px;
+    padding: 11px 13px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--surface-subtle);
     font-size: 13.5px;
     line-height: 1.55;
     resize: vertical;
     outline: none;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
   }
   .jobs-idea-input:focus {
     border-color: var(--ink);
     background: var(--surface);
+    box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.06);
   }
   .jobs-composer-bar {
     display: flex;
@@ -77,7 +88,7 @@ export const JOBS_ROOM_CSS = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-top: 12px;
+    margin-top: 14px;
   }
   .jobs-channel-pills {
     display: flex;
@@ -86,8 +97,8 @@ export const JOBS_ROOM_CSS = `
     gap: 6px;
   }
   .jobs-channel-pill {
-    height: 28px;
-    padding: 0 11px;
+    height: 30px;
+    padding: 0 12px;
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--surface);
@@ -95,7 +106,12 @@ export const JOBS_ROOM_CSS = `
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.12s ease;
+    transition: all 0.14s ease;
+  }
+  .jobs-channel-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--ink);
+    background: var(--surface-subtle);
   }
   .jobs-channel-pill.active {
     background: var(--ink);
@@ -109,13 +125,35 @@ export const JOBS_ROOM_CSS = `
     gap: 8px;
   }
   .jobs-template-select {
+    appearance: none;
+    -webkit-appearance: none;
     height: 32px;
-    padding: 0 10px;
-    border-radius: 8px;
+    padding: 0 28px 0 12px;
+    border-radius: 999px;
     border: 1px solid var(--border);
-    background: var(--surface);
+    background-color: var(--surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2352524c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
     font-size: 12px;
+    font-weight: 500;
     color: var(--ink);
+    cursor: pointer;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+  }
+  .jobs-template-select:hover {
+    border-color: var(--border-strong);
+    background-color: var(--surface-subtle);
+  }
+  .jobs-template-select:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+  #btn-create-job {
+    border-radius: 999px;
+    padding: 0 16px;
+    height: 32px;
+    border-color: transparent;
   }
 
   .jobs-list {
@@ -126,11 +164,11 @@ export const JOBS_ROOM_CSS = `
   .job-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 15px 18px;
+    border-radius: 16px;
+    padding: 16px 20px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 11px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
   .job-card:hover {
@@ -149,16 +187,17 @@ export const JOBS_ROOM_CSS = `
     font-weight: 650;
     color: var(--ink);
     line-height: 1.35;
+    letter-spacing: -0.01em;
   }
   .job-card-id {
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--ink-muted);
-    margin-top: 2px;
+    margin-top: 3px;
   }
   .job-stage-pill {
     flex-shrink: 0;
-    padding: 3px 9px;
+    padding: 3px 10px;
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
@@ -191,9 +230,10 @@ export const JOBS_ROOM_CSS = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 11px;
-    border-radius: 9px;
+    padding: 9px 12px;
+    border-radius: 10px;
     background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
     font-size: 12px;
     color: var(--ink-secondary);
   }
@@ -208,7 +248,24 @@ export const JOBS_ROOM_CSS = `
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
+  }
+  .job-card-actions .btn,
+  .ops-channel-row .btn,
+  .ops-metrics-form .btn {
+    border-radius: 999px;
+    padding-inline: 13px;
+  }
+  .job-next-box .btn {
+    border-radius: 999px;
+    padding-inline: 10px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .job-next-box .btn:hover {
+    border-color: var(--border-strong);
+    color: var(--ink);
   }
 
   .ops-kpi-grid {
@@ -220,8 +277,8 @@ export const JOBS_ROOM_CSS = `
   .ops-kpi-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px;
+    border-radius: 14px;
+    padding: 15px 17px;
   }
   .ops-kpi-label {
     font-size: 11.5px;
@@ -246,9 +303,9 @@ export const JOBS_ROOM_CSS = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 11px 13px;
     border: 1px solid var(--border-subtle);
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--surface-subtle);
   }
   .ops-channel-info {
@@ -272,17 +329,23 @@ export const JOBS_ROOM_CSS = `
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding-top: 8px;
+    padding-top: 10px;
     border-top: 1px solid var(--border-subtle);
   }
   .ops-metric-input {
-    width: 92px;
+    width: 100px;
     height: 30px;
-    padding: 0 8px;
-    border-radius: 7px;
+    padding: 0 11px;
+    border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--surface);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    transition: border-color 0.14s ease;
+  }
+  .ops-metric-input:focus {
+    border-color: var(--ink);
   }
 `;
 

@@ -423,13 +423,14 @@ export const CALM_STUDIO_CSS = `
   .btn-primary {
     background: var(--accent);
     color: var(--accent-ink);
-    border-color: var(--border-strong);
+    border-color: transparent;
     font-weight: 600;
     box-shadow: none;
   }
   .btn-primary:hover {
     background: var(--accent-hover);
     color: var(--accent-ink);
+    border-color: transparent;
   }
   .btn-sm {
     height: var(--compact-size);
