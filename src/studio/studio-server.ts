@@ -22,6 +22,7 @@ import { CURATED_TECH_SAMPLES, recentNews, type CuratedTechSample } from '../sam
 import type {
   AspectRatio,
   DeckDocument,
+  ExportFormat,
   RadarItem,
   SupportedLocale,
   TemplateCategory,
@@ -124,6 +125,17 @@ import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
 import { buildStudioShellHtml } from './studio-ui.js';
 import { StudioTerminalBridge, type TerminalPresetId } from './terminal-bridge.js';
 import { StudioAcpBridge, isAcpProviderId, type AcpProviderId } from './acp-bridge.js';
+import {
+  getJobStatus,
+  initJob,
+  listJobs,
+  parseJobChannels,
+  renderJob,
+  syncJobAssets,
+  type JobChannel,
+  type JobStatusReport,
+  type PublishHandoff,
+} from '../jobs/job-bus.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
 const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
@@ -921,6 +933,7 @@ export async function startStudioServer(
     const dirsToWatch = new Set<string>([
       ...(absDeckPath === workspaceDir ? [] : [path.dirname(absDeckPath)]),
       path.join(workspaceDir, 'decks'),
+      path.join(workspaceDir, 'jobs'),
       path.join(workspaceDir, 'sources'),
       path.join(workspaceDir, 'wiki'),
       path.join(workspaceDir, 'wiki', 'wiki'),
@@ -1285,6 +1298,225 @@ export async function startStudioServer(
           sendJson(res, 200, { ok: true, mode: 'import', rel: relative, title: files.deck.frontmatter.title });
         });
         return;
+      }
+
+      // =======================================================================
+      // MULTI-AGENT JOB BUS & OPS ROOM API (jobs/<id>/)
+      // =======================================================================
+      if (url.pathname === '/api/jobs' || url.pathname.startsWith('/api/jobs/')) {
+        const jobsRoot = path.join(workspaceDir, 'jobs');
+
+        const resolveSafeJobDir = async (rawJobId: unknown): Promise<string> => {
+          const jobId = String(rawJobId || '').trim();
+          if (!jobId || /[\\/]/.test(jobId) || jobId === '.' || jobId === '..') {
+            throw new HttpError(400, '无效的任务 ID');
+          }
+          const jobJsonPath = await resolveContainedExistingFile(jobsRoot, path.posix.join(jobId, 'job.json'));
+          return path.dirname(jobJsonPath);
+        };
+
+        const enrichJobReport = async (report: JobStatusReport) => {
+          const handoff = await fs
+            .readFile(path.join(report.jobDir, 'publish', 'handoff.json'), 'utf8')
+            .then((raw) => JSON.parse(raw) as PublishHandoff)
+            .catch(() => null);
+          const metrics = await fs
+            .readFile(path.join(report.jobDir, 'analytics', 'metrics.json'), 'utf8')
+            .then((raw) => JSON.parse(raw) as Record<string, unknown>)
+            .catch(() => null);
+          return { ...report, handoff, metrics };
+        };
+
+        if (req.method === 'GET' && url.pathname === '/api/jobs') {
+          const reports = await listJobs(workspaceDir);
+          const jobs = await Promise.all(reports.map(enrichJobReport));
+          sendJson(res, 200, { ok: true, jobs });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jobs') {
+          const body = await readJsonBody(req);
+          const idea = String(body.idea || '').trim();
+          if (!idea) throw new HttpError(400, '请先输入任务想法或主题');
+          const template = body.template ? String(body.template).trim() : undefined;
+          const aspect = body.aspect ? (String(body.aspect).trim() as AspectRatio) : undefined;
+          const channelsInput = Array.isArray(body.channels)
+            ? (body.channels.map((ch) => String(ch)) as JobChannel[])
+            : typeof body.channels === 'string'
+              ? body.channels
+              : undefined;
+          const created = await initJob(idea, {
+            workspaceDir,
+            template,
+            aspect,
+            channels: parseJobChannels(channelsInput),
+          });
+          const draftPath = path.join(created.jobDir, 'draft.deck.md');
+          if (body.openInStage) {
+            absDeckPath = draftPath;
+            setupWatchers();
+            await writeRuntimeDiscoveryFile();
+          } else {
+            setupWatchers();
+          }
+          broadcastSse({
+            type: 'workspace-changed',
+            message: `已创建任务包 jobs/${created.manifest.id}`,
+            ts: Date.now(),
+          });
+          sendJson(res, 200, {
+            ok: true,
+            jobDir: created.jobDir,
+            manifest: created.manifest,
+            deckRel: toRelPosix(workspaceDir, draftPath),
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jobs/open') {
+          const body = await readJsonBody(req);
+          const jobDir = await resolveSafeJobDir(body.jobId);
+          const draftPath = await resolveContainedExistingFile(jobDir, 'draft.deck.md');
+          absDeckPath = draftPath;
+          setupWatchers();
+          await writeRuntimeDiscoveryFile();
+          const rel = toRelPosix(workspaceDir, absDeckPath);
+          broadcastSse({
+            type: 'deck-changed',
+            rel,
+            message: `已在舞台打开任务：${path.basename(jobDir)}`,
+            ts: Date.now(),
+          });
+          sendJson(res, 200, { ok: true, rel });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jobs/sync') {
+          const body = await readJsonBody(req);
+          const jobDir = await resolveSafeJobDir(body.jobId);
+          const synced = await syncJobAssets(jobDir);
+          const draftPath = path.join(jobDir, 'draft.deck.md');
+          if (synced.deckUpdated && path.resolve(absDeckPath) === path.resolve(draftPath)) {
+            syncLastWriteHashFromDisk();
+            broadcastSse({
+              type: 'deck-changed',
+              rel: toRelPosix(workspaceDir, absDeckPath),
+              message: '已将新配图写入任务文稿',
+              ts: Date.now(),
+            });
+          } else {
+            broadcastSse({
+              type: 'workspace-changed',
+              message: `任务配图同步完成：${synced.readyCount} 张就绪`,
+              ts: Date.now(),
+            });
+          }
+          sendJson(res, 200, { ok: true, ...synced });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jobs/render') {
+          const body = await readJsonBody(req);
+          const jobDir = await resolveSafeJobDir(body.jobId);
+          const allowedFormats = new Set<ExportFormat>(['html', 'wechat', 'pptx', 'pdf', 'png']);
+          const requestedFormats = Array.isArray(body.formats)
+            ? body.formats
+                .map((f) => String(f).trim().toLowerCase() as ExportFormat)
+                .filter((f) => allowedFormats.has(f))
+            : [];
+          const rendered = await renderJob(jobDir, {
+            formats: requestedFormats.length ? requestedFormats : ['html', 'wechat'],
+          });
+          broadcastSse({
+            type: 'workspace-changed',
+            message: `任务 ${path.basename(jobDir)} 渲染完成，已生成交付包`,
+            ts: Date.now(),
+          });
+          sendJson(res, 200, { ok: true, ...rendered });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jobs/ops') {
+          const body = await readJsonBody(req);
+          const jobDir = await resolveSafeJobDir(body.jobId);
+          const jobId = path.basename(jobDir);
+
+          if (body.channel && (body.status === 'published' || body.status === 'pending')) {
+            const channel = String(body.channel).trim().toLowerCase() as JobChannel;
+            const handoffPath = await resolveContainedWriteTarget(jobDir, 'publish/handoff.json');
+            const existing = await fs
+              .readFile(handoffPath, 'utf8')
+              .then((raw) => JSON.parse(raw) as PublishHandoff)
+              .catch(() => null);
+            const nowIso = new Date().toISOString();
+            const handoff: PublishHandoff = existing ?? {
+              schemaVersion: 1,
+              jobId,
+              title: jobId,
+              updatedAt: nowIso,
+              items: [],
+            };
+            const match = handoff.items.find((it) => it.channel === channel);
+            const publishedUrl = body.publishedUrl ? String(body.publishedUrl).trim() : undefined;
+            if (match) {
+              match.status = body.status;
+              if (body.status === 'published') {
+                match.publishedAt = nowIso;
+                if (publishedUrl) match.publishedUrl = publishedUrl;
+              }
+            } else {
+              handoff.items.push({
+                channel,
+                status: body.status,
+                title: handoff.title,
+                summary: '',
+                files: [],
+                tags: [],
+                ...(body.status === 'published' ? { publishedAt: nowIso } : {}),
+                ...(publishedUrl ? { publishedUrl } : {}),
+              });
+            }
+            handoff.updatedAt = nowIso;
+            await fs.writeFile(handoffPath, `${JSON.stringify(handoff, null, 2)}\n`, 'utf8');
+          }
+
+          if (body.metrics && typeof body.metrics === 'object' && !Array.isArray(body.metrics)) {
+            const m = body.metrics as Record<string, unknown>;
+            const toNonNeg = (v: unknown) => {
+              const n = Number(v);
+              return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+            };
+            const metricsPath = await resolveContainedWriteTarget(jobDir, 'analytics/metrics.json');
+            const existing = await fs
+              .readFile(metricsPath, 'utf8')
+              .then((raw) => JSON.parse(raw) as { schemaVersion?: number; jobId?: string; snapshots?: unknown[] })
+              .catch(() => null);
+            const snapshots = Array.isArray(existing?.snapshots) ? existing.snapshots : [];
+            snapshots.push({
+              recordedAt: new Date().toISOString(),
+              views: toNonNeg(m.views),
+              likes: toNonNeg(m.likes),
+              saves: toNonNeg(m.saves),
+            });
+            const payload = {
+              schemaVersion: 1,
+              jobId,
+              updatedAt: new Date().toISOString(),
+              snapshots,
+            };
+            await fs.writeFile(metricsPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+          }
+
+          const status = await getJobStatus(jobDir);
+          const enriched = await enrichJobReport(status);
+          broadcastSse({
+            type: 'workspace-changed',
+            message: `已更新任务 ${jobId} 的运营状态`,
+            ts: Date.now(),
+          });
+          sendJson(res, 200, { ok: true, job: enriched });
+          return;
+        }
       }
 
       // =======================================================================

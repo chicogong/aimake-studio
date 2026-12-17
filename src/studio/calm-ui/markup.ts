@@ -1,6 +1,7 @@
 import { MARKET_RESOURCES_MARKUP } from './market-resources.js';
 import { WORKSPACE_IMAGES_MARKUP } from './workspace-images.js';
 import { WORKBENCH_PANELS_MARKUP, WORKBENCH_TABS_MARKUP } from './workbench.js';
+import { JOBS_ROOM_MARKUP } from './jobs-room.js';
 import { lucideIcon } from './icons.js';
 
 export const CALM_STUDIO_MARKUP = `
@@ -17,8 +18,10 @@ export const CALM_STUDIO_MARKUP = `
     </div>
 
     <nav class="loop-stepper" aria-label="作品视图">
+      <button class="btn btn-ghost btn-sm room-nav-btn" id="btn-room-jobs" data-room-view="jobs" title="多 Agent 任务收件箱">收件箱 <span class="room-badge" id="room-jobs-badge"></span></button>
       <button class="btn btn-ghost btn-sm loop-step" data-loop-step="author" disabled title="编辑作品 (⌘E)">编辑</button>
       <button class="btn btn-ghost btn-sm loop-step active" data-loop-step="stage" disabled aria-current="step" title="预览作品">预览</button>
+      <button class="btn btn-ghost btn-sm room-nav-btn" id="btn-room-ops" data-room-view="ops" title="发布交接与运营复盘">运营</button>
     </nav>
 
     <div class="topbar-right">
@@ -40,9 +43,11 @@ export const CALM_STUDIO_MARKUP = `
     <aside class="sidebar" id="workspace-sidebar" aria-label="工作区导航">
       <div class="sidebar-scroll">
         <div class="sidebar-shortcuts">
+          <button class="nav-item" id="btn-sidebar-jobs">${lucideIcon('filePlus', 'ic ic-sm')} 任务收件箱</button>
           <button class="nav-item" id="btn-sidebar-radar">${lucideIcon('flame', 'ic ic-sm')} 灵感雷达</button>
           <button class="nav-item" id="btn-open-gallery">${lucideIcon('layers', 'ic ic-sm')} 风格与同款</button>
           <button class="nav-item" id="btn-open-samples">${lucideIcon('layoutGrid', 'ic ic-sm')} 科技样稿</button>
+          <button class="nav-item" id="btn-sidebar-ops">${lucideIcon('barChart', 'ic ic-sm')} 发布与运营</button>
         </div>
 
         <div class="nav-group">
@@ -162,6 +167,8 @@ export const CALM_STUDIO_MARKUP = `
           </div>
         </div>
       </aside>
+
+      ${JOBS_ROOM_MARKUP}
 
       <!-- In-window delivery view -->
       <section class="drawer workspace-view radar-drawer" id="drawer-radar" role="region" aria-labelledby="radar-title">

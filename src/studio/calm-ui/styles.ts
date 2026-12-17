@@ -1,11 +1,13 @@
 import { MARKET_RESOURCES_CSS } from './market-resources.js';
 import { WORKSPACE_IMAGES_CSS } from './workspace-images.js';
 import { WORKBENCH_CSS } from './workbench.js';
+import { JOBS_ROOM_CSS } from './jobs-room.js';
 import { WORKSPACE_INTERACTION_CSS, WORKSPACE_THEME_CSS } from './theme.js';
 
 export const CALM_STUDIO_CSS = `
   ${MARKET_RESOURCES_CSS}
   ${WORKSPACE_IMAGES_CSS}
+  ${JOBS_ROOM_CSS}
   ${WORKSPACE_THEME_CSS}
   * { box-sizing: border-box; }
   [hidden]:not([hidden="until-found"]) { display: none !important; }

@@ -2,6 +2,7 @@ import { MARKET_RESOURCES_SCRIPT } from './market-resources.js';
 import { WORKSPACE_IMAGES_SCRIPT } from './workspace-images.js';
 import { KNOWLEDGE_READER_SCRIPT } from './knowledge.js';
 import { WORKBENCH_SCRIPT } from './workbench.js';
+import { JOBS_ROOM_SCRIPT } from './jobs-room.js';
 import { lucideIcon } from './icons.js';
 
 export const CALM_STUDIO_SCRIPT = `
@@ -514,6 +515,7 @@ export const CALM_STUDIO_SCRIPT = `
   function closeAllDrawers(restoreFocus = true) {
     const pluginsWereOpen = $('drawer-plugins').classList.contains('open');
     $('btn-open-skills').removeAttribute('aria-current');
+    if (typeof setRoomNavActive === 'function') setRoomNavActive(null);
     const contextWasOpen = $('context-drawer').classList.contains('open');
     const radarWasOpen = $('drawer-radar').classList.contains('open');
     const stage = document.querySelector('.stage-wrap');
@@ -1282,6 +1284,7 @@ export const CALM_STUDIO_SCRIPT = `
     renderAgentsPopover();
     renderGallery();
     renderPlugins();
+    if (typeof refreshJobsRoom === 'function') await refreshJobsRoom();
     await loadChatConfig();
   }
 
@@ -4037,6 +4040,7 @@ export const CALM_STUDIO_SCRIPT = `
   }, true);
 
   ${WORKBENCH_SCRIPT}
+  ${JOBS_ROOM_SCRIPT}
 
   // Boot
   syncPreferences(true);
