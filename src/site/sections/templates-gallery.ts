@@ -1,0 +1,127 @@
+import fsSync from 'node:fs';
+import path from 'node:path';
+import {
+  marketplaceTemplateSearchText,
+  type MarketplaceTemplateEntry,
+  type TemplatePack,
+} from '../../marketplace/index.js';
+import type { TemplatePalette } from '../playground/palette.js';
+import { categoryNames, type LangCopy, type SiteLang } from '../pages/i18n.js';
+import { esc } from './chrome.js';
+
+export const INITIAL_VISIBLE_TEMPLATES = 10;
+
+export interface TemplatesSectionContext {
+  packageRoot: string;
+  getTemplatePalette: (tplId: string) => TemplatePalette;
+}
+
+export function renderTemplatesSection(
+  lang: SiteLang,
+  copy: LangCopy,
+  templates: MarketplaceTemplateEntry[],
+  packs: TemplatePack[],
+  ctx: TemplatesSectionContext
+): string {
+  const packsHtml = packs
+    .map((p) => {
+      const installCmd = `aimake market install ${p.id}@${p.version}`;
+      return `
+      <div class="pillar-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+        <div>
+          <div class="pillar-code">${esc(p.id)} · v${esc(p.version)} · ${p.templateIds.length} templates</div>
+          <h3>${esc(p.name[lang])}</h3>
+          <p>${esc(p.description[lang])}</p>
+        </div>
+        <button type="button" class="pack-cmd-box" data-copy="${esc(installCmd)}" title="${esc(copy.cliCopyButton)}">
+          <span data-command-text>${esc(installCmd)}</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.65;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>`;
+    })
+    .join('\n');
+
+  const tplCategoryCounts: Record<string, number> = {};
+  for (const t of templates) {
+    tplCategoryCounts[t.category] = (tplCategoryCounts[t.category] || 0) + 1;
+  }
+
+  const filterOptions = Object.entries(categoryNames)
+    .filter(([id]) => tplCategoryCounts[id])
+    .map(([id, names]) => ({ id, label: names[lang], count: tplCategoryCounts[id] }));
+  const filterButtons = [{ id: 'all', label: copy.allTemplates, count: templates.length }, ...filterOptions]
+    .map(({ id, label, count }) => `<button type="button" class="filter-chip" data-filter-cat="${esc(id)}" aria-pressed="${id === 'all'}">${esc(label)} (${count})</button>`)
+    .join('');
+
+  const cardsHtml = templates
+    .map((tpl, idx) => {
+      const pal = ctx.getTemplatePalette(tpl.id);
+      const isExtra = idx >= INITIAL_VISIBLE_TEMPLATES;
+      const hasPreviewImg = fsSync.existsSync(path.join(ctx.packageRoot, 'templates', tpl.id, 'preview.png'));
+      const visualHeaderHtml = hasPreviewImg
+        ? `<div class="tpl-thumb-box">
+            <a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-link" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
+              <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
+            </a>
+            <div class="tpl-hover-actions">
+              <a class="tpl-hover-cta" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)} ↗</a>
+              <a class="tpl-hover-icon" href="aimake://remix?template=${esc(tpl.id)}" title="${esc(copy.tplCtaDesktop)}" aria-label="${esc(copy.tplCtaDesktop)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></a>
+            </div>
+          </div>`
+        : `<a href="/playground/?template=${esc(tpl.id)}" class="tpl-swatch" style="background:${esc(pal.bg)};color:${esc(pal.ink)};" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
+            <span class="tpl-swatch-bar" style="background:${esc(pal.accent)};"></span>
+            <div class="tpl-swatch-lines">
+              <div class="tpl-swatch-h" style="background:${esc(pal.ink)};"></div>
+              <div class="tpl-swatch-s" style="background:${esc(pal.ink)};"></div>
+            </div>
+            <div class="tpl-swatch-cards">
+              <div class="tpl-swatch-card" style="background:${esc(pal.surface)};"></div>
+              <div class="tpl-swatch-card" style="background:${esc(pal.surface)};"></div>
+              <div class="tpl-swatch-card" style="background:${esc(pal.accent)};opacity:0.35;"></div>
+            </div>
+          </a>`;
+
+      return `
+      <div class="tpl-card${isExtra ? ' is-collapsed-extra' : ''}" data-market-card="true"${isExtra ? ' data-extra-tpl="true"' : ''} data-cat="${esc(tpl.category)}" data-aspect="${esc(tpl.aspect)}" data-loc="${esc(tpl.defaultLocale)}" data-search="${esc(marketplaceTemplateSearchText(tpl) + ' ' + categoryNames[tpl.category][lang].toLowerCase())}">
+        ${visualHeaderHtml}
+        <div class="tpl-caption-head">
+          <h3><a href="/${lang}/templates/${tpl.id}/">${esc(tpl.name[lang])}</a></h3>
+          <span class="tpl-aspect-text">${esc(tpl.aspect)}</span>
+        </div>
+        <p>${esc(tpl.description[lang])}</p>
+      </div>`;
+    })
+    .join('\n');
+
+  return `  <!-- TEMPLATE MARKETPLACE & ONE-CLICK REMIX -->
+  <section id="templates" class="section-block">
+    <div class="container">
+      <div class="section-head">
+        <h2>${esc(copy.galleryHeading)}</h2>
+        <p>${esc(copy.gallerySub)}</p>
+      </div>
+
+      <div class="market-controls">
+        <input id="site-market-search" data-testid="market-search" type="search" placeholder="${esc(copy.searchTemplates)}" aria-label="${esc(copy.searchTemplates)}" aria-controls="site-market-grid" />
+        <div id="site-market-filters">${filterButtons}</div>
+      </div>
+      <p id="site-market-empty" data-testid="market-empty" role="status" hidden>${esc(copy.noTemplates)}</p>
+      <div class="grid" id="site-market-grid">${cardsHtml}</div>
+      ${
+        templates.length > INITIAL_VISIBLE_TEMPLATES
+          ? `<div class="section-expand-wrap" id="templates-expand-wrap">
+        <button type="button" class="btn-expand-more" id="btn-expand-templates" aria-expanded="false" aria-controls="site-market-grid" data-txt-open="${esc(copy.tplExpandAll.replace('{total}', String(templates.length)).replace('{rem}', String(templates.length - INITIAL_VISIBLE_TEMPLATES)))}" data-txt-close="${esc(copy.tplCollapse.replace('{count}', String(INITIAL_VISIBLE_TEMPLATES)))}">
+          <span>${esc(copy.tplExpandAll.replace('{total}', String(templates.length)).replace('{rem}', String(templates.length - INITIAL_VISIBLE_TEMPLATES)))}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>`
+          : ''
+      }
+
+      <div style="margin-top:46px;">
+        <div class="eyebrow" style="margin-bottom:12px;">VERSIONED INDUSTRY PACKS (SHA-256 VERIFIED)</div>
+        <div class="pillars-grid">${packsHtml}</div>
+      </div>
+    </div>
+  </section>`;
+}

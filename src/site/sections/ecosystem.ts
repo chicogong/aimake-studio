@@ -1,0 +1,76 @@
+import { languages, UI_COPY, type LangCopy, type SiteLang } from '../pages/i18n.js';
+import { esc, MACOS_RELEASE_URL, renderBrandTokenSvg } from './chrome.js';
+
+export function renderEcosystemSection(copy: LangCopy): string {
+  return `  <!-- AIMAKE PRODUCT FAMILY -->
+  <section id="ecosystem" class="section-block">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">AIMAKE ECOSYSTEM</div>
+        <h2>${esc(copy.familyHeading)}</h2>
+        <p>${esc(copy.familySub)}</p>
+      </div>
+      <div class="family-grid">
+        ${copy.ecosystemCards
+          .map(
+            (card) => `
+        <div class="family-card">
+          <div>
+            <span class="family-badge">${esc(card.badge)}</span>
+            <h3 style="margin:12px 0 8px;font-size:18px;">${esc(card.title)}</h3>
+            <p style="margin:0;color:var(--muted);font-size:13.5px;line-height:1.6;">${esc(card.desc)}</p>
+          </div>
+          <a class="btn-secondary" style="width:fit-content;height:36px;" href="${esc(card.href)}"${card.isExternal ? ' target="_blank" rel="noopener"' : ''}>${esc(card.cta)}</a>
+        </div>`
+          )
+          .join('\n')}
+      </div>
+    </div>
+  </section>`;
+}
+
+export function renderSiteFooter(lang: SiteLang, copy: LangCopy): string {
+  const langs = Object.keys(languages) as SiteLang[];
+  return `  <!-- FOOTER -->
+  <footer>
+    <div class="container">
+      <div class="footer-cols">
+        <div class="footer-col">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            ${renderBrandTokenSvg(24)}
+            <strong style="font-size:15px;color:var(--ink);">Aimake Studio</strong>
+          </div>
+          <p style="font-size:13px;line-height:1.6;color:var(--muted);margin:0 0 16px;">
+            ${esc(copy.heroSub[0])}
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h4>${esc(copy.navPlayground)}</h4>
+          <ul>
+            <li><a href="/playground/">${esc(copy.primaryCta)}</a></li>
+            <li><a href="#works">${esc(copy.navWorks)}</a></li>
+            <li><a href="#templates">${esc(copy.navTemplates)}</a></li>
+            <li><a href="${MACOS_RELEASE_URL}">${esc(copy.downloadCta)}</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>${esc(copy.resources)}</h4>
+          <ul>
+            <li><a href="#radar">${esc(copy.navRadar)}</a></li>
+            <li><a href="#cli">${esc(copy.navCli)}</a></li>
+            <li><a href="#ecosystem">${esc(copy.familyHeading)}</a></li>
+            <li><a href="https://github.com/chicogong/aimake-studio">GitHub</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>${esc(copy.language)}</h4>
+          <ul>${langs.map(code => `<li><a href="/${code}/" lang="${UI_COPY[code].htmlLang}"${code === lang ? ' aria-current="page"' : ''}>${languages[code]}</a></li>`).join('')}</ul>
+        </div>
+      </div>
+      <div class="footer-bottom-bar">
+        <div>© 2026 Aimake Studio</div>
+      </div>
+    </div>
+  </footer>`;
+}
