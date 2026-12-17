@@ -1,176 +1,142 @@
-# Aimake Studio v2.2 主设计、分工、测试与发布执行方案
+# Aimake Studio v2.2 主设计、全量巡检、测试与后续执行计划
 
-> 状态：执行中（v2.2.0 蓝图 · 2026-12-16 修订） · 负责人：Chico Gong  
-> 仓库：`~/Github/products/aimake-studio`（当前版本 `2.1.2`，目标发布 `2.2.0`）  
+> 状态：本地已完成核心开发并提交（2026-12-16 终版修订） · 负责人：Chico Gong  
+> 仓库：`~/Github/products/aimake-studio`（当前 `2.1.2`，目标 `2.2.0`，本地 `main` 已落地 v2.2 核心提交）  
+> 配套仓库：`~/Github/personal/promo-studio`（`v6-calm-byoa` 42.5s 宣传片已渲染并 QA 通过）  
 > 标语：**尽管想象，自由创作（Imagine freely. Make it real.）**
 
 ---
 
 ## 1. 产品北极星与定位
 
-- **核心品类**：**Visual Compiler for BYOA（Bring Your Own Agent）**——面向自带 AI（Claude Code / Cursor / Codex / Gemini CLI / OpenCode / OpenClaw）的**本地视觉编译器 + 实时监视器**，而非另一个 AI 聊天壳或在线 SaaS PPT 工具。
-- **第一原则（Dogfooding First）**：Aimake Studio 首先必须让 Chico 本人能稳定做出**达到公开发表水准**的多端作品（小红书图文卡、微信公众号富文本、可编辑 PPTX、矢量 PDF、60fps 短视频/剪映工程）。真实自用驱动迭代，真实成品反哺 `aimake.cc` 官网样片库与产品演示片。
+- **核心品类**：**Visual Compiler for BYOA（Bring Your Own Agent）**——面向自带 AI（Claude Code / OpenAI Codex / Grok Build / OpenCode / Antigravity / Gemini CLI 等）的**本地视觉编译器 + 实时监视器**，而非另一个 AI 聊天壳或在线 SaaS PPT 工具。
+- **第一原则（Dogfooding First）**：Aimake Studio 首先必须让创作者稳定做出**达到公开发表水准**的多端作品（小红书图文卡、微信公众号富文本、可编辑 PPTX、矢量 PDF、60fps 短视频/剪映工程）。真实自用驱动迭代，真实成品反哺 `aimake.cc` 官网样片库与产品演示片。
 - **三大护城河**（模型做不稳、Aimake 必须做到 100% 确定性的事）：
-  1. **确定性杂志级排版**：声明式 `.deck.md` + 36 套严格设计系统，改字不跑版、零布局漂移。
+  1. **确定性杂志级排版**：声明式 `.deck.md` + 36 套严格设计系统，改字不跑版、零布局漂移、零空洞 AI 塑料感。
   2. **白盒多格式编译**：一次编辑，原生编译 3x PNG 图组、干净内联 CSS 公众号富文本、可编辑 `.pptx`、矢量 `.pdf`、60fps MP4 及剪映 6 轨可编辑草稿。
   3. **本地资产复利**：`jobs/<id>/` 文件总线 + `.aimake/revisions/` 磁盘快照 + `wiki/` 知识库 + `analytics/metrics.json` 全量留存本机磁盘。
 - **战略克制（明确不做）**：不做重型多 Agent 编排平台、不堆 SaaS 仪表盘卡片、不靠臃肿聊天窗与用户已有的主力 AI 抢入口。
 
 ---
 
-## 2. 产品形态与三大使用形态
+## 2. 当前进度总盘点（截至 2026-12-16）
 
-### 2.1 三层产品形态
-| 层级 | 载体 | 核心职责 |
+### 2.1 已完成并提交到本地主干
+1. **桌面端 Calm Optical & MCP 桥接（`aimake-studio`）**
+   - 中性光学浅色系、精简顶栏、`⌘⇧K` 内联微调栏、AI 空间脉冲（`.ai-pulse`）与状态栏一键撤回。
+   - 导演焦点坐标拾取器（`#btn-director-pick`）及 4 个 MCP 新工具（`aimake_studio_open`、`aimake_deck_inspect`、`aimake_slide_patch`、`aimake_deck_undo`），单测 `tests/mcp-agent-canvas.test.ts` 5/5 通过。
+2. **官网 `aimake.cc` 全面升级（4 语种 `zh/en/ja/ko`）**
+   - 全站清零 `OpenClaw`，更新为 2026 年底主流 BYOA AI 工具 4 卡网格（**Claude Code** / **OpenAI Codex** / **Grok Build（原 Cursor）** / **OpenCode · Antigravity**）+ MCP/`SKILL.md` 兼容条。
+   - `#cli` 升级为 1–2 行高亮槽位配方卡（`<mark class="ai-prompt-slot">`），复制按钮支持剪贴板→对勾平滑切换（`min-width: 112px` 防抖动）、按压反馈与 `@media (hover: hover)` 防粘连；主题切换消除闪烁（`html.theme-switching`）。
+   - `/works/<slug>/` 升级为艺术杂志阅读器：顶部 GPU 进度条、键盘翻页（`←/→`、`J/K`、`Esc`）、底部磨砂悬浮条与“一键复制 AI 同款提示词”。
+3. **防空洞排版重构与 3 套跨领域标杆作品**
+   - 4 套 `xhs-*` 模版全部打通全出血实拍封面；非封面内页从 `justify-content: center` 改为编辑部顶对齐流（`justify-content: flex-start; padding-top: 26px;`），消除上下大片留白。
+   - `src/renderer/html-compiler.ts` 富组件（timeline、steps、2 列 Bento grid、table、metrics、pull-quote）全面放大到 `19px–25px` 杂志字阶。
+   - 新增并精修 3 套 2026.12 跨领域标杆作品：`craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026`。
+4. **可复用内容与增长资产**
+   - 杂志封面合成脚本：`scripts/render-magazine-cover.py`
+   - 内容生产手册：`docs/editorial/AIMAKE_CONTENT_PLAYBOOK.md`
+   - PLG 视频飞轮方案：`docs/proposals/AIMAKE_PLG_VIDEO_FLYWHEEL_PLAN.md`
+5. **新版 42.5 秒宣传片（`promo-studio` `7ea73d0`）**
+   - `v6-calm-byoa` 已渲染并 QA 通过（`1920x1080@30fps`、`42.500s`、`-14.9 LUFS`、`0` 黑帧、`10.19 MB`），已暂存至 `dist-cdn/videos/aimake-studio/v6-calm-byoa/promo.mp4`，官网代码已指向该路径。
+6. **本地门禁已通过**
+   - `pnpm typecheck`（0 错误）、`pnpm build`、`node dist/cli.js site build --out dist-site`（311 HTML、168 sitemap URL、全站 0 处 `OpenClaw`）、`pnpm audit:secrets`（502 文件 0 泄漏）、Chrome 实屏抽检及本地离线预览包（`~/Github/.workdeck/aimake-preview/`）。
+
+### 2.2 现存问题与全量 11 套 `/works/` 作品巡检结果
+
+| 作品 Slug | 当前模版 | 全出血封面 / 配图 | 富组件使用 | 当前状态与问题 |
+| :--- | :--- | :--- | :--- | :--- |
+| `craft-economy-2026` | `xhs-warm-magazine` | 有 / 有 | `chart`, `grid`, `metrics` | 标杆达标 |
+| `glowing-robot-skin-2026` | `xhs-neon-tech` | 有 / 有 | `steps`, `table`, `metrics` | 标杆达标 |
+| `virgil-turntable-2026` | `xhs-paper-editorial` | 有 / 有 | `grid`, `timeline`, `metrics` | 标杆达标 |
+| `ai-economy-dec-2026` | `ppt-executive-16x9` | **无 / 无** | 仅 `metrics` | **纯字无图，AI PPT 味重** |
+| `gpt-62-context` | `ppt-linear-dark` | **无 / 无** | 仅 `metrics` | **纯字无图，AI PPT 味重** |
+| `bonsai-27b` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+| `cygnus-xl` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+| `genie-4-weather` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+| `la-marzocco-retro` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+| `pantone-2027-aqua` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+| `titlis-tower-2026` | `xhs-warm-magazine` | 有 / 有 | 仅 `metrics` | 模版同质化 + 内页结构单一 |
+
+其他已识别缺口：
+- **缺少编译期“稀疏页密度预警”门禁**：目前靠人工抽检，尚未在编译器/校验层自动检测文字过少、无富组件或留白过大的页面。
+- **Playwright E2E 断言仍与易变样例文案耦合**：已建 WorkDeck 任务单独解耦，避免每次换样片都打红 CI。
+- **尚未上线与未跑宿主机门禁**：`origin/main` 已合入 PR #139（`374f4f4`），本地需 rebase 后推送；`v6-calm-byoa` 尚未推到 `aimake-media` CDN；宿主机 `pnpm test` / `desktop:build` / `test:e2e` 与 Grok Bot 真实用户挑毛病尚未执行。
+
+---
+
+## 3. 分阶段后续执行计划（与 WorkDeck 一一对应）
+
+### Phase 1（P1）· 宿主机门禁验证、v6 CDN 部署与 v2.2 推送上线
+> 对应 WorkDeck：P1 `TODO`（验收并推送 v2.2 官网/多模版升级与部署 v6 视频 CDN）
+
+在宿主机终端按顺序执行：
+```bash
+# 1. 宿主机完整测试、技能审计与桌面端构建
+cd /Users/haorangong/Github/products/aimake-studio
+pnpm test && pnpm audit:skills && pnpm desktop:build && pnpm test:e2e
+
+# 2. 部署 v6-calm-byoa 视频到 Cloudflare Pages CDN (media.aimake.cc)
+npx wrangler pages deploy "/Users/haorangong/Github/personal/promo-studio/dist-cdn" \
+  --project-name "aimake-media" --branch="aimake-media"
+
+# 3. 同步远端 PR #139 并推送 aimake-studio 与 promo-studio
+cd /Users/haorangong/Github/products/aimake-studio
+git pull --rebase origin main && git push origin main
+
+cd /Users/haorangong/Github/personal/promo-studio
+git push origin main
+```
+**Phase 1 验收标准**：
+- `aimake.cc` 正常播放 `v6-calm-byoa` 宣传片，4 语种工具卡无 `OpenClaw`，3 套新作品阅读器与复制提示词交互正常。
+- 可选正式发版收口：升级 `package.json` 至 `2.2.0` → 本机 Passkey 授权 `npm publish --access public`（`aimake-studio`）→ `pnpm desktop:dmg` 上传 GitHub Release。
+
+---
+
+### Phase 2（P2）· 真实用户模拟挑毛病 + 存量 8 套作品翻新 + 编译期防空洞门禁
+
+#### 2A. Grok Bot 真实用户模拟评审（对应 WorkDeck P2 `TASK`）
+> 分工铁律：Gemini 主导全部代码、视觉、内容与修复；Grok Bot 仅扮演**第一次上手的真实创作者/挑剔读者**做黑盒体验挑毛病。
+
+可直接发给 Grok Bot 的评审指令：
+> 请扮演第一次访问 `aimake.cc`（或本地预览 `/Users/haorangong/Github/.workdeck/aimake-preview/index.html`）的独立开发者/内容创作者，重点体验：(1) 首页 `v6` 演示片与 4 张 AI 工具搭配卡；(2) `#cli` 配方卡一键复制体验；(3) `craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026` 三个作品页的桌面与手机端阅读节奏。请不要客套，直接列出 Top 5 最影响观感、理解成本或操作顺滑度的真实槽点与具体页面位置。
+
+#### 2B. 存量 8 套作品差异化翻新计划（对应 WorkDeck P2 `TASK`）
+目标：消除 2 套纯字 16:9 演示稿的“无图 AI 感”与 6 套 `xhs-warm-magazine` 的模版同质化：
+
+| 作品 Slug | 目标模版 | 改造动作 |
 | :--- | :--- | :--- |
-| **底层引擎** | 本地文件协议 + CLI + MCP Server | `.deck.md` 编译、36 套模板、磁盘快照回滚、多格式导出、MCP 实时操控接口 |
-| **主端应用** | 极简本地桌面端（Aimake Studio / `Aimake.app`） | 85%+ 中性光学灰画布、外部 AI 实时监看（脉冲+一键撤回）、`⌘⇧K` 内联精修、焦点坐标拾取 |
-| **获客触点** | 官网 `aimake.cc` + Web Playground | 高水准产品演示片、AI 指令一键上手 + AI 工具搭配指南、Dogfooding 样片画廊、零安装试玩 |
+| `ai-economy-dec-2026` | `ppt-executive-16x9` | 补全出血数据主图封面 + 柱状图/对比表，压缩纯文字要点 |
+| `gpt-62-context` | `ppt-linear-dark` | 补深色技术架构配图 + 上下文窗口对比表/指标卡 |
+| `bonsai-27b` | 切至 `xhs-neon-tech` | 端侧量化技术流：加入 `table`（参数/显存对比）+ `steps`（本地跑通步骤） |
+| `cygnus-xl` | 切至 `xhs-swiss-grid` | 硬件/参数评测风：加入 `chart` + 2 列 Bento `grid` |
+| `genie-4-weather` | 切至 `xhs-neon-tech` | 科学预测风：加入 `timeline`（气象预测演进）+ `table` 精度对比 |
+| `la-marzocco-retro` | 保留 `xhs-warm-magazine` | 咖啡工业设计风：补 `timeline`（经典机型演变）+ 2 列工艺 `grid` |
+| `pantone-2027-aqua` | 切至 `xhs-paper-editorial` | 色彩趋势编辑部风：补配色应用场景 `grid` + 拉引语 |
+| `titlis-tower-2026` | 切至 `xhs-swiss-grid` | 建筑/工程风：补高度/结构 `metrics` + 建造 `steps` |
 
-### 2.2 三大核心使用形态
-1. **形态 A · 外部 AI 主导 + 桌面端实时监看（Live Agent-on-Canvas）**
-   - 用户直接给 Claude Code / Cursor / Codex / Gemini CLI / OpenClaw 发自然语言指令 → AI 自动安装/配置并调用 `aimake_studio_open`、`aimake_deck_inspect`、`aimake_slide_patch`、`aimake_deck_undo` → 桌面端自动翻页、播放 1.6s 蓝色边框脉冲并在顶部状态栏提供一键 `撤回`。
-2. **形态 B · 桌面端亲自把关 + 精修与多端交付（Calm Studio）**
-   - 双击画布文字零漂移微调；按 `⌘⇧K` 呼出画布底部内联 AI 微调栏就地出差异并应用/撤回；点状态栏 `焦点坐标` 拾取归一化 `[x, y]` 镜头锚点；最后一键编译全渠道成品。
-3. **形态 C · 本地工作区与内容复利（Local File Bus）**
-   - 复杂选题走 `jobs/<date>-<slug>/` 文件总线（`brief.md` → `sources/` → `assets/` → `draft.deck.md` → `renders/` → `publish/handoff.json` → `analytics/metrics.json`），成果与复盘沉淀到 `wiki/` 供下一期复用。
+#### 2C. 编译器“稀疏页版面密度预警”门禁（对应 WorkDeck P2 `TASK`）
+- 在 `src/renderer/html-compiler.ts` 或 `aimake lint` / `validate` 中增加非封面页版面密度检查：
+  - 当单页正文字符数过低且未包含图片、图表、表格、网格、步骤或时间线等富组件时，输出明确 warning（提示补充单句编辑导语、补充富组件或切换紧凑版式）。
+  - 覆盖单元测试，确保后续 AI 批量生成 `.deck.md` 时不再产出“上下大片空白、中间几行字”的稀疏页。
 
----
-
-## 3. v2.2.0 研发范围与实施节奏（4 条主线，全部由 Gemini 主导落地）
-
-### Track A · Calm Optical 桌面端 UI 精修与焦点联动
-- **已完成（提交 `4cd8762`）**：
-  - 中性光学浅色系（`#f1f2f3` 舞台 / `#ffffff` 顶栏与侧栏 / `#202124` 正文），保留 `paper` / `dark` / `system` 主题。
-  - 精简顶栏右侧（移除冗余 `终端 / ACP` 按钮，收口至 `AI 协作` 浮层与 `⌘\`` / `⌘J` / `⌘K`）。
-  - 画布底部 `⌘⇧K` 内联微调栏（`#inline-ai-bar`）、AI 空间脉冲（`.ai-pulse`）与状态栏一键撤回（`#btn-live-sync-undo`）。
-  - 导演焦点坐标拾取器（`#btn-director-pick` + `#director-pick-overlay`），点击生成波纹、复制 `focus: [x, y]` 并自动预填 `⌘⇧K`。
-- **待落地**：
-  - **A1. 焦点坐标写入 `.deck.md` 导演元数据**：让拾取到的 `focus: [x, y]` 可直接写入当前页 `<!-- director: focus=[x,y] zoom=1.35 -->` 注释，供导出 MP4 / `promo-studio` 镜头动效直接消费。
-  - **A2. 真机三态视觉精修**：在 `1440×900` 与 `1280×800` 分辨率下实拍 `light` / `paper` / `dark` 三种外观截图，排查顶栏对齐、状态栏换行、内联微调栏遮挡与对比度问题，做到像素级零瑕疵。
-
-### Track B · Live Agent-on-Canvas MCP 真实闭环与文档同步
-- **已完成（提交 `4cd8762`）**：
-  - `GET /api/health`、`POST /api/stage/focus` 透传 `revisionId` & `source`。
-  - 4 个 MCP 新工具：`aimake_studio_open`、`aimake_deck_inspect`、`aimake_slide_patch`、`aimake_deck_undo`，附离线单测 `tests/mcp-agent-canvas.test.ts`。
-- **待落地**：
-  - **B1. 本地回环真机联调**：在 macOS 本机真实启动 Studio 服务，跑通外部 MCP 客户端连续执行：`open` → `inspect` → `patch(update)` → `patch(insert)` → SSE 接收脉冲与 `revisionId` → `undo` 磁盘回滚。
-  - **B2. 插件与文档同步**：更新 `skills/aimake/SKILL.md`、`skills/aimake/references/cli-reference.md` 和 `README*.md` 中的 MCP 工具说明与 `⌘⇧K` 快捷操作指南，并通过 `pnpm validate:skill` & `pnpm plugin:verify`。
-
-### Track C · 官网 `aimake.cc` 升级（复制 AI 指令 + 工具搭配指南 + 重制 42s 演示片）
-- **C1. 改版「用 AI 助手直接创作」区块（`src/site/site-builder.ts`，覆盖中/英/日/韩 4 语种）**：
-  - **核心交互从「复制命令」升级为「复制指令（Copy Prompt）」**：4 个高频创作场景（一键启动并起稿 / 对话直改画布 / 一稿编译五端交付 / 自动配置 MCP 工作区），用户把指令直接贴进自己的 AI 工具，AI 自动拉起 Aimake、打开画布并执行全流程；底层 CLI 命令退居次级折叠/注释参考。
-  - **新增「用什么 AI 工具、搭配 Aimake 做什么最顺手」搭配矩阵**：
-    - **Claude Code / Codex**：深度调研 + 端到端起稿 + 自动编译长图文与演示稿（最适合从 0 到 1 出整套成品）。
-    - **Cursor / Windsurf / Antigravity**：一边改代码或产品文档，一边在桌面端 `⌘⇧K` 实时精修 `.deck.md` 发布图与技术分享。
-    - **Gemini CLI / OpenCode**：多模态素材清洗（网页、PDF、字幕入库 `wiki/`）+ 批量套用 36 套模板生成系列图卡。
-    - **OpenClaw / 自动化 Agent**：定时追踪行业热点 → 自动编译草稿到 `jobs/` → 人工把关后多平台分发。
-- **C2. 重制官网 42 秒产品演示视频（替换旧版 `v5-light-narrated/promo.mp4`）**：
-  - 彻底淘汰旧视频里粗糙的演示素材。
-  - 由 Gemini 亲自在 `~/Github/personal/promo-studio` 使用全新 Calm Optical 桌面端实拍 + Track D 高审美标杆作品素材 + 导演运镜（镜头平滑缩放、光标点击、聚光灯高亮、手绘圈注、自动同步微音效）重制 `v6-calm-optical/promo.mp4` 与封面图，上传至 `media.aimake.cc` 并更新 `site-builder.ts`。
-
-### Track D · Dogfooding 标杆实作（首篇自用旗舰作品）
-- **目标**：由 Gemini 亲自用 Aimake 完成 1 组**可直接公开发布**的高水准作品，验证端到端体验并同时作为官网新画廊与新 42s 演示片的高颜值素材。
-- **默认首期选题**（可随时替换为 Chico 指定选题）：
-  - 《为什么 2026 年的 AI 创作工具不该只有聊天框：本地视觉编译器 Aimake 实录》（6–8 页，覆盖痛点对比、架构图解、实拍案例与开源上手）。
-- **交付物清单（一稿五出）**：
-  1. 小红书 3:4 3x 高清 PNG 图组（零文字溢出、高信息密度杂志感）
-  2. 微信公众号富文本 HTML（直接粘贴公众号后台无样式丢失）
-  3. 原生可编辑 `.pptx`（Keynote / PowerPoint 打开逐元素可编辑）
-  4. 矢量 `.pdf`（文字可选中、排版锐利）
-  5. 9:16 竖屏宣传短视频（`promo-studio` 镜头缩放 + 焦点坐标 + 自动微音效）
+#### 2D. 解耦 Playwright E2E 断言（对应 WorkDeck 既有 P2 `TASK`）
+- 将 `tests/e2e/playground-first-use.spec.ts` 中硬编码的过期样例 key、中文标题与固定模板数改为基于目录与 `data-testid` 动态断言。
 
 ---
 
-## 4. 团队与 AI 分工原则（Gemini 全权主导，Grok Bot 做真实用户模拟挑毛病）
+### Phase 3（P2）· 「内容即 Demo」PLG 视频与 `@平台` 增长飞轮
+> 对应 WorkDeck：P2 `IDEA`（落地「内容即 Demo」PLG 飞轮）及 `docs/proposals/AIMAKE_PLG_VIDEO_FLYWHEEL_PLAN.md`
 
-> **铁律**：所有产品设计、代码实现、UI 精修、官网改版、视频制作、标杆内容创作都由 **Gemini 主动主导并亲自做到最高水准**。不按 Grok Bot 原本的岗位名称分派生产任务；而是把他们当作**真实用户模拟器 & 挑刺测试员**，并在沙箱物理受限的极少数操作上做执行兜底。
-
-| 角色 | 定位 | 具体职责与边界 |
-| :--- | :--- | :--- |
-| **Gemini（主架构 & 全栈开发 & 视频/视觉主创）** | **核心主导者（做一切）** | 亲自写全部代码（Track A/B/C）、亲自做官网改版、亲自用 `promo-studio` 做 42s 演示视频与 9:16 短片、亲自做 Dogfooding 标杆作品、亲自做视觉 QA 与问题修复 |
-| **Grok Bot 军团（真实用户模拟 & 挑刺官）** | **用户模拟 + 挑毛病** | 拿到 Gemini 做好的成品（桌面端、官网新区块、新 42s 视频、标杆图文/PPTX）后，扮演**第一次上手的真实创作者 / 挑剔读者 / 视频观众**去真实试用、挑刺、找丑的地方、找文案迷惑点与操作卡点，输出具体问题清单给 Gemini 修复 |
-| **Grok Bot（沙箱受限操作兜底）** | **本机物理受限代跑** | **仅**在 Gemini 沙箱物理无法执行时转交：本机 `127.0.0.1` 回环集成测试（`pnpm test` / `pnpm verify:pr`）、本机 Chromium 视觉 E2E 截图（`pnpm test:e2e`）、`pnpm desktop:build` & `desktop:dmg` 打包、`git push origin main`、GitHub Release 上传 |
-| **Chico（产品负责人 & 终审）** | **方向拍板 & 发布放行** | 拍板选题与审美终审、本机 Passkey/2FA 授权 `npm publish`、决定对外发布节奏 |
+- **标准化周更产线**：使用 `docs/editorial/AIMAKE_CONTENT_PLAYBOOK.md` + `scripts/render-magazine-cover.py`，围绕 AI/设计/建筑/商业/消费科技等跨领域热点持续产出 3:4 杂志图刊与 9:16 竖屏短视频。
+- **统一导流闭环**：每期视频片尾、置顶评论与简介统一 `@ Aimake Studio`，并附上对应的 `aimake.cc/works/<slug>/` 作品页链接，让观众一键查看完整图刊并复制同款 AI 提示词复刻。
+- **数据回流**：将点击与收藏表现记录到 `analytics/metrics.json`，反哺热门模板与官网首屏样片排序。
 
 ---
 
-## 5. 四级测试与验收门禁（QA Gates）
+## 4. 四级验收与回滚原则
 
-发布 `v2.2.0` 前必须 100% 通过以下 4 道门禁，任何一项未过不发布：
-
-### Gate 1 · 静态编译、官网构建、技能与密钥审计（Gemini 本地执行）
-```bash
-pnpm typecheck
-pnpm build
-pnpm site:build
-pnpm validate:skill
-pnpm audit:skills
-pnpm audit:secrets
-pnpm plugin:verify
-```
-- 通过标准：全部退出码 `0`，零 TypeScript 错误、零私密信息/内网域名/真实姓名泄露。
-
-### Gate 2 · 全量单元测试与本地回环集成测试（本机执行）
-```bash
-pnpm test:smoke
-pnpm test
-```
-- 重点覆盖：`tests/mcp-agent-canvas.test.ts`、`tests/mcp-apps-and-native.test.ts`（含 `127.0.0.1` 真实回环通知）、`tests/studio-jobs-room.test.ts`、`tests/studio-workbench.test.ts`、`tests/site-builder*`。
-- 通过标准：全部通过，0 failed，0 意外 skip。
-
-### Gate 3 · 桌面端构建、视觉 E2E 与真实用户模拟挑刺（本机 Playwright + Grok Bot 用户模拟）
-```bash
-pnpm desktop:build
-pnpm test:e2e
-```
-- 目视截图 + 用户模拟验收矩阵（`1440×900` 与 `1280×800`）：
-  - [ ] 浅色（Calm Optical `#f1f2f3`）、暖纸（`paper`）、深色（`dark`）三态层次干净无脏灰，顶栏右侧仅保留 `AI 协作` 与 `导出`。
-  - [ ] `⌘⇧K` 内联微调栏与 `焦点坐标` 拾取写入 `.deck.md` 全流程流畅不遮挡。
-  - [ ] 外部 MCP 修改触发 `.ai-pulse` 蓝色边框脉冲与顶部一键 `撤回`。
-  - [ ] 官网「用 AI 助手创作」区块复制指令后直接贴进 AI 工具可顺畅启动，AI 工具搭配推荐清晰易懂。
-  - [ ] 新版 42s 演示片素材高审美、节奏紧凑、字幕清晰无遮挡，通过用户模拟挑刺复核。
-
-### Gate 4 · Dogfooding 成品交付验收（真实软件打开验货）
-- [ ] PNG 图组：3x 清晰度、中文断行自然、无元素裁切/重叠、无 AI 套话。
-- [ ] 公众号 HTML：复制粘贴到公众号编辑器后字体、配色、引用块与列表保持一致。
-- [ ] `.pptx`：在 Keynote / PowerPoint 中打开，标题、要点、卡片均可二次选中编辑。
-- [ ] `.pdf`：矢量清晰，文字可选中复制。
-- [ ] 短视频 MP4（16:9 官网片 + 9:16 社交片）：帧率稳定、字幕在安全区内、运镜聚焦准确、微音效贴合。
-
----
-
-## 6. 发布流程与回滚预案（Release Runbook · v2.2.0）
-
-1. **版本收口与变更日志**
-   - 将 `package.json` 版本号升至 `2.2.0`，补全 `docs/release/` 下的 `v2.2.0` 发布说明。
-   - 运行 `pnpm pack:check` 检查 npm tarball 内容，确认无多余临时文件或敏感路径。
-2. **新版视频上传 CDN + 推送官网自动部署**
-   - 上传重制后的 `v6-calm-optical/promo.mp4`、字幕与封面至 `media.aimake.cc`（Cloudflare Pages）。
-   - 本机执行 `git push origin main`，验证 Vercel 自动部署后的 `https://aimake.cc`（新视频、新 AI 指令区、新样片画廊、`/playground/`）全部正常。
-3. **npm 公开发布（遵循 unscoped 规范）**
-   - 在 Chico 本机终端执行 `npm publish --access public`（包名 `aimake-studio`，个人账号 `gonghaoran`，官方源 `https://registry.npmjs.org/`，浏览器完成 Passkey/2FA 确认）。
-   - 验证 `npm view aimake-studio version` 返回 `2.2.0`，且 `npx aimake-studio@2.2.0 --version` 可正常运行。
-4. **macOS 桌面端打包与 GitHub Release**
-   - 本机执行 `pnpm desktop:dmg` 生成 macOS 安装包，打 tag `v2.2.0` 并发布 GitHub Release 上传 `.dmg` 资产与中英双语更新日志。
-5. **应急回滚预案**
-   - 官网异常：Vercel 控制台一键回滚至上一个生产部署。
-   - npm 包异常：72 小时内发布热修复 `2.2.1` 覆盖 `latest` tag。
-   - 桌面端异常：保留上一版 GitHub Release 资产并将 `latest` 指向稳定版。
-
----
-
-## 7. 执行顺序（立刻启动）
-
-1. **Step 1（Gemini 立刻落地 · Track C1 + A1 + B2 + Gate 1）**：
-   - 改版官网 `#cli` 区块为「复制 AI 指令 + AI 工具搭配指南」（4 语种）
-   - 补齐 `焦点坐标` 写入 `.deck.md` 导演元数据
-   - 同步 `skills/aimake/SKILL.md` 与 CLI 文档，跑通 Gate 1
-2. **Step 2（Gemini 亲自打造 · Track D + Track C2）**：
-   - 产出高审美 Dogfooding 标杆作品（一稿五出）并接入官网画廊
-   - 用全新桌面端界面 + 高审美作品素材在 `promo-studio` 重制 42 秒产品演示视频与封面，替换旧版丑视频
-3. **Step 3（本机测试 + Grok Bot 用户模拟挑刺 · Gate 2/3/4）**：
-   - 本机跑通全量 loopback 测试、桌面端构建与三态截图
-   - 让 Grok Bot 扮演真实用户走查桌面端、官网新指令区、新 42s 视频与五端成品，收集挑刺清单由 Gemini 亲自修完
-4. **Step 4（Chico 终审后正式发布 · v2.2.0）**：
-   - 升版 `2.2.0`、上传新版视频到 `media.aimake.cc`、推送 `main` 部署官网、npm 发布与 GitHub Release `.dmg` 上线。
+1. **Gate 1（本地静态门禁）**：`pnpm typecheck`、`pnpm build`、`pnpm site:build`、`pnpm validate:skill`、`pnpm audit:secrets` 全部 0 错。
+2. **Gate 2（宿主机单测与回环）**：`pnpm test`、`pnpm audit:skills` 全绿。
+3. **Gate 3（桌面端与 E2E）**：`pnpm desktop:build`、`pnpm test:e2e` 全绿 + Grok Bot 真实用户模拟复核。
+4. **Gate 4（回滚预案）**：官网异常用 Vercel 一键回滚；CDN 视频保留历史版本目录（`v5` / `v6` 并存不覆盖）；npm 包 72h 内可发 `2.2.1` 覆盖 `latest`；桌面端保留上一版 GitHub Release 资产。
