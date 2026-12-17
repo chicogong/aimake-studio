@@ -1,3 +1,5 @@
+import { pullAllWorkspaceMetrics, pullJobMetrics } from '../analytics/collectors.js';
+import { generateAnalyticsReport, type ReportGroupDimension } from '../analytics/report.js';
 import { attachPromoMediaToHandoff, runSellerPublish } from '../publisher/seller-router.js';
 import { releaseVersion } from '../version.js';
 import { spawn } from 'node:child_process';
@@ -414,6 +416,33 @@ const MCP_TOOLS = [
         confirm: { type: 'boolean', description: 'Explicit human confirmation required for live api_auto posting' },
         chromePort: { type: 'number', description: 'Local Chrome CDP debug port (default 9222)' },
         account: { type: 'string', description: 'Optional account handle or WeChat AppID' },
+      },
+    },
+  },
+  {
+    name: 'aimake_analytics_pull',
+    description: 'Pull live platform metrics (e.g. X API public_metrics) for one job or an entire workspace into metrics.json v2 and .aimake/analytics/ledger.jsonl.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobDir: { type: 'string', description: 'Path to a specific job directory (omit when all=true)' },
+        workspaceDir: { type: 'string', description: 'Workspace root directory (used with all=true or to locate ledger.jsonl)' },
+        all: { type: 'boolean', description: 'Pull metrics across all jobs in workspaceDir' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Channels to pull (default ["x"])' },
+        window: { type: 'string', enum: ['T+24h', 'T+72h', 'T+7d', 'T+30d', 'manual'], description: 'Metric capture window' },
+      },
+    },
+  },
+  {
+    name: 'aimake_analytics_report',
+    description: 'Aggregate .aimake/analytics/ledger.jsonl by channel, template, aspect, and hookStyle to return Top/Bottom combinations, recommendations, and high-signal insights for the next creation cycle.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceDir: { type: 'string', description: 'Workspace root directory containing .aimake/analytics/ledger.jsonl' },
+        since: { type: 'string', description: 'Lookback window such as "30d", "7d", or ISO date' },
+        channel: { type: 'string', description: 'Optional channel filter (e.g. xhs, x, wechat)' },
+        groupBy: { type: 'array', items: { type: 'string', enum: ['channel', 'template', 'aspect', 'hook'] }, description: 'Grouping dimensions' },
       },
     },
   },
@@ -1754,6 +1783,39 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           template: typeof args.template === 'string' ? args.template : undefined,
           aspectRatio: args.aspectRatio as '3:4' | '16:9' | '4:5' | '9:16' | undefined,
         }));
+      }
+      if (toolName === 'aimake_analytics_pull') {
+        const win = (typeof args.window === 'string' ? args.window : 'T+24h') as any;
+        const channels = Array.isArray(args.channels) ? (args.channels.map(String) as any) : undefined;
+        if (args.all) {
+          const wsDir = path.resolve(String(args.workspaceDir || '.'));
+          return okTool(req.id, await pullAllWorkspaceMetrics(wsDir, { window: win, channels }));
+        }
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required unless all=true');
+        }
+        return okTool(
+          req.id,
+          await pullJobMetrics(args.jobDir, {
+            workspaceDir: typeof args.workspaceDir === 'string' ? args.workspaceDir : undefined,
+            window: win,
+            channels,
+          })
+        );
+      }
+      if (toolName === 'aimake_analytics_report') {
+        const wsDir = path.resolve(String(args.workspaceDir || '.'));
+        const groupBy = Array.isArray(args.groupBy)
+          ? (args.groupBy.map(String) as ReportGroupDimension[])
+          : undefined;
+        return okTool(
+          req.id,
+          await generateAnalyticsReport(wsDir, {
+            since: typeof args.since === 'string' ? args.since : '30d',
+            channel: typeof args.channel === 'string' ? (args.channel as any) : undefined,
+            groupBy,
+          })
+        );
       }
       if (toolName === 'aimake_publish_handoff') {
         if (!args.jobDir || typeof args.jobDir !== 'string') {

@@ -1,3 +1,13 @@
+import {
+  importCreatorMetrics,
+  pullAllWorkspaceMetrics,
+  pullJobMetrics,
+} from './collectors.js';
+import {
+  generateAnalyticsReport,
+  type ReportGroupDimension,
+} from './report.js';
+import { ingestFeedbackToWorkDeck } from './workdeck-feedback.js';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
@@ -206,4 +216,180 @@ export function registerAnalyticsCommands(program: Command, helpers: JobCliHelpe
         printResult({ ok: true, ledgerPath, count: entries.length, totals, entries }, opts.json, human);
       }
     );
+
+  analyticsCmd
+    .command('pull [jobDir]')
+    .description('Pull live platform metrics (e.g. X API public_metrics) into metrics.json v2 and ledger.jsonl')
+    .option('-w, --workspace <dir>', 'Workspace root directory (required with --all)', '.')
+    .option('--all', 'Pull metrics for all jobs in the workspace')
+    .option('-c, --channel <channels>', 'Comma-separated channels to pull (default: x)', 'x')
+    .option('--window <window>', 'Metric window: T+24h | T+72h | T+7d | T+30d | manual', 'T+24h')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(async (jobDir: string | undefined, opts: {
+      workspace: string;
+      all?: boolean;
+      channel: string;
+      window: string;
+      json?: boolean;
+    }) => {
+      const channels = opts.channel
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter((s): s is JobChannel => isValidJobChannel(s));
+      if (channels.length === 0) {
+        throw new CliError(`Invalid --channel "${opts.channel}".`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const win = opts.window as MetricWindow;
+      const summary = opts.all
+        ? await pullAllWorkspaceMetrics(path.resolve(opts.workspace), { window: win, channels })
+        : await pullJobMetrics(path.resolve(jobDir || '.'), {
+            workspaceDir: opts.workspace ? path.resolve(opts.workspace) : undefined,
+            window: win,
+            channels,
+          });
+
+      const human = [
+        `Analytics Pull (${summary.window}): pulled=${summary.pulledCount}, skipped=${summary.skippedCount}, failed=${summary.failedCount}`,
+        ...summary.results.map((r) => `• [${r.channel}] ${r.jobId} (${r.status}): ${r.message}`),
+      ].join('\n');
+      printResult(summary, opts.json, human);
+      if (!summary.ok) process.exitCode = 1;
+    });
+
+  analyticsCmd
+    .command('import <file>')
+    .description('Import Xiaohongshu/WeChat Creator Studio CSV, TSV, or JSON metrics into metrics.json v2 and ledger.jsonl')
+    .option('-w, --workspace <dir>', 'Workspace root directory', '.')
+    .option('-c, --channel <channel>', 'Default channel when omitted in file (e.g. xhs, wechat)', 'xhs')
+    .option('--window <window>', 'Default metric window: T+24h | T+72h | T+7d | T+30d | manual', 'T+24h')
+    .option('--job <jobDir>', 'Explicit job directory to bind all imported rows')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(async (file: string, opts: {
+      workspace: string;
+      channel: string;
+      window: string;
+      job?: string;
+      json?: boolean;
+    }) => {
+      const chNorm = opts.channel.trim().toLowerCase();
+      if (!isValidJobChannel(chNorm)) {
+        throw new CliError(`Invalid --channel "${opts.channel}".`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const res = await importCreatorMetrics({
+        workspaceDir: path.resolve(opts.workspace),
+        filePath: path.resolve(file),
+        defaultChannel: chNorm,
+        defaultWindow: opts.window as MetricWindow,
+        explicitJobDir: opts.job ? path.resolve(opts.job) : undefined,
+      });
+      const human = [
+        `Imported ${res.importedCount} metric row(s) (unmatched=${res.unmatchedCount})`,
+        ...res.imported.map((r) => `• [${r.channel}/${r.window}] ${r.jobId}: views=${r.views} likes=${r.likes} saves=${r.saves}`),
+      ].join('\n');
+      printResult(res, opts.json, human);
+    });
+
+  analyticsCmd
+    .command('report')
+    .description('Aggregate ledger.jsonl by channel, template, and hookStyle to guide the next creation cycle')
+    .option('-w, --workspace <dir>', 'Workspace root directory', '.')
+    .option('--since <window>', 'Lookback window (e.g. 7d, 30d, or ISO date)', '30d')
+    .option('-c, --channel <channel>', 'Filter by channel')
+    .option('--by <dims>', 'Comma-separated grouping dimensions: channel,template,hook,aspect', 'channel,template,hook')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(async (opts: {
+      workspace: string;
+      since?: string;
+      channel?: string;
+      by?: string;
+      json?: boolean;
+    }) => {
+      let channel: JobChannel | undefined;
+      if (opts.channel) {
+        const norm = opts.channel.trim().toLowerCase();
+        if (!isValidJobChannel(norm)) {
+          throw new CliError(`Invalid --channel "${opts.channel}".`, EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        channel = norm;
+      }
+      const validDims = new Set<ReportGroupDimension>(['channel', 'template', 'aspect', 'hook']);
+      const groupBy = (opts.by || 'channel,template,hook')
+        .split(',')
+        .map((s) => s.trim().toLowerCase() as ReportGroupDimension)
+        .filter((d) => validDims.has(d));
+
+      const report = await generateAnalyticsReport(path.resolve(opts.workspace), {
+        since: opts.since,
+        channel,
+        groupBy,
+      });
+      const human =
+        report.entryCount === 0
+          ? `No analytics ledger entries matched (workspace=${report.workspaceDir}).`
+          : [
+              `Aimake Analytics Report (${report.entryCount} entries | views=${report.totals.views} likes=${report.totals.likes} saves=${report.totals.saves} visits=${report.totals.siteVisits} copyClicks=${report.totals.copyPromptClicks})`,
+              'Top Combinations:',
+              ...report.topCombinations.map(
+                (b, i) =>
+                  `  ${i + 1}. ${b.key} — score=${b.compositeScore} (saveRate=${(b.avgSaveRate * 100).toFixed(1)}%, views=${b.totalViews}, n=${b.count})`
+              ),
+              ...(report.recommendations.length > 0
+                ? ['Recommendations:', ...report.recommendations.map((r) => `  • ${r}`)]
+                : []),
+            ].join('\n');
+      printResult(report, opts.json, human);
+    });
+
+  analyticsCmd
+    .command('feedback')
+    .description('Reverse-ingest high-signal Seller analytics insights into WorkDeck (idea/notice) via workdeck CLI')
+    .option('-w, --workspace <dir>', 'Workspace root directory', '.')
+    .option('--since <window>', 'Lookback window (e.g. 30d)', '30d')
+    .option('-c, --channel <channel>', 'Filter by channel')
+    .option('--workdeck-dir <dir>', 'Target WorkDeck directory (defaults to WORKDECK_DIR or .workdeck)')
+    .option('--workdeck-bin <bin>', 'Path to workdeck CLI binary')
+    .option('--product <slug>', 'WorkDeck product slug', 'aimake-studio')
+    .option('--actor <name>', 'WorkDeck actor name', 'aimake-analytics')
+    .option('--kind <kind>', 'Force WorkDeck record kind: idea | notice')
+    .option('--apply', 'Execute workdeck CLI commands (default is dry-run preview)')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(async (opts: {
+      workspace: string;
+      since?: string;
+      channel?: string;
+      workdeckDir?: string;
+      workdeckBin?: string;
+      product?: string;
+      actor?: string;
+      kind?: 'idea' | 'notice';
+      apply?: boolean;
+      json?: boolean;
+    }) => {
+      let channel: JobChannel | undefined;
+      if (opts.channel) {
+        const norm = opts.channel.trim().toLowerCase();
+        if (!isValidJobChannel(norm)) {
+          throw new CliError(`Invalid --channel "${opts.channel}".`, EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        channel = norm;
+      }
+      const report = await generateAnalyticsReport(path.resolve(opts.workspace), {
+        since: opts.since,
+        channel,
+      });
+      const res = await ingestFeedbackToWorkDeck(report, {
+        workdeckDir: opts.workdeckDir,
+        workdeckBin: opts.workdeckBin,
+        product: opts.product,
+        actor: opts.actor,
+        kind: opts.kind,
+        dryRun: !opts.apply,
+      });
+      const human = [
+        `WorkDeck Reverse Feedback (${res.dryRun ? 'dry-run' : 'applied'}): ${res.itemCount} signal(s)`,
+        ...res.items.map((it) => `• [${it.kind}/${it.status}] ${it.title}`),
+      ].join('\n');
+      printResult(res, opts.json, human);
+      if (!res.ok) process.exitCode = 1;
+    });
 }
