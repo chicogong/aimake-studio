@@ -73,18 +73,18 @@
 在宿主机终端按顺序执行：
 ```bash
 # 1. 宿主机完整测试、技能审计与桌面端构建
-cd /Users/haorangong/Github/products/aimake-studio
+cd ~/Github/products/aimake-studio
 pnpm test && pnpm audit:skills && pnpm desktop:build && pnpm test:e2e
 
 # 2. 部署 v6-calm-byoa 视频到 Cloudflare Pages CDN (media.aimake.cc)
-npx wrangler pages deploy "/Users/haorangong/Github/personal/promo-studio/dist-cdn" \
+npx wrangler pages deploy "~/Github/personal/promo-studio/dist-cdn" \
   --project-name "aimake-media" --branch="aimake-media"
 
 # 3. 同步远端 PR #139 并推送 aimake-studio 与 promo-studio
-cd /Users/haorangong/Github/products/aimake-studio
+cd ~/Github/products/aimake-studio
 git pull --rebase origin main && git push origin main
 
-cd /Users/haorangong/Github/personal/promo-studio
+cd ~/Github/personal/promo-studio
 git push origin main
 ```
 **Phase 1 验收标准**：
@@ -99,7 +99,7 @@ git push origin main
 > 分工铁律：Gemini 主导全部代码、视觉、内容与修复；Grok Bot 仅扮演**第一次上手的真实创作者/挑剔读者**做黑盒体验挑毛病。
 
 可直接发给 Grok Bot 的评审指令：
-> 请扮演第一次访问 `aimake.cc`（或本地预览 `/Users/haorangong/Github/.workdeck/aimake-preview/index.html`）的独立开发者/内容创作者，重点体验：(1) 首页 `v6` 演示片与 4 张 AI 工具搭配卡；(2) `#cli` 配方卡一键复制体验；(3) `craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026` 三个作品页的桌面与手机端阅读节奏。请不要客套，直接列出 Top 5 最影响观感、理解成本或操作顺滑度的真实槽点与具体页面位置。
+> 请扮演第一次访问 `aimake.cc`（或本地预览 `~/Github/.workdeck/aimake-preview/index.html`）的独立开发者/内容创作者，重点体验：(1) 首页 `v6` 演示片与 4 张 AI 工具搭配卡；(2) `#cli` 配方卡一键复制体验；(3) `craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026` 三个作品页的桌面与手机端阅读节奏。请不要客套，直接列出 Top 5 最影响观感、理解成本或操作顺滑度的真实槽点与具体页面位置。
 
 #### 2B. 存量 8 套作品差异化翻新计划（对应 WorkDeck P2 `TASK`）
 目标：消除 2 套纯字 16:9 演示稿的“无图 AI 感”与 6 套 `xhs-warm-magazine` 的模版同质化：
