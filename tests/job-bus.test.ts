@@ -115,7 +115,14 @@ describe('Multi-Agent BYOA Local Job Bus (jobs/<id>/)', () => {
     expect(handoff.jobId).toBe(created.manifest.id);
     expect(handoff.items).toHaveLength(2);
     expect(handoff.items.map((i: { channel: string }) => i.channel)).toEqual(['xhs', 'wechat']);
+    expect(handoff.items[1].files).toEqual(['renders/article.wechat.html']);
     expect(handoff.items[0].files.length).toBeGreaterThanOrEqual(2);
+
+    // Nested renders/png/ outputs must also be detected by getJobStatus
+    await fs.mkdir(path.join(created.jobDir, 'renders', 'png'), { recursive: true });
+    await fs.writeFile(path.join(created.jobDir, 'renders', 'png', 'slide-01.png'), TINY_PNG);
+    const nestedStatus = await getJobStatus(created.jobDir);
+    expect(nestedStatus.renders).toContain('png/slide-01.png');
 
     // 6. listJobs surfaces the job in workspace
     const jobs = await listJobs(ws);
