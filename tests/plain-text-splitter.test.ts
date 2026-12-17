@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDeckMarkdown } from '../src/renderer/deck-parser.js';
+import { lintDeckLayout } from '../src/renderer/layout-density.js';
 import {
   shouldSuggestPlainTextSplit,
   splitPlainTextToDeck,
@@ -161,7 +162,9 @@ describe('Evergreen live demos and skeletons', () => {
 
     for (const [key, markdown] of Object.entries(EVERGREEN_LIVE_DEMOS)) {
       const parsed = parseDeckMarkdown(markdown);
-      expect(parsed.slides.length, key).toBeGreaterThanOrEqual(4);
+      expect(parsed.slides.length, key).toBe(4);
+      const lint = lintDeckLayout(parsed);
+      expect(lint.warningCount, `${key}: ${lint.warnings.map((w) => w.message).join('; ')}`).toBe(0);
     }
 
     for (const [key, markdown] of Object.entries(EVERGREEN_SKELETONS)) {
