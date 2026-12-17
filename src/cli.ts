@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { registerChannelCommands } from './publisher/channel-cli.js';
 import { registerJobCommands } from './jobs/job-cli.js';
+import { registerAnalyticsCommands } from './analytics/analytics-cli.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocale } from './schema/types.js';
@@ -205,6 +206,7 @@ program
 
 registerFeedWorkerCommand(program);
 registerJobCommands(program, { printResult, CliError, EXIT_CODES });
+registerAnalyticsCommands(program, { printResult, CliError, EXIT_CODES });
 
 program.configureOutput({
   writeErr: (str) => {

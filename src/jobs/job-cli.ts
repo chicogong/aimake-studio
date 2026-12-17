@@ -48,7 +48,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
     .option('-t, --template <id>', 'Initial design template ID', 'xhs-warm-magazine')
     .option('-a, --aspect <ratio>', 'Aspect ratio (3:4, 16:9, 4:5, 9:16, 1:1)')
     .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
-    .option('--channels <list>', 'Comma-separated target channels (xhs,wechat,pptx,html,pdf,video)', 'xhs,wechat')
+    .option('--channels <list>', 'Comma-separated target channels (xhs,wechat,x,youtube,reddit,linkedin,zhihu,juejin,web,pptx,html,pdf,video)', 'xhs,wechat')
     .option('--json', 'Emit machine-readable JSON')
     .action(
       async (
@@ -208,8 +208,11 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
     .command('render [jobDir]')
     .description('Sync ready assets, compile draft.deck.md into renders/, and write publish/handoff.json')
     .option('-f, --formats <list>', 'Comma-separated formats (html,wechat,png,pdf,pptx)', 'html,wechat')
+    .option('--campaign <name>', 'Optional UTM campaign tag for publish/handoff.json')
+    .option('--target-url <url>', 'Optional canonical landing URL for automatic UTM injection')
+    .option('--hook-style <style>', 'Optional hook style label for analytics attribution')
     .option('--json', 'Emit machine-readable JSON')
-    .action(async (jobDir: string | undefined, opts: { formats: string; json?: boolean }) => {
+    .action(async (jobDir: string | undefined, opts: { formats: string; campaign?: string; targetUrl?: string; hookStyle?: string; json?: boolean }) => {
       const target = resolveJobDir(jobDir);
       if (!fsSync.existsSync(path.join(target, 'job.json'))) {
         throw new CliError(`Job manifest not found at ${target}/job.json`, EXIT_CODES.NOT_FOUND);
@@ -223,7 +226,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
         throw new CliError(`Invalid --formats "${opts.formats}". Supported: html, wechat, png, pdf, pptx`, EXIT_CODES.INVALID_ARGUMENTS);
       }
 
-      const res = await renderJob(target, { formats });
+      const res = await renderJob(target, { formats, campaign: opts.campaign, targetBaseUrl: opts.targetUrl, hookStyle: opts.hookStyle });
       const flatCount = Object.values(res.artifacts).flat().length;
       printResult(
         { ok: true, ...res },
