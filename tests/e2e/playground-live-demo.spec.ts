@@ -56,10 +56,10 @@ test('live demo strip switches 4 evergreen scenes, styles, aspects, loads skelet
 
   // Switch across all 4 evergreen scenarios
   const scenes: Array<{ id: string; titleMatch: RegExp; expectedAspect: string }> = [
-    { id: 'demo_xhs_cafe', titleMatch: /白日烘焙所/, expectedAspect: '3:4' },
-    { id: 'demo_ppt_review', titleMatch: /Q4 增长复盘/, expectedAspect: '16:9' },
-    { id: 'demo_edu_notes', titleMatch: /卡片盒笔记法/, expectedAspect: '3:4' },
-    { id: 'demo_tech_brief', titleMatch: /端侧视觉编译器/, expectedAspect: '3:4' },
+    { id: 'demo_xhs_cafe', titleMatch: /居家咖啡角/, expectedAspect: '3:4' },
+    { id: 'demo_ppt_review', titleMatch: /两周复盘/, expectedAspect: '16:9' },
+    { id: 'demo_edu_notes', titleMatch: /带着问题/, expectedAspect: '3:4' },
+    { id: 'demo_tech_brief', titleMatch: /本地优先工具/, expectedAspect: '3:4' },
   ];
 
   for (const scene of scenes) {
@@ -73,11 +73,11 @@ test('live demo strip switches 4 evergreen scenes, styles, aspects, loads skelet
   // Switch style templates without losing content
   await page.getByTestId('pg-demo-style-xhs-neon-tech').click();
   await expect(page.locator('#template-select')).toHaveValue('xhs-neon-tech');
-  await expect(frame.locator('#slide-0 h1')).toContainText(/端侧视觉编译器/);
+  await expect(frame.locator('#slide-0 h1')).toContainText(/本地优先工具/);
 
   await page.getByTestId('pg-demo-style-xhs-warm-magazine').click();
   await expect(page.locator('#template-select')).toHaveValue('xhs-warm-magazine');
-  await expect(frame.locator('#slide-0 h1')).toContainText(/端侧视觉编译器/);
+  await expect(frame.locator('#slide-0 h1')).toContainText(/本地优先工具/);
 
   // Quick aspect toggle
   await page.getByTestId('pg-demo-aspect-16-9').click();

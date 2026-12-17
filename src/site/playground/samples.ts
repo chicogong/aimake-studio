@@ -32,6 +32,7 @@ export interface EvergreenSceneMeta {
   template: string;
   aspect: '3:4' | '16:9';
   title: string;
+  thumbnail: string;
   meta: string;
   topicExample: string;
 }
@@ -42,258 +43,257 @@ export const EVERGREEN_SCENE_LIST: EvergreenSceneMeta[] = [
     skeletonKey: 'skeleton_xhs_cafe',
     template: 'xhs-warm-magazine',
     aspect: '3:4',
-    title: '白日烘焙所 · 探店上新卡',
+    title: '5000 元搭居家咖啡角 · 器物卡',
+    thumbnail: '/samples/news-la-marzocco/la-marzocco.jpg',
     meta: '常青演示 · 3:4 · 4 页',
-    topicExample: '上海静安寺新开的社区酸种烘焙店，主打现烤无花果欧包和手冲瑰夏',
+    topicExample: '5000 元预算在家搭一个不吃灰的意式咖啡角：磨豆机、机身和台面动线怎么分配',
   },
   {
     id: 'demo_ppt_review',
     skeletonKey: 'skeleton_ppt_review',
     template: 'ppt-executive-16x9',
     aspect: '16:9',
-    title: 'Q4 增长复盘 · 职场汇报',
+    title: '改版上线两周复盘 · 职场汇报',
+    thumbnail: '/samples/news-ai-economy-2026/ai-economy-desk.jpg',
     meta: '常青演示 · 16:9 · 4 页',
-    topicExample: 'Q4 团队 SaaS 增长复盘：留存率提升 9%、交付周期缩短一半，以及 Q1 三个重点项目',
+    topicExample: '产品改版上线两周复盘：真实工单里暴露的 3 个卡点、根因定位和下周取舍清单',
   },
   {
     id: 'demo_edu_notes',
     skeletonKey: 'skeleton_edu_notes',
     template: 'xhs-paper-editorial',
     aspect: '3:4',
-    title: '卡片盒笔记法 · 读书知识卡',
+    title: '4 步带着问题读法 · 读书知识卡',
+    thumbnail: '/samples/news-craft-economy-2026/craft-workshop.jpg',
     meta: '常青演示 · 3:4 · 4 页',
-    topicExample: '《卡片笔记写作法》核心拆解：如何把日常零散阅读沉淀成可复用的知识卡片',
+    topicExample: '为什么读完一本书一周就忘：用 4 步问题导向读法把书里的观点变成工作里能用的判断',
   },
   {
     id: 'demo_tech_brief',
     skeletonKey: 'skeleton_tech_brief',
     template: 'xhs-swiss-grid',
     aspect: '3:4',
-    title: '端侧视觉编译器 · 科技图刊',
+    title: '本地优先架构账本 · 科技图刊',
+    thumbnail: '/samples/news-virgil-turntable/virgil-turntable.jpg',
     meta: '常青演示 · 3:4 · 4 页',
-    topicExample: '本地优先的 AI 视觉编译管线：一份 Markdown 如何同时输出小红书图卡、PPT 与公众号长文',
+    topicExample: '为什么本地优先创作工具应把原稿留在磁盘：从隐私边界、Git Diff 到多 AI 工具协作拆解',
   },
 ];
 
 export const EVERGREEN_LIVE_DEMO_WORKS: PlaygroundWorkEntry[] = EVERGREEN_SCENE_LIST.map((scene) => ({
   sampleKey: scene.id,
   title: scene.title,
-  thumbnail: '',
+  thumbnail: scene.thumbnail,
   meta: scene.meta,
   expiresAt: Number.MAX_SAFE_INTEGER,
 }));
 
 export const EVERGREEN_LIVE_DEMOS: Record<string, string> = {
   demo_xhs_cafe: `---
-title: "白日烘焙所：社区巷弄里的现烤酸种与手冲"
+title: "5000 元内搭居家咖啡角：钱该花在磨豆机还是机身？"
 template: xhs-warm-magazine
 locale: zh-CN
 aspect: 3:4
-author: Aimake Studio
-handle: "@aimake.cc"
+author: 居家器物实测笔记
+accentColor: "#9a4a2a"
 ---
 
-<!-- scene: cover | layout: metrics | eyebrow: 探店上新 · 3:4 -->
-# 白日烘焙所：社区巷弄里的现烤酸种与手冲
-## 自然发酵 24 小时的脆壳麦香，搭配单产地浅烘手冲
+<!-- scene: cover | layout: cover | eyebrow: 居家器物 · 3:4 | image-placement: background -->
+# 5000 元内搭居家咖啡角：钱该花在磨豆机还是机身？
+## 避开华而不实的触控大屏，3 个决定每天会不会吃灰的真实细节
 
-\`\`\`metric
-- 现烤出炉: 09:00 (每日三轮出炉)
-- 单品手冲: ¥38 (埃塞水洗瑰夏)
-- 酸种发酵: 24h (低温慢酵鲁邦种)
-- 老客复购: 74% (周边步行 10 分钟)
-\`\`\`
+![晨光中洞石台面上的奶油白复古意式咖啡机与浓缩咖啡杯](/samples/news-la-marzocco/la-marzocco.jpg)
 
 ---
 
-<!-- scene: menu | layout: bullets | eyebrow: 必点三件套 · 02 -->
-# 第一次进店直接点这三样
-## 每款都经过主理人三个月配方打磨
+<!-- scene: budget | layout: table | eyebrow: 预算分配 · 02 -->
+# 同样的预算，怎么分配出品最稳？
+## 决定浓缩稳不稳的第一变量是研磨均匀度，其次才是咖啡机机身。
 
-- **无花果核桃酸种（¥32）**：外皮焦脆带微酸麦香，内芯气孔湿润，回烤 2 分钟香气拉满。
-- **柑橘冷萃气泡（¥36）**：浅烘肯尼亚冷萃配鲜切西柚皮，清爽解腻适合午后提神。
-- **海盐黄油卷（¥18）**：底部焦糖化黄油脆壳，刚出炉时手撕拉丝感十足。
+| 预算档位 | 磨豆机占比 | 机身关键配置 | 适合日常喝法 |
+| --- | --- | --- | --- |
+| 2500 元入门 | 手摇精钢平刀（约 40%） | 51mm 加热块 + PID 控温 | 每天 1 杯冰美式 / 澳白 |
+| 4500 元甜点 | 64mm 电动平刀（约 45%） | 58mm 商用手柄 + 独立蒸汽 | 连续出 2–3 杯奶咖拉花 |
+| 8000 元进阶 | 低残粉单剂量磨（约 40%） | 双锅炉或热交换稳压系统 | 浅烘单品 SOE 与频繁换豆 |
 
 ---
 
-<!-- scene: guide | layout: comparison | eyebrow: 时段对比 · 03 -->
-# 上午静享 vs 午后外带怎么选
+<!-- scene: pitfalls | layout: comparison | eyebrow: 避坑对照 · 03 -->
+# 新手最容易花冤枉钱的地方 vs 真正值得留的钱
 
 \`\`\`compare
-上午 09:30 前 :: 现烤品类最全 | 靠窗自然光适合拍照阅读 | 手冲吧台可与咖啡师交流豆单
-下午 14:30 后 :: 热门欧包可提前小程序预订 | 适合打包带走搭配下午茶 | 室外长椅微风舒适
+容易吃灰的坑 :: 迷信 20 Bar 宣传数字（实际萃取只需 9 Bar） | 买大锅炉却忍不了 20 分钟开机预热 | 配件买齐却把机身塞在远离水槽的死角
+每天顺手用的配置 :: 3 分钟内速热 + 可调 PID 水温 | 58mm 标准粉碗，配件和滤网通用好配 | 磨豆机紧挨咖啡机，旁边留出敲渣盒与抹布位
 \`\`\`
 
 ---
 
-<!-- scene: outro | layout: quote | eyebrow: 实用信息 · 04 -->
-# 营业时间与打卡速览
-## 周二至周日 08:30 – 19:00 · 宠物友好
+<!-- scene: checklist | layout: bullets | eyebrow: 下单前量尺 · 04 -->
+# 下单前先拿卷尺量好厨房这 3 件事
+## 动线顺不顺手，决定你能不能坚持做满 100 杯
 
-- **位置提示**：地铁 2 号线步行 6 分钟，转角红砖窗台即为门店入口。
-- **外带贴士**：酸种面包切片密封冷冻可存 14 天，喷水复烤还原出炉口感。
+- **台面净深至少 50 cm**：机身背面留 10 cm 散热与电源弯折空间，前方留出压粉垫操作位。
+- **水箱朝向与接水高度**：吊柜较低的厨房优先选侧拉或前置水箱，省去每次搬动机器的麻烦。
+- **单独预留一个 10A 插座**：高功率加热块尽量不与电水壶、烤箱共用同一插排。
 
-> 好面包与好咖啡共享同一条标准：原料克制、火候稳定、每天都想再来。 — 白日烘焙所主理人
+> 居家咖啡角的核心标准很朴素：早上醒来 5 分钟能喝到稳定的一杯，收拾台面不超过 60 秒。 — 器物实测手记
 `,
 
   demo_ppt_review: `---
-title: "Q4 增长复盘与下季度执行路线"
+title: "产品改版上线两周复盘：哪些改对了，哪些还要返工"
 template: ppt-executive-16x9
 locale: zh-CN
 aspect: 16:9
-author: Aimake Studio
-handle: "@aimake.cc"
+author: 产品与设计双周例会
 ---
 
-<!-- scene: cover | layout: metrics | eyebrow: Q4 BUSINESS REVIEW · 16:9 -->
-# Q4 增长复盘与下季度执行路线
-## 产品留存与交付效率双提升，确立下季度规模化增长底座
+<!-- scene: cover | layout: cover | eyebrow: POST-LAUNCH REVIEW · 16:9 -->
+# 产品改版上线两周复盘：哪些改对了，哪些还要返工
+## 围绕真实工单和漏斗卡点对齐事实，直接拍板下周返工优先级
 
-\`\`\`metric
-- 新增活跃客户: 4,280 (+34% QoQ)
-- 首月留存率: 68.4% (+9.2pp)
-- 平均交付周期: 1.8 天 (-42%)
-- 自然推荐占比: 41% (+13pp)
-\`\`\`
+![自然光书桌上的设计与评审手稿](/samples/news-ai-economy-2026/ai-economy-desk.jpg)
 
 ---
 
-<!-- scene: compare | layout: comparison | eyebrow: OPERATIONAL SHIFT · 02 -->
-# 本季度交付体系升级前后对照
+<!-- scene: findings | layout: table | eyebrow: 真实问题清单 · 02 -->
+# 上线 14 天集中暴露的 3 个卡点与处置方案
+## 先修阻断首次交付的硬伤，再谈锦上添花的新需求
+
+| 暴露环节 | 用户原话与现象 | 排查根因 | 下周处理动作 |
+| --- | --- | --- | --- |
+| 首次打开体验馆 | 不知道点哪里，手里没现成文字 | 入口缺少零素材可玩的场景演示 | 画布顶部上 4 套常青活演示与一键换肤 |
+| 移动端顶部工具栏 | 390px 窄屏右侧导出按钮被挤出屏幕 | 顶栏控件未分级折叠，留白挤压 | 移动端仅保留核心切换与导出，次要项收纳 |
+| 导出前改字误操作 | 刷新页面后刚改好的标题找不回 | 草稿仅在切页时落盘，未监听失焦 | 改为防抖自动写本地草稿，顶部提供恢复键 |
+
+---
+
+<!-- scene: tradeoffs | layout: comparison | eyebrow: 范围取舍 · 03 -->
+# 下个双周迭代：集中做哪三件事 vs 明确先砍掉什么
 
 \`\`\`compare
-Q3 分散手工协作 :: 需求文档与视觉稿各自维护 | 跨渠道改版平均耗时 3 天 | 复盘数据依赖月底手工汇总
-Q4 标准化流水线 :: 一份原稿直出多端交付物 | 模板化改版 30 分钟完成 | 关键转化指标按周自动回流
+下周集中打透 :: 10 秒可玩的网页活演示与骨架填空 | 3x PNG 与公众号富文本稳定无损导出 | 关键主路径接入 Playwright 视觉回归门禁
+本阶段明确先不做 :: 强制注册登录与云端账号同步 | 重型多人实时协同与复杂权限树 | 遮挡画布的全屏弹窗式新手引导
 \`\`\`
 
 ---
 
-<!-- scene: roadmap | layout: bullets | eyebrow: Q1 PRIORITIES · 03 -->
-# 下季度四大核心增长抓手
-## 围绕激活效率、内容分发与高客单转化同步推进
+<!-- scene: next-steps | layout: bullets | eyebrow: 行动项与止损线 · 04 -->
+# 未来两周交付节点与可验证标准
+## 每条任务在开工前写清“做到什么算过关”
 
-- **首日激活体验升级**：上线 4 套高频场景活演示，将新访客首作品产出耗时压缩至 2 分钟内。
-- **模板与案例生态扩容**：围绕行业细分场景每月新增 8 套可商用设计模板，提升自然搜索入口。
-- **自动化分发闭环**：打通图文、演示稿与长文一键打包交付，降低团队周更内容人力成本。
-- **企业工作区试点**：面向 20 家设计工作室与咨询团队推出共享品牌色板与审校工作流。
-
----
-
-<!-- scene: outro | layout: bullets | eyebrow: MILESTONES · 04 -->
-# Q1 关键里程碑与推进节奏
-## 按月锁定可验证的交付成果
-
-- **1 月 · 体验基建**：完成网页端交互式活演示与引导骨架上线，追踪首日导出完成率。
-- **2 月 · 分发增速**：上线多平台素材打包清单，推动每周高频创作者留存突破 75%。
-- **3 月 · 商业验证**：落地首批团队版订阅客户，完成年度 ARR 目标首季 110% 达成。
+- **本周五 · 活演示上线**：4 套跨场景演示与一键换模板通过桌面/移动端实拍验收，零横向溢出。
+- **下周二 · 导出链路回归**：覆盖 3:4 图卡、16:9 演示页与公众号 HTML 的自动化导出抽检全部通过。
+- **下周五 · 真实用户复测**：邀请 5 位非技术创作者录屏试跑，重点核对从进页面到导出第一张图的卡顿点。
+- **回滚底线**：任何改动若导致已有模板排版漂移或构建耗时翻倍，直接回退该 PR 并拆分重做。
 `,
 
   demo_edu_notes: `---
-title: "卡片盒笔记法：把零散阅读沉淀成复利知识"
+title: "为什么读完书一周就忘？4 步「带着问题」读法"
 template: xhs-paper-editorial
 locale: zh-CN
 aspect: 3:4
-author: Aimake Studio
-handle: "@aimake.cc"
+author: 深度阅读与写作方法
 ---
 
-<!-- scene: cover | layout: metrics | eyebrow: 读书知识卡 · 3:4 -->
-# 卡片盒笔记法：把零散阅读沉淀成复利知识
-## 用原子化卡片替代堆积如山的划线摘抄，让写作从整理卡片开始
+<!-- scene: cover | layout: cover | eyebrow: 读书方法 · 3:4 -->
+# 为什么读完书一周就忘？4 步「带着问题」读法
+## 合上书以后，能用自己的话讲清 1 个具体场景，才算真正读进去
 
-\`\`\`metric
-- 单卡信息上限: 1 观点 (约 150 字)
-- 跨主题联结率: 3.4x (网状索引)
-- 成稿启动耗时: -65% (直接拼装)
-\`\`\`
+![窗光下摊开的纸质手稿、粗陶与工作台笔记](/samples/news-craft-economy-2026/craft-workshop.jpg)
 
 ---
 
-<!-- scene: steps | layout: bullets | eyebrow: 三步流水线 · 02 -->
-# 建立永久卡片的三步日常流程
-## 每次阅读只花 10 分钟完成蒸馏
+<!-- scene: contrast | layout: table | eyebrow: 习惯对照 · 02 -->
+# 同样读两小时，留下的东西差在哪？
+## 划线只是给大脑制造了“我已经学会”的错觉
 
-- **01 闪念记录**：读书或听播客时随手记下触发思考的关键词与页码，保留灵感上下文。
-- **02 文献转述**：合上书本，用自己的语言把核心机制写成 3 句话，检验是否真正理解。
-- **03 永久入盒**：为这张卡片找 1–2 张已有相关卡片建立双向链接，放进知识网络生长。
-
----
-
-<!-- scene: compare | layout: comparison | eyebrow: 方法对照 · 03 -->
-# 传统摘抄笔记 vs 原子卡片盒
-
-\`\`\`compare
-传统按书归档 :: 划线越攒越多很难重读 | 写文章时仍需从零构思 | 知识点彼此孤立难迁移
-原子卡片盒 :: 每张卡片聚焦单一清晰命题 | 跨书观点自动碰撞新选题 | 积累越多写作速度越快
-\`\`\`
+| 维度 | 从头划到尾的收藏式读法 | 带着 3 个问题的拆解式读法 |
+| --- | --- | --- |
+| 读前准备 | 直接翻开第 1 页顺序通读 | 先写下当下工作里最卡壳的 3 个问题 |
+| 笔记内容 | 大段抄录金句，离开语境就看不懂 | 只记“作者怎么解这个问题”以及适用边界 |
+| 一周之后 | 记得书名和态度，复述不出具体做法 | 碰到同类场景能直接调出判断框架 |
 
 ---
 
-<!-- scene: outro | layout: quote | eyebrow: 今日实践卡 · 04 -->
-# 写下你的第一张永久卡片
-## 从今天读完的一篇文章里挑出 1 个最值得复用的判断
+<!-- scene: workflow | layout: bullets | eyebrow: 四步操作 · 03 -->
+# 读完一章只花 10 分钟做这四件事
+## 把“输入型阅读”强行扭转成“可调用经验”
 
-- **卡片标题**：用完整结论句命名，例如「好笔记按未来使用场景分类」。
-- **卡片正文**：写清前提、做法与一个具体生活案例。
+- **01 合书复述**：不看原文，用 3 句话写清这一章的核心机制；卡壳的地方直接翻回去重读。
+- **02 补一个反例**：问自己「这套方法在什么情况下会失效？」，把前提条件和边界写下来。
+- **03 绑定真实场景**：挑一件自己下周就要做的事（开会、写方案、做复盘），写下准备改哪一步。
+- **04 主动跳过冗余**：已经证明懂了的案例和铺垫章节果断略过，把注意力留给真正陌生的新概念。
 
-> 写作从整理已有卡片开始，思考在落笔的那一刻才真正变得清晰。 — 《卡片笔记写作法》精读笔记
+---
+
+<!-- scene: template | layout: quote | eyebrow: 拿去就用 · 04 -->
+# 一张 4 行读书卡模版，下次读完直接照填
+## 少记 80% 废话，换取 100% 下次写东西能直接用上
+
+- **触发问题**：我带着什么具体困惑翻开这一章？
+- **核心机制**：作者给出的底层解释与操作步骤是什么？
+- **失效边界**：放在我自己的环境里，哪一环需要调整？
+- **本周验证**：未来 7 天打算在哪件小事上试一次？
+
+> 检验一本书有没有读懂，看你合上书之后，能不能不靠原句把思路讲给外行听懂。 — 个人阅读实践记录
 `,
 
   demo_tech_brief: `---
-title: "端侧视觉编译器：一份 Markdown 直出五种介质"
+title: "本地优先工具，为什么不该把原稿传上云？"
 template: xhs-swiss-grid
 locale: zh-CN
 aspect: 3:4
-author: Aimake Studio
-handle: "@aimake.cc"
+author: 软件工程与工具设计
 ---
 
-<!-- scene: cover | layout: metrics | eyebrow: 科技图刊 · 3:4 -->
-# 端侧视觉编译器：一份 Markdown 直出五种介质
-## 确定性 AST 排版引擎配合 36 套参数化皮肤，浏览器本地秒级出图
+<!-- scene: cover | layout: cover | eyebrow: 工程架构 · 3:4 -->
+# 本地优先工具，为什么不该把原稿传上云？
+## 从敏感稿件隐私、Git 协作到多 AI 工具接力，算清纯文本本地架构的真实账本
 
-\`\`\`metric
-- 本地编译延迟: 85 ms (零后端等待)
-- 参数化设计系统: 36 套 (覆盖全画幅)
-- 高清输出精度: 3x (视网膜无损)
-- 原稿隐私留存: 100% (纯本地存储)
-\`\`\`
+![工业设计工作台与精密硬件结构实拍](/samples/news-virgil-turntable/virgil-turntable.jpg)
 
 ---
 
-<!-- scene: arch | layout: diagram | eyebrow: 编译管线 · 02 -->
-# 确定性多模态编译管线
-## 同一份结构化原稿无损切换画幅与设计模板
+<!-- scene: pipeline | layout: diagram | eyebrow: 数据流向 · 02 -->
+# 原稿留在磁盘，渲染交给确定性编译器
+## 编辑器、AI 助手与版本控制围绕同一份纯文本协作
 
 \`\`\`mermaid
 flowchart LR
-  MD[Markdown 原稿] --> AST{AST 布局编译器}
-  AST -->|36 套模板| Stage[HTML5 舞台]
-  Stage --> Out([PNG · PPTX · 公众号 · HTML])
+  File[本地 .deck.md 原稿] --> Agent[任意 AI 助手 / 编辑器]
+  Agent --> Compiler{本地确定性编译器}
+  Compiler --> Out([PNG · PPTX · 公众号 · HTML])
 \`\`\`
+
+- **单向确定性**：同一份纯文本今天编译和三年后编译结果完全一致，版本可追溯、可回滚。
+- **不绑定单一厂商**：随时切换 Claude Code、Codex、Cursor 或手工微调，原稿零迁移成本。
 
 ---
 
-<!-- scene: cli | layout: code | eyebrow: 一行命令 · 03 -->
-# 与任意 AI 助手协同完成批量渲染
-## 兼容 Claude Code、Codex、Gemini CLI 与 Cursor
+<!-- scene: comparison | layout: table | eyebrow: 架构对比 · 03 -->
+# 本地纯文本架构 vs 传统云端专有编辑器
+## 为什么越来越多工程师把文档与排版迁回本地目录
 
-- **纯文本原稿**：方便 Git 版本管理与 AI Agent 精准增量修改。
-- **离线可复用**：导出单文件 HTML 与高清图集，随时断网演示与归档。
+| 关键维度 | 本地纯文本（Markdown + 编译器） | 传统云端专有画布 |
+| --- | --- | --- |
+| 敏感资料隐私 | 原稿与素材留在本地磁盘，不经过第三方服务器 | 未公开财报与方案必须上传云端存储 |
+| 断网与长期归档 | 离线秒开、明文可读，十年后依然能直接打开 | 依赖网络与服务存续，导出常丢结构 |
+| AI 批量修改精度 | 支持精准行级 Diff 与单测门禁，改字不跑版 | 只能整页重画，难以局部审查改动 |
+
+---
+
+<!-- scene: rules | layout: code | eyebrow: 落地铁律 · 04 -->
+# 搭建本地创作流水线的三条工程铁律
+## 让内容生产像代码一样稳定可复用
+
+- **原稿可 Diff**：结构、文案与样式分离，每次改动都能在 Git 里一眼看清改了哪一行。
+- **产物可重算**：PNG、PPTX 与长文都从同一份原稿派生，改完错别字一键重出全套物料。
+- **外部动作显式确认**：联网抓取、云端发布或调用付费模型均由用户主动触发，默认零静默外传。
 
 \`\`\`bash
-aimake new tech-brief --template xhs-swiss-grid
-aimake render tech-brief.deck.md -f png -o dist/
+aimake deck lint deck.deck.md
+aimake render deck.deck.md -f png -o dist/
 \`\`\`
-
----
-
-<!-- scene: outro | layout: bullets | eyebrow: 适用场景 · 04 -->
-# 谁最适合用端侧视觉编译器？
-## 让创作者与工程师专注内容本身
-
-- **独立开发者与技术博主**：直接把项目文档和架构图编成高颜值分享卡片。
-- **内容团队与产品经理**：统一视觉规范，一键输出小红书、公众号与 16:9 演示稿。
 `,
 };
 
