@@ -902,11 +902,11 @@ export async function buildWebPlaygroundHtml(
 
     .loop-stepper {
       display: inline-flex; align-items: center; justify-content: center; gap: 2px;
-      background: var(--surface-subtle); padding: 3px; border-radius: 999px;
+      background: var(--surface-subtle); padding: 2px; border-radius: 8px;
       border: 1px solid var(--border);
     }
     .loop-step {
-      min-height: 28px; padding-inline: 14px; border-radius: 999px; font-size: 12.5px;
+      min-height: 28px; padding-inline: 12px; border-radius: var(--radius-sm); font-size: 12.5px;
     }
     .loop-step.active {
       color: var(--ink); font-weight: 600; background: var(--surface); box-shadow: var(--shadow-sm);
@@ -920,11 +920,16 @@ export async function buildWebPlaygroundHtml(
       display: flex; align-items: center; gap: 6px; justify-self: end; min-width: 0;
     }
     .topbar-aspect-select {
-      height: var(--control-size); padding: 0 8px; border-radius: var(--radius-sm);
-      border: 1px solid var(--border); background: var(--surface); color: var(--ink-secondary);
-      font-size: 12.5px; font-weight: 500; cursor: pointer;
+      appearance: none; -webkit-appearance: none;
+      height: var(--control-size); padding: 0 26px 0 10px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 8px center;
+      color: var(--ink-secondary); font-size: 12.5px; font-weight: 500; cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
     }
-    .topbar-aspect-select:hover { border-color: var(--border-strong); color: var(--ink); }
+    .topbar-aspect-select:hover { border-color: var(--border-strong); color: var(--ink); background-color: var(--surface-subtle); }
 
     .btn {
       height: var(--control-size); padding: 0 var(--space-3); border-radius: var(--radius-sm);
@@ -938,7 +943,7 @@ export async function buildWebPlaygroundHtml(
     }
     .btn-primary, #btn-open-export {
       background: var(--accent); color: var(--accent-ink); font-weight: var(--weight-strong);
-      border-radius: 999px; padding-inline: 14px;
+      border-radius: var(--radius-sm); padding-inline: 12px;
     }
     .btn-primary:hover, #btn-open-export:hover {
       background: var(--accent-hover); color: var(--accent-ink);
@@ -1359,7 +1364,7 @@ export async function buildWebPlaygroundHtml(
         <strong>Aimake 爱创工坊</strong>
       </a>
 
-      <span class="playground-note" style="padding:2px 8px;border-radius:999px;background:var(--surface-subtle);border:1px solid var(--border);">体验馆</span>
+      <span class="playground-note" style="padding:2px 7px;border-radius:5px;background:var(--surface-subtle);border:1px solid var(--border);">体验馆</span>
       <button type="button" class="plain-action" id="btn-restore-draft" hidden>恢复上次草稿</button>
     </div>
 

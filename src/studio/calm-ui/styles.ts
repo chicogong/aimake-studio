@@ -7,7 +7,6 @@ import { WORKSPACE_INTERACTION_CSS, WORKSPACE_THEME_CSS } from './theme.js';
 export const CALM_STUDIO_CSS = `
   ${MARKET_RESOURCES_CSS}
   ${WORKSPACE_IMAGES_CSS}
-  ${JOBS_ROOM_CSS}
   ${WORKSPACE_THEME_CSS}
   * { box-sizing: border-box; }
   [hidden]:not([hidden="until-found"]) { display: none !important; }
@@ -2731,7 +2730,7 @@ export const CALM_STUDIO_CSS = `
     .topbar-right .btn { padding-inline: 7px; }
     .topbar-right .btn-ghost span { display: none; }
     .loop-stepper { gap: 0; }
-    .loop-stepper .loop-step, .loop-stepper .room-nav-btn { padding-inline: 6px; }
+    .loop-stepper .loop-step { padding-inline: 6px; }
     .loop-stepper .active::after { left: 5px; right: 5px; }
     .workspace-tab-button { padding-inline: 3px; }
     .ai-popover { right: 5px; width: min(428px, calc(100vw - 10px)); }
@@ -2758,6 +2757,7 @@ export const CALM_STUDIO_CSS = `
     .drawer-body :is(input, select, textarea), .settings-content :is(input, select, textarea) { font-size: 16px; }
   }
   ${WORKBENCH_CSS}
+  ${JOBS_ROOM_CSS}
   ${WORKSPACE_INTERACTION_CSS}
   .wb-composer-card .chat-input-textarea:focus,
   .wb-composer-card .chat-input-textarea:focus-visible,
