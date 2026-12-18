@@ -94,6 +94,11 @@ async function main() {
   }
   console.log('  ✓ Zero private configs, logs, secrets, or dev test-results in tarball');
 
+  // Registry consumers do not inherit this project's pnpm overrides.
+  if (pkg.dependencies?.pptxgenjs || !filePaths.includes('dist/LICENSE.pptxgenjs')) {
+    throw new Error('Ship the bundled PPTX renderer with its license, without its legacy runtime dependencies');
+  }
+
   // Verify all 36 templates are present in tarball
   const templateManifestFiles = filePaths.filter(
     (p) => p.startsWith('templates/') && p.endsWith('/manifest.json')

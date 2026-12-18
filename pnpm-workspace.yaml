@@ -8,3 +8,7 @@ allowBuilds:
   '@ffmpeg-installer/darwin-arm64': true
   '@ffmpeg-installer/darwin-x64': true
   esbuild: true
+
+# PptxGenJS declares a legacy image parser even though its ESM build does not import it.
+overrides:
+  "pptxgenjs>image-size": "2.4.0"

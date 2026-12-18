@@ -394,7 +394,8 @@ export async function checkExportBrowser(): Promise<{
     return { ready: false, hasPlaywright: false, hasSystemBrowser: false, installHint: missingBrowserDriver };
   }
 
-  const launched = await launchAvailableBrowser(playwright.chromium, 3000).catch(() => null);
+  // Cold starts on macOS can take longer than three seconds, especially on first launch.
+  const launched = await launchAvailableBrowser(playwright.chromium, 10000).catch(() => null);
   if (!launched) {
     return { ready: false, hasPlaywright: true, hasSystemBrowser: false, installHint: browserInstallHint() };
   }
