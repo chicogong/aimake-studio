@@ -762,12 +762,12 @@ export interface WatchJobHandle {
   close: () => void;
 }
 
-async function snapshotJobMtimes(jobDir: string): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
+async function snapshotJobMtimes(jobDir: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
   for (const name of ['draft.deck.md', 'asset-requests.json']) {
     try {
       const st = await fs.stat(path.join(jobDir, name));
-      map.set(`root:${name}`, st.mtimeMs);
+      map.set(`root:${name}`, `${st.mtimeMs}:${st.size}`);
     } catch {
       // ignore missing
     }
@@ -779,7 +779,7 @@ async function snapshotJobMtimes(jobDir: string): Promise<Map<string, number>> {
       if (!entry.isFile() || entry.name.startsWith('.')) continue;
       try {
         const st = await fs.stat(path.join(assetsDir, entry.name));
-        map.set(`assets:${entry.name}`, st.mtimeMs);
+        map.set(`assets:${entry.name}`, `${st.mtimeMs}:${st.size}`);
       } catch {
         // ignore race
       }
@@ -803,6 +803,8 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
   let pendingTrigger: string | null = null;
   let closed = false;
 
+  let lastSnapshot = await snapshotJobMtimes(abs);
+
   const runCycle = async (trigger: string) => {
     if (closed) return;
     if (running) {
@@ -811,6 +813,7 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
     }
     running = true;
     try {
+      lastSnapshot = await snapshotJobMtimes(abs);
       const res = await renderJob(abs, { formats: opts.formats });
       opts.onBuild?.(res, trigger);
     } catch (err) {
@@ -834,15 +837,14 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
     }, debounceMs);
   };
 
-  let lastSnapshot = await snapshotJobMtimes(abs);
   const startPollingFallback = () => {
     if (pollTimer || closed) return;
     pollTimer = setInterval(async () => {
-      if (closed) return;
+      if (closed || running) return;
       const next = await snapshotJobMtimes(abs);
       let changedKey: string | null = null;
-      for (const [k, mtime] of next.entries()) {
-        if (lastSnapshot.get(k) !== mtime) {
+      for (const [k, sig] of next.entries()) {
+        if (lastSnapshot.get(k) !== sig) {
           changedKey = k;
           break;
         }
@@ -860,6 +862,7 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
         schedule(changedKey);
       }
     }, pollIntervalMs);
+    pollTimer.unref?.();
   };
 
   const watchers: fsSync.FSWatcher[] = [];
@@ -889,6 +892,9 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
 
   watchTarget(abs, 'root');
   watchTarget(path.join(abs, 'assets'), 'assets');
+  // Keep a lightweight unref'd mtime+size poll active so macOS FSEvents coalescing
+  // immediately after watcher startup can never drop an external agent edit.
+  startPollingFallback();
 
   return {
     jobDir: abs,
