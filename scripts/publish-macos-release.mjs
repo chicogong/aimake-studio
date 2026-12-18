@@ -24,9 +24,11 @@ try {
 } catch {
   // --verify-tag prevents accidentally creating the release at a different commit.
   const options = ['--verify-tag', '--draft', '--generate-notes', '--title', 'Aimake Studio ' + version];
+  const notes = ['[在线工坊](https://aimake.cc/playground/)', 'Node.js 22+ · npm 发布后运行 `npx aimake-studio@' + version + ' studio --demo`，或用 `npm install -g aimake-studio@' + version + '` 安装。'];
   if (names.includes('Aimake-' + tag + '-macOS-Preview.zip')) {
-    options.push('--notes', '可直接使用[在线工坊](https://aimake.cc/playground/)。本地 CLI 随本次发行提供。macOS 安装包是尚未经过 Apple 公证的技术预览版，首次打开可能受到 Gatekeeper 拦截。');
+    notes.push('macOS 安装包是尚未经过 Apple 公证的技术预览版，首次打开可能受到 Gatekeeper 拦截。');
   }
+  options.push('--notes', notes.join('\n\n'));
   gh('create', tag, ...options);
   initial = release();
 }
