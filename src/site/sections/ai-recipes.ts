@@ -73,6 +73,10 @@ export function renderAiAndCliSection(copy: LangCopy): string {
       <div class="section-head">
         <h2>${esc(copy.terminalHeading)}</h2>
         <p>${esc(copy.terminalSub)}</p>
+        <p><a href="https://www.npmjs.com/package/aimake-studio">npm</a> · Node.js 22+<br>
+          <code>npx aimake-studio@latest studio --demo</code><br>
+          <code>npm install -g aimake-studio@latest</code>
+        </p>
       </div>
 
       <div class="ai-prompt-shell" id="ai-prompt-shell">
