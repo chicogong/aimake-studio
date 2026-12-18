@@ -1,6 +1,6 @@
 {
   "name": "aimake",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Create illustrated news stories, keep cited sources and style decisions in the workspace, and prepare drafts for publication.",
   "author": { "name": "Chico Gong", "url": "https://aimake.cc" },
   "license": "MIT",

@@ -71,7 +71,7 @@ export function renderLandingHtml(
         url: 'https://aimake.cc/',
         applicationCategory: 'MultimediaApplication',
         operatingSystem: 'macOS, Web',
-        softwareVersion: '2.1.2',
+        softwareVersion: '2.1.3',
         license: 'https://opensource.org/licenses/MIT',
         isBasedOn: { '@id': 'https://aimake.cc/#source' },
         description: copy.seoDescription,
