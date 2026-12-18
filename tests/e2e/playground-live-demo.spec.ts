@@ -273,7 +273,11 @@ test('Playground renders chart/grid/timeline/steps without code-box fallback, au
 
   await page.locator('#md-input').fill(customDeck);
   await page.getByTestId('pg-mode-preview').click();
-  await page.locator('#pg-prev-slide').click();
+  // Wait for the debounced editor to replace the previous sample before navigating.
+  await expect(frame.locator('#slide-0')).toContainText('纸质模板也支持满铺封面');
+  const previous = page.locator('#pg-prev-slide');
+  for (let i = 0; i < 2 && await previous.isEnabled(); i++) await previous.click();
+  await expect(previous).toBeDisabled();
 
   // Multi-template photo-background works on xhs-paper-editorial
   await expect(frame.locator('#slide-0')).toHaveClass(/photo-background/);

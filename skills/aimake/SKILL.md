@@ -84,3 +84,10 @@ Aimake Studio exposes a live visual stage that any MCP-capable AI client (Claude
 - `aimake_deck_undo` — Roll back the last AI/agent modification cleanly using the disk revision snapshot.
 - `aimake_stage_focus` — Jump the live Studio preview to a target slide index or highlight a normalized focus coordinate (`[x, y]`).
 - **Interactive Stage Controls**: Inside Calm Studio, users can press `⌘⇧K` (or click **AI 对话改稿**) to send an inline edit prompt for the active slide, or click **导演取点** to pick a normalized `[x, y]` coordinate that writes `<!-- director: focus=[x,y] zoom=1.35 -->` directly into `.deck.md` for video camera choreography.
+
+## Seller Closed-Loop Rule (Measure -> Iterate)
+Before selecting a template, aspect ratio, or opening hook for a new `aimake job init`, always read recent historical performance from the workspace ledger:
+```bash
+aimake analytics report --channel <target> --since 30d --json
+```
+(Or invoke the `aimake_analytics_report` MCP tool.) Prioritize top-scoring `(channel, template, hook)` combinations and avoid reusing low-converting styles without explicit cover/hook iteration. After T+24h/T+7d metrics are pulled or imported, run `aimake analytics feedback --workdeck-dir <dir>` to feed high-signal market insights back into WorkDeck.

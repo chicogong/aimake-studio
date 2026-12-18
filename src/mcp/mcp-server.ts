@@ -1,3 +1,6 @@
+import { pullAllWorkspaceMetrics, pullJobMetrics } from '../analytics/collectors.js';
+import { generateAnalyticsReport, type ReportGroupDimension } from '../analytics/report.js';
+import { attachPromoMediaToHandoff, runSellerPublish } from '../publisher/seller-router.js';
 import { releaseVersion } from '../version.js';
 import { spawn } from 'node:child_process';
 import fsSync from 'node:fs';
@@ -380,6 +383,66 @@ const MCP_TOOLS = [
         workspaceDir: { type: 'string', default: '.', description: 'Path to workspace directory' },
         title: { type: 'string', description: 'Optional explicit title' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags to attach to the ingested source' },
+      },
+    },
+  },
+  {
+    name: 'aimake_publish_handoff',
+    description: 'Build or update PublishHandoff v2 for a job, optionally mounting promo-studio MP4 video(s) and cover image with UTM attribution.',
+    inputSchema: {
+      type: 'object',
+      required: ['jobDir'],
+      properties: {
+        jobDir: { type: 'string', description: 'Path to the job directory (jobs/<id>)' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Target channels (e.g. ["xhs", "x", "wechat"])' },
+        videoFiles: { type: 'array', items: { type: 'string' }, description: 'promo-studio rendered MP4 file path(s) to mount' },
+        coverImage: { type: 'string', description: 'Cover image path to mount' },
+        campaign: { type: 'string', description: 'Optional UTM campaign slug' },
+        copyIntoJob: { type: 'boolean', description: 'Copy media into job assets/ (default true)' },
+      },
+    },
+  },
+  {
+    name: 'aimake_publish_draft',
+    description: 'Run the unified Seller Publish Router for x (API), xhs (local Chrome CDP draft), or wechat (Official Account draft) with pre-flight security check, human confirmation gate, and idempotent ChannelReceipt.',
+    inputSchema: {
+      type: 'object',
+      required: ['jobDir', 'channels'],
+      properties: {
+        jobDir: { type: 'string', description: 'Path to the job directory (jobs/<id>)' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Target channel(s): x, xhs, wechat' },
+        mode: { type: 'string', enum: ['api_auto', 'api_draft', 'cdp_draft', 'manual_pack'], description: 'Optional publish mode override' },
+        dryRun: { type: 'boolean', description: 'Preview pre-flight check & payload without sending' },
+        confirm: { type: 'boolean', description: 'Explicit human confirmation required for live api_auto posting' },
+        chromePort: { type: 'number', description: 'Local Chrome CDP debug port (default 9222)' },
+        account: { type: 'string', description: 'Optional account handle or WeChat AppID' },
+      },
+    },
+  },
+  {
+    name: 'aimake_analytics_pull',
+    description: 'Pull live platform metrics (e.g. X API public_metrics) for one job or an entire workspace into metrics.json v2 and .aimake/analytics/ledger.jsonl.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobDir: { type: 'string', description: 'Path to a specific job directory (omit when all=true)' },
+        workspaceDir: { type: 'string', description: 'Workspace root directory (used with all=true or to locate ledger.jsonl)' },
+        all: { type: 'boolean', description: 'Pull metrics across all jobs in workspaceDir' },
+        channels: { type: 'array', items: { type: 'string' }, description: 'Channels to pull (default ["x"])' },
+        window: { type: 'string', enum: ['T+24h', 'T+72h', 'T+7d', 'T+30d', 'manual'], description: 'Metric capture window' },
+      },
+    },
+  },
+  {
+    name: 'aimake_analytics_report',
+    description: 'Aggregate .aimake/analytics/ledger.jsonl by channel, template, aspect, and hookStyle to return Top/Bottom combinations, recommendations, and high-signal insights for the next creation cycle.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceDir: { type: 'string', description: 'Workspace root directory containing .aimake/analytics/ledger.jsonl' },
+        since: { type: 'string', description: 'Lookback window such as "30d", "7d", or ISO date' },
+        channel: { type: 'string', description: 'Optional channel filter (e.g. xhs, x, wechat)' },
+        groupBy: { type: 'array', items: { type: 'string', enum: ['channel', 'template', 'aspect', 'hook'] }, description: 'Grouping dimensions' },
       },
     },
   },
@@ -1720,6 +1783,71 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           template: typeof args.template === 'string' ? args.template : undefined,
           aspectRatio: args.aspectRatio as '3:4' | '16:9' | '4:5' | '9:16' | undefined,
         }));
+      }
+      if (toolName === 'aimake_analytics_pull') {
+        const win = (typeof args.window === 'string' ? args.window : 'T+24h') as any;
+        const channels = Array.isArray(args.channels) ? (args.channels.map(String) as any) : undefined;
+        if (args.all) {
+          const wsDir = path.resolve(String(args.workspaceDir || '.'));
+          return okTool(req.id, await pullAllWorkspaceMetrics(wsDir, { window: win, channels }));
+        }
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required unless all=true');
+        }
+        return okTool(
+          req.id,
+          await pullJobMetrics(args.jobDir, {
+            workspaceDir: typeof args.workspaceDir === 'string' ? args.workspaceDir : undefined,
+            window: win,
+            channels,
+          })
+        );
+      }
+      if (toolName === 'aimake_analytics_report') {
+        const wsDir = path.resolve(String(args.workspaceDir || '.'));
+        const groupBy = Array.isArray(args.groupBy)
+          ? (args.groupBy.map(String) as ReportGroupDimension[])
+          : undefined;
+        return okTool(
+          req.id,
+          await generateAnalyticsReport(wsDir, {
+            since: typeof args.since === 'string' ? args.since : '30d',
+            channel: typeof args.channel === 'string' ? (args.channel as any) : undefined,
+            groupBy,
+          })
+        );
+      }
+      if (toolName === 'aimake_publish_handoff') {
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required');
+        }
+        const res = await attachPromoMediaToHandoff(args.jobDir, {
+          channels: Array.isArray(args.channels) ? (args.channels.map(String) as any) : undefined,
+          videoFiles: Array.isArray(args.videoFiles) ? args.videoFiles.map(String) : undefined,
+          coverImage: typeof args.coverImage === 'string' ? args.coverImage : undefined,
+          campaign: typeof args.campaign === 'string' ? args.campaign : undefined,
+          copyIntoJob: typeof args.copyIntoJob === 'boolean' ? args.copyIntoJob : true,
+        });
+        return okTool(req.id, { ok: true, ...res });
+      }
+      if (toolName === 'aimake_publish_draft') {
+        if (!args.jobDir || typeof args.jobDir !== 'string') {
+          throw new Error('jobDir is required');
+        }
+        const res = await runSellerPublish({
+          jobDir: args.jobDir,
+          channels: Array.isArray(args.channels)
+            ? (args.channels.map(String) as any)
+            : typeof args.channels === 'string'
+              ? args.channels
+              : undefined,
+          mode: typeof args.mode === 'string' ? (args.mode as any) : undefined,
+          dryRun: Boolean(args.dryRun),
+          confirm: args.confirm === true,
+          chromePort: typeof args.chromePort === 'number' ? args.chromePort : 9222,
+          account: typeof args.account === 'string' ? args.account : undefined,
+        });
+        return okTool(req.id, res);
       }
       if (toolName === 'aimake_intake_source') {
         if (!args.source || typeof args.source !== 'string') {

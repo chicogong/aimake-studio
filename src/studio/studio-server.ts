@@ -126,9 +126,11 @@ import { buildStudioShellHtml } from './studio-ui.js';
 import { StudioTerminalBridge, type TerminalPresetId } from './terminal-bridge.js';
 import { StudioAcpBridge, isAcpProviderId, type AcpProviderId } from './acp-bridge.js';
 import {
+  defaultPublishModeForChannel,
   getJobStatus,
   initJob,
   listJobs,
+  normalizePublishHandoff,
   parseJobChannels,
   renderJob,
   syncJobAssets,
@@ -136,6 +138,7 @@ import {
   type JobStatusReport,
   type PublishHandoff,
 } from '../jobs/job-bus.js';
+import { logJobMetrics, readJobMetrics } from '../analytics/ledger.js';
 
 export const MAX_JSON_BODY_BYTES = 512 * 1024;
 const MAX_MARKDOWN_BODY_BYTES = 8 * 1024 * 1024;
@@ -1374,12 +1377,16 @@ export async function startStudioServer(
         const enrichJobReport = async (report: JobStatusReport) => {
           const handoff = await fs
             .readFile(path.join(report.jobDir, 'publish', 'handoff.json'), 'utf8')
-            .then((raw) => JSON.parse(raw) as PublishHandoff)
+            .then((raw) =>
+              normalizePublishHandoff(JSON.parse(raw), {
+                jobId: report.manifest.id,
+                title: report.manifest.title,
+                template: report.manifest.template,
+                aspect: report.manifest.aspect,
+              })
+            )
             .catch(() => null);
-          const metrics = await fs
-            .readFile(path.join(report.jobDir, 'analytics', 'metrics.json'), 'utf8')
-            .then((raw) => JSON.parse(raw) as Record<string, unknown>)
-            .catch(() => null);
+          const metrics = await readJobMetrics(report.jobDir).catch(() => null);
           return { ...report, handoff, metrics };
         };
 
@@ -1503,13 +1510,17 @@ export async function startStudioServer(
             const handoffPath = await resolveContainedWriteTarget(jobDir, 'publish/handoff.json');
             const existing = await fs
               .readFile(handoffPath, 'utf8')
-              .then((raw) => JSON.parse(raw) as PublishHandoff)
+              .then((raw) => normalizePublishHandoff(JSON.parse(raw), { jobId }))
               .catch(() => null);
             const nowIso = new Date().toISOString();
             const handoff: PublishHandoff = existing ?? {
-              schemaVersion: 1,
+              schemaVersion: 2,
               jobId,
+              contentId: jobId,
+              sourceSha256: '',
               title: jobId,
+              template: 'unknown',
+              aspect: '3:4',
               updatedAt: nowIso,
               items: [],
             };
@@ -1524,9 +1535,11 @@ export async function startStudioServer(
             } else {
               handoff.items.push({
                 channel,
+                publishMode: defaultPublishModeForChannel(channel),
                 status: body.status,
                 title: handoff.title,
                 summary: '',
+                copy: { title: handoff.title, body: '', tags: [] },
                 files: [],
                 tags: [],
                 ...(body.status === 'published' ? { publishedAt: nowIso } : {}),
@@ -1539,29 +1552,20 @@ export async function startStudioServer(
 
           if (body.metrics && typeof body.metrics === 'object' && !Array.isArray(body.metrics)) {
             const m = body.metrics as Record<string, unknown>;
-            const toNonNeg = (v: unknown) => {
-              const n = Number(v);
-              return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
-            };
-            const metricsPath = await resolveContainedWriteTarget(jobDir, 'analytics/metrics.json');
-            const existing = await fs
-              .readFile(metricsPath, 'utf8')
-              .then((raw) => JSON.parse(raw) as { schemaVersion?: number; jobId?: string; snapshots?: unknown[] })
-              .catch(() => null);
-            const snapshots = Array.isArray(existing?.snapshots) ? existing.snapshots : [];
-            snapshots.push({
-              recordedAt: new Date().toISOString(),
-              views: toNonNeg(m.views),
-              likes: toNonNeg(m.likes),
-              saves: toNonNeg(m.saves),
+            await resolveContainedWriteTarget(jobDir, 'analytics/metrics.json');
+            const channel =
+              typeof body.channel === 'string' && body.channel.trim()
+                ? parseJobChannels(body.channel)[0]
+                : undefined;
+            await logJobMetrics(jobDir, {
+              channel,
+              window: 'manual',
+              source: 'manual',
+              views: Number(m.views),
+              likes: Number(m.likes),
+              saves: Number(m.saves),
+              workspaceDir,
             });
-            const payload = {
-              schemaVersion: 1,
-              jobId,
-              updatedAt: new Date().toISOString(),
-              snapshots,
-            };
-            await fs.writeFile(metricsPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
           }
 
           const status = await getJobStatus(jobDir);

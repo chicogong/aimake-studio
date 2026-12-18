@@ -4,7 +4,7 @@ import { deliverWeChatDraft, notifyTelegram } from './channel-delivery.js';
 import { readChannelReceipt, type ChannelReceipt } from './channel-receipt.js';
 
 const stateLabels: Record<ChannelReceipt['state'], string> = {
-  preparing: '正在准备渠道素材', draft_saved: '公众号草稿已回读', notified: 'Telegram 已返回消息回执',
+  preparing: '正在准备渠道素材', draft_saved: '公众号草稿已回读', notified: 'Telegram 已返回消息回执', published: '已确认发布并记录外部回执',
   rejected: '请求失败，可在处理原因后重试', draft_unverified: '已取得草稿 ID，重试将只回读',
   unknown: '平台结果未知，请先在目标账号人工核对，重复命令不会重发',
 };
