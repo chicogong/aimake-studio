@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -217,5 +217,75 @@ describe('Multi-Agent BYOA Local Job Bus (jobs/<id>/)', () => {
     expect(statusOut.ok).toBe(true);
     expect(statusOut.stage).toBe('rendered');
     expect(statusOut.counts.assetsReady).toBe(1);
+  });
+
+  it('CLI "aimake job watch" stays alive, rebuilds renders/ on edit, and exits cleanly on SIGTERM', async () => {
+    const ws = await makeTempWorkspace();
+    const created = await initJob('CLI 持久监听测试', {
+      workspaceDir: ws,
+      template: 'xhs-swiss-grid',
+      aspect: '3:4',
+    });
+
+    const brief = await fs.readFile(path.join(created.jobDir, 'brief.md'), 'utf8');
+    expect(brief).toContain('aimake job watch');
+
+    const cli = path.resolve('src/cli.ts');
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx/esm', cli, 'job', 'watch', created.jobDir, '-f', 'html', '--debounce', '60'],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, AIMAKE_CLI_DIRECT_RUN: '1' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
+
+    let stdout = '';
+    let exited = false;
+    child.stdout.on('data', (chunk) => {
+      stdout += String(chunk);
+    });
+    const exitPromise = new Promise<number | null>((resolve) => {
+      child.once('exit', (code) => {
+        exited = true;
+        resolve(code);
+      });
+    });
+
+    try {
+      // Wait for watcher banner
+      const bannerDeadline = Date.now() + 8000;
+      while (!stdout.includes('Press Ctrl+C to stop.') && !exited && Date.now() < bannerDeadline) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      expect(stdout).toContain('Press Ctrl+C to stop.');
+
+      // Must NOT exit on its own after printing the banner
+      await new Promise((r) => setTimeout(r, 700));
+      expect(exited).toBe(false);
+
+      // Edit draft.deck.md while CLI watcher is alive and verify auto-rebuild
+      const draftPath = path.join(created.jobDir, 'draft.deck.md');
+      const existing = await fs.readFile(draftPath, 'utf8');
+      await fs.writeFile(draftPath, existing.replace('CLI 持久监听测试', 'CLI 监听热重建成功'), 'utf8');
+
+      const rebuildDeadline = Date.now() + 8000;
+      while (!stdout.includes('Rebuilt (') && !exited && Date.now() < rebuildDeadline) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(stdout).toContain('Rebuilt (');
+      const html = await fs.readFile(path.join(created.jobDir, 'renders', 'deck.html'), 'utf8');
+      expect(html).toContain('CLI 监听热重建成功');
+
+      child.kill('SIGTERM');
+      const code = await Promise.race([
+        exitPromise,
+        new Promise<number | null>((_, reject) => setTimeout(() => reject(new Error('SIGTERM exit timed out')), 4000)),
+      ]);
+      expect(code).toBe(0);
+    } finally {
+      if (!exited) child.kill('SIGKILL');
+    }
   });
 });

@@ -247,7 +247,7 @@ export async function initJob(
     '1. **Research Agent**: Drop verified notes, links, or datasets into `sources/`.',
     '2. **Image Agent**: Check `asset-requests.json` and save generated images into `assets/<filename>`.',
     '3. **Writer Agent**: Draft or refine `draft.deck.md` citing `sources/`.',
-    '4. **Aimake Engine**: Run `aimake job assets --sync` and `aimake job render` (or keep `aimake watch` running).',
+    '4. **Aimake Engine**: Run `aimake job assets --sync` and `aimake job render` (or keep `aimake job watch` running).',
     '5. **Ops Agent**: Publish from `publish/handoff.json` and write metrics back to `analytics/metrics.json`.',
     '',
   ].join('\n');
@@ -753,6 +753,8 @@ export interface WatchJobOptions {
   formats?: ExportFormat[];
   debounceMs?: number;
   pollIntervalMs?: number;
+  /** Keep the Node event loop alive while watching (used by the long-running CLI command). */
+  keepAlive?: boolean;
   onBuild?: (result: RenderJobResult, trigger: string) => void;
   onError?: (err: Error) => void;
 }
@@ -862,13 +864,15 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
         schedule(changedKey);
       }
     }, pollIntervalMs);
-    pollTimer.unref?.();
+    if (!opts.keepAlive) {
+      pollTimer.unref?.();
+    }
   };
 
   const watchers: fsSync.FSWatcher[] = [];
   const watchTarget = (target: string, label: string) => {
     try {
-      const w = fsSync.watch(target, { persistent: false }, (_eventType, filename) => {
+      const w = fsSync.watch(target, { persistent: Boolean(opts.keepAlive) }, (_eventType, filename) => {
         const name = filename ? String(filename) : '';
         if (label === 'root' && name && !['draft.deck.md', 'asset-requests.json'].includes(name)) {
           return;

@@ -224,7 +224,12 @@ export async function compileDeckToHtml(
   const effectiveW = overrideDims ? overrideDims[0] : manifest.width;
   const effectiveH = overrideDims ? overrideDims[1] : manifest.height;
   const effectiveManifest: TemplateManifest = overrideDims
-    ? { ...manifest, width: effectiveW, height: effectiveH }
+    ? {
+        ...manifest,
+        aspect: doc.frontmatter.aspect || manifest.aspect,
+        width: effectiveW,
+        height: effectiveH,
+      }
     : manifest;
 
   const highlightedCodeMap: Record<number, string> = {};

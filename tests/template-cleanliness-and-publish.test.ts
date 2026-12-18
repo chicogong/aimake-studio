@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseDeckMarkdown, serializeDeckMarkdown } from '../src/renderer/deck-parser.js';
+import { compileDeckToHtml } from '../src/renderer/html-compiler.js';
 import { adaptContentForPlatforms, publishContent } from '../src/publisher/index.js';
 import { getTemplateById } from '../src/templates/index.js';
 
@@ -144,5 +145,34 @@ describe('Wave 2: Template cleanliness & publish kit fixes', () => {
       await fs.rm(rootDir, { recursive: true, force: true });
       await fs.rm(externalOut, { recursive: true, force: true });
     }
+  });
+
+  it('compileDeckToHtml overrides effective manifest.aspect so 16:9 decks with 3:4 templates do not trigger portrait speech captions', async () => {
+    const md16x9 = [
+      '---',
+      'title: 16:9 横屏发布稿',
+      'template: xhs-swiss-grid',
+      'aspect: 16:9',
+      '---',
+      '',
+      '<!-- scene: cover | layout: cover -->',
+      '# 横屏封面不应该出现口播条',
+      '',
+      '::: speech',
+      '这段口播只用于语音合成，不应出现在 16:9 封面上。',
+      ':::',
+    ].join('\n');
+
+    const compiled16x9 = await compileDeckToHtml(parseDeckMarkdown(md16x9));
+    expect(compiled16x9.manifest.aspect).toBe('16:9');
+    expect(compiled16x9.manifest.width).toBe(1920);
+    expect(compiled16x9.manifest.height).toBe(1080);
+    expect(compiled16x9.html).toContain('"aspect":"16:9"');
+
+    // Control: native 3:4 deck keeps manifest.aspect === '3:4'
+    const compiled3x4 = await compileDeckToHtml(parseDeckMarkdown(md16x9.replace('aspect: 16:9', 'aspect: 3:4')));
+    expect(compiled3x4.manifest.aspect).toBe('3:4');
+    expect(compiled3x4.manifest.width).toBe(1080);
+    expect(compiled3x4.manifest.height).toBe(1440);
   });
 });
