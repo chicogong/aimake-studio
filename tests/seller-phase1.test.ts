@@ -70,6 +70,7 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       const method = (init?.method || 'GET').toUpperCase();
+      expect(new Headers(init?.headers).has('authorization')).toBe(false);
       fetchCalls.push({ url, method });
 
       if (method === 'POST' && url.endsWith('/2/tweets')) {

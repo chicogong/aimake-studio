@@ -1843,7 +1843,7 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
               : undefined,
           mode: typeof args.mode === 'string' ? (args.mode as any) : undefined,
           dryRun: Boolean(args.dryRun),
-          confirm: Boolean(args.confirm),
+          confirm: args.confirm === true,
           chromePort: typeof args.chromePort === 'number' ? args.chromePort : 9222,
           account: typeof args.account === 'string' ? args.account : undefined,
         });

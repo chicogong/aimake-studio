@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { AnalyticsHighSignal, AnalyticsReport } from './report.js';
@@ -67,21 +68,16 @@ export function buildWorkDeckFeedbackItems(
       `数据依据：views=${sig.evidence.totalViews}, saveRate=${(sig.evidence.avgSaveRate * 100).toFixed(1)}%, engagement=${sig.evidence.avgEngagementScore}, conversion=${sig.evidence.avgConversionScore}`,
     ].join('\n');
 
-    const args =
-      kind === 'notice'
-        ? ['--dir', opts.workdeckDir, 'notice', title, '--body', body, '--actor', actor]
-        : [
-            '--dir',
-            opts.workdeckDir,
-            'idea',
-            title,
-            '--product',
-            product,
-            '--body',
-            body,
-            '--actor',
-            actor,
-          ];
+    const key = createHash('sha256').update(JSON.stringify([product, sig.type, sig.key])).digest('hex').slice(0, 24);
+    const common = ['--product', product, '--body', body, '--actor', actor];
+    const args = [
+      '--dir', opts.workdeckDir,
+      ...(kind === 'notice'
+        ? ['notice', 'report', '--key', `aimake-${key}`, '--status', 'fail', '--severity', 'info',
+            '--threshold', '1', '--title', title]
+        : ['inbox', 'add', '--title', `[P2][${product}] ${title}`]),
+      ...common,
+    ];
 
     return {
       kind,

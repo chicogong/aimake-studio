@@ -116,7 +116,7 @@ export async function pullXMetricsForJob(
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: token ? { authorization: `Bearer ${token}` } : {},
+      headers: token && !testOrigin ? { authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
       return {

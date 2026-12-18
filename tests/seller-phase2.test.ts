@@ -212,6 +212,12 @@ describe('Seller Closed-Loop Phase 2: Collectors, Attribution Report, MCP & Work
     expect(appliedFeedback.ok).toBe(true);
     expect(appliedFeedback.items.every((i) => i.status === 'ingested')).toBe(true);
     expect(invoked.length).toBe(appliedFeedback.itemCount);
+    const idea = invoked.find(({ args }) => args[2] === 'inbox')!;
+    expect(idea.args.slice(3, 5)).toEqual(['add', '--title']);
+    expect(idea.args[5]).toMatch(/^\[P2\]\[aimake-studio\]/);
+    const notice = invoked.find(({ args }) => args[2] === 'notice')!;
+    expect(notice.args.slice(3, 5)).toEqual(['report', '--key']);
+    expect(notice.args).toContain('--title');
     expect(invoked[0]!.args).toContain('--dir');
     expect(invoked[0]!.args).toContain('/tmp/fake-workdeck');
 

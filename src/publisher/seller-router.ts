@@ -291,7 +291,7 @@ export async function runSellerPublish(
         handoff,
         mode,
         dryRun: Boolean(options.dryRun),
-        confirm: Boolean(options.confirm),
+        confirm: options.confirm === true,
         chromePort: options.chromePort || 9222,
         account: options.account,
         thumbMediaId: options.thumbMediaId,

@@ -203,7 +203,7 @@ export const xPublishAdapter: SellerPublishAdapter = {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
-              ...(token ? { authorization: `Bearer ${token}` } : {}),
+              ...(token && !testOrigin ? { authorization: `Bearer ${token}` } : {}),
             },
             body: JSON.stringify(payload),
           });
@@ -226,7 +226,7 @@ export const xPublishAdapter: SellerPublishAdapter = {
         // Read-back verification on root tweet
         const verifyRes = await fetch(`${apiOrigin}/2/tweets/${encodeURIComponent(rootTweetId)}`, {
           method: 'GET',
-          headers: token ? { authorization: `Bearer ${token}` } : {},
+          headers: token && !testOrigin ? { authorization: `Bearer ${token}` } : {},
         });
         if (!verifyRes.ok) {
           r.state = 'draft_unverified';
