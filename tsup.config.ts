@@ -4,7 +4,7 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: ['src/cli.ts', 'src/index.ts'],
   format: ['esm'],
-  dts: true,
+  dts: { resolve: ['pptxgenjs'] },
   clean: true,
   platform: 'node',
   target: 'node18',

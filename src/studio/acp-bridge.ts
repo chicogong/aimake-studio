@@ -353,7 +353,7 @@ export class StudioAcpBridge {
         'initialize',
         {
           protocolVersion: provider === 'aimake' ? '2024-11-05' : 1,
-          clientInfo: { name: 'aimake-studio-workbench', version: '2.1.2' },
+          clientInfo: { name: 'aimake-studio-workbench', version: '2.1.3' },
           clientCapabilities: {},
         },
         15_000
