@@ -12,6 +12,11 @@ const imageTypes: Readonly<Record<string, string>> = {
 const illustratedCoverTemplates = new Set([
   'apple-bento-launch',
   'xhs-warm-magazine',
+]);
+
+const backgroundCoverTemplates = new Set([
+  'apple-bento-launch',
+  'xhs-warm-magazine',
   'xhs-swiss-grid',
   'xhs-paper-editorial',
   'xhs-neon-tech',
@@ -66,7 +71,13 @@ export async function readCoverImage(
   deck: DeckDocument,
   slide: DeckSlide
 ): Promise<string | undefined> {
-  if (slide.imagePlacement === 'inset' || slide.layout !== 'cover' || !illustratedCoverTemplates.has(deck.frontmatter.template)) return;
+  if (slide.imagePlacement === 'inset' || slide.layout !== 'cover') return;
+  const tpl = deck.frontmatter.template;
+  if (slide.imagePlacement === 'background') {
+    if (!backgroundCoverTemplates.has(tpl)) return;
+  } else if (!illustratedCoverTemplates.has(tpl)) {
+    return;
+  }
   return readSlideImage(deck, slide);
 }
 
