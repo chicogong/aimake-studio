@@ -3,12 +3,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import lockfile from 'proper-lockfile';
 import { assertRealPathWithinRoot, ensureChildDirectory, sha256Hex } from '../speech/foundation.js';
+import type { JobChannel } from '../jobs/job-bus.js';
 
-export type DeliveryState = 'preparing' | 'unknown' | 'rejected' | 'draft_unverified' | 'draft_saved' | 'notified';
+export type DeliveryState = 'preparing' | 'unknown' | 'rejected' | 'draft_unverified' | 'draft_saved' | 'notified' | 'published';
 
 export interface ChannelReceipt {
   id: string;
-  channel: 'wechat-draft' | 'telegram';
+  channel: 'wechat-draft' | 'telegram' | JobChannel;
   environment: 'platform' | 'local-test';
   recipient: string;
   title: string;
@@ -25,6 +26,8 @@ export interface ChannelReceipt {
   coverId?: string;
   images?: Record<string, string>;
   messageId?: number;
+  externalPostId?: string;
+  externalUrl?: string;
 }
 
 function receiptFile(workspace: string, id: string) {
@@ -61,7 +64,7 @@ export async function runChannelOperation(
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       receipt = { ...initial, updatedAt: '', state: 'preparing', step: 'prepare', attempts: 0 };
     }
-    if (['draft_saved', 'notified'].includes(receipt.state)) return receipt;
+    if (['draft_saved', 'notified', 'published'].includes(receipt.state)) return receipt;
     if (receipt.state === 'unknown' && !(reconcileDraft && receipt.step === 'draft_add')) return receipt;
     if (receipt.retryAt && Date.parse(receipt.retryAt) > Date.now()) return receipt;
     const save = async () => {

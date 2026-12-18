@@ -38,3 +38,4 @@ export * from './templates/index.js';
 export * from './publisher/index.js';
 export * from './intake/index.js';
 export * from './jobs/job-bus.js';
+export * from './analytics/index.js';
