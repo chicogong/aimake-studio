@@ -470,28 +470,31 @@ async function uploadFromCard(page: Page, file: Awaited<ReturnType<typeof diagra
 // Read the displayed pixels, including the browser's object positioning and any ancestor clipping.
 async function checkDiagramCorners(page: Page, figure: Locator, evidence: string) {
   await expect(figure).toBeVisible();
-  const screenshot = await figure.screenshot({ path: evidence });
-  const corners = await page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = 'data:image/png;base64,' + base64;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width; canvas.height = image.height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(image, 0, 0);
-    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
-    const found = [false, false, false, false];
-    for (let i = 0; i < pixels.length; i += 4) {
-      const x = (i / 4) % image.width;
-      const y = Math.floor(i / 4 / image.width);
-      const corner = (x < image.width / 2 ? 0 : 1) + (y < image.height / 2 ? 0 : 2);
-      const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
-      found[corner] ||= [r > 245 && g < 10 && b < 10, r < 10 && g > 245 && b < 10,
-        r < 10 && g < 10 && b > 245, r > 245 && g < 10 && b > 245][corner]!;
-    }
-    return found;
-  }, screenshot.toString('base64'));
-  expect(corners).toEqual([true, true, true, true]);
+  // The imported preview iframe can resize after its image first becomes visible.
+  // Require all four markers in the same frame, including after the resize.
+  await expect.poll(async () => {
+    const screenshot = await figure.screenshot({ path: evidence, animations: 'disabled' });
+    return page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+      const found = [false, false, false, false];
+      for (let i = 0; i < pixels.length; i += 4) {
+        const x = (i / 4) % image.width;
+        const y = Math.floor(i / 4 / image.width);
+        const corner = (x < image.width / 2 ? 0 : 1) + (y < image.height / 2 ? 0 : 2);
+        const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+        found[corner] ||= [r > 245 && g < 10 && b < 10, r < 10 && g > 245 && b < 10,
+          r < 10 && g < 10 && b > 245, r > 245 && g < 10 && b > 245][corner]!;
+      }
+      return found;
+    }, screenshot.toString('base64'));
+  }, { timeout: 5000 }).toEqual([true, true, true, true]);
 }
 
 for (const width of [390, 1440]) {
