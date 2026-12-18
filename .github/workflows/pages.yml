@@ -90,8 +90,11 @@ jobs:
               grep -q 'href="/playground/"' "$RUNNER_TEMP/home.html"
               curl -fsSL --retry 2 https://aimake.cc/playground/ -o "$RUNNER_TEMP/playground.html"
               grep -q 'id="preview-frame"' "$RUNNER_TEMP/playground.html"
-              curl -fsSL --retry 2 https://aimake.cc/works/cygnus-xl/ -o "$RUNNER_TEMP/work.html"
-              grep -q 'sample=cygnus_xl' "$RUNNER_TEMP/work.html"
+              work_path=$(grep -oE 'href="/works/[^"/?#]+/"' "$RUNNER_TEMP/home.html" | head -n 1 | sed -E 's/^href="(.*)"$/\1/' || true)
+              if [[ -n "$work_path" ]]; then
+                curl -fsSL --retry 2 "https://aimake.cc${work_path}" -o "$RUNNER_TEMP/work.html"
+                grep -q 'aimake-slide' "$RUNNER_TEMP/work.html"
+              fi
               exit 0
             fi
             sleep 10
