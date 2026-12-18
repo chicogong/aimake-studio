@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type { AspectRatio, ExportFormat, SupportedLocale } from '../schema/types.js';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
+import { buildPlgPinnedComment, buildUtmParams, injectUtmParams, type UtmParams } from '../analytics/utm.js';
 
 export type JobStage =
   | 'idea'
@@ -13,7 +15,27 @@ export type JobStage =
   | 'rendered'
   | 'published';
 
-export type JobChannel = 'xhs' | 'wechat' | 'pptx' | 'html' | 'pdf' | 'video';
+export type JobChannel =
+  | 'xhs'
+  | 'wechat'
+  | 'x'
+  | 'youtube'
+  | 'reddit'
+  | 'linkedin'
+  | 'zhihu'
+  | 'juejin'
+  | 'web'
+  | 'pptx'
+  | 'html'
+  | 'pdf'
+  | 'video';
+
+export type PublishMode =
+  | 'api_auto'
+  | 'api_draft'
+  | 'postiz_draft'
+  | 'cdp_draft'
+  | 'manual_pack';
 
 export interface JobManifest {
   schemaVersion: 1;
@@ -51,24 +73,49 @@ export interface AssetRequestManifest {
   requests: AssetRequestItem[];
 }
 
-export interface PublishHandoffItem {
+export interface PlatformCopy {
+  title: string;
+  body: string;
+  pinnedComment?: string;
+  threadPosts?: string[];
+  tags: string[];
+}
+
+export interface PublishHandoffItemV2 {
   channel: JobChannel;
-  status: 'pending' | 'published';
+  accountId?: string;
+  publishMode: PublishMode;
+  status: 'pending' | 'draft_saved' | 'published' | 'failed';
+  /** Backward-compatible v1 top-level fields mirrored from copy */
   title: string;
   summary: string;
+  copy: PlatformCopy;
   files: string[];
+  videoFiles?: string[];
   tags: string[];
+  targetUrl?: string;
+  utm?: UtmParams;
+  receiptId?: string;
+  externalPostId?: string;
   publishedUrl?: string;
   publishedAt?: string;
 }
 
-export interface PublishHandoff {
-  schemaVersion: 1;
+export interface PublishHandoffV2 {
+  schemaVersion: 2;
   jobId: string;
+  contentId: string;
+  sourceSha256: string;
   title: string;
+  template: string;
+  aspect: string;
+  hookStyle?: string;
   updatedAt: string;
-  items: PublishHandoffItem[];
+  items: PublishHandoffItemV2[];
 }
+
+export type PublishHandoffItem = PublishHandoffItemV2;
+export type PublishHandoff = PublishHandoffV2;
 
 export interface JobStatusReport {
   jobDir: string;
@@ -105,7 +152,175 @@ const ASPECT_DIMENSIONS: Record<AspectRatio, { width: number; height: number }> 
 };
 
 const VALID_ASPECTS = new Set<AspectRatio>(['16:9', '3:4', '4:5', '9:16', '1:1']);
-const VALID_CHANNELS = new Set<JobChannel>(['xhs', 'wechat', 'pptx', 'html', 'pdf', 'video']);
+const VALID_CHANNELS = new Set<JobChannel>([
+  'xhs',
+  'wechat',
+  'x',
+  'youtube',
+  'reddit',
+  'linkedin',
+  'zhihu',
+  'juejin',
+  'web',
+  'pptx',
+  'html',
+  'pdf',
+  'video',
+]);
+
+export function isValidJobChannel(raw: string): raw is JobChannel {
+  return VALID_CHANNELS.has(raw as JobChannel);
+}
+
+export function defaultPublishModeForChannel(channel: JobChannel): PublishMode {
+  switch (channel) {
+    case 'x':
+    case 'reddit':
+    case 'web':
+      return 'api_auto';
+    case 'wechat':
+      return 'api_draft';
+    case 'youtube':
+    case 'linkedin':
+      return 'postiz_draft';
+    case 'xhs':
+    case 'zhihu':
+    case 'juejin':
+      return 'cdp_draft';
+    default:
+      return 'manual_pack';
+  }
+}
+
+export interface NormalizeHandoffFallback {
+  jobId: string;
+  title?: string;
+  template?: string;
+  aspect?: string;
+  sourceSha256?: string;
+}
+
+export function normalizePublishHandoff(
+  raw: unknown,
+  fallback?: NormalizeHandoffFallback
+): PublishHandoffV2 | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const jobId =
+    (typeof obj.jobId === 'string' && obj.jobId.trim()) ||
+    fallback?.jobId ||
+    'unknown-job';
+  const title =
+    (typeof obj.title === 'string' && obj.title.trim()) ||
+    fallback?.title ||
+    jobId;
+  const template =
+    (typeof obj.template === 'string' && obj.template.trim()) ||
+    fallback?.template ||
+    'unknown';
+  const aspect =
+    (typeof obj.aspect === 'string' && obj.aspect.trim()) ||
+    fallback?.aspect ||
+    '3:4';
+  const contentId =
+    (typeof obj.contentId === 'string' && obj.contentId.trim()) || jobId;
+  const sourceSha256 =
+    (typeof obj.sourceSha256 === 'string' && obj.sourceSha256.trim()) ||
+    fallback?.sourceSha256 ||
+    '';
+  const hookStyle =
+    typeof obj.hookStyle === 'string' && obj.hookStyle.trim()
+      ? obj.hookStyle.trim()
+      : undefined;
+  const updatedAt =
+    (typeof obj.updatedAt === 'string' && obj.updatedAt.trim()) ||
+    new Date().toISOString();
+
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const items: PublishHandoffItemV2[] = [];
+
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const it = entry as Record<string, unknown>;
+    const rawChannel = typeof it.channel === 'string' ? it.channel.trim().toLowerCase() : '';
+    if (!isValidJobChannel(rawChannel)) continue;
+    const channel: JobChannel = rawChannel;
+    const rawStatus = typeof it.status === 'string' ? it.status : 'pending';
+    const status: PublishHandoffItemV2['status'] =
+      rawStatus === 'published' || rawStatus === 'draft_saved' || rawStatus === 'failed'
+        ? rawStatus
+        : 'pending';
+    const rawCopy =
+      it.copy && typeof it.copy === 'object' && !Array.isArray(it.copy)
+        ? (it.copy as Record<string, unknown>)
+        : null;
+    const itemTitle =
+      (typeof rawCopy?.title === 'string' && rawCopy.title) ||
+      (typeof it.title === 'string' && it.title) ||
+      title;
+    const itemSummary =
+      (typeof it.summary === 'string' && it.summary) ||
+      (typeof rawCopy?.body === 'string' && rawCopy.body) ||
+      '';
+    const itemTags = Array.isArray(rawCopy?.tags)
+      ? rawCopy.tags.map((t) => String(t))
+      : Array.isArray(it.tags)
+        ? it.tags.map((t) => String(t))
+        : [];
+    const copy: PlatformCopy = {
+      title: itemTitle,
+      body: (typeof rawCopy?.body === 'string' && rawCopy.body) || itemSummary,
+      ...(typeof rawCopy?.pinnedComment === 'string' ? { pinnedComment: rawCopy.pinnedComment } : {}),
+      ...(Array.isArray(rawCopy?.threadPosts)
+        ? { threadPosts: rawCopy.threadPosts.map((p) => String(p)) }
+        : {}),
+      tags: itemTags,
+    };
+    const publishMode: PublishMode =
+      typeof it.publishMode === 'string' &&
+      ['api_auto', 'api_draft', 'postiz_draft', 'cdp_draft', 'manual_pack'].includes(it.publishMode)
+        ? (it.publishMode as PublishMode)
+        : defaultPublishModeForChannel(channel);
+    const files = Array.isArray(it.files) ? it.files.map((f) => String(f)) : [];
+    const videoFiles = Array.isArray(it.videoFiles) ? it.videoFiles.map((f) => String(f)) : undefined;
+    const utm =
+      it.utm && typeof it.utm === 'object' && !Array.isArray(it.utm)
+        ? (it.utm as UtmParams)
+        : undefined;
+
+    items.push({
+      channel,
+      ...(typeof it.accountId === 'string' ? { accountId: it.accountId } : {}),
+      publishMode,
+      status,
+      title: itemTitle,
+      summary: itemSummary,
+      copy,
+      files,
+      ...(videoFiles && videoFiles.length > 0 ? { videoFiles } : {}),
+      tags: itemTags,
+      ...(typeof it.targetUrl === 'string' ? { targetUrl: it.targetUrl } : {}),
+      ...(utm ? { utm } : {}),
+      ...(typeof it.receiptId === 'string' ? { receiptId: it.receiptId } : {}),
+      ...(typeof it.externalPostId === 'string' ? { externalPostId: it.externalPostId } : {}),
+      ...(typeof it.publishedUrl === 'string' ? { publishedUrl: it.publishedUrl } : {}),
+      ...(typeof it.publishedAt === 'string' ? { publishedAt: it.publishedAt } : {}),
+    });
+  }
+
+  return {
+    schemaVersion: 2,
+    jobId,
+    contentId,
+    sourceSha256,
+    title,
+    template,
+    aspect,
+    ...(hookStyle ? { hookStyle } : {}),
+    updatedAt,
+    items,
+  };
+}
 
 export function slugifyJobTitle(input: string): string {
   const cleaned = input
@@ -543,7 +758,8 @@ export async function getJobStatus(jobDir: string): Promise<JobStatusReport> {
   }
 
   const handoffPath = path.join(abs, 'publish', 'handoff.json');
-  const handoff = await readJsonSafe<PublishHandoff>(handoffPath);
+  const handoffRaw = await readJsonSafe<unknown>(handoffPath);
+  const handoff = normalizePublishHandoff(handoffRaw, { jobId: manifest.id, title: manifest.title, template: manifest.template, aspect: manifest.aspect });
   const hasPublished = Boolean(handoff?.items?.some((it) => it.status === 'published'));
 
   let stage: JobStage = 'idea';
@@ -658,6 +874,10 @@ export async function listJobs(workspaceDir = process.cwd()): Promise<JobStatusR
 
 export interface RenderJobOptions {
   formats?: ExportFormat[];
+  campaign?: string;
+  targetBaseUrl?: string;
+  hookStyle?: string;
+  videoFiles?: string[];
 }
 
 export interface RenderJobResult {
@@ -701,21 +921,45 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
     .map((fp) => path.relative(abs, fp));
 
   const handoffPath = path.join(abs, 'publish', 'handoff.json');
-  const existingHandoff = await readJsonSafe<PublishHandoff>(handoffPath);
+  const existingRaw = await readJsonSafe<unknown>(handoffPath);
+  const existingHandoff = normalizePublishHandoff(existingRaw, {
+    jobId: manifest.id,
+    title: manifest.title,
+    template: manifest.template,
+    aspect: manifest.aspect,
+  });
   const existingByChannel = new Map((existingHandoff?.items ?? []).map((it) => [it.channel, it]));
 
   const channelFormatMap: Partial<Record<JobChannel, ExportFormat>> = {
     xhs: 'png',
+    x: 'png',
     wechat: 'wechat',
+    zhihu: 'wechat',
+    juejin: 'wechat',
     pptx: 'pptx',
     html: 'html',
     pdf: 'pdf',
   };
+  const resolvedTitle = doc.frontmatter.title || manifest.title;
+  const resolvedTemplate = doc.frontmatter.template || manifest.template;
+  const resolvedAspect = doc.frontmatter.aspect || manifest.aspect;
+  const resolvedTags = doc.frontmatter.tags ?? [];
   const summary = doc.slides[0]?.subtitle || doc.slides[0]?.bullets?.[0] || manifest.idea;
-  const handoff: PublishHandoff = {
-    schemaVersion: 1,
+  const sourceSha256 = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+  const defaultOrigin = (process.env.AIMAKE_SITE_ORIGIN || ['https:', '', 'aimake.cc'].join('/')).replace(/\/+$/, '');
+  const baseWorkUrl = (opts.targetBaseUrl || `${defaultOrigin}/works/${slugifyJobTitle(manifest.id)}/`).trim();
+
+  const handoff: PublishHandoffV2 = {
+    schemaVersion: 2,
     jobId: manifest.id,
-    title: doc.frontmatter.title || manifest.title,
+    contentId: existingHandoff?.contentId || manifest.id,
+    sourceSha256,
+    title: resolvedTitle,
+    template: resolvedTemplate,
+    aspect: resolvedAspect,
+    ...(opts.hookStyle || existingHandoff?.hookStyle
+      ? { hookStyle: opts.hookStyle || existingHandoff?.hookStyle }
+      : {}),
     updatedAt: new Date().toISOString(),
     items: manifest.channels.map((channel) => {
       const prev = existingByChannel.get(channel);
@@ -723,13 +967,40 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
       const scoped = mappedFmt && artifacts[mappedFmt]?.length
         ? artifacts[mappedFmt].map((fp) => path.relative(abs, fp))
         : allFiles;
+      const utm = buildUtmParams({
+        channel,
+        jobId: manifest.id,
+        template: resolvedTemplate,
+        campaign: opts.campaign,
+      });
+      const targetUrl = injectUtmParams(baseWorkUrl, utm);
+      const pinnedComment = buildPlgPinnedComment({
+        targetUrl,
+        template: resolvedTemplate,
+        locale: doc.frontmatter.locale || manifest.locale,
+      });
+      const videoFiles = opts.videoFiles?.length ? opts.videoFiles : prev?.videoFiles;
       return {
         channel,
+        ...(prev?.accountId ? { accountId: prev.accountId } : {}),
+        publishMode: prev?.publishMode ?? defaultPublishModeForChannel(channel),
         status: prev?.status ?? 'pending',
-        title: doc.frontmatter.title || manifest.title,
+        title: resolvedTitle,
         summary,
+        copy: {
+          title: resolvedTitle,
+          body: prev?.copy?.body || summary,
+          pinnedComment: prev?.copy?.pinnedComment || pinnedComment,
+          ...(prev?.copy?.threadPosts ? { threadPosts: prev.copy.threadPosts } : {}),
+          tags: resolvedTags,
+        },
         files: scoped,
-        tags: doc.frontmatter.tags ?? [],
+        ...(videoFiles && videoFiles.length > 0 ? { videoFiles } : {}),
+        tags: resolvedTags,
+        targetUrl,
+        utm,
+        ...(prev?.receiptId ? { receiptId: prev.receiptId } : {}),
+        ...(prev?.externalPostId ? { externalPostId: prev.externalPostId } : {}),
         ...(prev?.publishedUrl ? { publishedUrl: prev.publishedUrl } : {}),
         ...(prev?.publishedAt ? { publishedAt: prev.publishedAt } : {}),
       };

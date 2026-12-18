@@ -1,6 +1,12 @@
 # AGENTS.md — Aimake Studio Repository Instructions
 
-**Aimake (`aimake.cc`)** (`aimake-studio` on npm, [`chicogong/aimake-studio`](https://github.com/chicogong/aimake-studio) on GitHub) is an **MIT-licensed, open-source, zero-backend, local-first multimodal content creation & Karpathy LLM Wiki studio** powered by a deterministic AST layout compiler and 36 built-in parametric design templates.
+**Aimake (`aimake.cc`)** (`aimake-studio` on npm, [`chicogong/aimake-studio`](https://github.com/chicogong/aimake-studio) on GitHub) is an **MIT-licensed, open-source, zero-backend, local-first multimodal visual compiler & Seller-side distribution engine for BYOA** powered by a deterministic AST layout compiler and 36 built-in parametric design templates.
+
+## Product Strategy & Seller Engine North Star
+
+- **Dogfooding First & Visual Compiler for BYOA**: Aimake Studio compiles one Markdown source (`draft.deck.md`) into deterministic, publication-grade decks, Xiaohongshu cards, WeChat inline HTML, PPTX, PDF, and companion video bundles for external AI agents (`Claude Code`, `Codex`, `Gemini CLI`, `Cursor`, `OpenCode`).
+- **Closed-Loop Seller Engine (`Compile → Publish → Measure → Iterate`)**: Prioritize decoupled `PublishBundle` contracts (`jobs/<id>/publish/handoff.json`), tiered multi-platform delivery (idempotent APIs + local logged-in Chrome CDP drafts with human confirmation), and unified attribution analytics (`.aimake/analytics/ledger.jsonl`) that feed real performance data back to the next agent run.
+- **Authoritative In-Repo Strategy Docs**: See [`docs/proposals/2026-12-16-product-strategy-and-dogfooding.md`](./docs/proposals/2026-12-16-product-strategy-and-dogfooding.md), [`docs/proposals/2026-12-17-rfc-seller-loop-publish-and-analytics.md`](./docs/proposals/2026-12-17-rfc-seller-loop-publish-and-analytics.md), and [`docs/proposals/AIMAKE_PLG_VIDEO_FLYWHEEL_PLAN.md`](./docs/proposals/AIMAKE_PLG_VIDEO_FLYWHEEL_PLAN.md).
 
 ## Architectural & Content Invariants
 

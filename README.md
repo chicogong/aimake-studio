@@ -18,10 +18,11 @@ Create illustrated stories, presentations and videos from an idea and its source
 
 Starting in 2.1.2, Aimake in Applications automatically checks for and downloads signed desktop updates. You can also use Check for Updates in the app menu. Install the new app once when upgrading from 2.1.1 or earlier. Aimake Dev can track the main branch separately. [Developer setup](./docs/guides/DEVELOPMENT_WORKFLOW.md)
 
-**CLI.** With Node.js 22 or newer, install the GitHub release package using npm and open the bundled demo.
+**CLI.** With Node.js 22 or newer, try `npx aimake-studio@latest studio --demo` or install globally from npm.
 
 ```bash
-npm install -g https://github.com/chicogong/aimake-studio/releases/download/v2.1.2/aimake-studio-2.1.2.tgz
+npm install -g aimake-studio@latest
+aimake --version
 aimake doctor
 aimake studio --demo
 ```
