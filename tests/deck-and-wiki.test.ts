@@ -33,6 +33,7 @@ import {
 } from '../src/sanitizer/pr-sanitizer.js';
 import { installAimakeSkill } from '../src/installer/host-installer.js';
 import { handleMcpRequest } from '../src/mcp/mcp-server.js';
+import { CURATED_TECH_SAMPLES, recentNews } from '../src/samples/catalog.js';
 import { buildStaticSite } from '../src/site/site-builder.js';
 
 describe('Deck Markdown Parser & Serializer', () => {
@@ -428,7 +429,8 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
   it('builds 4-language static Programmatic SEO showcase site cleanly', async () => {
     const tmpSite = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-site-'));
     try {
-      const stats = await buildStaticSite(tmpSite, { asOf: new Date('2026-12-16T12:00:00Z') });
+      const siteAsOf = new Date('2026-12-16T12:00:00Z');
+      const stats = await buildStaticSite(tmpSite, { asOf: siteAsOf });
       expect(stats.pagesWritten).toBeGreaterThanOrEqual(293);
       expect(stats.sitemapUrlCount).toBeGreaterThanOrEqual(148);
       const rootHtml = await fs.readFile(path.join(tmpSite, 'index.html'), 'utf8');
@@ -452,9 +454,12 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).toContain('近 30 天的精选选题');
       expect(rootHtml).not.toContain('每周一 08:00 自动更新');
       const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
-      expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual([
-        '2026-12-14', '2026-12-10', '2026-12-01', '2026-11-29',
-      ]);
+      const expectedPublishedDates = recentNews(CURATED_TECH_SAMPLES, siteAsOf).map(
+        (item) => item.news.publishedAt,
+      );
+      expect(radar.items.map((item: { publishedAt: string }) => item.publishedAt)).toEqual(
+        expectedPublishedDates,
+      );
       expect(radar.items.every((item: { url: string; discussionUrl: string }) =>
         item.url.startsWith('https://') && item.discussionUrl.startsWith('https://')
       )).toBe(true);

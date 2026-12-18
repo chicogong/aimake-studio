@@ -807,6 +807,41 @@ function withWorkspaceWrite<T>(write: () => Promise<T>): Promise<T> {
   return pending;
 }
 
+export function upsertSlideDirectorFocus(
+  rawMarkdown: string,
+  slideIndex: number,
+  x: number,
+  y: number,
+  zoom = 1.35
+): string {
+  const clampedX = Math.max(0, Math.min(1, Number(x) || 0));
+  const clampedY = Math.max(0, Math.min(1, Number(y) || 0));
+  const clampedZoom = Math.max(1, Math.min(3, Number(zoom) || 1.35));
+  const directive = `<!-- director: focus=[${clampedX.toFixed(2)},${clampedY.toFixed(2)}] zoom=${clampedZoom.toFixed(2)} -->`;
+
+  const normalized = rawMarkdown.replace(/\r\n/g, '\n');
+  let frontmatterPrefix = '';
+  let body = normalized;
+  const fmMatch = normalized.match(/^---\n[\s\S]*?\n---\n?/);
+  if (fmMatch) {
+    frontmatterPrefix = fmMatch[0];
+    body = normalized.slice(fmMatch[0].length);
+  }
+
+  const slides = body.split(/\n---\n/);
+  const idx = Math.max(0, Math.min(slides.length - 1, Math.floor(slideIndex || 0)));
+  const currentSlide = slides[idx] ?? '';
+  const directorRe = /<!--\s*director:[^>]*-->/i;
+  if (directorRe.test(currentSlide)) {
+    slides[idx] = currentSlide.replace(directorRe, directive);
+  } else {
+    const trimmedLeading = currentSlide.replace(/^\n+/, '');
+    const leadingNewlines = currentSlide.slice(0, currentSlide.length - trimmedLeading.length);
+    slides[idx] = `${leadingNewlines}${directive}\n${trimmedLeading}`;
+  }
+  return `${frontmatterPrefix}${slides.join('\n---\n')}`;
+}
+
 export async function startStudioServer(
   options: StudioServerOptions
 ): Promise<StudioServerHandle> {
@@ -1124,6 +1159,17 @@ export async function startStudioServer(
       // =======================================================================
       // LIVE SSE STREAM & EXTERNAL AI STAGE FOCUS NOTIFICATIONS
       // =======================================================================
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        sendJson(res, 200, {
+          ok: true,
+          workspaceDir,
+          activeDeckRel: absDeckPath === workspaceDir ? '' : toRelPosix(workspaceDir, absDeckPath),
+          port: actualPort,
+          pid: process.pid,
+        });
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/events') {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1169,11 +1215,21 @@ export async function startStudioServer(
           : slideIndex !== undefined
             ? `AI 已更新第 ${slideIndex + 1} 页`
             : 'AI 已实时更新工作区作品';
+        const revisionId =
+          typeof body.revisionId === 'string' && body.revisionId.trim()
+            ? body.revisionId.trim()
+            : undefined;
+        const source =
+          typeof body.source === 'string' && body.source.trim()
+            ? body.source.trim()
+            : 'external';
         broadcastSse({
           type: 'stage-focus',
           rel: toRelPosix(workspaceDir, absDeckPath),
           slideIndex,
           message,
+          revisionId,
+          source,
           ts: Date.now(),
         });
         sendJson(res, 200, { ok: true, clients: sseClients.size });
@@ -1700,6 +1756,40 @@ export async function startStudioServer(
           ok: true,
           slideIndex: Math.max(0, idx - 1),
           slideCount: deck.slides.length,
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/slides/director-focus') {
+        const body = await readJsonBody(req);
+        const x = Number(body.x);
+        const y = Number(body.y);
+        const zoom = body.zoom === undefined ? 1.35 : Number(body.zoom);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+          throw new HttpError(400, '导演焦点坐标 x/y 必须在 0 到 1 之间');
+        }
+        const rawMarkdown = await fs.readFile(absDeckPath, 'utf8');
+        const slideIndex = Math.max(0, Math.floor(Number(body.slideIndex || 0)));
+        const updatedMarkdown = upsertSlideDirectorFocus(rawMarkdown, slideIndex, x, y, zoom);
+        await writeDeckFileInternally(updatedMarkdown);
+        const directive = `<!-- director: focus=[${x.toFixed(2)},${y.toFixed(2)}] zoom=${Math.max(1, Math.min(3, zoom || 1.35)).toFixed(2)} -->`;
+        broadcastSse({
+          type: 'stage-focus',
+          slideIndex,
+          x: Number(x.toFixed(2)),
+          y: Number(y.toFixed(2)),
+          zoom: Number(Math.max(1, Math.min(3, zoom || 1.35)).toFixed(2)),
+          directive,
+          source: 'director-picker',
+          ts: Date.now(),
+        });
+        sendJson(res, 200, {
+          ok: true,
+          slideIndex,
+          x: Number(x.toFixed(2)),
+          y: Number(y.toFixed(2)),
+          zoom: Number(Math.max(1, Math.min(3, zoom || 1.35)).toFixed(2)),
+          directive,
         });
         return;
       }

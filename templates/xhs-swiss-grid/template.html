@@ -349,6 +349,48 @@
           backdrop-filter: blur(16px);
         }
       
+
+    .aimake-slide.photo-background {
+      isolation: isolate;
+      background: #0c1423;
+      border-color: transparent;
+      color: #f8f5ef;
+    }
+    .aimake-slide.photo-background::before { content: none; }
+    .aimake-slide.photo-background::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(7, 13, 24, 0.62), transparent 28%, rgba(7, 13, 24, 0.14) 50%, rgba(7, 13, 24, 0.94) 88%);
+    }
+    .cover-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 44%;
+    }
+    .aimake-slide:not(.photo-background) .content-zone {
+      justify-content: flex-start;
+      padding-top: 26px;
+      gap: calc(26px * var(--content-scale));
+    }
+    .aimake-slide:not(.photo-background) .quote-box {
+      font-size: calc(29px * var(--content-scale));
+      line-height: 1.62;
+      padding: calc(30px * var(--content-scale)) calc(32px * var(--content-scale));
+    }
+    .photo-background .content-zone { justify-content: flex-end !important; }
+    .photo-background .top-bar { border-color: rgba(255, 255, 255, 0.45); }
+    .photo-background .footer-bar { border-color: rgba(255, 255, 255, 0.3); }
+    .photo-background .eyebrow, .photo-background .page-index,
+    .photo-background h1.slide-title, .photo-background .slide-title strong { color: #f8f5ef; }
+    .photo-background .slide-subtitle, .photo-background .footer-bar { color: #d8e0ec; }
+
   </style>
 </head>
 <body data-template-id="xhs-swiss-grid" data-style-variant="swiss">
@@ -538,6 +580,17 @@
             '<span>' + citeLabel + '</span>' +
             '<span>' + wmLabel + '</span>' +
           '</div>';
+
+
+        const imageData = window.__AIMAKE_PAYLOAD__?.enhancements?.coverImages?.[idx];
+        if (imageData && slide.imagePlacement === 'background') {
+          const image = document.createElement('img');
+          image.className = 'cover-backdrop';
+          image.src = imageData;
+          image.alt = slide.imagePrompt || '';
+          el.classList.add('photo-background');
+          el.prepend(image);
+        }
 
         root.appendChild(el);
         autoFitSlideOverflow(el);

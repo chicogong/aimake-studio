@@ -251,6 +251,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
       const handle = await watchJob(target, {
         formats,
         debounceMs: Number(opts.debounce) || 250,
+        keepAlive: true,
         onBuild: (res, trigger) => {
           const count = Object.values(res.artifacts).flat().length;
           process.stdout.write(
@@ -262,11 +263,15 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
         },
       });
 
-      const stop = () => {
-        handle.close();
-        process.exit(0);
-      };
-      process.on('SIGINT', stop);
-      process.on('SIGTERM', stop);
+      await new Promise<void>((resolve) => {
+        const stop = () => {
+          process.off('SIGINT', stop);
+          process.off('SIGTERM', stop);
+          handle.close();
+          resolve();
+        };
+        process.on('SIGINT', stop);
+        process.on('SIGTERM', stop);
+      });
     });
 }

@@ -17,6 +17,7 @@ import langXml from 'highlight.js/lib/languages/xml';
 import langYaml from 'highlight.js/lib/languages/yaml';
 import type {
   DeckDocument,
+  DeckLayoutWarning,
   GridItem,
   ParsedGfmTable,
   StepItem,
@@ -29,6 +30,7 @@ import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essa
 import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
+import { detectSparseSlideDensityWarnings } from './layout-density.js';
 import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
 
 hljs.registerLanguage('typescript', langTypescript);
@@ -127,6 +129,8 @@ export interface CompileHtmlOptions {
   suppressSpeechCaption?: boolean;
   /** Renders a translucent 9:16 safe-zone guide frame (for preview/QA debugging). */
   showSafeZoneGuide?: boolean;
+  /** Optional callback invoked for each non-breaking layout warning emitted at compile time. */
+  onWarning?: (warning: DeckLayoutWarning) => void;
 }
 
 const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
@@ -205,10 +209,12 @@ function renderGridHtml(grid: GridItem[]): string {
 export async function compileDeckToHtml(
   doc: DeckDocument,
   options: CompileHtmlOptions = {}
-): Promise<{ html: string; manifest: TemplateManifest }> {
+): Promise<{ html: string; manifest: TemplateManifest; warnings: DeckLayoutWarning[] }> {
+  const safeOptions: CompileHtmlOptions =
+    typeof options === 'object' && options !== null ? options : {};
   const { manifest, htmlSource } = await loadTemplateBundle(
     doc.frontmatter.template,
-    options.customTemplatesDir
+    safeOptions.customTemplatesDir
   );
 
   const overrideDims =
@@ -218,7 +224,12 @@ export async function compileDeckToHtml(
   const effectiveW = overrideDims ? overrideDims[0] : manifest.width;
   const effectiveH = overrideDims ? overrideDims[1] : manifest.height;
   const effectiveManifest: TemplateManifest = overrideDims
-    ? { ...manifest, width: effectiveW, height: effectiveH }
+    ? {
+        ...manifest,
+        aspect: doc.frontmatter.aspect || manifest.aspect,
+        width: effectiveW,
+        height: effectiveH,
+      }
     : manifest;
 
   const highlightedCodeMap: Record<number, string> = {};
@@ -517,18 +528,19 @@ export async function compileDeckToHtml(
   .aimake-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 15px;
-    line-height: 1.4;
+    font-size: calc(21px * var(--content-scale, 1));
+    line-height: 1.48;
+    text-align: left;
   }
   .aimake-table th {
-    background: rgba(0, 0, 0, 0.04);
+    background: var(--accent-soft, rgba(59, 130, 246, 0.08));
     font-weight: 700;
     color: var(--ink, #141413);
-    padding: 12px 14px;
+    padding: 18px 20px;
     border-bottom: 2px solid var(--border, rgba(0, 0, 0, 0.1));
   }
   .aimake-table td {
-    padding: 10px 14px;
+    padding: 17px 20px;
     color: var(--ink, #141413);
     border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
   }
@@ -537,126 +549,140 @@ export async function compileDeckToHtml(
   }
   /* Steps Flow */
   .aimake-steps-box {
-    margin-top: 10px;
+    margin-top: 14px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 18px;
     width: 100%;
   }
   .aimake-step-item {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
-    padding: 12px 16px;
-    border-radius: var(--radius, 10px);
+    gap: 18px;
+    padding: 24px 26px;
+    border-radius: var(--radius, 12px);
     background: var(--surface, #ffffff);
     border: var(--bw, 1px) solid var(--border, rgba(0, 0, 0, 0.08));
   }
   .aimake-step-badge {
     background: var(--accent, #3B82F6);
     color: #ffffff;
-    font-size: 13px;
+    font-size: calc(18px * var(--content-scale, 1));
     font-weight: 700;
-    width: 26px;
-    height: 26px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    margin-top: 2px;
   }
   .aimake-step-body {
     flex: 1;
   }
   .aimake-step-title {
-    font-size: 15px;
+    font-size: calc(25px * var(--content-scale, 1));
     font-weight: 700;
+    line-height: 1.32;
     color: var(--ink, #141413);
   }
   .aimake-step-desc {
-    font-size: 13px;
+    font-size: calc(20px * var(--content-scale, 1));
+    line-height: 1.55;
     color: var(--muted, #64748B);
-    margin-top: 2px;
+    margin-top: 8px;
   }
   /* Timeline */
   .aimake-timeline-box {
-    margin-top: 12px;
+    margin-top: 18px;
     position: relative;
-    padding-left: 20px;
-    border-left: 2px solid var(--accent, #3B82F6);
+    padding-left: 34px;
+    border-left: 3px solid var(--accent, #3B82F6);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 24px;
     width: 100%;
   }
   .aimake-timeline-item {
     position: relative;
+    padding: 20px 24px;
+    border-radius: var(--radius, 12px);
+    background: var(--surface, #ffffff);
+    border: var(--bw, 1px) solid var(--border, rgba(0, 0, 0, 0.08));
   }
   .aimake-timeline-marker {
     position: absolute;
-    left: -26px;
-    top: 4px;
-    width: 10px;
-    height: 10px;
+    left: -44px;
+    top: 26px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--accent, #3B82F6);
-    border: 2px solid var(--surface, #ffffff);
+    border: 3px solid var(--bg, #ffffff);
   }
   .aimake-timeline-time {
     font-family: var(--mono, ui-monospace, monospace);
-    font-size: 12px;
+    font-size: calc(17px * var(--content-scale, 1));
     font-weight: 700;
+    letter-spacing: 0.04em;
     color: var(--accent, #3B82F6);
+    margin-bottom: 6px;
   }
   .aimake-timeline-event {
-    font-size: 15px;
+    font-size: calc(25px * var(--content-scale, 1));
     font-weight: 700;
+    line-height: 1.32;
     color: var(--ink, #141413);
   }
   .aimake-timeline-detail {
-    font-size: 13px;
+    font-size: calc(20px * var(--content-scale, 1));
+    line-height: 1.55;
     color: var(--muted, #64748B);
-    margin-top: 2px;
+    margin-top: 8px;
   }
   /* Bento Grid */
   .aimake-grid-box {
-    margin-top: 10px;
+    margin-top: 14px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
     width: 100%;
   }
   .aimake-grid-card {
-    padding: 14px 16px;
+    padding: 24px 24px;
     border-radius: var(--radius, 12px);
     background: var(--surface, #ffffff);
     border: var(--bw, 1px) solid var(--border, rgba(0, 0, 0, 0.08));
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
   }
   .aimake-grid-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
   }
   .aimake-grid-title {
-    font-size: 15px;
+    font-size: calc(23px * var(--content-scale, 1));
     font-weight: 700;
+    line-height: 1.3;
     color: var(--ink, #141413);
   }
   .aimake-grid-tag {
-    font-size: 11px;
+    font-size: calc(15px * var(--content-scale, 1));
     font-weight: 600;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: rgba(0, 0, 0, 0.05);
-    color: var(--muted, #64748B);
+    padding: 3px 10px;
+    border-radius: 99px;
+    background: var(--accent-soft, rgba(59, 130, 246, 0.1));
+    color: var(--accent, #3B82F6);
+    flex-shrink: 0;
   }
   .aimake-grid-content {
-    font-size: 13px;
+    font-size: calc(19px * var(--content-scale, 1));
     color: var(--muted, #64748B);
-    line-height: 1.4;
+    line-height: 1.55;
   }
   html, body {
     background: transparent !important;
@@ -897,5 +923,18 @@ export async function compileDeckToHtml(
     finalHtml = `${localeCss}\n${bootstrapScript}\n${reader}\n${finalHtml}`;
   }
 
-  return { html: finalHtml, manifest: effectiveManifest };
+  const allWarnings = detectSparseSlideDensityWarnings(doc, {
+    aspect: doc.frontmatter.aspect || effectiveManifest.aspect,
+  });
+  const warnings =
+    typeof safeOptions.singleSlideIndex === 'number'
+      ? allWarnings.filter((w) => w.slideIndex === safeOptions.singleSlideIndex)
+      : allWarnings;
+  if (typeof safeOptions.onWarning === 'function') {
+    for (const warning of warnings) {
+      safeOptions.onWarning(warning);
+    }
+  }
+
+  return { html: finalHtml, manifest: effectiveManifest, warnings };
 }

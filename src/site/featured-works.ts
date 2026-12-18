@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
-import { CURATED_TECH_SAMPLES, type NewsTopic, type SampleLocale } from '../samples/catalog.js';
+import { CURATED_TECH_SAMPLES, type CuratedTechSample, type NewsTopic, type SampleLocale } from '../samples/catalog.js';
 
 export interface FeaturedWork {
   key: string;
@@ -35,8 +35,12 @@ export function featuredWorkUrl(work: FeaturedWork): string {
   return '/playground/?' + query.toString();
 }
 
-export async function buildFeaturedWorks(packageRoot: string, outDir: string): Promise<FeaturedWork[]> {
-  const entries = await Promise.all(CURATED_TECH_SAMPLES.map(async (work): Promise<FeaturedWork | null> => {
+export async function buildFeaturedWorks(
+  packageRoot: string,
+  outDir: string,
+  samples: readonly CuratedTechSample[] = CURATED_TECH_SAMPLES,
+): Promise<FeaturedWork[]> {
+  const entries = await Promise.all(samples.map(async (work): Promise<FeaturedWork | null> => {
     const example = path.join(packageRoot, 'examples', work.folder);
     const deckPath = path.join(example, work.deck);
     const photos = [...new Set([...(work.photo ? [work.photo] : []), ...(work.extraPhotos ?? [])])];

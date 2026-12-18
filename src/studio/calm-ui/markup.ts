@@ -18,17 +18,12 @@ export const CALM_STUDIO_MARKUP = `
     </div>
 
     <nav class="loop-stepper" aria-label="作品视图">
-      <button class="btn btn-ghost btn-sm room-nav-btn" id="btn-room-jobs" data-room-view="jobs" title="多 Agent 任务收件箱">收件箱 <span class="room-badge" id="room-jobs-badge"></span></button>
       <button class="btn btn-ghost btn-sm loop-step" data-loop-step="author" disabled title="编辑作品 (⌘E)">编辑</button>
       <button class="btn btn-ghost btn-sm loop-step active" data-loop-step="stage" disabled aria-current="step" title="预览作品">预览</button>
-      <button class="btn btn-ghost btn-sm room-nav-btn" id="btn-room-ops" data-room-view="ops" title="发布交接与运营复盘">运营</button>
     </nav>
 
     <div class="topbar-right">
-      <button class="btn btn-ghost" id="btn-open-workbench" aria-label="终端与 ACP 工作台" title="在页面右侧打开内嵌终端与 ACP 协议工作台 (⌘\`)">
-        ${lucideIcon('terminal')}<span>终端 / ACP</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-open-ai" aria-label="AI 协作" aria-controls="popover-ai" aria-expanded="false" title="选择本地 AI 工具或打开对话 (⌘J)">
+      <button class="btn btn-ghost" id="btn-open-ai" aria-label="AI 协作" aria-controls="popover-ai" aria-expanded="false" title="选择本地 AI 工具、内嵌终端或对话 (⌘J / ⌘\`)">
         ${lucideIcon('workflow')}<span>AI 协作</span>
       </button>
       <button class="btn btn-primary loop-step" data-loop-step="deliver" disabled id="btn-open-export" aria-label="导出" title="导出作品">
@@ -43,11 +38,10 @@ export const CALM_STUDIO_MARKUP = `
     <aside class="sidebar" id="workspace-sidebar" aria-label="工作区导航">
       <div class="sidebar-scroll">
         <div class="sidebar-shortcuts">
-          <button class="nav-item" id="btn-sidebar-jobs">${lucideIcon('filePlus', 'ic ic-sm')} 任务收件箱</button>
+          <button class="nav-item" id="btn-sidebar-jobs">${lucideIcon('filePlus', 'ic ic-sm')} <span>任务总线</span><span class="room-badge" id="room-jobs-badge"></span></button>
           <button class="nav-item" id="btn-sidebar-radar">${lucideIcon('flame', 'ic ic-sm')} 灵感雷达</button>
           <button class="nav-item" id="btn-open-gallery">${lucideIcon('layers', 'ic ic-sm')} 风格与同款</button>
           <button class="nav-item" id="btn-open-samples">${lucideIcon('layoutGrid', 'ic ic-sm')} 科技样稿</button>
-          <button class="nav-item" id="btn-sidebar-ops">${lucideIcon('barChart', 'ic ic-sm')} 发布与运营</button>
         </div>
 
         <div class="nav-group">
@@ -109,8 +103,17 @@ export const CALM_STUDIO_MARKUP = `
           ${lucideIcon('quote', 'ic ic-sm')}
           <span id="context-moat-text">作品引用</span>
         </button>
+        <button class="btn btn-ghost btn-xs" id="btn-inline-ai" title="在当前画布页就地微调 (⌘⇧K)" aria-controls="inline-ai-bar" aria-expanded="false">
+          ${lucideIcon('sparkles', 'ic ic-sm')}
+          <span>微调本页</span>
+        </button>
+        <button class="btn btn-ghost btn-xs" id="btn-director-pick" title="在画布上点选导演镜头焦点坐标 [x, y]" aria-pressed="false">
+          ${lucideIcon('crosshair', 'ic ic-sm')}
+          <span>焦点坐标</span>
+        </button>
         <span class="stage-sync-message" id="live-sync-banner" aria-live="polite">
           <span id="live-sync-text"></span>
+          <button type="button" class="live-sync-undo" id="btn-live-sync-undo" hidden>撤回</button>
         </span>
       </div>
 
@@ -121,8 +124,27 @@ export const CALM_STUDIO_MARKUP = `
           <button class="btn" id="btn-empty-create-note">从模板建笔记</button>
         </div>
       </section>
-      <div class="stage-viewport">
+      <div class="stage-viewport" id="stage-viewport">
         <iframe id="preview-frame" title="Aimake 实时视觉舞台"></iframe>
+        <div class="director-pick-overlay" id="director-pick-overlay" aria-hidden="true">
+          <div class="director-pick-hint">点击画布任意位置拾取导演焦点坐标 [x, y] · Esc 退出</div>
+        </div>
+        <div class="inline-ai-bar" id="inline-ai-bar" role="dialog" aria-label="画布内联 AI 微调" aria-hidden="true">
+          <div class="inline-ai-row">
+            <span class="inline-ai-badge" id="inline-ai-slide-badge">P01 · ⌘⇧K</span>
+            <input type="text" class="inline-ai-input" id="inline-ai-input" placeholder="直接说想怎么改这一页（例如：把标题压短到 12 字 / 改成三栏数据对比）…" autocomplete="off" />
+            <button type="button" class="btn btn-primary btn-xs" id="btn-inline-ai-run">生成改稿</button>
+            <button type="button" class="icon-btn" id="btn-inline-ai-close" title="关闭 (Esc)" aria-label="关闭内联微调">${lucideIcon('x', 'ic ic-sm')}</button>
+          </div>
+          <div class="inline-ai-result" id="inline-ai-result" hidden>
+            <div id="inline-ai-summary"></div>
+            <div class="inline-ai-diff-actions">
+              <button type="button" class="btn btn-primary btn-xs" id="btn-inline-ai-apply">应用到本页</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-inline-ai-discard">放弃</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-inline-ai-rollback" hidden>撤回</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- In-window source and citation details -->

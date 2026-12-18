@@ -304,7 +304,7 @@ test('touch navigation can open plugins directly from the library and returns fo
     await page.locator('[data-loop-step="intake"]').click();
     await expect(page.locator('#drawer-polish')).toBeVisible();
     await rail.click();
-    await expect(page.locator('#btn-sidebar-radar')).toBeFocused();
+    await expect(page.locator('#btn-sidebar-jobs')).toBeFocused();
     await expect(page.locator('.stage-wrap')).toHaveJSProperty('inert', true);
     await page.getByRole('button', { name: '插件', exact: true }).click();
     await expect(page.locator('#plugins-title')).toBeFocused();

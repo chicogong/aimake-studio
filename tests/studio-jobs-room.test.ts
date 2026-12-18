@@ -8,26 +8,30 @@ import { WORKSPACE_THEME_CSS } from '../src/studio/calm-ui/theme.js';
 import { startStudioServer, type StudioServerHandle } from '../src/studio/studio-server.js';
 
 describe('Desktop Studio Calm Control Room (Step 3)', () => {
-  it('uses the Gallery-White Editorial light theme tokens matching aimake.cc', () => {
-    expect(WORKSPACE_THEME_CSS).toContain('--stage-bg: #f4f4f1;');
-    expect(WORKSPACE_THEME_CSS).toContain('--chrome-bg: #fafaf9;');
-    expect(WORKSPACE_THEME_CSS).toContain('--sidebar-bg: #fafaf9;');
-    expect(WORKSPACE_THEME_CSS).toContain('--ink: #111111;');
-    expect(WORKSPACE_THEME_CSS).toContain('--accent: #111111;');
+  it('uses the Calm Optical neutral light theme tokens', () => {
+    expect(WORKSPACE_THEME_CSS).toContain('--stage-bg: #f1f2f3;');
+    expect(WORKSPACE_THEME_CSS).toContain('--chrome-bg: #ffffff;');
+    expect(WORKSPACE_THEME_CSS).toContain('--sidebar-bg: #ffffff;');
+    expect(WORKSPACE_THEME_CSS).toContain('--ink: #202124;');
+    expect(WORKSPACE_THEME_CSS).toContain('--accent: #1a1b1e;');
   });
 
-  it('mounts Inbox (Jobs) and Ops room views alongside legacy E2E selectors', () => {
+  it('keeps the topbar clean (2 modes) and mounts the unified editorial Jobs & Ops workspace view', () => {
     const html = buildStudioShellHtml();
 
-    // New Calm Control Room selectors
-    expect(html).toContain('id="btn-room-jobs"');
-    expect(html).toContain('data-room-view="jobs"');
-    expect(html).toContain('id="btn-room-ops"');
-    expect(html).toContain('data-room-view="ops"');
+    // Topbar remains uncluttered (only 编辑 | 预览)
+    expect(html).not.toContain('id="btn-room-jobs"');
+    expect(html).not.toContain('id="btn-room-ops"');
+    expect(html).not.toContain('id="btn-sidebar-ops"');
+
+    // Unified Editorial Jobs Bus entry + tabs
     expect(html).toContain('id="btn-sidebar-jobs"');
-    expect(html).toContain('id="btn-sidebar-ops"');
+    expect(html).toContain('id="room-jobs-badge"');
     expect(html).toContain('id="drawer-jobs"');
-    expect(html).toContain('id="drawer-ops"');
+    expect(html).toContain('data-jobs-tab="inbox"');
+    expect(html).toContain('data-jobs-tab="ops"');
+    expect(html).toContain('id="jobs-panel-inbox"');
+    expect(html).toContain('id="jobs-panel-ops"');
     expect(html).toContain('id="job-idea-input"');
     expect(html).toContain('id="btn-create-job"');
     expect(html).toContain('id="ops-kpi-total"');
@@ -54,7 +58,7 @@ describe('Desktop Studio Calm Control Room (Step 3)', () => {
     expect(CALM_STUDIO_SCRIPT).toContain("apiJson('/api/jobs/sync'");
     expect(CALM_STUDIO_SCRIPT).toContain("apiJson('/api/jobs/render'");
     expect(CALM_STUDIO_SCRIPT).toContain("apiJson('/api/jobs/ops'");
-    expect(CALM_STUDIO_SCRIPT).toContain('function openJobsRoom()');
+    expect(CALM_STUDIO_SCRIPT).toContain("function openJobsRoom(tabName = 'inbox')");
     expect(CALM_STUDIO_SCRIPT).toContain('function openOpsRoom()');
     expect(CALM_STUDIO_SCRIPT).toContain('const channelFormatMap');
   });

@@ -141,13 +141,21 @@ export function normalizeAspect(raw?: string): AspectRatio {
   return '3:4';
 }
 
-async function listNonHiddenFiles(dir: string): Promise<string[]> {
+async function listNonHiddenFiles(dir: string, recursive = false, prefix = ''): Promise<string[]> {
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
-      .map((entry) => entry.name)
-      .sort();
+    const out: string[] = [];
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isFile()) {
+        out.push(rel);
+      } else if (recursive && entry.isDirectory()) {
+        const nested = await listNonHiddenFiles(path.join(dir, entry.name), true, rel);
+        out.push(...nested);
+      }
+    }
+    return out.sort();
   } catch {
     return [];
   }
@@ -239,7 +247,7 @@ export async function initJob(
     '1. **Research Agent**: Drop verified notes, links, or datasets into `sources/`.',
     '2. **Image Agent**: Check `asset-requests.json` and save generated images into `assets/<filename>`.',
     '3. **Writer Agent**: Draft or refine `draft.deck.md` citing `sources/`.',
-    '4. **Aimake Engine**: Run `aimake job assets --sync` and `aimake job render` (or keep `aimake watch` running).',
+    '4. **Aimake Engine**: Run `aimake job assets --sync` and `aimake job render` (or keep `aimake job watch` running).',
     '5. **Ops Agent**: Publish from `publish/handoff.json` and write metrics back to `analytics/metrics.json`.',
     '',
   ].join('\n');
@@ -508,7 +516,7 @@ export async function getJobStatus(jobDir: string): Promise<JobStatusReport> {
 
   const [sourceFiles, renderFiles, analyticsFiles] = await Promise.all([
     listNonHiddenFiles(path.join(abs, 'sources')),
-    listNonHiddenFiles(path.join(abs, 'renders')),
+    listNonHiddenFiles(path.join(abs, 'renders'), true),
     listNonHiddenFiles(path.join(abs, 'analytics')),
   ]);
 
@@ -557,40 +565,54 @@ export async function getJobStatus(jobDir: string): Promise<JobStatusReport> {
     await fs.writeFile(path.join(abs, 'job.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   }
 
+  const isZh = (manifest.locale || 'zh-CN').toLowerCase().startsWith('zh');
+  const relJob = path.relative(process.cwd(), abs) || '.';
   let nextAction: JobStatusReport['nextAction'];
   if (stage === 'idea') {
     nextAction = {
       role: 'research-agent',
-      summary: 'Drop verified notes or links into sources/, or refine draft.deck.md directly.',
-      command: `aimake intake <url-or-file> -w ${path.relative(process.cwd(), abs) || '.'}`,
+      summary: isZh
+        ? '将一手资料或链接放入 sources/，或直接编辑 draft.deck.md'
+        : 'Drop verified notes or links into sources/, or refine draft.deck.md directly.',
+      command: `aimake intake <url-or-file> -w ${relJob}`,
     };
   } else if (stage === 'researching') {
     nextAction = {
       role: 'writer-agent',
-      summary: 'Synthesize sources/ into draft.deck.md and declare needed visuals via asset-requests.json.',
-      command: `aimake job assets ${path.relative(process.cwd(), abs) || '.'} --add --slide 1 --prompt "..."`,
+      summary: isZh
+        ? '基于 sources/ 撰写 draft.deck.md，并在 asset-requests.json 声明配图需求'
+        : 'Synthesize sources/ into draft.deck.md and declare needed visuals via asset-requests.json.',
+      command: `aimake job assets ${relJob} --add --slide 1 --prompt "..."`,
     };
   } else if (stage === 'assets_pending') {
     nextAction = {
       role: 'image-agent',
-      summary: `${pendingAssets.length} pending asset(s) in asset-requests.json. Save generated images into assets/ then sync.`,
-      command: `aimake job assets ${path.relative(process.cwd(), abs) || '.'} --sync`,
+      summary: isZh
+        ? `还有 ${pendingAssets.length} 张待生成配图，保存到 assets/ 后执行同步`
+        : `${pendingAssets.length} pending asset(s) in asset-requests.json. Save generated images into assets/ then sync.`,
+      command: `aimake job assets ${relJob} --sync`,
     };
   } else if (stage === 'drafted') {
     nextAction = {
       role: 'aimake-engine',
-      summary: 'Render draft.deck.md into deliverable artifacts and generate publish/handoff.json.',
-      command: `aimake job render ${path.relative(process.cwd(), abs) || '.'}`,
+      summary: isZh
+        ? '编译渲染 draft.deck.md 并生成多端发布交付包'
+        : 'Render draft.deck.md into deliverable artifacts and generate publish/handoff.json.',
+      command: `aimake job render ${relJob}`,
     };
   } else if (stage === 'rendered') {
     nextAction = {
       role: 'ops-agent',
-      summary: 'Review renders/ and execute platform handoff from publish/handoff.json.',
+      summary: isZh
+        ? '检查 renders/ 成品，并按 publish/handoff.json 完成多端发布'
+        : 'Review renders/ and execute platform handoff from publish/handoff.json.',
     };
   } else {
     nextAction = {
       role: 'ops-agent',
-      summary: 'Record post-publish performance snapshots into analytics/metrics.json.',
+      summary: isZh
+        ? '在「发布与运营」中记录曝光、点赞与收藏复盘数据'
+        : 'Record post-publish performance snapshots into analytics/metrics.json.',
     };
   }
 
@@ -682,6 +704,13 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
   const existingHandoff = await readJsonSafe<PublishHandoff>(handoffPath);
   const existingByChannel = new Map((existingHandoff?.items ?? []).map((it) => [it.channel, it]));
 
+  const channelFormatMap: Partial<Record<JobChannel, ExportFormat>> = {
+    xhs: 'png',
+    wechat: 'wechat',
+    pptx: 'pptx',
+    html: 'html',
+    pdf: 'pdf',
+  };
   const summary = doc.slides[0]?.subtitle || doc.slides[0]?.bullets?.[0] || manifest.idea;
   const handoff: PublishHandoff = {
     schemaVersion: 1,
@@ -690,12 +719,16 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
     updatedAt: new Date().toISOString(),
     items: manifest.channels.map((channel) => {
       const prev = existingByChannel.get(channel);
+      const mappedFmt = channelFormatMap[channel];
+      const scoped = mappedFmt && artifacts[mappedFmt]?.length
+        ? artifacts[mappedFmt].map((fp) => path.relative(abs, fp))
+        : allFiles;
       return {
         channel,
         status: prev?.status ?? 'pending',
         title: doc.frontmatter.title || manifest.title,
         summary,
-        files: allFiles,
+        files: scoped,
         tags: doc.frontmatter.tags ?? [],
         ...(prev?.publishedUrl ? { publishedUrl: prev.publishedUrl } : {}),
         ...(prev?.publishedAt ? { publishedAt: prev.publishedAt } : {}),
@@ -720,6 +753,8 @@ export interface WatchJobOptions {
   formats?: ExportFormat[];
   debounceMs?: number;
   pollIntervalMs?: number;
+  /** Keep the Node event loop alive while watching (used by the long-running CLI command). */
+  keepAlive?: boolean;
   onBuild?: (result: RenderJobResult, trigger: string) => void;
   onError?: (err: Error) => void;
 }
@@ -729,12 +764,12 @@ export interface WatchJobHandle {
   close: () => void;
 }
 
-async function snapshotJobMtimes(jobDir: string): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
+async function snapshotJobMtimes(jobDir: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
   for (const name of ['draft.deck.md', 'asset-requests.json']) {
     try {
       const st = await fs.stat(path.join(jobDir, name));
-      map.set(`root:${name}`, st.mtimeMs);
+      map.set(`root:${name}`, `${st.mtimeMs}:${st.size}`);
     } catch {
       // ignore missing
     }
@@ -746,7 +781,7 @@ async function snapshotJobMtimes(jobDir: string): Promise<Map<string, number>> {
       if (!entry.isFile() || entry.name.startsWith('.')) continue;
       try {
         const st = await fs.stat(path.join(assetsDir, entry.name));
-        map.set(`assets:${entry.name}`, st.mtimeMs);
+        map.set(`assets:${entry.name}`, `${st.mtimeMs}:${st.size}`);
       } catch {
         // ignore race
       }
@@ -770,6 +805,8 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
   let pendingTrigger: string | null = null;
   let closed = false;
 
+  let lastSnapshot = await snapshotJobMtimes(abs);
+
   const runCycle = async (trigger: string) => {
     if (closed) return;
     if (running) {
@@ -778,6 +815,7 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
     }
     running = true;
     try {
+      lastSnapshot = await snapshotJobMtimes(abs);
       const res = await renderJob(abs, { formats: opts.formats });
       opts.onBuild?.(res, trigger);
     } catch (err) {
@@ -801,15 +839,14 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
     }, debounceMs);
   };
 
-  let lastSnapshot = await snapshotJobMtimes(abs);
   const startPollingFallback = () => {
     if (pollTimer || closed) return;
     pollTimer = setInterval(async () => {
-      if (closed) return;
+      if (closed || running) return;
       const next = await snapshotJobMtimes(abs);
       let changedKey: string | null = null;
-      for (const [k, mtime] of next.entries()) {
-        if (lastSnapshot.get(k) !== mtime) {
+      for (const [k, sig] of next.entries()) {
+        if (lastSnapshot.get(k) !== sig) {
           changedKey = k;
           break;
         }
@@ -827,12 +864,15 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
         schedule(changedKey);
       }
     }, pollIntervalMs);
+    if (!opts.keepAlive) {
+      pollTimer.unref?.();
+    }
   };
 
   const watchers: fsSync.FSWatcher[] = [];
   const watchTarget = (target: string, label: string) => {
     try {
-      const w = fsSync.watch(target, { persistent: false }, (_eventType, filename) => {
+      const w = fsSync.watch(target, { persistent: Boolean(opts.keepAlive) }, (_eventType, filename) => {
         const name = filename ? String(filename) : '';
         if (label === 'root' && name && !['draft.deck.md', 'asset-requests.json'].includes(name)) {
           return;
@@ -856,6 +896,9 @@ export async function watchJob(jobDir: string, opts: WatchJobOptions = {}): Prom
 
   watchTarget(abs, 'root');
   watchTarget(path.join(abs, 'assets'), 'assets');
+  // Keep a lightweight unref'd mtime+size poll active so macOS FSEvents coalescing
+  // immediately after watcher startup can never drop an external agent edit.
+  startPollingFallback();
 
   return {
     jobDir: abs,

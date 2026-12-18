@@ -73,3 +73,14 @@ jobs/<job-id>/
 - `aimake studio [deck.md]` — Launch local Calm Studio visual stage.
 - `aimake wiki context <vault> --focus <topic> --json` — Pull bounded Karpathy LLM Wiki evidence.
 - `aimake publish <deck.md> -t all --json` — Build full multi-platform publishing kit & receipt.
+
+## 4. Live Agent-on-Canvas MCP Bridge
+
+Aimake Studio exposes a live visual stage that any MCP-capable AI client (Claude Code, Codex, Cursor, Windsurf, Gemini CLI, OpenCode, OpenClaw) can open, inspect, and edit while the user watches changes animate in real time:
+
+- `aimake_studio_open` — Launch or attach to the live Calm Studio window for a workspace/deck and verify health (`GET /api/health`).
+- `aimake_deck_inspect` — Read the current deck's metadata, active template, and slide-by-slide structure (`index`, `eyebrow`, `title`, `bullets`, `director` annotations) before making edits.
+- `aimake_slide_patch` — Patch a specific slide's title, subtitle, eyebrow, body, or layout on disk, triggering instant SSE live reload (`revisionId` + `source: "mcp-agent"`) and an AI pulse highlight on the stage.
+- `aimake_deck_undo` — Roll back the last AI/agent modification cleanly using the disk revision snapshot.
+- `aimake_stage_focus` — Jump the live Studio preview to a target slide index or highlight a normalized focus coordinate (`[x, y]`).
+- **Interactive Stage Controls**: Inside Calm Studio, users can press `⌘⇧K` (or click **AI 对话改稿**) to send an inline edit prompt for the active slide, or click **导演取点** to pick a normalized `[x, y]` coordinate that writes `<!-- director: focus=[x,y] zoom=1.35 -->` directly into `.deck.md` for video camera choreography.
