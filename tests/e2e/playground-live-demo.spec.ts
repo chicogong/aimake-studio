@@ -211,3 +211,98 @@ test('mobile 390x844 viewport renders live demo strip with zero horizontal overf
   await expect(page.locator('#pg-deck-list [data-sample-key="demo_edu_notes"]')).toBeVisible();
   await expect(page.locator('#pg-deck-list [data-sample-key="demo_tech_brief"]')).toBeVisible();
 });
+
+test('Playground renders chart/grid/timeline/steps without code-box fallback, auto-fits overflow, supports multi-template cover backdrops, and avoids toast footer overlap', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const frame = page.frameLocator('#preview-frame');
+
+  // 1. craft_economy_2026: slide 2 has chart, slide 3 has grid -> zero .code-box fallback
+  await page.goto(baseUrl + '/playground/?sample=craft_economy_2026');
+  await page.locator('#pg-next-slide').click();
+  await expect(frame.locator('#slide-1 .aimake-chart-svg')).toBeVisible();
+  await expect(frame.locator('#slide-1 .code-box')).toHaveCount(0);
+  await page.locator('#pg-next-slide').click();
+  await expect(frame.locator('#slide-2 .aimake-grid-card')).toHaveCount(4);
+  await expect(frame.locator('#slide-2 .code-box')).toHaveCount(0);
+
+  // 2. virgil_turntable_2026: slide 2 has timeline -> zero .code-box fallback
+  await page.goto(baseUrl + '/playground/?sample=virgil_turntable_2026');
+  await page.locator('#pg-next-slide').click();
+  await expect(frame.locator('#slide-1 .aimake-timeline-item')).toHaveCount(3);
+  await expect(frame.locator('#slide-1 .code-box')).toHaveCount(0);
+
+  // 3. glowing_robot_skin_2026: slide 2 has steps -> zero .code-box fallback
+  await page.goto(baseUrl + '/playground/?sample=glowing_robot_skin_2026');
+  await page.locator('#pg-next-slide').click();
+  await expect(frame.locator('#slide-1 .aimake-step-item')).toHaveCount(3);
+  await expect(frame.locator('#slide-1 .code-box')).toHaveCount(0);
+
+  // 4. Multi-template photo-background + trailing paragraph order + quote author + autoFitPgSlides
+  await page.getByTestId('pg-mode-edit').click();
+  await page.locator('#tab-mode-source').click();
+  const customDeck = [
+    '---',
+    'title: 渲染一致性测试',
+    'template: xhs-paper-editorial',
+    'aspect: 3:4',
+    '---',
+    '',
+    '<!-- scene: cover | layout: cover | image-placement: background -->',
+    '# 纸质模板也支持满铺封面',
+    '![工作台](/samples/news-craft-economy-2026/craft-workshop.jpg)',
+    '',
+    '---',
+    '',
+    '# 表格后段落与引用作者顺序验证',
+    '',
+    '| 列一 | 列二 |',
+    '| --- | --- |',
+    '| 首项 | 内容 |',
+    '',
+    '这是写在表格之后的补充段落。',
+    '',
+    '> 保持组件顺序符合写作直觉。 — 测试作者',
+    '',
+    '---',
+    '',
+    '# 自动缩字防截断压力测试',
+    ...Array.from({ length: 12 }, (_, i) => `- **第 ${i + 1} 条长要点**：用来验证超出单页高度时自动缩放而不静默裁断。`),
+  ].join('\n');
+
+  await page.locator('#md-input').fill(customDeck);
+  await page.getByTestId('pg-mode-preview').click();
+  await page.locator('#pg-prev-slide').click();
+
+  // Multi-template photo-background works on xhs-paper-editorial
+  await expect(frame.locator('#slide-0')).toHaveClass(/photo-background/);
+  await expect(frame.locator('#slide-0 img.cover-backdrop')).toBeVisible();
+
+  // Trailing paragraph appears AFTER table, and quote-author renders
+  await page.locator('#pg-next-slide').click();
+  await expect(frame.locator('#slide-1 .quote-author')).toContainText('测试作者');
+  const orderOk = await frame.locator('#slide-1 .content-zone').evaluate((zone) => {
+    const children = Array.from(zone.children);
+    const tableIdx = children.findIndex((el) => el.classList.contains('pg-slide-table-wrap'));
+    const trailingIdx = children.findIndex((el) => el.textContent?.includes('这是写在表格之后的补充段落'));
+    return tableIdx >= 0 && trailingIdx > tableIdx;
+  });
+  expect(orderOk).toBe(true);
+
+  // Overflowing slide shrinks --content-scale and stays unclipped
+  await page.locator('#pg-next-slide').click();
+  const fitState = await frame.locator('#slide-2').evaluate((slide) => {
+    const scale = parseFloat(slide.style.getPropertyValue('--content-scale') || '1');
+    const zone = slide.querySelector('.content-zone')!;
+    return { scale, clipped: zone.scrollHeight > zone.clientHeight + 2 };
+  });
+  expect(fitState.scale).toBeLessThan(1);
+  expect(fitState.clipped).toBe(false);
+
+  // Toast stays near top-right and does not overlap the bottom half of the preview stage
+  await page.getByTestId('pg-demo-scene-demo_xhs_cafe').click();
+  const toastBox = await page.locator('#toast').boundingBox();
+  expect(toastBox).not.toBeNull();
+  expect(toastBox!.y).toBeLessThan(160);
+});

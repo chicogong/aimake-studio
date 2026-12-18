@@ -282,6 +282,15 @@ export function buildPlaygroundStyles(): string {
       text-transform: uppercase; letter-spacing: 0.05em;
     }
     .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-subhead {
+      padding: 10px 6px 4px;
+      margin-top: 6px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
     .plain-action.sample-row {
       width: 100%;
       min-height: 59px;
@@ -614,16 +623,16 @@ export function buildPlaygroundStyles(): string {
 
     /* 4. Global Toast Notification */
     #toast {
-      position: fixed; bottom: 56px; left: 50%;
-      transform: translateX(-50%) translateY(20px);
+      position: fixed; top: calc(var(--topbar-height) + 10px); right: 16px;
+      transform: translateY(-10px);
       background: #18181b; color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 999px; padding: 8px 18px; font-size: 12px; font-weight: 550;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-      opacity: 0; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 550;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+      opacity: 0; transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
       pointer-events: none; z-index: 10002; white-space: nowrap;
     }
-    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.show { opacity: 1; transform: translateY(0); }
 
     .fullscreen-mode #preview-frame {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
@@ -675,7 +684,8 @@ export function buildPlaygroundStyles(): string {
       #card-editor-pane { padding: 10px; }
       .card-pills-row > div { min-width: 0; }
       .editor-footer { min-height: 28px; height: auto; gap: 6px; }
-      #toast { max-width: calc(100% - 16px); white-space: normal; }
+      #toast { top: calc(var(--topbar-height) + 8px); right: auto; left: 50%; transform: translateX(-50%) translateY(-10px); max-width: calc(100% - 16px); white-space: normal; }
+      #toast.show { transform: translateX(-50%) translateY(0); }
     }
 
     @media (max-width: 360px) {

@@ -77,7 +77,7 @@ export function buildPlaygroundShellBootstrapScript(
       clearTimeout(toastTimeout);
       elToast.textContent = msg;
       elToast.classList.add('show');
-      toastTimeout = setTimeout(() => elToast.classList.remove('show'), 3600);
+      toastTimeout = setTimeout(() => elToast.classList.remove('show'), 2400);
     }
     window.showToast = showToast;
 
@@ -244,7 +244,7 @@ export function buildPlaygroundShellBootstrapScript(
     sampleEntries.forEach(work => elSample.add(new Option(work.title, work.sampleKey)));
 
     function renderSidebarWorks() {
-      deckListEl.innerHTML = sampleEntries.map(work => {
+      const renderRow = (work) => {
         const current = work.sampleKey === activeSampleKey;
         const thumbnail = work.thumbnail
           ? '<img class="work-thumbnail" src="' + esc(work.thumbnail) + '" alt="" width="50" height="42" loading="lazy">'
@@ -253,7 +253,18 @@ export function buildPlaygroundShellBootstrapScript(
           '" data-sample-key="' + esc(work.sampleKey) + '" aria-current="' + current + '">' + thumbnail +
           '<span class="nav-item-main"><span class="nav-item-title">' + esc(work.title) +
           '</span><span class="nav-item-sub">' + esc(work.meta) + '</span></span></button>';
-      }).join('');
+      };
+      const parts = [];
+      if (WORKS_LIST.length > 0) {
+        parts.push(WORKS_LIST.map(renderRow).join(''));
+      }
+      if (EVERGREEN_WORKS.length > 0) {
+        if (WORKS_LIST.length > 0) parts.push('<div class="nav-subhead">常青示例</div>');
+        parts.push(EVERGREEN_WORKS.map(renderRow).join(''));
+      }
+      parts.push('<div class="nav-subhead">新建</div>');
+      parts.push(renderRow({ sampleKey: 'starter', title: '从空白卡片开始', meta: '瑞士网格 · 3:4' }));
+      deckListEl.innerHTML = parts.join('');
     }
     deckListEl.addEventListener('click', (event) => {
       const key = event.target.closest('[data-sample-key]')?.dataset.sampleKey;

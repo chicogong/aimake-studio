@@ -56,7 +56,12 @@ export function buildPlaygroundParserScript(): string {
         let subtitle = '';
         let bullets = [];
         const bodyParagraphs = [];
+        const paragraphItems = [];
         let metrics = [];
+        let charts = [];
+        let steps = [];
+        let timeline = [];
+        let grid = [];
         let comparison = null;
         let diagram = null;
         let code = null;
@@ -66,6 +71,7 @@ export function buildPlaygroundParserScript(): string {
         let imageSlot = null;
         let imagePlacement = '';
         let table = null;
+        let firstRichOffset = Infinity;
 
 
         const commentMatch = [...raw.matchAll(/<!--\\s*([\\s\\S]*?)\\s*-->/g)]
@@ -100,6 +106,7 @@ export function buildPlaygroundParserScript(): string {
         let fenceMarker = '';
         let blockStart = 0;
         let blockLang = '';
+        let blockMeta = '';
         let blockBuf = [];
         let offset = 0;
 
@@ -113,9 +120,11 @@ export function buildPlaygroundParserScript(): string {
             if (!fenceMarker) {
               fenceMarker = fence[1];
               blockStart = start;
-              blockLang = trim.slice(fenceMarker.length).trim().toLowerCase().split(/\\s+/)[0] || '';
+              blockMeta = trim.slice(fenceMarker.length).trim();
+              blockLang = blockMeta.toLowerCase().split(/[\\s{]+/)[0] || '';
               blockBuf = [];
             } else {
+              if (blockStart < firstRichOffset) firstRichOffset = blockStart;
               if (blockLang === 'metric' || blockLang === 'metrics') {
                 for (const ml of blockBuf) {
                   const mm = ml.replace(/^[*-]\\s*/, '').match(/^([^:]+):\\s*([^(]+)(?:\\((.*)\\))?/);
@@ -135,6 +144,39 @@ export function buildPlaygroundParserScript(): string {
                     rightItems: (rightParts[1] || '').split('|').map(s => s.trim()).filter(Boolean)
                   };
                 }
+              } else if (blockLang === 'chart') {
+                const parsedChart = parseClientChartFence(blockBuf.join('\\n'), blockMeta);
+                if (parsedChart) charts.push(parsedChart);
+              } else if (blockLang === 'steps' || blockLang === 'step') {
+                for (const sl of blockBuf) {
+                  const lineStr = sl.trim();
+                  if (!lineStr) continue;
+                  const sm = lineStr.match(/^(\\d+\\.?|[-*+])\\s*(.*?)(?:::|\\|)(.*)$/);
+                  if (sm) {
+                    const stepNum = sm[1].replace(/\\.$/, '').trim() || String(steps.length + 1);
+                    steps.push({ step: stepNum, title: sm[2].trim(), desc: sm[3].trim() });
+                  } else {
+                    steps.push({ step: String(steps.length + 1), title: lineStr.replace(/^(\\d+\\.?|[-*+])\\s*/, '').trim(), desc: '' });
+                  }
+                }
+              } else if (blockLang === 'timeline') {
+                for (const tl of blockBuf) {
+                  const lineStr = tl.trim();
+                  if (!lineStr) continue;
+                  const parts = lineStr.split(/::|\\|/).map(s => s.trim());
+                  if (parts.length >= 2) {
+                    timeline.push({ time: parts[0].replace(/^[-*+]\\s*/, '').trim(), event: parts[1], detail: parts[2] || '' });
+                  }
+                }
+              } else if (blockLang === 'grid' || blockLang === 'bento') {
+                for (const gl of blockBuf) {
+                  const lineStr = gl.trim();
+                  if (!lineStr) continue;
+                  const parts = lineStr.split(/::|\\|/).map(s => s.trim());
+                  if (parts.length >= 2) {
+                    grid.push({ title: parts[0].replace(/^[-*+]\\s*/, '').trim(), content: parts[1], tag: parts[2] || '' });
+                  }
+                }
               } else if (blockLang === 'mermaid') {
                 diagram = { engine: 'mermaid', code: blockBuf.join('\\n').trim() };
               } else {
@@ -143,6 +185,7 @@ export function buildPlaygroundParserScript(): string {
               fields.extra.push({ start: blockStart, end });
               fenceMarker = '';
               blockLang = '';
+              blockMeta = '';
               blockBuf = [];
             }
             continue;
@@ -180,6 +223,7 @@ export function buildPlaygroundParserScript(): string {
               rows.push(cells(plainLines[++lineIndex].text));
             }
             table = { head, rows };
+            if (plainLines[start].start < firstRichOffset) firstRichOffset = plainLines[start].start;
             fields.extra.push({ start: plainLines[start].start, end: plainLines[lineIndex].end });
             continue;
           }
@@ -202,17 +246,23 @@ export function buildPlaygroundParserScript(): string {
               const qRaw = trim.slice(2).trim();
               const parts = qRaw.split(/\\s+[—–-]\\s+/);
               quote = { text: parts[0].trim(), author: parts[1] ? parts[1].trim() : '' };
+              if (line.start < firstRichOffset) firstRichOffset = line.start;
               fields.extra.push(valueRange(trim));
             }
           } else if (trim.startsWith('- ') || trim.startsWith('* ')) {
             const value = trim.slice(2).trim();
             bullets.push(value);
+            if (line.start < firstRichOffset) firstRichOffset = line.start;
             fields.bullets.push({ ...valueRange(value), marker: line.start + line.text.indexOf(trim) });
           } else {
             bodyParagraphs.push(trim);
+            paragraphItems.push({ text: trim, start: line.start });
             fields.extra.push(valueRange(trim));
           }
         }
+
+        const leadParagraphs = paragraphItems.filter(p => p.start < firstRichOffset).map(p => p.text);
+        const trailingParagraphs = paragraphItems.filter(p => p.start >= firstRichOffset).map(p => p.text);
 
         // Keep source order and authored whitespace inside adjacent editable blocks.
         const extra = [];
@@ -235,7 +285,13 @@ export function buildPlaygroundParserScript(): string {
           subtitle,
           bullets,
           bodyParagraphs,
+          leadParagraphs,
+          trailingParagraphs,
           metrics,
+          charts,
+          steps,
+          timeline,
+          grid,
           comparison,
           diagram,
           code,
@@ -250,6 +306,126 @@ export function buildPlaygroundParserScript(): string {
       });
 
       return { fm, slides, rawSlides };
+    }
+
+    function parseClientChartFence(content, meta) {
+      let chartType = 'bar';
+      let title = '';
+      if (meta) {
+        const tm = meta.match(/type\\s*[:=]\\s*([a-zA-Z]+)/i);
+        if (tm && ['bar', 'line', 'pie', 'radar'].includes(tm[1].toLowerCase())) chartType = tm[1].toLowerCase();
+        const titleM = meta.match(/title\\s*[:=]\\s*["']?([^"';}]+)["']?/i);
+        if (titleM) title = titleM[1].trim();
+      }
+      const data = [];
+      for (const rawLine of String(content || '').split('\\n')) {
+        const line = rawLine.replace(/^[-*]\\s*/, '').trim();
+        if (!line) continue;
+        if (/^type\\s*[:=]/i.test(line)) {
+          const v = line.split(/[:=]/)[1].trim().toLowerCase();
+          if (['bar', 'line', 'pie', 'radar'].includes(v)) chartType = v;
+          continue;
+        }
+        if (/^title\\s*[:=]/i.test(line)) {
+          title = line.split(/[:=]/).slice(1).join(':').trim().replace(/^["']|["']$/g, '');
+          continue;
+        }
+        const m = line.match(/^([^:=]+)[:=](.+)$/);
+        if (m) {
+          const num = parseFloat(m[2].trim().replace(/[^0-9.-]/g, ''));
+          if (!Number.isNaN(num)) data.push({ label: m[1].trim(), value: num });
+        }
+      }
+      return data.length ? { type: chartType, title, data } : null;
+    }
+
+    function renderClientChartSvg(chart, isDark) {
+      const palette = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4', '#F97316'];
+      const width = 720;
+      const height = 360;
+      const textColor = isDark ? '#F1F5F9' : '#1E293B';
+      const mutedColor = isDark ? '#94A3B8' : '#64748B';
+      const gridColor = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)';
+      const titleSvg = chart.title
+        ? '<text x="36" y="34" font-family="system-ui,-apple-system,sans-serif" font-size="18" font-weight="700" fill="' + textColor + '">' + esc(chart.title) + '</text>'
+        : '';
+      const top = chart.title ? 58 : 30;
+      const data = chart.data || [];
+      if (chart.type === 'pie') {
+        const total = data.reduce((s, d) => s + Math.max(0, d.value), 0) || 1;
+        const cx = 210, cy = top + (height - top) / 2, r = 108, ir = 58;
+        let angle = -Math.PI / 2;
+        let slices = '';
+        let legend = '';
+        data.forEach((d, idx) => {
+          const val = Math.max(0, d.value);
+          const sweep = (val / total) * Math.PI * 2;
+          const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+          const x2 = cx + r * Math.cos(angle + sweep), y2 = cy + r * Math.sin(angle + sweep);
+          const ix1 = cx + ir * Math.cos(angle + sweep), iy1 = cy + ir * Math.sin(angle + sweep);
+          const ix2 = cx + ir * Math.cos(angle), iy2 = cy + ir * Math.sin(angle);
+          const large = sweep > Math.PI ? 1 : 0;
+          const color = palette[idx % palette.length];
+          slices += '<path d="M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' A ' + r + ' ' + r + ' 0 ' + large + ' 1 ' + x2.toFixed(1) + ' ' + y2.toFixed(1) +
+            ' L ' + ix1.toFixed(1) + ' ' + iy1.toFixed(1) + ' A ' + ir + ' ' + ir + ' 0 ' + large + ' 0 ' + ix2.toFixed(1) + ' ' + iy2.toFixed(1) + ' Z" fill="' + color + '"/>';
+          const ly = top + 36 + idx * 34;
+          legend += '<rect x="370" y="' + (ly - 12) + '" width="14" height="14" rx="4" fill="' + color + '"/>' +
+            '<text x="394" y="' + ly + '" font-family="system-ui,sans-serif" font-size="15" fill="' + textColor + '">' + esc(d.label) + ' · ' + esc(String(d.value)) + '</text>';
+          angle += sweep;
+        });
+        return '<svg class="aimake-chart-svg" viewBox="0 0 ' + width + ' ' + height + '" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">' + titleSvg + slices + legend + '</svg>';
+      }
+      const bottom = height - 48, left = 58, right = width - 36;
+      const plotW = right - left, plotH = bottom - top;
+      const maxVal = Math.max(...data.map(d => d.value), 1);
+      const niceMax = Math.ceil(maxVal * 1.15);
+      let gridLines = '';
+      for (let i = 0; i <= 3; i++) {
+        const yVal = (niceMax / 3) * i;
+        const yPos = bottom - (plotH / 3) * i;
+        gridLines += '<line x1="' + left + '" y1="' + yPos.toFixed(1) + '" x2="' + right + '" y2="' + yPos.toFixed(1) + '" stroke="' + gridColor + '" stroke-dasharray="4,4" stroke-width="1"/>' +
+          '<text x="' + (left - 10) + '" y="' + (yPos + 4).toFixed(1) + '" font-family="ui-monospace,monospace" font-size="13" fill="' + mutedColor + '" text-anchor="end">' + Math.round(yVal) + '</text>';
+      }
+      if (chart.type === 'line') {
+        const stepX = data.length > 1 ? plotW / (data.length - 1) : 0;
+        const pts = data.map((d, idx) => ({
+          x: left + (data.length > 1 ? idx * stepX : plotW / 2),
+          y: bottom - (Math.max(0, d.value) / niceMax) * plotH,
+          label: d.label,
+          value: d.value
+        }));
+        const poly = pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
+        const dots = pts.map(p =>
+          '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="5" fill="#3B82F6"/>' +
+          '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 10).toFixed(1) + '" font-family="ui-monospace,monospace" font-size="14" font-weight="600" fill="' + textColor + '" text-anchor="middle">' + esc(String(p.value)) + '</text>' +
+          '<text x="' + p.x.toFixed(1) + '" y="' + (bottom + 24).toFixed(1) + '" font-family="system-ui,sans-serif" font-size="14" fill="' + mutedColor + '" text-anchor="middle">' + esc(p.label) + '</text>'
+        ).join('');
+        return '<svg class="aimake-chart-svg" viewBox="0 0 ' + width + ' ' + height + '" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">' +
+          titleSvg + gridLines +
+          '<line x1="' + left + '" y1="' + bottom + '" x2="' + right + '" y2="' + bottom + '" stroke="' + mutedColor + '" stroke-opacity="0.4" stroke-width="1.5"/>' +
+          '<polyline points="' + poly + '" fill="none" stroke="#3B82F6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+          dots + '</svg>';
+      }
+      const n = data.length || 1;
+      const gap = (plotW * 0.18) / (n + 1);
+      const barW = Math.min(72, (plotW - gap * (n + 1)) / n);
+      const totalUsed = n * barW + (n + 1) * gap;
+      const startX = left + Math.max(0, (plotW - totalUsed) / 2);
+      const bars = data.map((d, idx) => {
+        const h = (Math.max(0, d.value) / niceMax) * plotH;
+        const x = startX + gap + idx * (barW + gap);
+        const y = bottom - h;
+        const color = palette[idx % palette.length];
+        return '<g class="chart-bar">' +
+          '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="7" fill="' + color + '" fill-opacity="0.9"/>' +
+          '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" font-family="ui-monospace,monospace" font-size="15" font-weight="700" fill="' + textColor + '" text-anchor="middle">' + esc(String(d.value)) + '</text>' +
+          '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (bottom + 26).toFixed(1) + '" font-family="system-ui,sans-serif" font-size="14" fill="' + mutedColor + '" text-anchor="middle">' + esc(d.label) + '</text>' +
+        '</g>';
+      }).join('');
+      return '<svg class="aimake-chart-svg" viewBox="0 0 ' + width + ' ' + height + '" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">' +
+        titleSvg + gridLines +
+        '<line x1="' + left + '" y1="' + bottom + '" x2="' + right + '" y2="' + bottom + '" stroke="' + mutedColor + '" stroke-opacity="0.4" stroke-width="1.5"/>' +
+        bars + '</svg>';
     }
 
     // Dynamic Client-Side Mermaid Flowchart Renderer
