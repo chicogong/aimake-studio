@@ -7,8 +7,9 @@
 웹 플레이그라운드: **[https://aimake.cc/playground/](https://aimake.cc/playground/)**
 
 ```bash
-# Node.js 22 이상에서 GitHub Releases의 CLI 설치
-npm install -g https://github.com/chicogong/aimake-studio/releases/download/v2.1.2/aimake-studio-2.1.2.tgz
+# Node.js 22 이상에서 npm으로 설치 (미리 보기: npx aimake-studio@latest studio --demo)
+npm install -g aimake-studio@latest
+aimake --version
 
 # 워크스페이스 초기화 · Studio 실행 · Marp/Slidev 가져오기 · 렌더링
 aimake workspace init ./my-space

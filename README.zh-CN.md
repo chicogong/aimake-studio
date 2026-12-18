@@ -18,10 +18,11 @@
 
 从 2.1.2 起，安装在「应用程序」中的 Aimake 会自动检查并下载已签名的桌面更新，也可以在应用菜单选「检查更新…」。2.1.1 及更早版本需要先安装一次新版。开发版可以单独启用主分支同步。[开发版安装与更新](./docs/guides/DEVELOPMENT_WORKFLOW.zh-CN.md)
 
-**命令行。** 使用 Node.js 22 或更高版本，可用 npm 直接安装本次 GitHub 发行包并打开内置演示。
+**命令行。** 使用 Node.js 22 或更高版本，可运行 `npx aimake-studio@latest studio --demo` 体验内置演示，或从 npm 全局安装。
 
 ```bash
-npm install -g https://github.com/chicogong/aimake-studio/releases/download/v2.1.2/aimake-studio-2.1.2.tgz
+npm install -g aimake-studio@latest
+aimake --version
 aimake doctor
 aimake studio --demo
 ```
