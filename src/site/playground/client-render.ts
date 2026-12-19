@@ -17,94 +17,32 @@ export function buildPlaygroundRenderScript(): string {
       let bodyHtml = topParagraphs.map(text =>
         '<p class="slide-subtitle anim-item">' + formatInline(text) + '</p>').join('');
 
-      if (slide.diagram) {
-        bodyHtml += '<div class="aimake-diagram-box">' + renderClientMermaidSvg(slide.diagram.code) + '</div>';
-      }
+      bodyHtml += richHtml.renderDiagramHtml(slide.diagram, { aspect });
 
       if (photo && !photoBackground) {
         bodyHtml += '<figure class="pg-slide-figure">' + photo + '</figure>';
       }
 
-      if (slide.table) {
-        const header = slide.table.head.map(cell => '<th scope="col">' + formatInline(cell) + '</th>').join('');
-        const rows = slide.table.rows.map(row => '<tr>' + slide.table.head.map((_, col) =>
-          '<td>' + formatInline(row[col]) + '</td>').join('') + '</tr>').join('');
-        bodyHtml += '<div class="pg-slide-table-wrap anim-item"><table class="pg-slide-table"><thead><tr>' + header + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-      }
+      bodyHtml += richHtml.renderTableHtml(slide.table, {
+        variant: 'playground',
+        inlineFormat: true,
+        animated: true,
+      });
 
-      if (slide.metrics && slide.metrics.length > 0) {
-        bodyHtml += '<div class="metrics-grid aimake-metrics-grid">' +
-          slide.metrics.map(m =>
-            '<div class="metric-card anim-item">' +
-              '<div class="metric-label">' + esc(m.label) + '</div>' +
-              '<div class="metric-val"><span>' + esc(m.value) + '</span>' +
-              (m.delta ? '<span class="metric-delta">' + esc(m.delta) + '</span>' : '') +
-              '</div>' +
-            '</div>'
-          ).join('') +
-        '</div>';
-      }
+      bodyHtml += richHtml.renderMetricsHtml(slide.metrics, { animated: true });
 
-      if (slide.charts && slide.charts.length > 0) {
-        const chartBoxes = slide.charts.map(c =>
-          '<div class="aimake-chart-box anim-item">' + renderClientChartSvg(c, isDarkSlide) + '</div>'
-        ).join('');
-        bodyHtml += slide.charts.length > 1
-          ? '<div class="aimake-chart-grid" style="--chart-columns:' + Math.min(slide.charts.length, isWide ? 2 : 1) + ';">' + chartBoxes + '</div>'
-          : chartBoxes;
-      }
+      bodyHtml += richHtml.renderChartsHtml(slide.charts, {
+        aspect,
+        isDark: isDarkSlide,
+        accentColor: fm.accentColor || undefined,
+        idPrefix: 'pg-chart-' + idx,
+        animated: true,
+      });
 
-      if (slide.steps && slide.steps.length > 0) {
-        bodyHtml += '<div class="aimake-steps-box">' +
-          slide.steps.map(s =>
-            '<div class="aimake-step-item anim-item">' +
-              '<div class="aimake-step-badge">' + esc(s.step) + '</div>' +
-              '<div class="aimake-step-body">' +
-                '<div class="aimake-step-title">' + formatInline(s.title) + '</div>' +
-                (s.desc ? '<div class="aimake-step-desc">' + formatInline(s.desc) + '</div>' : '') +
-              '</div>' +
-            '</div>'
-          ).join('') +
-        '</div>';
-      }
-
-      if (slide.timeline && slide.timeline.length > 0) {
-        bodyHtml += '<div class="aimake-timeline-box">' +
-          slide.timeline.map(t =>
-            '<div class="aimake-timeline-item anim-item">' +
-              '<div class="aimake-timeline-marker"></div>' +
-              '<div class="aimake-timeline-time">' + esc(t.time) + '</div>' +
-              '<div class="aimake-timeline-event">' + formatInline(t.event) + '</div>' +
-              (t.detail ? '<div class="aimake-timeline-detail">' + formatInline(t.detail) + '</div>' : '') +
-            '</div>'
-          ).join('') +
-        '</div>';
-      }
-
-      if (slide.grid && slide.grid.length > 0) {
-        bodyHtml += '<div class="aimake-grid-box">' +
-          slide.grid.map(g =>
-            '<div class="aimake-grid-card anim-item">' +
-              '<div class="aimake-grid-head">' +
-                '<span class="aimake-grid-title">' + formatInline(g.title) + '</span>' +
-                (g.tag ? '<span class="aimake-grid-tag">' + esc(g.tag) + '</span>' : '') +
-              '</div>' +
-              '<div class="aimake-grid-content">' + formatInline(g.content) + '</div>' +
-            '</div>'
-          ).join('') +
-        '</div>';
-      }
-
-      if (slide.comparison) {
-        bodyHtml += '<div class="compare-grid">' +
-          '<div class="compare-col anim-item"><h3>' + esc(slide.comparison.leftTitle) + '</h3>' +
-            slide.comparison.leftItems.map(it => '<p>• ' + formatInline(it) + '</p>').join('') +
-          '</div>' +
-          '<div class="compare-col highlight anim-item"><h3>' + esc(slide.comparison.rightTitle) + '</h3>' +
-            slide.comparison.rightItems.map(it => '<p>✓ ' + formatInline(it) + '</p>').join('') +
-          '</div>' +
-        '</div>';
-      }
+      bodyHtml += richHtml.renderStepsHtml(slide.steps, { inlineFormat: true, animated: true });
+      bodyHtml += richHtml.renderTimelineHtml(slide.timeline, { inlineFormat: true, animated: true });
+      bodyHtml += richHtml.renderGridHtml(slide.grid, { inlineFormat: true, animated: true });
+      bodyHtml += richHtml.renderComparisonHtml(slide.comparison, { inlineFormat: true, animated: true });
 
       if (slide.bullets && slide.bullets.length > 0) {
         const useGrid = (isWide && slide.bullets.length >= 4) || slide.layout === 'quad';
@@ -289,6 +227,11 @@ export function buildPlaygroundRenderScript(): string {
         '.pg-slide-table th + th, .pg-slide-table td + td { border-inline-start:1px solid color-mix(in srgb, var(--border) 60%, transparent); }\\n' +
         '.pg-slide-table-wrap + .bullet-list { gap:calc(14px * var(--content-scale, 1)) !important; }\\n' +
         '.pg-slide-table-wrap + .bullet-list li { padding:calc(' + (isWide ? '16px' : '18px') + ' * var(--content-scale, 1)) calc(22px * var(--content-scale, 1)) !important; font-size:calc(' + (isWide ? '21px' : '23px') + ' * var(--content-scale, 1)) !important; line-height:1.5 !important; }\\n' +
+        '.aimake-diagram-box { padding:calc(16px * var(--content-scale, 1)) calc(20px * var(--content-scale, 1)); border-radius:var(--radius, 12px); background:var(--surface); border:var(--bw, 1px) solid var(--border); box-shadow:var(--card-shadow, 0 6px 20px rgba(0,0,0,0.05)); display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0; }\\n' +
+        '.aimake-mermaid-svg { width:100%; max-height:calc(420px * var(--content-scale, 1)); height:auto; display:block; }\\n' +
+        '.aimake-mermaid-fallback { width:100%; font-family:var(--mono); }\\n' +
+        '.aimake-mermaid-head { display:flex; justify-content:space-between; font-size:calc(14px * var(--content-scale, 1)); font-weight:700; color:var(--accent); margin-bottom:8px; }\\n' +
+        '.aimake-mermaid-code { margin:0; font-size:calc(17px * var(--content-scale, 1)); line-height:1.5; color:var(--ink); white-space:pre-wrap; }\\n' +
         '.aimake-chart-box { padding:calc(16px * var(--content-scale, 1)) calc(20px * var(--content-scale, 1)); border-radius:var(--radius, 12px); background:var(--surface); border:var(--bw, 1px) solid var(--border); box-shadow:var(--card-shadow, 0 6px 20px rgba(0,0,0,0.05)); display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0; }\\n' +
         '.aimake-chart-svg { width:100%; max-height:calc(420px * var(--content-scale, 1)); height:auto; display:block; }\\n' +
         '.aimake-chart-grid { display:grid; grid-template-columns:repeat(var(--chart-columns, 2), minmax(0, 1fr)); gap:16px; width:100%; }\\n' +
