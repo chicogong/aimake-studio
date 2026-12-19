@@ -18,7 +18,9 @@ export function buildPlaygroundShellBootstrapScript(
   input: PlaygroundBootstrapScriptInput
 ): string {
   const { jsonTemplates, jsonSamples, jsonWorks, jsonEvergreenWorks, jsonEvergreenScenes, featuredWorks } = input;
-  return `    const TEMPLATES_DATA = ${jsonTemplates};
+  return `    // Polyfill esbuild/tsx keepNames helper when site:build runs via tsx
+    var __name = typeof __name === 'function' ? __name : function (fn) { return fn; };
+    const TEMPLATES_DATA = ${jsonTemplates};
     const TEMPLATE_MAP = new Map(TEMPLATES_DATA.map(t => [t.id, t]));
     const SAMPLES = ${jsonSamples};
     const shouldSuggestPlainTextSplit = ${shouldSuggestPlainTextSplit.toString()};

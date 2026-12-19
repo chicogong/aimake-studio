@@ -1,171 +1,180 @@
-interface MermaidNode {
-  id: string;
-  label: string;
-  shape: 'rect' | 'round' | 'diamond';
-  layer: number;
-  order: number;
-}
-
-interface MermaidEdge {
-  from: string;
-  to: string;
-  label?: string;
-  dashed: boolean;
-}
-
-function escapeXml(str: string): string {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function parseNodeToken(raw: string): { id: string; label?: string; shape: 'rect' | 'round' | 'diamond' } {
-  const token = raw.trim();
-  const matchRect = token.match(/^([A-Za-z0-9_.-]+)\s*\[([^\]]+)\]$/);
-  if (matchRect) {
-    return { id: matchRect[1], label: matchRect[2].replace(/^["']|["']$/g, '').trim(), shape: 'rect' };
-  }
-  const matchRound = token.match(/^([A-Za-z0-9_.-]+)\s*\(\[?([^)\]]+)\]?\)$/);
-  if (matchRound) {
-    return { id: matchRound[1], label: matchRound[2].replace(/^["']|["']$/g, '').trim(), shape: 'round' };
-  }
-  const matchDiamond = token.match(/^([A-Za-z0-9_.-]+)\s*\{([^}]+)\}$/);
-  if (matchDiamond) {
-    return { id: matchDiamond[1], label: matchDiamond[2].replace(/^["']|["']$/g, '').trim(), shape: 'diamond' };
-  }
-  const bare = token.match(/^([A-Za-z0-9_.-]+)/);
-  return { id: bare ? bare[1] : token, shape: 'rect' };
-}
-
 export interface MermaidRenderOptions {
   aspect?: string;
   forceDirection?: 'LR' | 'TD';
 }
 
-function parseMermaidFlowchart(code: string, options?: MermaidRenderOptions): {
-  direction: 'LR' | 'TD';
-  nodes: MermaidNode[];
-  edges: MermaidEdge[];
-} | null {
-  const lines = code
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('%%'));
-
-  if (lines.length === 0) return null;
-  const header = lines[0];
-  const headerMatch = header.match(/^(?:flowchart|graph)\s+(LR|RL|TD|TB|BT)\b/i);
-  if (!headerMatch) return null;
-
-  const dirRaw = headerMatch[1].toUpperCase();
-  let direction: 'LR' | 'TD' = dirRaw === 'LR' || dirRaw === 'RL' ? 'LR' : 'TD';
-
-  // Responsive multi-aspect auto-reflow: portrait aspect ratios reflow horizontal diagrams to vertical stack
-  const isNarrow = options?.aspect === '3:4' || options?.aspect === '9:16' || options?.aspect === '4:5';
-  if (options?.forceDirection) {
-    direction = options.forceDirection;
-  } else if (isNarrow && direction === 'LR') {
-    direction = 'TD';
-  }
-
-  const nodeMap = new Map<string, MermaidNode>();
-  const edges: MermaidEdge[] = [];
-
-  const ensureNode = (rawToken: string): MermaidNode => {
-    const parsed = parseNodeToken(rawToken);
-    const existing = nodeMap.get(parsed.id);
-    if (existing) {
-      if (parsed.label && existing.label === existing.id) {
-        existing.label = parsed.label;
-        existing.shape = parsed.shape;
-      }
-      return existing;
-    }
-    const created: MermaidNode = {
-      id: parsed.id,
-      label: parsed.label || parsed.id,
-      shape: parsed.shape,
-      layer: 0,
-      order: nodeMap.size,
-    };
-    nodeMap.set(parsed.id, created);
-    return created;
-  };
-
-  for (let i = 1; i < lines.length; i += 1) {
-    const line = lines[i].replace(/;+$/, '').trim();
-    if (!line || /^(?:subgraph|end|style|classDef|class|linkStyle|click)\b/i.test(line)) {
-      continue;
-    }
-
-    // Split chained edges while preserving edge operators and optional |label|
-    const edgeRe = /(-->|-.->|==>|---)(?:\s*\|([^|]+)\|)?/g;
-    const matches = Array.from(line.matchAll(edgeRe));
-    if (matches.length === 0) {
-      ensureNode(line);
-      continue;
-    }
-
-    let cursor = 0;
-    const segments: string[] = [];
-    const ops: Array<{ op: string; label?: string }> = [];
-    for (const m of matches) {
-      segments.push(line.slice(cursor, m.index).trim());
-      ops.push({ op: m[1], label: m[2]?.trim() });
-      cursor = (m.index ?? 0) + m[0].length;
-    }
-    segments.push(line.slice(cursor).trim());
-
-    for (let s = 0; s < ops.length; s += 1) {
-      const leftRaw = segments[s];
-      const rightRaw = segments[s + 1];
-      if (!leftRaw || !rightRaw) continue;
-      const fromNode = ensureNode(leftRaw);
-      const toNode = ensureNode(rightRaw);
-      edges.push({
-        from: fromNode.id,
-        to: toNode.id,
-        label: ops[s].label,
-        dashed: ops[s].op === '-.->',
-      });
-    }
-  }
-
-  const nodes = Array.from(nodeMap.values());
-  if (nodes.length === 0) return null;
-
-  // Cycle-safe topological layer relaxation
-  const maxPasses = nodes.length;
-  for (let pass = 0; pass < maxPasses; pass += 1) {
-    let changed = false;
-    for (const edge of edges) {
-      const src = nodeMap.get(edge.from);
-      const dst = nodeMap.get(edge.to);
-      if (src && dst && dst.layer <= src.layer && dst.layer < maxPasses) {
-        dst.layer = src.layer + 1;
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-
-  return { direction, nodes, edges };
-}
-
 /**
  * Renders Mermaid flowchart definitions into crisp standalone vector SVG cards with zero external network calls.
+ * Kept self-contained (zero module-scope runtime references) so CLI and browser Playground share one implementation.
  */
 export function renderMermaidSvg(code: string, options?: MermaidRenderOptions): string {
+  interface MermaidNode {
+    id: string;
+    label: string;
+    shape: 'rect' | 'round' | 'diamond';
+    layer: number;
+    order: number;
+  }
+
+  interface MermaidEdge {
+    from: string;
+    to: string;
+    label?: string;
+    dashed: boolean;
+  }
+
+  const escapeXml = (str: string): string =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const parseNodeToken = (
+    raw: string
+  ): { id: string; label?: string; shape: 'rect' | 'round' | 'diamond' } => {
+    const token = raw.trim();
+    const matchRect = token.match(/^([A-Za-z0-9_.-]+)\s*\[([^\]]+)\]$/);
+    if (matchRect) {
+      return { id: matchRect[1], label: matchRect[2].replace(/^["']|["']$/g, '').trim(), shape: 'rect' };
+    }
+    const matchRound = token.match(/^([A-Za-z0-9_.-]+)\s*\(\[?([^)\]]+)\]?\)$/);
+    if (matchRound) {
+      return { id: matchRound[1], label: matchRound[2].replace(/^["']|["']$/g, '').trim(), shape: 'round' };
+    }
+    const matchDiamond = token.match(/^([A-Za-z0-9_.-]+)\s*\{([^}]+)\}$/);
+    if (matchDiamond) {
+      return { id: matchDiamond[1], label: matchDiamond[2].replace(/^["']|["']$/g, '').trim(), shape: 'diamond' };
+    }
+    const bare = token.match(/^([A-Za-z0-9_.-]+)/);
+    return { id: bare ? bare[1] : token, shape: 'rect' };
+  };
+
+  const parseMermaidFlowchart = (
+    rawCode: string,
+    opts?: MermaidRenderOptions
+  ): {
+    direction: 'LR' | 'TD';
+    nodes: MermaidNode[];
+    edges: MermaidEdge[];
+  } | null => {
+    const lines = String(rawCode || '')
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('%%'));
+
+    if (lines.length === 0) return null;
+    const header = lines[0];
+    const headerMatch = header.match(/^(?:flowchart|graph)\s+(LR|RL|TD|TB|BT)\b/i);
+    if (!headerMatch) return null;
+
+    const dirRaw = headerMatch[1].toUpperCase();
+    let direction: 'LR' | 'TD' = dirRaw === 'LR' || dirRaw === 'RL' ? 'LR' : 'TD';
+
+    // Responsive multi-aspect auto-reflow: portrait aspect ratios reflow horizontal diagrams to vertical stack
+    const isNarrow = opts?.aspect === '3:4' || opts?.aspect === '9:16' || opts?.aspect === '4:5';
+    if (opts?.forceDirection) {
+      direction = opts.forceDirection;
+    } else if (isNarrow && direction === 'LR') {
+      direction = 'TD';
+    }
+
+    const nodeMap = new Map<string, MermaidNode>();
+    const edges: MermaidEdge[] = [];
+
+    const ensureNode = (rawToken: string): MermaidNode => {
+      const parsed = parseNodeToken(rawToken);
+      const existing = nodeMap.get(parsed.id);
+      if (existing) {
+        if (parsed.label && existing.label === existing.id) {
+          existing.label = parsed.label;
+          existing.shape = parsed.shape;
+        }
+        return existing;
+      }
+      const created: MermaidNode = {
+        id: parsed.id,
+        label: parsed.label || parsed.id,
+        shape: parsed.shape,
+        layer: 0,
+        order: nodeMap.size,
+      };
+      nodeMap.set(parsed.id, created);
+      return created;
+    };
+
+    for (let i = 1; i < lines.length; i += 1) {
+      const line = lines[i].replace(/;+$/, '').trim();
+      if (!line || /^(?:subgraph|end|style|classDef|class|linkStyle|click)\b/i.test(line)) {
+        continue;
+      }
+
+      // Split chained edges while preserving edge operators and optional |label| or `-- label -->`
+      const edgeRe = /(?:--\s*([^->\n]+?)\s*-->|(-->|-.->|==>|---)(?:\s*\|([^|]+)\|)?)/g;
+      const matches = Array.from(line.matchAll(edgeRe));
+      if (matches.length === 0) {
+        ensureNode(line);
+        continue;
+      }
+
+      let cursor = 0;
+      const segments: string[] = [];
+      const ops: Array<{ op: string; label?: string }> = [];
+      for (const m of matches) {
+        segments.push(line.slice(cursor, m.index).trim());
+        if (m[1] !== undefined) {
+          ops.push({ op: '-->', label: m[1].trim() });
+        } else {
+          ops.push({ op: m[2] || '-->', label: m[3]?.trim() });
+        }
+        cursor = (m.index ?? 0) + m[0].length;
+      }
+      segments.push(line.slice(cursor).trim());
+
+      for (let s = 0; s < ops.length; s += 1) {
+        const leftRaw = segments[s];
+        const rightRaw = segments[s + 1];
+        if (!leftRaw || !rightRaw) continue;
+        const fromNode = ensureNode(leftRaw);
+        const toNode = ensureNode(rightRaw);
+        edges.push({
+          from: fromNode.id,
+          to: toNode.id,
+          label: ops[s].label,
+          dashed: ops[s].op === '-.->',
+        });
+      }
+    }
+
+    const nodes = Array.from(nodeMap.values());
+    if (nodes.length === 0) return null;
+
+    // Cycle-safe topological layer relaxation
+    const maxPasses = nodes.length;
+    for (let pass = 0; pass < maxPasses; pass += 1) {
+      let changed = false;
+      for (const edge of edges) {
+        const src = nodeMap.get(edge.from);
+        const dst = nodeMap.get(edge.to);
+        if (src && dst && dst.layer <= src.layer && dst.layer < maxPasses) {
+          dst.layer = src.layer + 1;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+
+    return { direction, nodes, edges };
+  };
+
   const flow = parseMermaidFlowchart(code, options);
   if (!flow) {
-    const firstLine = (code.trim().split('\n')[0] || 'mermaid').trim();
+    const firstLine = (String(code || '').trim().split('\n')[0] || 'mermaid').trim();
     return [
       `<div class="aimake-mermaid-fallback" data-diagram-engine="mermaid">`,
       `<div class="aimake-mermaid-head"><span>MERMAID DIAGRAM</span><span>${escapeXml(firstLine)}</span></div>`,
-      `<pre class="aimake-mermaid-code"><code>${escapeXml(code.trim())}</code></pre>`,
+      `<pre class="aimake-mermaid-code"><code>${escapeXml(String(code || '').trim())}</code></pre>`,
       `</div>`,
     ].join('');
   }
@@ -179,10 +188,7 @@ export function renderMermaidSvg(code: string, options?: MermaidRenderOptions): 
     layers.set(n.layer, list);
   }
 
-  const maxPerLayer = Math.max(
-    1,
-    ...Array.from(layers.values()).map((arr) => arr.length)
-  );
+  const maxPerLayer = Math.max(1, ...Array.from(layers.values()).map((arr) => arr.length));
 
   const nodeW = 196;
   const nodeH = 58;
@@ -271,8 +277,7 @@ export function renderMermaidSvg(code: string, options?: MermaidRenderOptions): 
           ? `<polygon points="${cx},${pos.y - 4} ${pos.x + nodeW + 4},${cy} ${cx},${pos.y + nodeH + 4} ${pos.x - 4},${cy}" fill="var(--surface, #ffffff)" stroke="var(--accent, #18181b)" stroke-width="2" />`
           : `<rect x="${pos.x}" y="${pos.y}" width="${nodeW}" height="${nodeH}" rx="${rx}" fill="var(--surface, #ffffff)" stroke="var(--border, #18181b)" stroke-width="2" />`;
 
-      const displayLabel =
-        node.label.length > 22 ? `${node.label.slice(0, 20)}…` : node.label;
+      const displayLabel = node.label.length > 22 ? `${node.label.slice(0, 20)}…` : node.label;
       return `${shapeEl}<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="650" fill="var(--ink, #141413)">${escapeXml(displayLabel)}</text>`;
     })
     .join('');
