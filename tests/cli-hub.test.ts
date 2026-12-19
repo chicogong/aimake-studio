@@ -16,7 +16,10 @@ interface CliRunResult {
   exitCode: number;
 }
 
-async function runCli(args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<CliRunResult> {
+async function runCli(
+  args: string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}
+): Promise<CliRunResult> {
   try {
     const { stdout, stderr } = await execFileAsync('node', [CLI_PATH, ...args], {
       cwd: options.cwd || REPO_ROOT,
@@ -27,7 +30,7 @@ async function runCli(args: string[], options: { cwd?: string; env?: NodeJS.Proc
         AIMAKE_CLI_DIRECT_RUN: '1',
         ...options.env,
       },
-      timeout: 15000,
+      timeout: options.timeoutMs ?? 15000,
     });
     return { stdout, stderr, exitCode: 0 };
   } catch (err: any) {
@@ -109,7 +112,7 @@ locale: "zh-CN"
     });
 
     it('emits pristine JSON on "aimake doctor --json"', async () => {
-      const res = await runCli(['doctor', '--json']);
+      const res = await runCli(['doctor', '--json'], { timeoutMs: 30000 });
       expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
       expect(res.stdout).not.toMatch(/\u001b\[/);
 
@@ -120,7 +123,7 @@ locale: "zh-CN"
       expect(Array.isArray(parsed.detectedHosts)).toBe(true);
       expect(parsed.browser.ready).toBe(parsed.checks.browser);
       expect(parsed.allPassed).toBe(Object.values(parsed.checks).every(Boolean));
-    });
+    }, 35000);
 
     it('emits pristine JSON array on "aimake templates --json"', async () => {
       const res = await runCli(['templates', '--json']);

@@ -245,17 +245,17 @@ program
     const homeDir = opts.home ? path.resolve(opts.home) : undefined;
     const repair = opts.fix ? await repairExportDependencies('all', { homeDir }) : undefined;
     let ffmpegPath = 'not installed (optional: aimake doctor --fix or brew install ffmpeg for MP4)';
-    try {
-      ffmpegPath = await resolveWorkingFfmpegBinary({ homeDir });
-    } catch {
-      // optional dependency
+    const [resolvedFfmpeg, hosts, templates, aiStatus, browser] = await Promise.all([
+      resolveWorkingFfmpegBinary({ homeDir }).catch(() => null),
+      detectLocalHosts(homeDir),
+      listTemplates(),
+      detectOpenCodeStatus({ sandboxHomeDir: homeDir }),
+      checkExportBrowser(),
+    ]);
+    if (resolvedFfmpeg) {
+      ffmpegPath = resolvedFfmpeg;
     }
-    const hosts = await detectLocalHosts(homeDir);
-    const templates = await listTemplates();
     const detectedHosts = hosts.filter((h) => h.detected);
-    const aiStatus = await detectOpenCodeStatus({ sandboxHomeDir: homeDir });
-
-    const browser = await checkExportBrowser();
     const checks = {
       node: Number(process.versions.node.split('.')[0]) >= 22,
       templates: templates.length > 0,

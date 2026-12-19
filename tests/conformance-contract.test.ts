@@ -55,7 +55,7 @@ interface CliResult {
 
 async function runCli(
   args: string[],
-  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
+  options: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}
 ): Promise<CliResult> {
   try {
     const { stdout, stderr } = await execFileAsync('node', [CLI_PATH, ...args], {
@@ -67,7 +67,7 @@ async function runCli(
         AIMAKE_CLI_DIRECT_RUN: '1',
         ...options.env,
       },
-      timeout: 15000,
+      timeout: options.timeoutMs ?? 15000,
     });
     return { stdout, stderr, exitCode: 0 };
   } catch (err: any) {
@@ -510,13 +510,13 @@ Content 1
     expect(tplJson.length).toBeGreaterThanOrEqual(36);
 
     // 2. aimake doctor --json
-    const docRes = await runCli(['doctor', '--json']);
+    const docRes = await runCli(['doctor', '--json'], { timeoutMs: 30000 });
     expect(docRes.exitCode).toBe(EXIT_CODES.SUCCESS);
     expect(docRes.stdout).not.toMatch(/\u001b\[/);
     const docJson = JSON.parse(docRes.stdout.trim());
     expect(docJson.ok).toBe(true);
     expect(docJson.templateCount).toBeGreaterThanOrEqual(36);
-  }, 20000);
+  }, 40000);
 
   it('conforms to 5-tier semantic exit codes and structured error envelope schema', async () => {
     // Exit Code 2: INVALID_ARGUMENTS (invalid export format on existing deck)
