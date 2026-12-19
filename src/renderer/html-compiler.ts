@@ -18,11 +18,7 @@ import langYaml from 'highlight.js/lib/languages/yaml';
 import type {
   DeckDocument,
   DeckLayoutWarning,
-  GridItem,
-  ParsedGfmTable,
-  StepItem,
   TemplateManifest,
-  TimelineItem,
 } from '../schema/types.js';
 import { readerCss, readerScript, readerViewport } from './html-reader.js';
 import { readerCitation, readerCitationElement } from './reader-citation.js';
@@ -30,6 +26,12 @@ import { composePhotoEssayPage, isPhotoEssay, photoEssayCss } from './photo-essa
 import { readCoverImage, readSlideImage } from './cover-image.js';
 import { renderMermaidSvg } from './mermaid-svg.js';
 import { renderChartSvg } from './chart-svg.js';
+import {
+  renderGridHtml,
+  renderStepsHtml,
+  renderTableHtml,
+  renderTimelineHtml,
+} from './rich-components-html.js';
 import { detectSparseSlideDensityWarnings } from './layout-density.js';
 import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
 
@@ -146,66 +148,6 @@ const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
  * Injects locale-aware typography rules (JP strict kinsoku, KR keep-all Pretendard, EN auto-fit)
  * and optional WYSIWYG [data-editable] bridge for Aimake Studio.
  */
-function renderTableHtml(table: ParsedGfmTable): string {
-  const alignStyle = (align?: 'left' | 'center' | 'right') =>
-    align === 'center' ? ' style="text-align:center"' : align === 'right' ? ' style="text-align:right"' : ' style="text-align:left"';
-
-  const ths = table.headers.map((h, i) => `<th${alignStyle(table.alignments?.[i])}>${escapeHtmlBasic(h)}</th>`).join('');
-  const trs = table.rows.map((row) => {
-    const tds = row.map((cell, i) => `<td${alignStyle(table.alignments?.[i])}>${escapeHtmlBasic(cell)}</td>`).join('');
-    return `<tr>${tds}</tr>`;
-  }).join('');
-
-  return `
-<div class="aimake-table-box">
-  <table class="aimake-table">
-    <thead><tr>${ths}</tr></thead>
-    <tbody>${trs}</tbody>
-  </table>
-</div>`.trim();
-}
-
-function renderStepsHtml(steps: StepItem[]): string {
-  const items = steps.map((s) => `
-    <div class="aimake-step-item">
-      <div class="aimake-step-badge">${escapeHtmlBasic(s.step)}</div>
-      <div class="aimake-step-body">
-        <div class="aimake-step-title">${escapeHtmlBasic(s.title)}</div>
-        ${s.desc ? `<div class="aimake-step-desc">${escapeHtmlBasic(s.desc)}</div>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  return `<div class="aimake-steps-box">${items}</div>`.trim();
-}
-
-function renderTimelineHtml(timeline: TimelineItem[]): string {
-  const items = timeline.map((t) => `
-    <div class="aimake-timeline-item">
-      <div class="aimake-timeline-marker"></div>
-      <div class="aimake-timeline-time">${escapeHtmlBasic(t.time)}</div>
-      <div class="aimake-timeline-event">${escapeHtmlBasic(t.event)}</div>
-      ${t.detail ? `<div class="aimake-timeline-detail">${escapeHtmlBasic(t.detail)}</div>` : ''}
-    </div>
-  `).join('');
-
-  return `<div class="aimake-timeline-box">${items}</div>`.trim();
-}
-
-function renderGridHtml(grid: GridItem[]): string {
-  const items = grid.map((g) => `
-    <div class="aimake-grid-card">
-      <div class="aimake-grid-head">
-        <span class="aimake-grid-title">${escapeHtmlBasic(g.title)}</span>
-        ${g.tag ? `<span class="aimake-grid-tag">${escapeHtmlBasic(g.tag)}</span>` : ''}
-      </div>
-      <div class="aimake-grid-content">${escapeHtmlBasic(g.content)}</div>
-    </div>
-  `).join('');
-
-  return `<div class="aimake-grid-box">${items}</div>`.trim();
-}
-
 export async function compileDeckToHtml(
   doc: DeckDocument,
   options: CompileHtmlOptions = {}

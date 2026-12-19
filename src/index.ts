@@ -2,6 +2,8 @@ export * from './schema/types.js';
 export * from './schema/video-storyboard.js';
 export * from './templates/video-templates.js';
 export * from './renderer/deck-parser.js';
+export * from './renderer/rich-blocks.js';
+export * from './renderer/rich-components-html.js';
 export * from './renderer/html-compiler.js';
 export * from './renderer/layout-density.js';
 export * from './renderer/mermaid-svg.js';

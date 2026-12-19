@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { CURATED_TECH_SAMPLES, recentNews } from '../../src/samples/catalog.js';
 import { buildStaticSite } from '../../src/site/site-builder.js';
 
 let outDir: string;
@@ -309,4 +310,44 @@ test('Playground renders chart/grid/timeline/steps without code-box fallback, au
   const toastBox = await page.locator('#toast').boundingBox();
   expect(toastBox).not.toBeNull();
   expect(toastBox!.y).toBeLessThan(160);
+});
+
+test('all active homepage news works render in Playground with zero code-box fallback and zero overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const activeNews = recentNews(CURATED_TECH_SAMPLES);
+  expect(activeNews.length).toBeGreaterThan(0);
+
+  const frame = page.frameLocator('#preview-frame');
+  for (const work of activeNews) {
+    await page.goto(baseUrl + '/playground/?sample=' + encodeURIComponent(work.key));
+    await expect(frame.locator('#slide-0 h1')).toBeVisible();
+
+    const slideCount = await frame.locator('.aimake-slide').count();
+    expect(slideCount, `${work.key} slide count`).toBeGreaterThan(0);
+
+    for (let idx = 0; idx < slideCount; idx++) {
+      if (idx > 0) {
+        await page.locator('#pg-next-slide').click();
+      }
+      const slide = frame.locator(`#slide-${idx}`);
+      await expect(slide).toBeVisible();
+      await expect(slide.locator('.code-box'), `${work.key}#slide-${idx} must have zero .code-box fallback`).toHaveCount(0);
+
+      await expect
+        .poll(
+          () =>
+            slide.evaluate((el) => {
+              const zone = el.querySelector('.content-zone');
+              return {
+                hOverflow: el.scrollWidth > el.clientWidth + 2,
+                vOverflow: zone ? zone.scrollHeight > zone.clientHeight + 2 : false,
+              };
+            }),
+          { message: `${work.key}#slide-${idx} must have zero horizontal or vertical overflow`, timeout: 5000 }
+        )
+        .toEqual({ hOverflow: false, vOverflow: false });
+    }
+  }
 });
