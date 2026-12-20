@@ -1,0 +1,41 @@
+{
+  "id": "video-brand-cover",
+  "name": {
+    "zh": "品牌视频统一封面 (16:9 / 9:16)",
+    "en": "Unified Brand Video Cover (16:9 / 9:16)",
+    "ja": "ブランド動画統一カバー (16:9 / 9:16)",
+    "ko": "브랜드 비디오 통일 커버 (16:9 / 9:16)"
+  },
+  "description": {
+    "zh": "专为多平台 AI 宣传视频与技术拆解片设计的艺术封面模板：自动注入产品品牌色标、超大视觉主标题、核心卖点指标与创作者水印。",
+    "en": "Editorial cinema cover system for multi-platform AI promo & explainer videos with automatic product brand tokens, display typography, and creator watermark.",
+    "ja": "AIプロモ・解説動画向けのエディトリアルカバーテンプレート。",
+    "ko": "AI 프로모 및 설명 영상을 위한 브랜드 통일 커버 템플릿."
+  },
+  "category": "short-video",
+  "defaultLocale": "zh-CN",
+  "aspect": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "supportedFormats": [
+    "png",
+    "html",
+    "pdf"
+  ],
+  "supportsMotion": false,
+  "contributor": {
+    "name": "Aimake Core",
+    "handle": "@chicogong",
+    "url": "https://aimake.cc"
+  },
+  "tags": [
+    "video",
+    "cover",
+    "thumbnail",
+    "brand",
+    "dark",
+    "16x9",
+    "9x16",
+    "flagship"
+  ]
+}

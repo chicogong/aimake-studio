@@ -55,6 +55,7 @@ export interface StudioAsset {
   sourcePlatform: AssetSourcePlatform;
   locale: 'zh-CN' | 'en' | 'bilingual';
   aspectRatio?: '16:9' | '9:16' | '3:4' | '4:5' | '1:1';
+  templateId?: string;
   durationSec?: number;
   posterSec?: number;
   voicePersona?: string;
@@ -437,7 +438,7 @@ export async function scanAndMergePromoStudio(
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'linkedVoiceoverId' | 'publishCopies'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);
@@ -467,6 +468,7 @@ export async function importExternalAsset(
     sourcePlatform: AssetSourcePlatform;
     locale?: 'zh-CN' | 'en' | 'bilingual';
     aspectRatio?: '16:9' | '9:16' | '3:4' | '4:5' | '1:1';
+  templateId?: string;
     filePath: string;
     coverPath?: string;
     voicePersona?: string;

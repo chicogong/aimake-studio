@@ -147,6 +147,12 @@ export function renderV3StudioHtml(): string {
       settingsTab: 'creator', // 'creator' | 'products' | 'promo'
       omniboxPrompt: '',
       smartConfirm: null,
+      templates: [],
+      agents: [],
+      deckSlideIdx: 0,
+      deckSlideCount: 4,
+      deckPreviewNonce: 0,
+      creatingDeck: false,
       playingAudioId: null,
     };
 
@@ -200,11 +206,41 @@ export function renderV3StudioHtml(): string {
       renderAll();
     }
 
+    function getDeckTemplateId(asset) {
+      return asset?.templateId || 'xhs-swiss-grid';
+    }
+
+    function getCanvasDims(aspect) {
+      if (aspect === '16:9') return [1920, 1080];
+      if (aspect === '9:16') return [1080, 1920];
+      if (aspect === '4:5') return [1080, 1350];
+      if (aspect === '1:1') return [1080, 1080];
+      return [1080, 1440];
+    }
+
+    async function syncDeckSlideCount(assetId) {
+      try {
+        const res = await fetch('/api/v3/decks/preview?assetId=' + encodeURIComponent(assetId) + '&slide=0');
+        const cnt = Number(res.headers.get('x-aimake-slide-count') || 0);
+        if (cnt > 0 && state.activeAssetId === assetId) {
+          state.deckSlideCount = cnt;
+          if (state.deckSlideIdx >= cnt) state.deckSlideIdx = 0;
+          renderContent();
+        }
+      } catch {}
+    }
+
     function openAsset(assetId) {
       state.activeAssetId = assetId;
       state.inspectorTab = 'meta';
+      state.deckSlideIdx = 0;
+      state.deckPreviewNonce += 1;
       state.view = 'studio';
       renderAll();
+      const asset = state.assets.find((a) => a.id === assetId);
+      if (asset && asset.kind === 'deck') {
+        syncDeckSlideCount(assetId);
+      }
     }
 
     function toggleInlineAudio(assetId, e) {
@@ -264,6 +300,14 @@ export function renderV3StudioHtml(): string {
           bar.innerHTML = '<div class="v3-topbar-left"><button class="v3-btn v3-btn-ghost" id="btn-back-lib">← 返回资产库</button><h1 class="v3-page-title">制作台</h1></div>';
         } else {
           const brand = getBrand(asset.productId);
+          const deckSwitchers = asset.kind === 'deck'
+            ? '<select class="v3-select" id="sel-deck-template" style="width:190px;height:32px;padding:0 8px;">' +
+                state.templates.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === getDeckTemplateId(asset) ? ' selected' : '') + '>' + esc(t.nameZh) + '</option>').join('') +
+              '</select>' +
+              '<select class="v3-select" id="sel-deck-aspect" style="width:86px;height:32px;padding:0 8px;">' +
+                ['3:4', '4:5', '16:9', '9:16', '1:1'].map((r) => '<option value="' + r + '"' + ((asset.aspectRatio || '3:4') === r ? ' selected' : '') + '>' + r + '</option>').join('') +
+              '</select>'
+            : '';
           bar.innerHTML =
             '<div class="v3-topbar-left">' +
               '<button class="v3-btn v3-btn-ghost" id="btn-back-lib">← 返回资产库</button>' +
@@ -271,6 +315,7 @@ export function renderV3StudioHtml(): string {
               '<h1 class="v3-page-title">' + esc(asset.title) + '</h1>' +
             '</div>' +
             '<div class="v3-topbar-right">' +
+              deckSwitchers +
               '<button class="v3-btn v3-btn-primary" id="btn-go-publish">去发布台 →</button>' +
             '</div>';
         }
@@ -304,14 +349,31 @@ export function renderV3StudioHtml(): string {
       const list = filteredAssets();
       const smart = state.smartConfirm
         ? '<div class="v3-smart-confirm">' +
-            '<div class="v3-smart-meta">' +
-              '<strong>Smart Confirm：</strong>' +
-              '<span class="v3-tag">归属产品：' + esc(getBrand(state.smartConfirm.productId).name) + '</span>' +
-              '<span class="v3-tag">执行方案：' + esc(state.smartConfirm.kind) + '</span>' +
+            '<div class="v3-smart-grid">' +
+              '<div class="v3-field"><label>归属产品品牌</label><select class="v3-select" id="sc-product">' +
+                state.brands.products.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === state.smartConfirm.productId ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') +
+              '</select></div>' +
+              '<div class="v3-field"><label>8 套旗舰模板</label><select class="v3-select" id="sc-template">' +
+                state.templates.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === state.smartConfirm.templateId ? ' selected' : '') + '>' + esc(t.nameZh) + ' (' + esc(t.defaultAspect) + ')</option>').join('') +
+              '</select></div>' +
+              '<div class="v3-field"><label>画幅比例</label><select class="v3-select" id="sc-aspect">' +
+                ['3:4', '4:5', '16:9', '9:16', '1:1'].map((r) => '<option value="' + r + '"' + (r === state.smartConfirm.aspectRatio ? ' selected' : '') + '>' + r + '</option>').join('') +
+              '</select></div>' +
+              '<div class="v3-field"><label>语种与页数</label><div style="display:flex;gap:6px;">' +
+                '<select class="v3-select" id="sc-locale"><option value="zh-CN"' + (state.smartConfirm.locale === 'zh-CN' ? ' selected' : '') + '>中文</option><option value="en"' + (state.smartConfirm.locale === 'en' ? ' selected' : '') + '>EN</option></select>' +
+                '<input class="v3-input" id="sc-pages" type="number" min="1" max="8" value="' + esc(state.smartConfirm.pageCount || 4) + '" style="width:68px;" />' +
+              '</div></div>' +
             '</div>' +
-            '<div style="display:flex;gap:8px;">' +
-              '<button class="v3-btn" id="btn-cancel-smart">取消</button>' +
-              '<button class="v3-btn v3-btn-primary" id="btn-confirm-smart">复制 BYOA 生成指令并开始</button>' +
+            '<div class="v3-smart-actions">' +
+              '<div class="v3-agent-pills">' +
+                '<span style="font-size:11.5px;color:var(--ink-muted);">本机 Agent：</span>' +
+                (state.agents.filter((a) => a.installed).slice(0, 4).map((a) => '<span class="v3-tag">' + esc(a.name) + '</span>').join('') || '<span class="v3-tag">内置零依赖生成</span>') +
+              '</div>' +
+              '<div style="display:flex;gap:8px;">' +
+                '<button class="v3-btn" id="btn-cancel-smart">取消</button>' +
+                '<button class="v3-btn" id="btn-confirm-smart">复制 BYOA 指令</button>' +
+                '<button class="v3-btn v3-btn-primary" id="btn-create-deck"' + (state.creatingDeck ? ' disabled' : '') + '>' + (state.creatingDeck ? '生成中…' : '立即生成品牌图文') + '</button>' +
+              '</div>' +
             '</div>' +
           '</div>'
         : '';
@@ -398,6 +460,28 @@ export function renderV3StudioHtml(): string {
                 '<audio controls preload="none" src="/api/v3/media/stream?assetId=' + encodeURIComponent(linkedVo.id) + '" style="height:32px;"></audio>' +
               '</div>'
             : '')
+        : asset.kind === 'deck'
+          ? (() => {
+              const [cw, ch] = getCanvasDims(asset.aspectRatio || '3:4');
+              const scale = Math.min(720 / cw, 500 / ch);
+              const previewUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id) + '&slide=' + state.deckSlideIdx + '&v=' + state.deckPreviewNonce;
+              const fullUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id);
+              return '<div class="v3-deck-stage">' +
+                '<div class="v3-deck-iframe-wrap">' +
+                  '<iframe class="v3-deck-iframe" id="v3-deck-iframe" src="' + previewUrl + '" style="width:' + cw + 'px;height:' + ch + 'px;transform:scale(' + scale.toFixed(4) + ');"></iframe>' +
+                '</div>' +
+              '</div>' +
+              '<div class="v3-player-bar">' +
+                '<div style="display:flex;align-items:center;gap:8px;">' +
+                  '<button class="v3-btn" id="btn-slide-prev">← 上一页</button>' +
+                  '<span class="v3-tag tabular">' + String(state.deckSlideIdx + 1).padStart(2, '0') + ' / ' + String(state.deckSlideCount || 1).padStart(2, '0') + '</span>' +
+                  '<button class="v3-btn" id="btn-slide-next">下一页 →</button>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:8px;">' +
+                  '<a class="v3-btn" href="' + fullUrl + '" target="_blank" rel="noopener">新窗口全屏预览</a>' +
+                '</div>' +
+              '</div>';
+            })()
         : '<div class="v3-player-bar" style="flex-direction:column;align-items:stretch;padding:28px;gap:16px;">' +
             '<div style="font-size:16px;font-weight:600;">' + esc(asset.title) + '</div>' +
             '<div style="font-size:12px;color:var(--ink-muted);font-family:var(--font-mono);">' + esc(asset.filePath) + '</div>' +
@@ -422,10 +506,15 @@ export function renderV3StudioHtml(): string {
       } else if (state.inspectorTab === 'copy') {
         const xCopy = asset.publishCopies?.x?.body || '';
         const xhsCopy = asset.publishCopies?.xhs?.body || '';
+        const wechatCopy = asset.publishCopies?.wechat?.body || '';
+        const ytCopy = asset.publishCopies?.youtube?.body || '';
         inspectorHtml =
-          '<div class="v3-field"><label>X (Twitter) 推文文案</label><textarea class="v3-textarea" id="ed-copy-x" rows="4" placeholder="英文或中文产品发布推文…">' + esc(xCopy) + '</textarea></div>' +
-          '<div class="v3-field"><label>小红书 / 公众号发布文案</label><textarea class="v3-textarea" id="ed-copy-xhs" rows="5" placeholder="小红书笔记正文与标签…">' + esc(xhsCopy) + '</textarea></div>' +
-          '<button class="v3-btn v3-btn-primary" id="btn-save-copy">保存多平台文案</button>';
+          '<button class="v3-btn v3-btn-primary" id="btn-gen-copy">AI 一键生成四端文案（X / 小红书 / 公众号 / YouTube）</button>' +
+          '<div class="v3-field"><div class="v3-copy-head"><label>X (Twitter)</label><button class="v3-btn" data-copy-channel="x">复制</button></div><textarea class="v3-textarea" id="ed-copy-x" rows="3" placeholder="推文文案…">' + esc(xCopy) + '</textarea></div>' +
+          '<div class="v3-field"><div class="v3-copy-head"><label>小红书</label><button class="v3-btn" data-copy-channel="xhs">复制</button></div><textarea class="v3-textarea" id="ed-copy-xhs" rows="4" placeholder="小红书笔记正文与标签…">' + esc(xhsCopy) + '</textarea></div>' +
+          '<div class="v3-field"><div class="v3-copy-head"><label>公众号</label><button class="v3-btn" data-copy-channel="wechat">复制</button></div><textarea class="v3-textarea" id="ed-copy-wechat" rows="3" placeholder="公众号标题与导语…">' + esc(wechatCopy) + '</textarea></div>' +
+          '<div class="v3-field"><div class="v3-copy-head"><label>YouTube</label><button class="v3-btn" data-copy-channel="youtube">复制</button></div><textarea class="v3-textarea" id="ed-copy-youtube" rows="3" placeholder="视频简介…">' + esc(ytCopy) + '</textarea></div>' +
+          '<button class="v3-btn" id="btn-save-copy">保存四端文案</button>';
       } else {
         inspectorHtml =
           '<div class="v3-field"><label>AI 返工修改意见（BYOA 交接）</label><textarea class="v3-textarea" id="ed-rework-note" rows="5" placeholder="例如：前 3 秒节奏加快、换英文 Orus 配音、放大第 12 秒的光标点击…"></textarea></div>' +
@@ -451,16 +540,24 @@ export function renderV3StudioHtml(): string {
       const ready = filteredAssets().filter((a) => a.kind === 'video' || a.kind === 'deck');
       return '<div class="v3-grid">' + ready.map((a) => {
         const brand = getBrand(a.productId);
-        const hasCopy = Boolean(a.publishCopies?.x?.body || a.publishCopies?.xhs?.body);
+        const copies = a.publishCopies || {};
+        const hasCopy = Boolean(copies.x?.body || copies.xhs?.body);
+        const snippet = copies.xhs?.body || copies.x?.body || '';
         return '<article class="v3-card" data-open-asset="' + esc(a.id) + '">' +
           '<div class="v3-card-body">' +
             '<div class="v3-card-tags">' +
               '<span class="v3-tag"><span class="v3-dot" style="background:' + esc(brand.tokens?.accent || '#2563eb') + '"></span>' + esc(brand.name) + '</span>' +
+              '<span class="v3-tag">' + esc(a.kind === 'deck' ? '图文' : '视频') + '</span>' +
               '<span class="v3-tag">' + esc(a.status === 'published' ? '已发布' : '待发布') + '</span>' +
-              '<span class="v3-tag">' + (hasCopy ? '文案就绪' : '待补文案') + '</span>' +
+              '<span class="v3-tag">' + (hasCopy ? '四端文案就绪' : '待生成文案') + '</span>' +
             '</div>' +
             '<div class="v3-card-title">' + esc(a.title) + '</div>' +
-            '<div style="display:flex;gap:8px;margin-top:4px;">' +
+            (snippet ? '<div class="v3-publish-snippet">' + esc(snippet) + '</div>' : '') +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
+              (!hasCopy ? '<button class="v3-btn v3-btn-primary" data-pub-gen="' + esc(a.id) + '">AI 生成四端文案</button>' : '') +
+              (copies.x?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':x">复制 X</button>' : '') +
+              (copies.xhs?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':xhs">复制小红书</button>' : '') +
+              (copies.wechat?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':wechat">复制公众号</button>' : '') +
               '<button class="v3-btn" data-mark-published="' + esc(a.id) + '">' + (a.status === 'published' ? '已标记发布' : '标记已发布') + '</button>' +
             '</div>' +
           '</div>' +
@@ -515,12 +612,14 @@ export function renderV3StudioHtml(): string {
     }
 
     async function refreshData() {
-      const [brands, assetsRes] = await Promise.all([
+      const [brands, assetsRes, tplRes] = await Promise.all([
         api('/api/v3/brands'),
         api('/api/v3/assets'),
+        api('/api/v3/templates').catch(() => ({ templates: [] })),
       ]);
       state.brands = brands;
       state.assets = assetsRes.assets || [];
+      state.templates = tplRes.templates || [];
       renderAll();
     }
 
@@ -600,22 +699,111 @@ export function renderV3StudioHtml(): string {
       }
       if (target.id === 'btn-back-lib') { setView('library'); return; }
       if (target.id === 'btn-go-publish') { setView('publish'); return; }
+      if (target.dataset.pubGen) {
+        e.stopPropagation();
+        await api('/api/v3/assets/' + encodeURIComponent(target.dataset.pubGen) + '/generate-copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        await refreshData();
+        showToast('已生成 X / 小红书 / 公众号 / YouTube 四端文案');
+        return;
+      }
+      if (target.dataset.pubCopy) {
+        e.stopPropagation();
+        const [aid, ch] = target.dataset.pubCopy.split(':');
+        const asset = state.assets.find((a) => a.id === aid);
+        const txt = asset?.publishCopies?.[ch]?.body || '';
+        if (txt) {
+          await navigator.clipboard?.writeText(txt).catch(() => {});
+          showToast('已复制 ' + ch.toUpperCase() + ' 文案');
+        }
+        return;
+      }
+      if (target.dataset.copyChannel) {
+        const el = $('ed-copy-' + target.dataset.copyChannel);
+        if (el && el.value) {
+          await navigator.clipboard?.writeText(el.value).catch(() => {});
+          showToast('已复制 ' + target.dataset.copyChannel.toUpperCase() + ' 文案');
+        }
+        return;
+      }
+      if (target.id === 'btn-slide-prev') {
+        state.deckSlideIdx = Math.max(0, state.deckSlideIdx - 1);
+        renderContent();
+        return;
+      }
+      if (target.id === 'btn-slide-next') {
+        state.deckSlideIdx = Math.min(Math.max(0, (state.deckSlideCount || 1) - 1), state.deckSlideIdx + 1);
+        renderContent();
+        return;
+      }
+      if (target.id === 'btn-gen-copy' && state.activeAssetId) {
+        await api('/api/v3/assets/' + encodeURIComponent(state.activeAssetId) + '/generate-copy', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        });
+        await refreshData();
+        showToast('已生成四端发布文案');
+        return;
+      }
       if (target.id === 'btn-omnibox-go') {
         const val = ($('v3-omnibox')?.value || '').trim();
         if (!val) return;
         state.omniboxPrompt = val;
-        state.smartConfirm = buildSmartConfirm(val);
+        try {
+          const res = await api('/api/v3/plan', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ prompt: val, selectedProductId: state.selectedProductId }),
+          });
+          state.smartConfirm = res.plan;
+          state.agents = res.agents || [];
+        } catch {
+          state.smartConfirm = buildSmartConfirm(val);
+        }
         renderContent();
         return;
       }
       if (target.id === 'btn-cancel-smart') { state.smartConfirm = null; renderContent(); return; }
+      if (target.id === 'btn-create-deck' && state.smartConfirm) {
+        state.creatingDeck = true;
+        renderContent();
+        try {
+          const payload = {
+            prompt: state.smartConfirm.prompt,
+            title: state.smartConfirm.title,
+            productId: $('sc-product')?.value || state.smartConfirm.productId,
+            templateId: $('sc-template')?.value || state.smartConfirm.templateId,
+            aspectRatio: $('sc-aspect')?.value || state.smartConfirm.aspectRatio,
+            locale: $('sc-locale')?.value || state.smartConfirm.locale,
+            pageCount: Number($('sc-pages')?.value || state.smartConfirm.pageCount || 4),
+          };
+          const res = await api('/api/v3/create', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          state.smartConfirm = null;
+          state.creatingDeck = false;
+          await refreshData();
+          openAsset(res.asset.id);
+          showToast('已生成品牌图文并载入制作台');
+        } catch (err) {
+          state.creatingDeck = false;
+          renderContent();
+          showToast('生成失败：' + (err?.message || '未知错误'));
+        }
+        return;
+      }
       if (target.id === 'btn-confirm-smart' && state.smartConfirm) {
-        const brand = getBrand(state.smartConfirm.productId);
-        const handoff = '[Aimake v3 BYOA 任务]\\n产品：' + brand.name + ' (' + brand.id + ')\\n方案：' + state.smartConfirm.kind + '\\n需求：' + state.smartConfirm.prompt;
+        const pid = $('sc-product')?.value || state.smartConfirm.productId;
+        const tpl = $('sc-template')?.value || state.smartConfirm.templateId;
+        const asp = $('sc-aspect')?.value || state.smartConfirm.aspectRatio;
+        const brand = getBrand(pid);
+        const handoff = '[Aimake v3 BYOA 任务]\\n产品：' + brand.name + ' (' + brand.id + ')\\n模板：' + tpl + ' (' + asp + ')\\n需求：' + state.smartConfirm.prompt;
         await navigator.clipboard?.writeText(handoff).catch(() => {});
         state.smartConfirm = null;
         renderContent();
-        showToast('已复制结构化生成指令，可直接粘贴给 Gemini / Claude Code / Codex');
+        showToast('已复制结构化 BYOA 指令');
         return;
       }
       if (target.id === 'btn-capture-cover' && state.activeAssetId) {
@@ -651,8 +839,10 @@ export function renderV3StudioHtml(): string {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             publishCopies: {
-              x: { body: $('ed-copy-x').value },
-              xhs: { body: $('ed-copy-xhs').value },
+              x: { body: $('ed-copy-x')?.value || '' },
+              xhs: { body: $('ed-copy-xhs')?.value || '' },
+              wechat: { body: $('ed-copy-wechat')?.value || '' },
+              youtube: { body: $('ed-copy-youtube')?.value || '' },
             },
           }),
         });
@@ -688,6 +878,21 @@ export function renderV3StudioHtml(): string {
 
       if (target.dataset.openAsset) {
         openAsset(target.dataset.openAsset);
+      }
+    });
+
+    document.addEventListener('change', async (e) => {
+      if ((e.target.id === 'sel-deck-template' || e.target.id === 'sel-deck-aspect') && state.activeAssetId) {
+        const templateId = $('sel-deck-template')?.value;
+        const aspectRatio = $('sel-deck-aspect')?.value;
+        await api('/api/v3/decks/update', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ assetId: state.activeAssetId, templateId, aspectRatio }),
+        });
+        state.deckPreviewNonce += 1;
+        await refreshData();
+        showToast('已实时切换模板与画幅');
       }
     });
 
