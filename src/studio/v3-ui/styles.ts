@@ -408,6 +408,30 @@ button { cursor: pointer; }
   object-fit: cover;
   display: block;
 }
+.v3-thumb.is-portrait {
+  background: linear-gradient(180deg, rgba(128, 128, 128, 0.08), rgba(128, 128, 128, 0.14));
+}
+.v3-thumb.is-portrait img.v3-thumb-bg {
+  position: absolute;
+  inset: -12px;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  object-fit: cover;
+  filter: blur(18px) saturate(1.1);
+  opacity: 0.36;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+.v3-thumb.is-portrait img.v3-thumb-fg {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
 
 /* Hover-only play indicator */
 .v3-play-hover {

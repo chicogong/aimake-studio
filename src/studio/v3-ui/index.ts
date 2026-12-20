@@ -416,15 +416,24 @@ function renderTopbar() {
   }
 }
 
+function isPortraitAspect(ratio) {
+  return ["9:16", "3:4", "4:5", "2:3"].includes(String(ratio || "").trim());
+}
+
 function renderCardThumb(a, prod) {
   if (a.kind === "video") {
     const coverSrc = "/api/v3/media/stream?assetId=" + encodeURIComponent(a.id) + "&part=cover";
+    const portrait = isPortraitAspect(a.aspectRatio);
+    const imgHtml = portrait
+      ? \`<img class="v3-thumb-bg" src="\${coverSrc}" loading="lazy" alt="" aria-hidden="true" onerror="this.hidden=true" />
+         <img class="v3-thumb-fg" src="\${coverSrc}" loading="lazy" alt="" onerror="this.hidden=true" />\`
+      : \`<img src="\${coverSrc}" loading="lazy" alt="" onerror="this.hidden=true" />\`;
     return \`
-      <img src="\${coverSrc}" loading="lazy" alt="" onerror="this.hidden=true" />
-      <div class="v3-play-hover">
+      \${imgHtml}
+      <div class="v3-play-hover" style="z-index:2">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </div>
-      \${a.durationSec ? \`<span class="v3-thumb-dur">\${fmtDur(a.durationSec)}</span>\` : ""}
+      \${a.durationSec ? \`<span class="v3-thumb-dur" style="z-index:2">\${fmtDur(a.durationSec)}</span>\` : ""}
     \`;
   }
   if (a.kind === "voiceover") {
@@ -470,7 +479,7 @@ function renderLibraryBody() {
     const _cp = a.copy || a.socialCopy || {}; const hasCopy = Boolean(_cp.xiaohongshu || _cp.x);
     return \`
       <article class="v3-card" data-open-asset="\${esc(a.id)}">
-        <div class="v3-thumb">\${renderCardThumb(a, prod)}</div>
+        <div class="v3-thumb \${a.kind === "video" && isPortraitAspect(a.aspectRatio) ? "is-portrait" : ""}">\${renderCardThumb(a, prod)}</div>
         <div class="v3-card-meta">
           <div class="v3-card-title" title="\${esc(a.title)}">\${esc(a.title)}</div>
           <div class="v3-card-sub">
@@ -532,6 +541,15 @@ async function openAssetInStudio(assetId) {
   render();
   const asset = state.assets.find((a) => a.id === assetId);
   if (asset && asset.kind === "deck") await refreshSlideCount(asset.id);
+  if (asset && !readCopyVal(asset, "xhs") && !readCopyVal(asset, "x") && !readCopyVal(asset, "wechat") && !readCopyVal(asset, "youtube")) {
+    try {
+      const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
+      if (res && res.publishCopies) {
+        asset.publishCopies = res.publishCopies;
+        if (state.selectedAssetId === assetId && state.view === "studio") renderStudio();
+      }
+    } catch {}
+  }
 }
 
 async function refreshSlideCount(assetId) {
