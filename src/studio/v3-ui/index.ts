@@ -1051,7 +1051,7 @@ $("#btn-create-deck").onclick = async () => {
   if (!prompt) return toast("请输入一句宣发主题");
   toast("正在按品牌套件生成图文...");
   try {
-    const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt }) });
+    const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt, selectedProductId: state.product !== "all" ? state.product : undefined }) });
     const created = await api("/api/v3/create", { method: "POST", body: JSON.stringify({ plan: planned.plan }) });
     $("#import-modal").classList.remove("open");
     await refreshAll();

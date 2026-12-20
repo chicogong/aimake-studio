@@ -1641,16 +1641,23 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/create') {
-          const body = await readJsonBody(req);
+          const rawBody = await readJsonBody(req);
+          const body = (
+            rawBody.plan && typeof rawBody.plan === 'object'
+              ? { ...(rawBody.plan as Record<string, unknown>), ...rawBody }
+              : rawBody
+          ) as Record<string, unknown>;
           const brands = await loadV3Brands(workspaceDir);
           const basePlan = planFromPrompt(
             String(body.prompt || body.title || '新宣发作品'),
             brands,
             body.productId ? String(body.productId) : undefined
           );
+          const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
           const plan: SmartConfirmPlan = {
             ...basePlan,
             productId: String(body.productId || basePlan.productId),
+            productName: String(body.productName || matchedProduct?.name || basePlan.productName),
             templateId: String(body.templateId || basePlan.templateId),
             aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
             locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
