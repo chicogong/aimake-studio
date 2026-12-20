@@ -65,8 +65,16 @@ test('third-party photography and an editable diagram survive uninstall, reload 
     await photos.getByRole('button', { name: '插入摄影页' }).click();
     const frame = page.frameLocator('#preview-frame');
     const photo = frame.locator('.aimake-slide').nth(1).locator('img').last();
-    await expect(photo).toHaveAttribute('alt', /NASA/);
-    await expect.poll(() => photo.evaluate(img => img.complete && img.naturalWidth > 100)).toBeTruthy();
+    // Saving can replace the preview document between locating and decoding the image.
+    // Re-resolve it in the current frame and verify all properties on the same element.
+    await expect(async () => {
+      const image = await photo.evaluate(img => ({
+        alt: img.alt, complete: img.complete, width: img.naturalWidth,
+      }));
+      expect(image.alt).toMatch(/NASA/);
+      expect(image.complete).toBe(true);
+      expect(image.width).toBeGreaterThan(100);
+    }).toPass({ timeout: 5000 });
     await page.screenshot({ path: testInfo.outputPath('inserted-photo.png') });
     await open();
     await diagram.getByRole('button', { name: '插入流程图' }).click();
