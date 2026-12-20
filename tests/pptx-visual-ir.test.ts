@@ -77,7 +77,7 @@ describe('PPTX Visual IR Engine (T-19)', () => {
     });
   });
 
-  describe('2. Multi-Palette Inheritance (36 Templates)', () => {
+  describe('2. Multi-Palette Inheritance (37 Templates)', () => {
     it('normalizes hex and rgb/rgba color values into clean 6-character hex', () => {
       expect(normalizeHex('#D93829', '000000')).toBe('D93829');
       expect(normalizeHex('#FFF', '000000')).toBe('FFFFFF');
@@ -86,8 +86,8 @@ describe('PPTX Visual IR Engine (T-19)', () => {
       expect(normalizeHex(undefined, '123456')).toBe('123456');
     });
 
-    it('faithfully extracts CSS variable palettes across all 36 built-in templates', () => {
-      expect(BUILTIN_TEMPLATES.length).toBe(36);
+    it('faithfully extracts CSS variable palettes across all 37 built-in templates', () => {
+      expect(BUILTIN_TEMPLATES.length).toBe(37);
 
       for (const tmpl of BUILTIN_TEMPLATES) {
         const palette = resolvePptPalette(tmpl.manifest.id);

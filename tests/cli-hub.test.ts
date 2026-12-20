@@ -118,7 +118,7 @@ locale: "zh-CN"
 
       const parsed = JSON.parse(res.stdout);
       expect(parsed.ok).toBe(true);
-      expect(parsed.templateCount).toBe(36);
+      expect(parsed.templateCount).toBe(37);
       expect(typeof parsed.nodeVersion).toBe('string');
       expect(Array.isArray(parsed.detectedHosts)).toBe(true);
       expect(parsed.browser.ready).toBe(parsed.checks.browser);
@@ -131,7 +131,7 @@ locale: "zh-CN"
 
       const list = JSON.parse(res.stdout);
       expect(Array.isArray(list)).toBe(true);
-      expect(list.length).toBeGreaterThanOrEqual(36);
+      expect(list.length).toBeGreaterThanOrEqual(37);
       expect(list[0]).toHaveProperty('id');
       expect(list[0]).toHaveProperty('aspect');
       expect(list[0]).toHaveProperty('supportedFormats');

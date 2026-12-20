@@ -99,16 +99,16 @@ async function main() {
     throw new Error('Ship the bundled PPTX renderer with its license, without its legacy runtime dependencies');
   }
 
-  // Verify all 36 templates are present in tarball
+  // Verify all 37 templates are present in tarball
   const templateManifestFiles = filePaths.filter(
     (p) => p.startsWith('templates/') && p.endsWith('/manifest.json')
   );
-  if (templateManifestFiles.length < 36) {
+  if (templateManifestFiles.length < 37) {
     throw new Error(
-      `Expected at least 36 template manifests in tarball, found ${templateManifestFiles.length}`
+      `Expected at least 37 template manifests in tarball, found ${templateManifestFiles.length}`
     );
   }
-  console.log(`  ✓ ${templateManifestFiles.length}/36 template manifests verified in tarball`);
+  console.log(`  ✓ ${templateManifestFiles.length}/37 template manifests verified in tarball`);
 
   // Verify all 7 preset skills are present in tarball
   const skillFiles = filePaths.filter(

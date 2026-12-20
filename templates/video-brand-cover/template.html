@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Unified Brand Video Cover (16:9 / 9:16)</title>
   <style>
-    :root {
+    :root, [data-theme="dark"] {
       --bg: #0c0d11;
       --surface: #15171f;
       --ink: #fafaf9;
@@ -17,6 +17,10 @@
       --font: -apple-system, 'SF Pro Display', 'Inter', 'PingFang SC', 'Noto Sans SC', sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       --content-scale: 1;
+    }
+    [data-theme="light"] {
+      --bg: #fafafa; --surface: #ffffff; --ink: #18181b; --muted: #52525b;
+      --border: #e4e4e7; --accent-soft: rgba(37, 99, 235, 0.12);
     }
     * { box-sizing: border-box; }
     html { background: var(--bg); }
@@ -247,6 +251,24 @@
       }
     }
 
+    let currentManifest = EMBEDDED_MANIFEST;
+    let currentDeck;
+    window.fitStage = function(manifest = currentManifest) {
+      const root = document.getElementById('aimake-deck-root');
+      const editable = window.__AIMAKE_PAYLOAD__?.options?.editable;
+      const available = document.documentElement.clientWidth - 64;
+      root.style.zoom = (window.self !== window.top || editable) && available > 0
+        ? String(Math.min(1, available / manifest.width)) : '1';
+    };
+    window.addEventListener('resize', () => window.fitStage());
+    window.aimakeSeek = function(frame, fps, timing) {
+      const duration = currentDeck?.frontmatter?.secondsPerSlide || 2;
+      const slides = document.querySelectorAll('.aimake-slide');
+      const index = timing?.slideIndex ?? Math.floor(frame / Math.max(1, Math.round(duration * fps)));
+      const active = Math.max(0, Math.min(index, slides.length - 1));
+      slides.forEach((el, i) => { el.style.display = fps > 0 && i !== active ? 'none' : 'flex'; });
+    };
+
     window.renderDeck = function(deck, manifestOrOpts, maybeOpts) {
       let manifest = (window.__AIMAKE_PAYLOAD__ && window.__AIMAKE_PAYLOAD__.manifest) || EMBEDDED_MANIFEST;
       let opts = {};
@@ -257,7 +279,10 @@
       }
 
       const root = document.getElementById('aimake-deck-root');
+      currentManifest = manifest;
+      currentDeck = deck;
       root.innerHTML = '';
+      document.documentElement.style.removeProperty('--accent');
       if (deck.frontmatter && deck.frontmatter.accentColor) {
         document.documentElement.style.setProperty('--accent', deck.frontmatter.accentColor);
       }
@@ -269,6 +294,8 @@
         const el = document.createElement('section');
         el.className = 'aimake-slide layout-' + (slide.layout || 'cover');
         el.dataset.slideIdx = String(idx);
+        el.style.width = manifest.width + 'px';
+        el.style.height = manifest.height + 'px';
         const titlePx = autoTitlePx(slide.title, isWide);
 
         let bodyHtml = '';
@@ -306,6 +333,7 @@
         root.appendChild(el);
         autoFitSlideOverflow(el);
       });
+      window.fitStage(manifest);
     };
   </script>
 </body>

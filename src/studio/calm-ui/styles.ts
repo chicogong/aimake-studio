@@ -2170,7 +2170,7 @@ export const CALM_STUDIO_CSS = `
   }
 
 
-  /* Top-Center Floating HUD Toast (never overlaps bottom dock or chat input) */
+  /* Keep notifications above the chat composer when the panel is open. */
   #toast {
     position: fixed;
     top: auto;
@@ -2194,6 +2194,10 @@ export const CALM_STUDIO_CSS = `
     white-space: normal;
     line-height: 1.45;
     text-align: center;
+  }
+  body:has(.chat-panel:not(.collapsed)) #toast {
+    top: 58px;
+    bottom: auto;
   }
   #toast.show {
     opacity: 1;

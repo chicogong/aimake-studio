@@ -368,7 +368,8 @@ describe('macOS Native Shell (AimakeApp.swift) System Appearance & Workspace Bri
     const swiftPath = path.resolve(process.cwd(), 'desktop', 'macos', 'AimakeApp.swift');
     const source = await fs.readFile(swiftPath, 'utf8');
 
-    expect(source).toContain('UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "light"');
+    expect(source).toContain('UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "system"');
+    expect(source).toContain('let studioPath = deckPath == nil ? "/v3" : "/"');
     expect(source).toContain('applyNativeAppearance(appearanceMode)');
     expect(source).toContain('UserDefaults.standard.set(mode, forKey: Self.appearanceKey)');
     expect(source).toContain('win.backgroundColor = NSColor.windowBackgroundColor');

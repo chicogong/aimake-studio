@@ -24,11 +24,11 @@ async function auditTemplates(): Promise<AuditIssue[]> {
   const templatesRoot = path.join(root, 'templates');
   const expectedTemplates = getAllTemplates();
 
-  if (expectedTemplates.length !== 36) {
+  if (expectedTemplates.length !== 37) {
     issues.push({
       section: 'templates',
       target: 'src/templates/index.ts',
-      message: `Expected exactly 36 registered templates in src/templates/index.ts, found ${expectedTemplates.length}`,
+      message: `Expected exactly 37 registered templates in src/templates/index.ts, found ${expectedTemplates.length}`,
       severity: 'error',
     });
   }
@@ -414,7 +414,7 @@ async function main() {
   }
 
   console.log('✅ Audit Passed Cleanly:');
-  console.log(`  - All 36 templates compliant with schema & dark/light theme contract`);
+  console.log(`  - All 37 templates compliant with schema & dark/light theme contract`);
   console.log(`  - Every template has manifest.json, template.html, and sample.deck.md`);
   console.log(`  - All 7 workspace preset skills and core SKILL.md validated`);
   console.log(`  - 2026 Trending works (Bento Grid, Physical AI, DeepSeek benchmark, Swiss Grid) verified`);

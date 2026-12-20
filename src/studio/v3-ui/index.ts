@@ -113,7 +113,7 @@ export function renderV3StudioHtml(): string {
         </div>
         <div class="v3-field">
           <label>本地文件路径</label>
-          <input class="v3-input" id="imp-path" placeholder="/Users/.../output.mp4" />
+          <input class="v3-input" id="imp-path" placeholder="/path/to/output.mp4" />
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>

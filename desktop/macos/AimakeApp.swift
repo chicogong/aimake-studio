@@ -784,7 +784,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         do {
             try proc.run()
             childProcess = proc
-            let url = URL(string: "http://127.0.0.1:\(port)/v3")!
+            // The media hub lists assets but does not open a requested deck.
+            // Use the editor for explicit deck launches and restored documents.
+            let studioPath = deckPath == nil ? "/v3" : "/"
+            let url = URL(string: "http://127.0.0.1:\(port)\(studioPath)")!
             readinessTask = Task { [weak self] in
                 let deadline = ContinuousClock.now.advanced(by: .seconds(12))
                 var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1)
