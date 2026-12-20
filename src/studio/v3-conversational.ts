@@ -175,8 +175,10 @@ function buildBrandedDeckMarkdown(
       `# ${plan.title}`,
       `> ${brand.tagline}`,
       '',
-      `::metric[${plan.locale === 'en' ? 'Product' : '归属产品'}]{value="${brand.name}" delta="${plan.aspectRatio}"}`,
-      `::metric[${plan.locale === 'en' ? 'Creator' : '创作者'}]{value="${creator.name}" delta="${creator.handle}"}`,
+            '```metric',
+      `- ${plan.locale === 'en' ? 'Product' : '归属产品'}: ${brand.name} (${plan.aspectRatio})`,
+      `- ${plan.locale === 'en' ? 'Creator' : '创作者'}: ${creator.name} (${creator.handle})`,
+      '```',
       '',
     ].join('\n');
   }
@@ -188,10 +190,12 @@ function buildBrandedDeckMarkdown(
       `# ${plan.title}`,
       isEn ? `${brand.tagline} — distilled into a clear visual narrative.` : `${brand.tagline}——用清晰克制的艺术排版讲清产品价值。`,
       '',
-      `::metric[${isEn ? 'Brand System' : '品牌体系'}]{value="${brand.name}" delta="${plan.aspectRatio}"}`,
-      `::metric[${isEn ? 'Visual Gate' : '排版门禁'}]{value="100%" delta="${isEn ? 'Zero overflow' : '零溢出校验'}"}`,
-      `::metric[${isEn ? 'Channels' : '多端分发'}]{value="4" delta="X / XHS / WeChat / YT"}`,
-      `::metric[${isEn ? 'Workflow' : '创作流'}]{value="1-Click" delta="BYOA Ready"}`,
+      '```metric',
+      `- ${isEn ? 'Brand System' : '品牌体系'}: ${brand.name} (${plan.aspectRatio})`,
+      `- ${isEn ? 'Visual Gate' : '排版门禁'}: 100% (${isEn ? 'Zero overflow' : '零溢出校验'})`,
+      `- ${isEn ? 'Channels' : '多端分发'}: 4 (X / XHS / WeChat / YT)`,
+      `- ${isEn ? 'Workflow' : '创作流'}: 1-Click (BYOA Ready)`,
+      '```',
     ].join('\n'),
     [
       `<!-- eyebrow: ${isEn ? 'WHY IT MATTERS' : '核心痛点与破局'} -->`,
@@ -267,4 +271,73 @@ export async function generateBrandedDeckFromPrompt(
   const { patchV3Asset } = await import('./v3-media-hub.js');
   const enriched = await patchV3Asset(workspaceDir, asset.id, { publishCopies: copies });
   return enriched || asset;
+}
+
+
+export async function buildV3PublishBundle(
+  workspaceDir: string,
+  asset: StudioAsset,
+  brands: V3BrandStore
+): Promise<{ bundleDir: string; files: string[]; publishCopies: NonNullable<StudioAsset['publishCopies']> }> {
+  const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+  const copies =
+    asset.publishCopies && (asset.publishCopies.x?.body || asset.publishCopies.xhs?.body)
+      ? asset.publishCopies
+      : generateMultiPlatformCopies(asset, brand, brands.creator);
+
+  const safeId = asset.id.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'asset';
+  const bundleDir = path.join(workspaceDir, '.aimake', 'publish-bundles', safeId);
+  await fs.mkdir(bundleDir, { recursive: true });
+
+  const files: string[] = [];
+  const write = async (name: string, content: string) => {
+    const p = path.join(bundleDir, name);
+    await fs.writeFile(p, content, 'utf8');
+    files.push(p);
+  };
+
+  await write('copy-x.txt', copies.x?.body || '');
+  await write('copy-xhs.txt', copies.xhs?.body || '');
+  await write('copy-wechat.txt', copies.wechat?.body || '');
+  await write('copy-youtube.txt', copies.youtube?.body || '');
+  await write(
+    'manifest.json',
+    JSON.stringify(
+      {
+        assetId: asset.id,
+        title: asset.title,
+        kind: asset.kind,
+        productId: asset.productId,
+        productName: brand?.name || asset.productId,
+        projectId: asset.projectId || '',
+        creator: brands.creator,
+        sourceFile: asset.filePath,
+        coverPath: asset.coverPath || '',
+        generatedAt: new Date().toISOString(),
+      },
+      null,
+      2
+    )
+  );
+  await write(
+    'README.md',
+    [
+      `# ${asset.title} · 多平台发布包`,
+      '',
+      `- 归属产品：${brand?.name || asset.productId} (${asset.productId})`,
+      `- 资产类型：${asset.kind}`,
+      `- 源文件：\`${asset.filePath}\``,
+      asset.coverPath ? `- 封面图：\`${asset.coverPath}\`` : '',
+      '',
+      '## 四端发布文案文件',
+      '- `copy-x.txt` (X / Twitter)',
+      '- `copy-xhs.txt` (小红书)',
+      '- `copy-wechat.txt` (公众号)',
+      '- `copy-youtube.txt` (YouTube)',
+    ]
+      .filter(Boolean)
+      .join('\n')
+  );
+
+  return { bundleDir, files, publishCopies: copies };
 }

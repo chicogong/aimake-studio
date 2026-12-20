@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseDeckMarkdown } from '../src/renderer/deck-parser.js';
 import { compileDeckToHtml, loadTemplateBundle } from '../src/renderer/html-compiler.js';
 import {
+  buildV3PublishBundle,
   generateBrandedDeckFromPrompt,
   generateMultiPlatformCopies,
   planFromPrompt,
@@ -14,7 +15,7 @@ import {
   V3_BASE_TYPOGRAPHY_CSS,
   V3_FLAGSHIP_TEMPLATES,
 } from '../src/studio/v3-flagship.js';
-import { loadV3Assets, loadV3Brands } from '../src/studio/v3-media-hub.js';
+import { computeV3Analytics, loadV3Assets, loadV3Brands, recordV3Receipt } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
 const tmpDirs: string[] = [];
@@ -144,5 +145,32 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
     expect(html).toContain('btn-create-deck');
     expect(html).toContain('sel-deck-template');
     expect(html).toContain('btn-gen-copy');
+  });
+
+  it('builds 4-channel publish bundle, records channel receipt, and computes portfolio analytics (M4)', async () => {
+    const workspace = await makeTmpDir();
+    const brands = await loadV3Brands(workspace);
+    const plan = planFromPrompt('给 WorkDeck 做一套 4 页小红书杂志卡', brands);
+    const created = await generateBrandedDeckFromPrompt(workspace, plan, brands);
+
+    const bundle = await buildV3PublishBundle(workspace, created, brands);
+    expect(bundle.files.length).toBe(6);
+    const readme = await fs.readFile(path.join(bundle.bundleDir, 'README.md'), 'utf8');
+    expect(readme).toContain('WorkDeck');
+
+    const receipted = await recordV3Receipt(workspace, created.id, {
+      channel: 'xhs',
+      status: 'published',
+      url: 'xhs-note-demo-001',
+    });
+    expect(receipted?.status).toBe('published');
+    expect(receipted?.receipts.length).toBe(1);
+
+    const stored = await loadV3Assets(workspace);
+    const analytics = computeV3Analytics(stored.assets);
+    expect(analytics.totalAssets).toBe(1);
+    expect(analytics.decks).toBe(1);
+    expect(analytics.published).toBe(1);
+    expect(analytics.copyReady).toBe(1);
   });
 });

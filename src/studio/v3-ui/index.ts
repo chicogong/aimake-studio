@@ -149,6 +149,7 @@ export function renderV3StudioHtml(): string {
       smartConfirm: null,
       templates: [],
       agents: [],
+      analytics: null,
       deckSlideIdx: 0,
       deckSlideCount: 4,
       deckPreviewNonce: 0,
@@ -390,11 +391,17 @@ export function renderV3StudioHtml(): string {
                   '</div>' +
                   '<button class="v3-btn" data-play-audio="' + esc(a.id) + '">' + (state.playingAudioId === a.id ? '⏸ 暂停试听' : '▶ 原位试听') + '</button>' +
                 '</div>'
-              : '<div class="v3-card-media">' +
-                  (a.coverPath ? '<img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" />' : '<span style="font-size:12px;opacity:.65;">' + esc(a.aspectRatio || '16:9') + ' · 点击播放与截封面</span>') +
-                  '<span class="v3-media-badge-tl">' + esc(a.sourcePlatform) + '</span>' +
-                  '<span class="v3-media-badge-br">' + esc(a.aspectRatio || '16:9') + (a.durationSec ? ' · ' + a.durationSec + 's' : '') + '</span>' +
-                '</div>';
+              : a.kind === 'deck'
+                ? '<div class="v3-card-media deck-thumb" style="border-top:3px solid ' + esc(brand.tokens?.accent || '#2563eb') + ';">' +
+                    '<div style="display:flex;align-items:center;gap:6px;"><span class="v3-tag" style="background:#fff;">旗舰图文</span><span class="v3-tag" style="background:#fff;">' + esc(a.templateId || a.projectId || 'editorial') + '</span></div>' +
+                    '<div style="font-size:14px;font-weight:700;line-height:1.35;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">' + esc(a.title) + '</div>' +
+                    '<div style="font-size:11.5px;color:var(--ink-muted);">' + esc(a.aspectRatio || '3:4') + ' · 点击进入制作台实时换模板与导出</div>' +
+                  '</div>'
+                : '<div class="v3-card-media">' +
+                    (a.coverPath ? '<img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" />' : '<span style="font-size:12px;opacity:.65;">' + esc(a.aspectRatio || '16:9') + ' · 点击播放与截封面</span>') +
+                    '<span class="v3-media-badge-tl">' + esc(a.sourcePlatform) + '</span>' +
+                    '<span class="v3-media-badge-br">' + esc(a.aspectRatio || '16:9') + (a.durationSec ? ' · ' + a.durationSec + 's' : '') + '</span>' +
+                  '</div>';
 
             return '<article class="v3-card" data-open-asset="' + esc(a.id) + '">' +
               mediaHtml +
@@ -463,12 +470,12 @@ export function renderV3StudioHtml(): string {
         : asset.kind === 'deck'
           ? (() => {
               const [cw, ch] = getCanvasDims(asset.aspectRatio || '3:4');
-              const scale = Math.min(720 / cw, 500 / ch);
+              const scale = Math.min(700 / cw, 510 / ch);
               const previewUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id) + '&slide=' + state.deckSlideIdx + '&v=' + state.deckPreviewNonce;
               const fullUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id);
               return '<div class="v3-deck-stage">' +
                 '<div class="v3-deck-iframe-wrap">' +
-                  '<iframe class="v3-deck-iframe" id="v3-deck-iframe" src="' + previewUrl + '" style="width:' + cw + 'px;height:' + ch + 'px;transform:scale(' + scale.toFixed(4) + ');"></iframe>' +
+                  '<iframe class="v3-deck-iframe" id="v3-deck-iframe" src="' + previewUrl + '" style="width:' + cw + 'px;height:' + ch + 'px;transform:translate(-50%,-50%) scale(' + scale.toFixed(4) + ');"></iframe>' +
                 '</div>' +
               '</div>' +
               '<div class="v3-player-bar">' +
@@ -477,8 +484,11 @@ export function renderV3StudioHtml(): string {
                   '<span class="v3-tag tabular">' + String(state.deckSlideIdx + 1).padStart(2, '0') + ' / ' + String(state.deckSlideCount || 1).padStart(2, '0') + '</span>' +
                   '<button class="v3-btn" id="btn-slide-next">下一页 →</button>' +
                 '</div>' +
-                '<div style="display:flex;align-items:center;gap:8px;">' +
-                  '<a class="v3-btn" href="' + fullUrl + '" target="_blank" rel="noopener">新窗口全屏预览</a>' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                  '<button class="v3-btn" data-export-deck="html">导出 HTML</button>' +
+                  '<button class="v3-btn" data-export-deck="png">导出 PNG</button>' +
+                  '<button class="v3-btn" data-export-deck="pptx">导出 PPTX</button>' +
+                  '<a class="v3-btn" href="' + fullUrl + '" target="_blank" rel="noopener">全屏预览</a>' +
                 '</div>' +
               '</div>';
             })()
@@ -538,7 +548,15 @@ export function renderV3StudioHtml(): string {
 
     function renderPublish() {
       const ready = filteredAssets().filter((a) => a.kind === 'video' || a.kind === 'deck');
-      return '<div class="v3-grid">' + ready.map((a) => {
+      const an = state.analytics || { totalAssets: state.assets.length, videos: 0, voiceovers: 0, decks: 0, published: 0, copyReady: 0, productsCovered: state.brands.products.length };
+      const kpiStrip =
+        '<div class="v3-kpi-strip">' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">总纳管资产</span><span class="v3-kpi-val">' + an.totalAssets + '</span><span class="v3-kpi-sub">' + an.videos + ' 视频 · ' + an.voiceovers + ' 配音 · ' + an.decks + ' 图文</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">四端文案就绪</span><span class="v3-kpi-val">' + an.copyReady + '</span><span class="v3-kpi-sub">X / 小红书 / 公众号 / YouTube</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">已发布作品</span><span class="v3-kpi-val">' + an.published + '</span><span class="v3-kpi-sub">含渠道回执追踪</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">覆盖产品线</span><span class="v3-kpi-val">' + an.productsCovered + '</span><span class="v3-kpi-sub">独立 Brand Kit 隔离</span></div>' +
+        '</div>';
+      return kpiStrip + '<div class="v3-grid">' + ready.map((a) => {
         const brand = getBrand(a.productId);
         const copies = a.publishCopies || {};
         const hasCopy = Boolean(copies.x?.body || copies.xhs?.body);
@@ -558,7 +576,8 @@ export function renderV3StudioHtml(): string {
               (copies.x?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':x">复制 X</button>' : '') +
               (copies.xhs?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':xhs">复制小红书</button>' : '') +
               (copies.wechat?.body ? '<button class="v3-btn" data-pub-copy="' + esc(a.id) + ':wechat">复制公众号</button>' : '') +
-              '<button class="v3-btn" data-mark-published="' + esc(a.id) + '">' + (a.status === 'published' ? '已标记发布' : '标记已发布') + '</button>' +
+              '<button class="v3-btn" data-pub-bundle="' + esc(a.id) + '">打包发布包</button>' +
+              '<button class="v3-btn" data-mark-published="' + esc(a.id) + '">' + (a.status === 'published' ? '已发布 ✓' : '标记已发布') + '</button>' +
             '</div>' +
           '</div>' +
         '</article>';
@@ -612,14 +631,16 @@ export function renderV3StudioHtml(): string {
     }
 
     async function refreshData() {
-      const [brands, assetsRes, tplRes] = await Promise.all([
+      const [brands, assetsRes, tplRes, anRes] = await Promise.all([
         api('/api/v3/brands'),
         api('/api/v3/assets'),
         api('/api/v3/templates').catch(() => ({ templates: [] })),
+        api('/api/v3/analytics').catch(() => ({ analytics: null })),
       ]);
       state.brands = brands;
       state.assets = assetsRes.assets || [];
       state.templates = tplRes.templates || [];
+      state.analytics = anRes.analytics || null;
       renderAll();
     }
 
@@ -699,6 +720,32 @@ export function renderV3StudioHtml(): string {
       }
       if (target.id === 'btn-back-lib') { setView('library'); return; }
       if (target.id === 'btn-go-publish') { setView('publish'); return; }
+      if (target.dataset.exportDeck && state.activeAssetId) {
+        const fmt = target.dataset.exportDeck;
+        showToast('正在导出 ' + fmt.toUpperCase() + '…');
+        try {
+          const res = await api('/api/v3/assets/' + encodeURIComponent(state.activeAssetId) + '/export', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ format: fmt }),
+          });
+          showToast('已导出 ' + fmt.toUpperCase() + '（' + (res.files?.length || 1) + ' 个文件）至 ' + res.outputDir);
+        } catch (err) {
+          showToast('导出失败：' + (err?.message || '请检查环境'));
+        }
+        return;
+      }
+      if (target.dataset.pubBundle) {
+        e.stopPropagation();
+        const res = await api('/api/v3/assets/' + encodeURIComponent(target.dataset.pubBundle) + '/publish-bundle', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        });
+        await refreshData();
+        showToast('已生成四端发布包：' + res.bundleDir);
+        return;
+      }
       if (target.dataset.pubGen) {
         e.stopPropagation();
         await api('/api/v3/assets/' + encodeURIComponent(target.dataset.pubGen) + '/generate-copy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });

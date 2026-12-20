@@ -438,7 +438,7 @@ export async function scanAndMergePromoStudio(
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);
@@ -501,4 +501,81 @@ export async function importExternalAsset(
   store.assets.unshift(asset);
   await saveV3Assets(workspaceDir, store);
   return asset;
+}
+
+
+export async function recordV3Receipt(
+  workspaceDir: string,
+  assetId: string,
+  receipt: { channel: string; status: 'drafted' | 'published'; url?: string; publishedAt?: string }
+): Promise<StudioAsset | null> {
+  const asset = await getV3AssetById(workspaceDir, assetId);
+  if (!asset) return null;
+  const now = new Date().toISOString();
+  const existing = Array.isArray(asset.receipts) ? [...asset.receipts] : [];
+  const nextEntry = {
+    channel: receipt.channel,
+    status: receipt.status,
+    url: receipt.url?.trim() || undefined,
+    publishedAt: receipt.status === 'published' ? receipt.publishedAt || now : undefined,
+  };
+  const idx = existing.findIndex((r) => r.channel === receipt.channel);
+  if (idx >= 0) existing[idx] = nextEntry;
+  else existing.push(nextEntry);
+  const nextStatus = existing.some((r) => r.status === 'published') ? 'published' : asset.status;
+  return patchV3Asset(workspaceDir, assetId, { receipts: existing, status: nextStatus });
+}
+
+export interface V3AnalyticsSummary {
+  totalAssets: number;
+  videos: number;
+  voiceovers: number;
+  decks: number;
+  published: number;
+  copyReady: number;
+  productsCovered: number;
+  byProduct: Array<{
+    productId: string;
+    total: number;
+    videos: number;
+    voiceovers: number;
+    decks: number;
+    published: number;
+  }>;
+}
+
+export function computeV3Analytics(assets: StudioAsset[]): V3AnalyticsSummary {
+  const map = new Map<string, { productId: string; total: number; videos: number; voiceovers: number; decks: number; published: number }>();
+  let videos = 0;
+  let voiceovers = 0;
+  let decks = 0;
+  let published = 0;
+  let copyReady = 0;
+
+  for (const a of assets) {
+    if (a.kind === 'video') videos += 1;
+    else if (a.kind === 'voiceover') voiceovers += 1;
+    else if (a.kind === 'deck') decks += 1;
+    if (a.status === 'published' || (a.receipts || []).some((r) => r.status === 'published')) published += 1;
+    if (a.publishCopies && (a.publishCopies.x?.body || a.publishCopies.xhs?.body)) copyReady += 1;
+
+    const row = map.get(a.productId) || { productId: a.productId, total: 0, videos: 0, voiceovers: 0, decks: 0, published: 0 };
+    row.total += 1;
+    if (a.kind === 'video') row.videos += 1;
+    else if (a.kind === 'voiceover') row.voiceovers += 1;
+    else if (a.kind === 'deck') row.decks += 1;
+    if (a.status === 'published' || (a.receipts || []).some((r) => r.status === 'published')) row.published += 1;
+    map.set(a.productId, row);
+  }
+
+  return {
+    totalAssets: assets.length,
+    videos,
+    voiceovers,
+    decks,
+    published,
+    copyReady,
+    productsCovered: map.size,
+    byProduct: Array.from(map.values()).sort((a, b) => b.total - a.total),
+  };
 }

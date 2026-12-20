@@ -604,12 +604,15 @@ html, body {
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 12px;
+  width: 100%;
 }
 .v3-smart-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 .v3-smart-actions {
   display: flex;
@@ -636,17 +639,26 @@ html, body {
 .v3-deck-iframe-wrap {
   position: relative;
   width: 100%;
-  height: 540px;
-  display: grid;
-  place-items: center;
+  height: 560px;
   overflow: hidden;
 }
 .v3-deck-iframe {
+  position: absolute;
+  left: 50%;
+  top: 50%;
   border: 0;
-  background: transparent;
+  background: #ffffff;
   transform-origin: center center;
   box-shadow: 0 18px 42px rgba(24, 24, 27, 0.16);
   border-radius: 12px;
+}
+.v3-card-media.deck-thumb {
+  background: linear-gradient(145deg, #fafaf9 0%, #f1f0ec 100%);
+  color: var(--ink);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 16px;
 }
 .v3-copy-head {
   display: flex;
@@ -664,6 +676,43 @@ html, body {
   white-space: pre-wrap;
   max-height: 74px;
   overflow: hidden;
+}
+
+
+/* M4 Publish Analytics KPI Strip */
+.v3-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.v3-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.v3-kpi-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.v3-kpi-val {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.v3-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+@media (max-width: 820px) {
+  .v3-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 980px) {

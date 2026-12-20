@@ -1,5 +1,7 @@
 import {
+  computeV3Analytics,
   getV3AssetById,
+  recordV3Receipt,
   importExternalAsset,
   loadV3Assets,
   loadV3Brands,
@@ -12,7 +14,7 @@ import {
 } from './v3-media-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
-import { generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
+import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
@@ -1696,6 +1698,87 @@ export async function startStudioServer(
           const publishCopies = generateMultiPlatformCopies(asset, brand, brands.creator);
           const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies });
           sendJson(res, 200, { ok: true, publishCopies, asset: updated });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/analytics') {
+          const store = await loadV3Assets(workspaceDir);
+          sendJson(res, 200, { ok: true, analytics: computeV3Analytics(store.assets) });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/export')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/export'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset || asset.kind !== 'deck') {
+            sendJson(res, 404, { ok: false, error: 'Deck asset not found' });
+            return;
+          }
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const format = String(body.format || 'html') as ExportFormat;
+          const rawMd = await fs.readFile(asset.filePath, 'utf8');
+          const doc = parseDeckMarkdown(rawMd, asset.filePath);
+          const safeId = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'deck';
+          const outDir = path.join(workspaceDir, '.aimake', 'exports', safeId);
+          await fs.mkdir(outDir, { recursive: true });
+
+          if (format === 'html') {
+            const brands = await loadV3Brands(workspaceDir);
+            const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+            const brandCss = brand ? buildBrandInjectionCss(brand, brands.creator) : '';
+            const compiled = await compileDeckToHtml(doc, { standaloneReader: true, brandCss });
+            const outFile = path.join(outDir, `${safeId}.html`);
+            await fs.writeFile(outFile, compiled.html, 'utf8');
+            sendJson(res, 200, { ok: true, format: 'html', outputDir: outDir, files: [outFile] });
+            return;
+          }
+
+          const artifacts = await exportDeckBundle(doc, format, outDir);
+          sendJson(res, 200, { ok: true, format, outputDir: outDir, files: artifacts });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/publish-bundle')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/publish-bundle'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const bundle = await buildV3PublishBundle(workspaceDir, asset, brands);
+          const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
+          sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/receipt')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/receipt'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const body = await readJsonBody(req);
+          const channel = String(body.channel || '').trim();
+          if (!channel) {
+            sendJson(res, 400, { ok: false, error: 'channel is required' });
+            return;
+          }
+          const status = body.status === 'drafted' ? 'drafted' : 'published';
+          const urlStr = body.url ? String(body.url) : undefined;
+          const updated = await recordV3Receipt(workspaceDir, assetId, { channel, status, url: urlStr });
+          if (!updated) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, asset: updated });
           return;
         }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
