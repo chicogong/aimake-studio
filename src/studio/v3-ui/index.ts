@@ -853,19 +853,19 @@ function renderPublish() {
   const c = $("#content");
   c.classList.remove("flush");
   const list = filteredAssets().filter((a) => a.kind !== "voiceover");
-  const an = state.analytics || {
-    totalAssets: state.assets.length,
-    byKind: { video: 0, voiceover: 0, deck: 0 },
-    copyReadyCount: 0,
-    publishedCount: 0,
-  };
+  const an = state.analytics || {};
+  const totalCount = an.totalAssets ?? state.assets.length;
+  const videoCount = an.byKind?.video ?? an.videos ?? state.assets.filter((a) => a.kind === "video").length;
+  const deckCount = an.byKind?.deck ?? an.decks ?? state.assets.filter((a) => a.kind === "deck").length;
+  const copyReadyCount = an.copyReadyCount ?? state.assets.filter((a) => Boolean(readCopyVal(a, "xhs") || readCopyVal(a, "x"))).length;
+  const pubCount = an.publishedCount ?? an.published ?? state.assets.filter((a) => a.status === "published").length;
   c.innerHTML = \`
     <div class="v3-summary-strip">
-      <div class="v3-stat-inline"><strong class="tabular">\${an.totalAssets}</strong><span>总资产</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${an.byKind.video || 0}</strong><span>视频</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${an.byKind.voiceover || 0}</strong><span>配音</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${an.copyReadyCount || 0}</strong><span>文案就绪</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${an.publishedCount || 0}</strong><span>已发布</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${totalCount}</strong><span>总资产</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${videoCount}</strong><span>视频</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${deckCount}</strong><span>图文</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${copyReadyCount}</strong><span>文案就绪</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${pubCount}</strong><span>已发布</span></div>
     </div>
     <div class="v3-pub-list">
       \${list.slice(0, 40).map((a) => {
