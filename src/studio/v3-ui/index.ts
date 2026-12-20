@@ -327,7 +327,7 @@ function renderTopbar() {
     $("#btn-sync-promo").onclick = async () => {
       toast("正在拉取 promo-studio 最新素材与项目知识...");
       try {
-        const res = await api("/api/v3/media/sync-promo-studio", { method: "POST" });
+        const res = await api("/api/v3/assets/scan-promo", { method: "POST" });
         await refreshAll();
         toast("已同步 " + res.scannedCount + " 条素材（新增 " + res.addedCount + "）");
       } catch (e) { toast("同步失败：" + e.message); }
@@ -365,7 +365,7 @@ function renderTopbar() {
     $("#btn-pub-sync").onclick = async () => {
       toast("正在同步最新素材...");
       try {
-        const res = await api("/api/v3/media/sync-promo-studio", { method: "POST" });
+        const res = await api("/api/v3/assets/scan-promo", { method: "POST" });
         await refreshAll();
         toast("已同步 " + res.scannedCount + " 条素材");
       } catch (e) { toast("同步失败：" + e.message); }
@@ -707,7 +707,7 @@ function renderStudio() {
   if (state.showRightPanel) {
     $("#btn-mark-shipped").onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
-      await api("/api/v3/publish/receipt", {
+      await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/receipt", {
         method: "POST",
         body: JSON.stringify({ assetId: asset.id, channel: state.copyChannel, url }),
       });
@@ -746,7 +746,7 @@ function renderStudio() {
     $("#btn-gen-copy").onclick = async () => {
       toast("正在生成四端宣发文案...");
       try {
-        await api("/api/v3/publish/copy", { method: "POST", body: JSON.stringify({ assetId: asset.id }) });
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
         await refreshAll();
         toast("已生成 X / 小红书 / 公众号 / YouTube 文案");
       } catch (e) { toast("生成失败：" + e.message); }
@@ -846,7 +846,7 @@ function renderPublish() {
   c.querySelectorAll("[data-quick-copy]").forEach((btn) => {
     btn.onclick = async () => {
       toast("正在生成四端文案...");
-      await api("/api/v3/publish/copy", { method: "POST", body: JSON.stringify({ assetId: btn.dataset.quickCopy }) });
+      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickCopy) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
       await refreshAll();
       toast("文案已生成");
     };
@@ -862,7 +862,7 @@ function renderPublish() {
   c.querySelectorAll("[data-mark-pub]").forEach((btn) => {
     btn.onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
-      await api("/api/v3/publish/receipt", {
+      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickReceipt) + "/receipt", {
         method: "POST",
         body: JSON.stringify({ assetId: btn.dataset.markPub, channel: "xiaohongshu", url }),
       });

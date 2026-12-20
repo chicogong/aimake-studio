@@ -184,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var pendingDeepLinks: [String] = []
     private var selfTestWatchdog: DispatchWorkItem?
     private var selfTestPhase = ""
-    private var appearanceMode = "light"
+    private var appearanceMode = "system"
     private static let appearanceKey = "studioAppearance"
     private static let studioPreferencesKey = "studioPreferences"
 
@@ -206,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let stored = UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "light"
+        let stored = UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "system"
         if ["system", "light", "paper", "dark"].contains(stored) {
             appearanceMode = stored
         }
@@ -784,7 +784,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         do {
             try proc.run()
             childProcess = proc
-            let url = URL(string: "http://127.0.0.1:\(port)")!
+            let url = URL(string: "http://127.0.0.1:\(port)/v3")!
             readinessTask = Task { [weak self] in
                 let deadline = ContinuousClock.now.advanced(by: .seconds(12))
                 var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1)

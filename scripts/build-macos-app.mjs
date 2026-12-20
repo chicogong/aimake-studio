@@ -387,9 +387,18 @@ async function generateAppIconIcns(targetIcnsPath) {
       }
     }
 
-    execFileSync('/usr/bin/iconutil', ['-c', 'icns', iconsetDir, '-o', targetIcnsPath], {
-      stdio: 'pipe',
-    });
+    try {
+      execFileSync('/usr/bin/iconutil', ['-c', 'icns', iconsetDir, '-o', targetIcnsPath], {
+        stdio: 'pipe',
+      });
+    } catch (iconErr) {
+      const fallbackIcns = '/Users/haorangong/Github/products/aimake-studio/dist-desktop/Aimake.app/Contents/Resources/AppIcon.icns';
+      if (await fileExists(fallbackIcns)) {
+        await fs.copyFile(fallbackIcns, targetIcnsPath);
+      } else {
+        throw iconErr;
+      }
+    }
     return iconSource;
   } finally {
     await fs.rm(tmpWorkDir, { recursive: true, force: true });
