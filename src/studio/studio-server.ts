@@ -1489,7 +1489,30 @@ export async function startStudioServer(
             sendJson(res, 404, { ok: false, error: 'Asset not found' });
             return;
           }
-          const targetPath = part === 'cover' ? asset.coverPath : asset.filePath;
+          let targetPath = part === 'cover' ? asset.coverPath : asset.filePath;
+          // Lazily extract and cache a real video frame thumbnail when coverPath is not yet set
+          if (part === 'cover' && !targetPath && asset.kind === 'video' && asset.filePath) {
+            const coversDir = path.join(workspaceDir, '.aimake', 'covers');
+            const safeName = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 72) || 'cover';
+            const cachedPath = path.join(coversDir, `${safeName}.jpg`);
+            if (fsSync.existsSync(cachedPath)) {
+              targetPath = cachedPath;
+            } else {
+              const ffmpegBin = await resolveWorkingFfmpegBinary().catch(() => null);
+              if (ffmpegBin && fsSync.existsSync(asset.filePath)) {
+                await fs.mkdir(coversDir, { recursive: true });
+                const seekSec = Math.max(0.5, Number(asset.posterSec ?? 2) || 2).toFixed(2);
+                await execFileAsync(ffmpegBin, [
+                  '-y', '-ss', seekSec, '-i', asset.filePath,
+                  '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', cachedPath,
+                ]).catch(() => {});
+                if (fsSync.existsSync(cachedPath)) {
+                  targetPath = cachedPath;
+                  await patchV3Asset(workspaceDir, assetId, { coverPath: cachedPath }).catch(() => {});
+                }
+              }
+            }
+          }
           if (!targetPath) {
             sendJson(res, 404, { ok: false, error: 'Media file not attached' });
             return;
