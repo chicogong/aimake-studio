@@ -286,7 +286,7 @@ export async function buildV3PublishBundle(
       : generateMultiPlatformCopies(asset, brand, brands.creator);
 
   const safeId = asset.id.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'asset';
-  const bundleDir = path.join(workspaceDir, '.aimake', 'publish-bundles', safeId);
+  const bundleDir = path.join(workspaceDir, 'publish-bundles', safeId);
   await fs.mkdir(bundleDir, { recursive: true });
 
   const files: string[] = [];

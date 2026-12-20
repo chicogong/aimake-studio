@@ -353,7 +353,46 @@ function storePaths(workspaceDir: string) {
   };
 }
 
+
+export interface WorkspaceDirectoryInfo {
+  key: string;
+  label: string;
+  path: string;
+  description: string;
+}
+
+export async function ensureV3WorkspaceLayout(workspaceDir: string): Promise<{
+  workspaceDir: string;
+  promoStudioDir: string;
+  directories: WorkspaceDirectoryInfo[];
+}> {
+  const dirs: WorkspaceDirectoryInfo[] = [
+    { key: 'decks', label: '图文源文件 (decks/)', path: path.join(workspaceDir, 'decks'), description: '新建或编辑的 .deck.md 图文与简报原稿' },
+    { key: 'imports', label: '导入素材 (imports/)', path: path.join(workspaceDir, 'imports'), description: '手动导入的本地视频、图片与音频' },
+    { key: 'covers', label: '封面图库 (covers/)', path: path.join(workspaceDir, 'covers'), description: '自动抽取与视频截帧保存的封面图' },
+    { key: 'exports', label: '导出成品 (exports/)', path: path.join(workspaceDir, 'exports'), description: '导出的 HTML / PNG / PPTX 成品文件' },
+    { key: 'publish-bundles', label: '四端发布包 (publish-bundles/)', path: path.join(workspaceDir, 'publish-bundles'), description: '一键打包的素材 + 封面 + X/小红书/公众号/YouTube 文案' },
+    { key: 'knowledge', label: '产品知识 (knowledge/)', path: path.join(workspaceDir, 'knowledge'), description: '同步的产品卖点、文档与宣发参考资料' },
+    { key: 'meta', label: '索引元数据 (.aimake/)', path: path.join(workspaceDir, '.aimake'), description: 'v3-brands.json 与 v3-assets.json（promo-studio 视频按路径引用不重复拷贝）' },
+  ];
+  for (const d of dirs) {
+    await fs.mkdir(d.path, { recursive: true });
+  }
+  const brands = await loadV3Brands(workspaceDir);
+  return {
+    workspaceDir,
+    promoStudioDir: brands.promoStudioDir || path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
+    directories: dirs,
+  };
+}
+
 export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> {
+  await fs.mkdir(path.join(workspaceDir, 'decks'), { recursive: true });
+  await fs.mkdir(path.join(workspaceDir, 'imports'), { recursive: true });
+  await fs.mkdir(path.join(workspaceDir, 'covers'), { recursive: true });
+  await fs.mkdir(path.join(workspaceDir, 'exports'), { recursive: true });
+  await fs.mkdir(path.join(workspaceDir, 'publish-bundles'), { recursive: true });
+  await fs.mkdir(path.join(workspaceDir, 'knowledge'), { recursive: true });
   const { brandsFile } = storePaths(workspaceDir);
   try {
     const raw = await fs.readFile(brandsFile, 'utf-8');

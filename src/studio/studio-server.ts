@@ -8,6 +8,7 @@ import {
   patchV3Asset,
   saveV3Brands,
   scanAndMergePromoStudio,
+  ensureV3WorkspaceLayout,
   type AssetSourcePlatform,
   type StudioAsset,
   type V3BrandStore,
@@ -1393,12 +1394,17 @@ export async function startStudioServer(
       // V3 Multi-Product Brand Kit & Video/Voiceover Media Hub APIs
       // =======================================================================
       if (url.pathname.startsWith('/api/v3/')) {
+        if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
+          const layout = await ensureV3WorkspaceLayout(workspaceDir);
+          sendJson(res, 200, { ok: true, ...layout });
+          return;
+        }
         if (req.method === 'GET' && url.pathname === '/api/v3/brands') {
           const brands = await loadV3Brands(workspaceDir);
           sendJson(res, 200, { ok: true, ...brands });
           return;
         }
-        if (req.method === 'POST' && url.pathname === '/api/v3/brands') {
+        if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/v3/brands') {
           const body = await readJsonBody(req);
           const current = await loadV3Brands(workspaceDir);
           const next: V3BrandStore = {
@@ -1745,7 +1751,7 @@ export async function startStudioServer(
           const rawMd = await fs.readFile(asset.filePath, 'utf8');
           const doc = parseDeckMarkdown(rawMd, asset.filePath);
           const safeId = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'deck';
-          const outDir = path.join(workspaceDir, '.aimake', 'exports', safeId);
+          const outDir = path.join(workspaceDir, 'exports', safeId);
           await fs.mkdir(outDir, { recursive: true });
 
           if (format === 'html') {

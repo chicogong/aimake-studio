@@ -166,6 +166,13 @@ export function renderV3StudioHtml(): string {
         <label>子品牌目录</label>
         <div id="brand-products-preview" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
+      <div class="v3-field" style="margin-top:6px;">
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>本地工作区与资产目录</span>
+          <button type="button" class="v3-btn" id="btn-open-workspace-dir" style="height:24px;padding:0 8px;font-size:11px;">在 Finder 中打开</button>
+        </label>
+        <div id="workspace-dirs-box" style="font-size:11.5px;color:var(--text-2);background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:10px;line-height:1.6;font-family:var(--font-mono);max-height:160px;overflow:auto;">加载中...</div>
+      </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button class="v3-btn" data-close-modal="brand-modal">取消</button>
         <button class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>
@@ -176,8 +183,43 @@ export function renderV3StudioHtml(): string {
   <div class="v3-toast" id="toast"></div>
 
 <script>
+window.__aimakePrepareToQuit = async () => ({ ready: true });
+function revealPathInFinder(targetPath) {
+  if (!targetPath) return;
+  try {
+    if (window.webkit?.messageHandlers?.aimakeDesktop) {
+      window.webkit.messageHandlers.aimakeDesktop.postMessage({
+        id: "v3-" + Date.now(),
+        type: "revealInFinder",
+        payload: { path: targetPath },
+      });
+      toast("已在 Finder 中打开目录");
+      return;
+    }
+  } catch {}
+  navigator.clipboard?.writeText(targetPath).catch(() => {});
+  toast("已复制目录路径：" + targetPath);
+}
+function readCopyVal(asset, ch) {
+  const pc = asset.publishCopies || {};
+  const legacy = asset.copy || asset.socialCopy || {};
+  const key = ch === "xiaohongshu" ? "xhs" : ch;
+  const entry = pc[key] ?? pc[ch] ?? legacy[key] ?? legacy[ch] ?? "";
+  if (typeof entry === "string") return entry;
+  if (entry && typeof entry.body === "string") return entry.body;
+  return "";
+}
+function buildCopyPatch(asset, ch, text) {
+  const key = ch === "xiaohongshu" ? "xhs" : ch;
+  const prev = asset.publishCopies ? JSON.parse(JSON.stringify(asset.publishCopies)) : {};
+  const existing = prev[key] && typeof prev[key] === "object" ? prev[key] : { title: asset.title || "", tags: [] };
+  prev[key] = { ...existing, body: text };
+  return prev;
+}
+
 const state = {
   view: "library",
+  workspace: null,
   productFilter: "all",
   kindFilter: "all",
   localeFilter: "all",
@@ -190,7 +232,7 @@ const state = {
   slideIndex: 0,
   slideCount: 1,
   inspectorTab: "copy",
-  copyChannel: "xiaohongshu",
+  copyChannel: "xhs",
   showRightPanel: true,
   themePref: "system",
 };
@@ -540,7 +582,7 @@ function renderStudio() {
         <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}</span>
         <div class="v3-dock-sep"></div>
         <button class="v3-dock-btn" id="btn-capture-cover">截当前帧做封面</button>
-        <a class="v3-dock-btn" href="/api/v3/publish/bundle?assetId=\${encodeURIComponent(asset.id)}">导出发布包</a>
+        <button class="v3-dock-btn" id="btn-dock-bundle">导出发布包</button>
       </div>
     \`;
   } else if (asset.kind === "voiceover") {
@@ -576,23 +618,22 @@ function renderStudio() {
     \`;
   }
 
-  const copy = asset.copy || asset.socialCopy || {};
   const chMeta = {
-    x: { label: "X / Twitter", val: copy.x || "" },
-    xiaohongshu: { label: "小红书", val: copy.xiaohongshu || "" },
-    wechat: { label: "微信公众号", val: copy.wechat || "" },
-    youtube: { label: "YouTube / B站", val: copy.youtube || "" },
+    x: { label: "X / Twitter", val: readCopyVal(asset, "x") },
+    xhs: { label: "小红书", val: readCopyVal(asset, "xhs") },
+    wechat: { label: "微信公众号", val: readCopyVal(asset, "wechat") },
+    youtube: { label: "YouTube / B站", val: readCopyVal(asset, "youtube") },
   };
-  const curCh = chMeta[state.copyChannel] || chMeta.xiaohongshu;
+  const curCh = chMeta[state.copyChannel] || chMeta.xhs;
 
   let inspectorBody = "";
   if (state.inspectorTab === "copy") {
     inspectorBody = \`
       <div class="v3-seg">
-        <button class="v3-seg-btn \${state.copyChannel === "x" ? "active" : ""}" data-copy-ch="x">\${copy.x ? '<span class="v3-seg-dot"></span>' : ''}X</button>
-        <button class="v3-seg-btn \${state.copyChannel === "xiaohongshu" ? "active" : ""}" data-copy-ch="xiaohongshu">\${copy.xiaohongshu ? '<span class="v3-seg-dot"></span>' : ''}小红书</button>
-        <button class="v3-seg-btn \${state.copyChannel === "wechat" ? "active" : ""}" data-copy-ch="wechat">\${copy.wechat ? '<span class="v3-seg-dot"></span>' : ''}公众号</button>
-        <button class="v3-seg-btn \${state.copyChannel === "youtube" ? "active" : ""}" data-copy-ch="youtube">\${copy.youtube ? '<span class="v3-seg-dot"></span>' : ''}YouTube</button>
+        <button class="v3-seg-btn \${state.copyChannel === "x" ? "active" : ""}" data-copy-ch="x">\${chMeta.x.val ? '<span class="v3-seg-dot"></span>' : ''}X</button>
+        <button class="v3-seg-btn \${state.copyChannel === "xhs" ? "active" : ""}" data-copy-ch="xhs">\${chMeta.xhs.val ? '<span class="v3-seg-dot"></span>' : ''}小红书</button>
+        <button class="v3-seg-btn \${state.copyChannel === "wechat" ? "active" : ""}" data-copy-ch="wechat">\${chMeta.wechat.val ? '<span class="v3-seg-dot"></span>' : ''}公众号</button>
+        <button class="v3-seg-btn \${state.copyChannel === "youtube" ? "active" : ""}" data-copy-ch="youtube">\${chMeta.youtube.val ? '<span class="v3-seg-dot"></span>' : ''}YouTube</button>
       </div>
       <div class="v3-copy-head">
         <span>\${curCh.label} 文案</span>
@@ -653,7 +694,7 @@ function renderStudio() {
       </div>
       <div class="v3-ins-body">\${inspectorBody}</div>
       <div class="v3-ins-footer">
-        <a class="v3-btn" href="/api/v3/publish/bundle?assetId=\${encodeURIComponent(asset.id)}">导出发布包</a>
+        <button class="v3-btn" id="btn-export-bundle">导出发布包</button>
         <button class="v3-btn v3-btn-primary" id="btn-mark-shipped">\${asset.status === "published" ? "已发布 · 更新" : "标记已发布"}</button>
       </div>
     </aside>
@@ -704,6 +745,18 @@ function renderStudio() {
     btn.onclick = () => { state.inspectorTab = btn.dataset.inspectorTab; renderStudio(); };
   });
 
+  const runExportBundle = async () => {
+    toast("正在打包四端发布包...");
+    try {
+      const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/publish-bundle", { method: "POST", body: JSON.stringify({}) });
+      await refreshAll();
+      toast("已导出到：" + (res.bundleDir || "publish-bundles/"));
+      if (res.bundleDir) revealPathInFinder(res.bundleDir);
+    } catch (e) { toast("导出失败：" + e.message); }
+  };
+  if ($("#btn-dock-bundle")) $("#btn-dock-bundle").onclick = runExportBundle;
+  if ($("#btn-export-bundle")) $("#btn-export-bundle").onclick = runExportBundle;
+
   if (state.showRightPanel) {
     $("#btn-mark-shipped").onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
@@ -722,17 +775,16 @@ function renderStudio() {
       $("#copy-char-count").textContent = editor.value.length + " 字";
     };
     editor.onblur = async () => {
-      const nextCopy = { ...(asset.copy || asset.socialCopy || {}), [state.copyChannel]: editor.value };
-      asset.copy = nextCopy; asset.socialCopy = nextCopy;
+      const nextCopies = buildCopyPatch(asset, state.copyChannel, editor.value);
+      asset.publishCopies = nextCopies;
       await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
         method: "PATCH",
-        body: JSON.stringify({ socialCopy: nextCopy }),
+        body: JSON.stringify({ publishCopies: nextCopies }),
       }).catch(() => {});
     };
     document.querySelectorAll("[data-copy-ch]").forEach((btn) => {
       btn.onclick = () => {
-        if (!asset.copy) asset.copy = { ...(asset.socialCopy || {}) };
-        asset.copy[state.copyChannel] = editor.value; asset.socialCopy = asset.copy;
+        asset.publishCopies = buildCopyPatch(asset, state.copyChannel, editor.value);
         state.copyChannel = btn.dataset.copyCh;
         renderStudio();
       };
@@ -888,6 +940,16 @@ function openBrandModal() {
       <span class="v3-dot" style="background:\${esc(p.primaryColor || p.color || "#6f6e6a")}"></span>\${esc(p.name)}
     </span>
   \`).join("");
+  if (state.workspace && $("#workspace-dirs-box")) {
+    const dirs = state.workspace.directories || [];
+    $("#workspace-dirs-box").innerHTML =
+      '<div style="color:var(--text);font-weight:600;margin-bottom:4px;">根目录：' + esc(state.workspace.workspaceDir) + '</div>' +
+      dirs.map((d) => '<div>• ' + esc(d.label) + '</div>').join('') +
+      '<div style="margin-top:4px;color:var(--text-3);">视频源：' + esc(state.workspace.promoStudioDir) + '</div>';
+    if ($("#btn-open-workspace-dir")) {
+      $("#btn-open-workspace-dir").onclick = () => revealPathInFinder(state.workspace.workspaceDir);
+    }
+  }
   $("#brand-modal").classList.add("open");
 }
 
@@ -900,16 +962,18 @@ function render() {
 }
 
 async function refreshAll() {
-  const [brandsRes, assetsRes, tplRes, anRes] = await Promise.all([
+  const [brandsRes, assetsRes, tplRes, anRes, wsRes] = await Promise.all([
     api("/api/v3/brands"),
     api("/api/v3/assets"),
     api("/api/v3/templates"),
     api("/api/v3/analytics").catch(() => ({ analytics: null })),
+    api("/api/v3/workspace").catch(() => null),
   ]);
   state.brands = { umbrella: brandsRes.umbrella, products: brandsRes.products || [] };
   state.assets = assetsRes.assets || [];
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
+  state.workspace = wsRes && wsRes.ok ? wsRes : null;
   render();
 }
 
@@ -967,7 +1031,7 @@ $("#btn-create-deck").onclick = async () => {
 $("#btn-save-brand").onclick = async () => {
   try {
     await api("/api/v3/brands", {
-      method: "PUT",
+      method: "POST",
       body: JSON.stringify({
         umbrella: {
           ...state.brands.umbrella,
