@@ -1,14 +1,19 @@
 import {
+  getV3AssetById,
+  importExternalAsset,
   loadV3Assets,
   loadV3Brands,
   patchV3Asset,
   saveV3Brands,
   scanAndMergePromoStudio,
+  type AssetSourcePlatform,
   type V3BrandStore,
 } from './v3-media-hub.js';
+import { renderV3StudioHtml } from './v3-ui/index.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import fsSync from 'node:fs';
@@ -16,6 +21,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 import { knowledgeNoteTemplates } from '../wiki/note-templates.js';
 import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
 import {
@@ -488,7 +496,11 @@ function mediaContentDisposition(displayName: string, disposition: 'attachment' 
 function mimeTypeForFile(filePath: string): string {
   const lower = filePath.toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
   if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.webm')) return 'video/webm';
   if (lower.endsWith('.pdf')) return 'application/pdf';
   if (lower.endsWith('.pptx')) {
     return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -496,6 +508,8 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.html')) return 'text/html; charset=utf-8';
   if (lower.endsWith('.srt')) return 'text/plain; charset=utf-8';
   if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
   return 'application/octet-stream';
 }
 
@@ -1427,6 +1441,149 @@ export async function startStudioServer(
             assetsCount: result.assets.assets.length,
             lastPromoScanAt: result.assets.lastPromoScanAt,
           });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/assets/import') {
+          const body = await readJsonBody(req);
+          const title = typeof body.title === 'string' ? body.title.trim() : '';
+          const rawFilePath = typeof body.filePath === 'string' ? body.filePath.trim() : '';
+          if (!title || !rawFilePath) {
+            sendJson(res, 400, { ok: false, error: 'title and filePath are required' });
+            return;
+          }
+          const resolvedFilePath = resolveWorkspaceInput(rawFilePath);
+          const resolvedCoverPath =
+            typeof body.coverPath === 'string' && body.coverPath.trim()
+              ? resolveWorkspaceInput(body.coverPath.trim())
+              : undefined;
+          const rawKind = String(body.kind || 'video');
+          const kind: 'video' | 'voiceover' | 'deck' =
+            rawKind === 'voiceover' || rawKind === 'deck' ? rawKind : 'video';
+          const validAspects = new Set(['16:9', '9:16', '3:4', '4:5', '1:1']);
+          const rawAspect = typeof body.aspectRatio === 'string' ? body.aspectRatio.trim() : '';
+          const asset = await importExternalAsset(workspaceDir, {
+            kind,
+            title,
+            productId: typeof body.productId === 'string' && body.productId.trim() ? body.productId.trim() : 'personal-intro',
+            projectId: typeof body.projectId === 'string' ? body.projectId.trim() : undefined,
+            sourcePlatform: (typeof body.sourcePlatform === 'string' ? body.sourcePlatform.trim() : 'local') as AssetSourcePlatform,
+            locale: body.locale === 'en' || body.locale === 'bilingual' ? body.locale : 'zh-CN',
+            aspectRatio: validAspects.has(rawAspect) ? (rawAspect as '16:9' | '9:16' | '3:4' | '4:5' | '1:1') : undefined,
+            filePath: resolvedFilePath,
+            coverPath: resolvedCoverPath,
+            voicePersona: typeof body.voicePersona === 'string' ? body.voicePersona.trim() : undefined,
+          });
+          sendJson(res, 200, { ok: true, asset });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/media/stream') {
+          const assetId = url.searchParams.get('assetId') || '';
+          const part = url.searchParams.get('part') || 'file';
+          const asset = assetId ? await getV3AssetById(workspaceDir, assetId) : null;
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const targetPath = part === 'cover' ? asset.coverPath : asset.filePath;
+          if (!targetPath) {
+            sendJson(res, 404, { ok: false, error: 'Media file not attached' });
+            return;
+          }
+          let stat: fsSync.Stats;
+          try {
+            stat = await fs.stat(targetPath);
+            if (!stat.isFile()) throw new Error('Not a file');
+          } catch {
+            sendJson(res, 404, { ok: false, error: 'Media file not found on disk' });
+            return;
+          }
+          const fileSize = stat.size;
+          const mimeType = mimeTypeForFile(targetPath);
+          const rangeHeader = req.headers.range;
+          if (rangeHeader) {
+            const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
+            if (!parsedRange) {
+              res.writeHead(416, {
+                'Content-Range': `bytes */${fileSize}`,
+                'Accept-Ranges': 'bytes',
+              });
+              res.end();
+              return;
+            }
+            const { start, end } = parsedRange;
+            const chunkSize = end - start + 1;
+            res.writeHead(206, {
+              'Content-Type': mimeType,
+              'Accept-Ranges': 'bytes',
+              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+              'Content-Length': String(chunkSize),
+            });
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
+            const stream = fsSync.createReadStream(targetPath, { start, end });
+            stream.on('error', () => {
+              if (!res.headersSent) res.writeHead(500);
+              res.end();
+            });
+            stream.pipe(res);
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeType,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(fileSize),
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          const stream = fsSync.createReadStream(targetPath);
+          stream.on('error', () => {
+            if (!res.headersSent) res.writeHead(500);
+            res.end();
+          });
+          stream.pipe(res);
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/capture-cover')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/capture-cover'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const timeSec = Math.max(0, Number(body.timeSec ?? asset.posterSec ?? 0) || 0);
+          const ffmpegBin = await resolveWorkingFfmpegBinary().catch(() => null);
+          if (!ffmpegBin) {
+            sendJson(res, 503, { ok: false, error: 'ffmpeg is not available on this machine' });
+            return;
+          }
+          const coversDir = path.join(workspaceDir, '.aimake', 'covers');
+          await fs.mkdir(coversDir, { recursive: true });
+          const safeName = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 72) || 'cover';
+          const outPath = path.join(coversDir, `${safeName}.jpg`);
+          await execFileAsync(ffmpegBin, [
+            '-y',
+            '-ss',
+            timeSec.toFixed(2),
+            '-i',
+            asset.filePath,
+            '-frames:v',
+            '1',
+            '-q:v',
+            '2',
+            outPath,
+          ]);
+          const updated = await patchV3Asset(workspaceDir, assetId, { coverPath: outPath });
+          sendJson(res, 200, { ok: true, coverPath: outPath, asset: updated });
           return;
         }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
@@ -2477,6 +2634,12 @@ export async function startStudioServer(
       if (req.method === 'GET' && url.pathname === '/') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(buildStudioShellHtml());
+        return;
+      }
+
+      if (req.method === 'GET' && (url.pathname === '/v3' || url.pathname === '/v3/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderV3StudioHtml());
         return;
       }
 

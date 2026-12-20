@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  getV3AssetById,
+  importExternalAsset,
   loadV3Assets,
   loadV3Brands,
   normalizeProductId,
@@ -10,6 +12,7 @@ import {
   scanAndMergePromoStudio,
   scanPromoStudio,
 } from '../src/studio/v3-media-hub.js';
+import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
 describe('v3-media-hub', () => {
   it('normalizes bilingual and explainer slugs into clean product IDs', () => {
@@ -52,7 +55,6 @@ describe('v3-media-hub', () => {
     expect(v2En?.locale).toBe('en');
     expect(v2En?.aspectRatio).toBe('9:16');
 
-    // Merge into workspace and verify PATCH persists across re-scans
     const merged = await scanAndMergePromoStudio(wsDir, promoDir);
     expect(merged.scannedCount).toBe(4);
     const patched = await patchV3Asset(wsDir, 'promo:workdeck:v4', { status: 'published' });
@@ -64,5 +66,34 @@ describe('v3-media-hub', () => {
 
     const brands = await loadV3Brands(wsDir);
     expect(brands.products.some((p) => p.id === 'workdeck')).toBe(true);
+  });
+
+  it('imports external AI video/voiceover assets and retrieves them by ID', async () => {
+    const wsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-v3-import-'));
+    const imported = await importExternalAsset(wsDir, {
+      kind: 'video',
+      title: 'Veo 3 Hero Teaser',
+      productId: 'aimake-studio',
+      projectId: 'v3-launch',
+      sourcePlatform: 'veo',
+      locale: 'en',
+      aspectRatio: '16:9',
+      filePath: path.join(wsDir, 'veo-teaser.mp4'),
+    });
+    expect(imported.id).toMatch(/^video:veo-3-hero-teaser:/);
+    expect(imported.sourcePlatform).toBe('veo');
+
+    const found = await getV3AssetById(wsDir, imported.id);
+    expect(found?.title).toBe('Veo 3 Hero Teaser');
+    expect(found?.productId).toBe('aimake-studio');
+  });
+
+  it('renders the v3.0 Control Room HTML shell with 3 primary views and media endpoints', () => {
+    const html = renderV3StudioHtml();
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('Aimake Studio v3.0');
+    expect(html).toContain('/api/v3/media/stream');
+    expect(html).toContain('/api/v3/assets/import');
+    expect(html).toContain('/capture-cover');
   });
 });

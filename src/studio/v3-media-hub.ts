@@ -451,3 +451,52 @@ export async function patchV3Asset(
   await saveV3Assets(workspaceDir, store);
   return updated;
 }
+
+export async function getV3AssetById(workspaceDir: string, assetId: string): Promise<StudioAsset | null> {
+  const store = await loadV3Assets(workspaceDir);
+  return store.assets.find((a) => a.id === assetId) || null;
+}
+
+export async function importExternalAsset(
+  workspaceDir: string,
+  input: {
+    kind: 'video' | 'voiceover' | 'deck';
+    title: string;
+    productId: string;
+    projectId?: string;
+    sourcePlatform: AssetSourcePlatform;
+    locale?: 'zh-CN' | 'en' | 'bilingual';
+    aspectRatio?: '16:9' | '9:16' | '3:4' | '4:5' | '1:1';
+    filePath: string;
+    coverPath?: string;
+    voicePersona?: string;
+  }
+): Promise<StudioAsset> {
+  const store = await loadV3Assets(workspaceDir);
+  const now = new Date().toISOString();
+  const safeSlug = input.title
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36) || 'asset';
+  const asset: StudioAsset = {
+    id: `${input.kind}:${safeSlug}:${Date.now().toString(36)}`,
+    kind: input.kind,
+    title: input.title.trim(),
+    productId: input.productId || 'personal-intro',
+    projectId: input.projectId?.trim() || undefined,
+    sourcePlatform: input.sourcePlatform || 'local',
+    locale: input.locale || 'zh-CN',
+    aspectRatio: input.aspectRatio || (input.kind === 'video' ? '16:9' : undefined),
+    voicePersona: input.voicePersona?.trim() || undefined,
+    filePath: path.resolve(input.filePath.trim()),
+    coverPath: input.coverPath?.trim() ? path.resolve(input.coverPath.trim()) : undefined,
+    status: 'draft',
+    publishCopies: {},
+    receipts: [],
+    updatedAt: now,
+  };
+  store.assets.unshift(asset);
+  await saveV3Assets(workspaceDir, store);
+  return asset;
+}

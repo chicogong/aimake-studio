@@ -38,6 +38,7 @@ export const CALM_STUDIO_MARKUP = `
     <aside class="sidebar" id="workspace-sidebar" aria-label="工作区导航">
       <div class="sidebar-scroll">
         <div class="sidebar-shortcuts">
+          <a class="nav-item" href="/v3" style="text-decoration:none;font-weight:600;color:var(--accent, #2563EB);">${lucideIcon('sparkles', 'ic ic-sm')} <span>v3.0 总控台</span></a>
           <button class="nav-item" id="btn-sidebar-jobs">${lucideIcon('filePlus', 'ic ic-sm')} <span>任务总线</span><span class="room-badge" id="room-jobs-badge"></span></button>
           <button class="nav-item" id="btn-sidebar-radar">${lucideIcon('flame', 'ic ic-sm')} 灵感雷达</button>
           <button class="nav-item" id="btn-open-gallery">${lucideIcon('layers', 'ic ic-sm')} 风格与同款</button>
