@@ -52,7 +52,13 @@ export const V3_STUDIO_CSS = `
   --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.12);
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.16) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+:root[data-theme="light"] * { scrollbar-color: rgba(20,22,26,0.18) transparent; }
+:root[data-theme="light"] *::-webkit-scrollbar-thumb { background: rgba(20, 22, 26, 0.16); }
 html, body {
   margin: 0;
   padding: 0;
@@ -114,6 +120,8 @@ button { cursor: pointer; }
   box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
 }
 .v3-version-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 10.5px;
   font-family: var(--font-mono);
   color: var(--ink-secondary);
@@ -626,6 +634,8 @@ button { cursor: pointer; }
   color: var(--ink-secondary);
 }
 .v3-status-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 10.5px;
   font-weight: 600;
   padding: 2px 7px;
@@ -678,6 +688,7 @@ button { cursor: pointer; }
   border-radius: 12px;
 }
 .v3-floating-dock {
+  white-space: nowrap;
   position: absolute;
   left: 50%;
   bottom: 16px;
@@ -700,6 +711,8 @@ button { cursor: pointer; }
   margin: 0 2px;
 }
 .v3-dock-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;

@@ -478,7 +478,7 @@ export function renderV3StudioHtml(): string {
                     '<div style="font-size:11.5px;color:var(--ink-secondary);">模板 · ' + esc(a.templateId || 'xhs-swiss-grid') + '</div>' +
                   '</div>'
                 : '<div class="v3-card-media">' +
-                    '<img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" onerror="this.style.display=\'none\'" />' +
+                    '<img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" onerror="this.hidden=true" />' +
                     '<div class="v3-play-overlay"><span class="v3-play-circle">' + ICONS.play + '</span></div>' +
                     '<span class="v3-media-badge-tl">' + esc(a.sourcePlatform) + '</span>' +
                     '<span class="v3-media-badge-br">' + esc(a.aspectRatio || '16:9') + (a.durationSec ? ' · ' + a.durationSec + 's' : '') + '</span>' +
@@ -560,7 +560,9 @@ export function renderV3StudioHtml(): string {
         : asset.kind === 'deck'
           ? (() => {
               const [cw, ch] = getCanvasDims(asset.aspectRatio || '3:4');
-              const scale = Math.min(680 / cw, 475 / ch);
+              const availW = Math.max(360, Math.min(720, window.innerWidth - 232 - 348 - 108));
+              const availH = Math.max(340, Math.min(540, window.innerHeight - 210));
+              const scale = Math.min(availW / cw, availH / ch);
               const previewUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id) + '&slide=' + state.deckSlideIdx + '&v=' + state.deckPreviewNonce;
               const fullUrl = '/api/v3/decks/preview?assetId=' + encodeURIComponent(asset.id);
               return '<div class="v3-deck-stage">' +
@@ -652,7 +654,7 @@ export function renderV3StudioHtml(): string {
         const hasCopy = Boolean(copies.x?.body || copies.xhs?.body);
         const thumbHtml = a.kind === 'deck'
           ? '<div class="v3-pub-thumb" style="border-top:2px solid ' + esc(accent) + ';">' + ICONS.layers + '</div>'
-          : '<div class="v3-pub-thumb"><img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" onerror="this.style.display=\'none\'" /></div>';
+          : '<div class="v3-pub-thumb"><img src="/api/v3/media/stream?assetId=' + encodeURIComponent(a.id) + '&part=cover" alt="" loading="lazy" onerror="this.hidden=true" /></div>';
         const channels = [
           ['x', 'X'],
           ['xhs', '小红书'],
