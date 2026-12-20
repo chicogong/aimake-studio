@@ -297,3 +297,52 @@ test('Native macOS Aimake.app binary E2E: codesign verification, system-synced a
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+studioTest('v3 preserves nested deck choices and labels all eight layouts', async ({ page, studio }) => {
+  const base = studio.url + '/api/v3';
+  const response = await page.request.post(base + '/create', {
+    data: { plan: { title: 'Inspector QA', productId: 'aimake-studio', templateId: 'video-brand-cover', pageCount: 2 } },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { asset, plan } = await response.json();
+  expect(plan).toMatchObject({ title: 'Inspector QA', productId: 'aimake-studio', templateId: 'video-brand-cover' });
+  const { templates } = await (await page.request.get(base + '/templates')).json();
+  expect(templates).toHaveLength(8);
+  await page.goto(studio.url + '/v3');
+  await page.locator(`.v3-card[data-open-asset="${asset.id}"]`).click();
+  await page.locator('[data-inspector-tab="info"]').click();
+  await expect(page.locator('#sel-deck-template option')).toHaveText(
+    templates.map((t: { nameZh: string }) => t.nameZh)
+  );
+});
+
+studioTest('v3 captures the selected playback time instead of the default poster', async ({ page, studio }) => {
+  const ffmpeg = await resolveWorkingFfmpegBinary();
+  const filePath = path.join(studio.workspace, 'seek.webm');
+  await execFileAsync(ffmpeg, [
+    '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10:duration=3',
+    '-c:v', 'libvpx', '-threads', '1', filePath,
+  ]);
+  const response = await page.request.post(studio.url + '/api/v3/assets/import', {
+    data: { title: 'Frame QA', kind: 'video', filePath },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { asset } = await response.json();
+  await page.goto(studio.url + '/v3');
+  await page.locator(`.v3-card[data-open-asset="${asset.id}"]`).click();
+  const video = page.locator('.v3-stage-video');
+  await expect(video).toHaveJSProperty('videoWidth', 160);
+  await video.evaluate(async (el: HTMLVideoElement) => {
+    await new Promise<void>(resolve => {
+      el.addEventListener('seeked', () => resolve(), { once: true });
+      el.currentTime = 1.5;
+    });
+  });
+  const captured = page.waitForResponse(r => r.url().endsWith('/capture-cover'));
+  await page.locator('#btn-capture-cover').click();
+  const result = await captured;
+  expect(result.request().postDataJSON()).toEqual({ timeSec: 1.5 });
+  expect(result.ok()).toBeTruthy();
+  const { coverPath } = await result.json();
+  expect((await fs.stat(coverPath)).size).toBeGreaterThan(0);
+});

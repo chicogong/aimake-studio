@@ -669,7 +669,7 @@ function renderStudio() {
         <div class="v3-field">
           <label>切换版式</label>
           <select class="v3-select" id="sel-deck-template">
-            \${state.templates.map((t) => \`<option value="\${esc(t.id)}" \${asset.templateId === t.id ? "selected" : ""}>\${esc(t.name)}</option>\`).join("")}
+            \${state.templates.map((t) => \`<option value="\${esc(t.id)}" \${asset.templateId === t.id ? "selected" : ""}>\${esc(t.nameZh || t.nameEn || t.id)}</option>\`).join("")}
           </select>
         </div>
         <div class="v3-field">
@@ -759,13 +759,10 @@ function renderStudio() {
     $("#btn-capture-cover").onclick = async () => {
       const v = document.querySelector(".v3-stage-video");
       if (!v || !v.videoWidth) return toast("请先播放或加载视频帧");
-      const cvs = document.createElement("canvas");
-      cvs.width = v.videoWidth; cvs.height = v.videoHeight;
-      cvs.getContext("2d").drawImage(v, 0, 0);
       try {
         await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/capture-cover", {
           method: "POST",
-          body: JSON.stringify({ dataUrl: cvs.toDataURL("image/png") }),
+          body: JSON.stringify({ timeSec: v.currentTime }),
         });
         await refreshAll();
         toast("已保存当前帧作为封面");
