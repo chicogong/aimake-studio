@@ -1,3 +1,11 @@
+import {
+  loadV3Assets,
+  loadV3Brands,
+  patchV3Asset,
+  saveV3Brands,
+  scanAndMergePromoStudio,
+  type V3BrandStore,
+} from './v3-media-hub.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
@@ -1362,6 +1370,78 @@ export async function startStudioServer(
       // =======================================================================
       // MULTI-AGENT JOB BUS & OPS ROOM API (jobs/<id>/)
       // =======================================================================
+      // =======================================================================
+      // V3 Multi-Product Brand Kit & Video/Voiceover Media Hub APIs
+      // =======================================================================
+      if (url.pathname.startsWith('/api/v3/')) {
+        if (req.method === 'GET' && url.pathname === '/api/v3/brands') {
+          const brands = await loadV3Brands(workspaceDir);
+          sendJson(res, 200, { ok: true, ...brands });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/brands') {
+          const body = await readJsonBody(req);
+          const current = await loadV3Brands(workspaceDir);
+          const next: V3BrandStore = {
+            creator: (body.creator as V3BrandStore['creator']) || current.creator,
+            products: Array.isArray(body.products) ? (body.products as V3BrandStore['products']) : current.products,
+            promoStudioDir: typeof body.promoStudioDir === 'string' ? body.promoStudioDir : current.promoStudioDir,
+            updatedAt: new Date().toISOString(),
+          };
+          const saved = await saveV3Brands(workspaceDir, next);
+          sendJson(res, 200, { ok: true, ...saved });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/assets') {
+          const store = await loadV3Assets(workspaceDir);
+          const productId = url.searchParams.get('productId') || '';
+          const kind = url.searchParams.get('kind') || '';
+          const locale = url.searchParams.get('locale') || '';
+          const sourcePlatform = url.searchParams.get('sourcePlatform') || '';
+          const status = url.searchParams.get('status') || '';
+          const filtered = store.assets.filter((item) => {
+            if (productId && productId !== 'all' && item.productId !== productId) return false;
+            if (kind && kind !== 'all' && item.kind !== kind) return false;
+            if (locale && locale !== 'all' && item.locale !== locale) return false;
+            if (sourcePlatform && sourcePlatform !== 'all' && item.sourcePlatform !== sourcePlatform) return false;
+            if (status && status !== 'all' && item.status !== status) return false;
+            return true;
+          });
+          sendJson(res, 200, {
+            ok: true,
+            count: filtered.length,
+            total: store.assets.length,
+            lastPromoScanAt: store.lastPromoScanAt,
+            assets: filtered,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/assets/scan-promo') {
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const promoDir = typeof body.promoDir === 'string' && body.promoDir.trim() ? body.promoDir.trim() : undefined;
+          const result = await scanAndMergePromoStudio(workspaceDir, promoDir);
+          sendJson(res, 200, {
+            ok: true,
+            scannedCount: result.scannedCount,
+            productsCount: result.brands.products.length,
+            assetsCount: result.assets.assets.length,
+            lastPromoScanAt: result.assets.lastPromoScanAt,
+          });
+          return;
+        }
+        if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
+          const assetId = decodeURIComponent(url.pathname.slice('/api/v3/assets/'.length));
+          const body = await readJsonBody(req);
+          const updated = await patchV3Asset(workspaceDir, assetId, body as Record<string, never>);
+          if (!updated) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+      }
+
       if (url.pathname === '/api/jobs' || url.pathname.startsWith('/api/jobs/')) {
         const jobsRoot = path.join(workspaceDir, 'jobs');
 

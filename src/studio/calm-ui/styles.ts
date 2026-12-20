@@ -139,9 +139,20 @@ export const CALM_STUDIO_CSS = `
   .settings-page[hidden], .settings-page [hidden] {
     display: none;
   }
-  .settings-open > .sidebar, .settings-open > .chat-panel,
+  .settings-open > .chat-panel,
   #shell-body.settings-open .stage-wrap > :not(.settings-page) {
     display: none;
+  }
+  body:has(.has-workspace-view, .settings-open) .topbar .loop-stepper,
+  body:has(.settings-open) #btn-open-export,
+  body:has(.has-workspace-view:not(:has(#drawer-source.open))) #btn-open-export {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #drawer-source.open .drawer-body {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
   .settings-page {
     flex: 1;
@@ -2162,10 +2173,10 @@ export const CALM_STUDIO_CSS = `
   /* Top-Center Floating HUD Toast (never overlaps bottom dock or chat input) */
   #toast {
     position: fixed;
-    top: 58px;
-    bottom: auto;
-    left: 50%;
-    right: auto;
+    top: auto;
+    bottom: 64px;
+    left: auto;
+    right: 24px;
     padding: 8px 15px;
     border-radius: var(--radius-pill);
     background: var(--surface-elev);
@@ -2186,7 +2197,7 @@ export const CALM_STUDIO_CSS = `
   }
   #toast.show {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 
   /* =======================================================================
