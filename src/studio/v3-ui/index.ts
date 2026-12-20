@@ -609,9 +609,9 @@ function renderStudio() {
         <span class="v3-dock-counter tabular" id="slide-counter">\${String(state.slideIndex + 1).padStart(2, "0")} / \${String(state.slideCount).padStart(2, "0")}</span>
         <button class="v3-dock-btn" id="btn-next-slide" title="下一页">→</button>
         <div class="v3-dock-sep"></div>
-        <a class="v3-dock-btn" href="/api/v3/decks/export?assetId=\${encodeURIComponent(asset.id)}&format=html">HTML</a>
-        <a class="v3-dock-btn" href="/api/v3/decks/export?assetId=\${encodeURIComponent(asset.id)}&format=png">PNG</a>
-        <a class="v3-dock-btn" href="/api/v3/decks/export?assetId=\${encodeURIComponent(asset.id)}&format=pptx">PPTX</a>
+        <button class="v3-dock-btn" data-export-fmt="html">HTML</button>
+        <button class="v3-dock-btn" data-export-fmt="png">PNG</button>
+        <button class="v3-dock-btn" data-export-fmt="pptx">PPTX</button>
         <div class="v3-dock-sep"></div>
         <a class="v3-dock-btn" href="\${previewUrl}" target="_blank" title="新窗口全屏">全屏</a>
       </div>
@@ -721,6 +721,20 @@ function renderStudio() {
       state.slideIndex = (state.slideIndex + 1) % state.slideCount;
       renderStudio();
     };
+    document.querySelectorAll("[data-export-fmt]").forEach((btn) => {
+      btn.onclick = async () => {
+        const fmt = btn.dataset.exportFmt;
+        toast("正在导出 " + fmt.toUpperCase() + "...");
+        try {
+          const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/export", {
+            method: "POST",
+            body: JSON.stringify({ format: fmt }),
+          });
+          toast("已导出 " + fmt.toUpperCase() + " 到 exports/");
+          if (res.outputDir) revealPathInFinder(res.outputDir);
+        } catch (e) { toast("导出失败：" + e.message); }
+      };
+    });
   }
 
   if (asset.kind === "video") {
@@ -856,8 +870,13 @@ function renderPublish() {
     <div class="v3-pub-list">
       \${list.slice(0, 40).map((a) => {
         const prod = getProduct(a.productId);
-        const cp = a.copy || a.socialCopy || {};
-        const hasAny = Boolean(cp.x || cp.xiaohongshu || cp.wechat || cp.youtube);
+        const cp = {
+          x: readCopyVal(a, "x"),
+          xhs: readCopyVal(a, "xhs"),
+          wechat: readCopyVal(a, "wechat"),
+          youtube: readCopyVal(a, "youtube"),
+        };
+        const hasAny = Boolean(cp.x || cp.xhs || cp.wechat || cp.youtube);
         const thumb = a.kind === "video"
           ? \`<img src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" alt="" onerror="this.hidden=true" />\`
           : \`<svg class="v3-ico" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>\`;
@@ -876,7 +895,7 @@ function renderPublish() {
             </div>
             <div class="v3-ch-dots">
               <span class="v3-ch-dot-item \${cp.x ? "ready" : ""}"><span class="v3-ch-dot \${cp.x ? "ready" : ""}"></span>X</span>
-              <span class="v3-ch-dot-item \${cp.xiaohongshu ? "ready" : ""}"><span class="v3-ch-dot \${cp.xiaohongshu ? "ready" : ""}"></span>小红书</span>
+              <span class="v3-ch-dot-item \${cp.xhs ? "ready" : ""}"><span class="v3-ch-dot \${cp.xhs ? "ready" : ""}"></span>小红书</span>
               <span class="v3-ch-dot-item \${cp.wechat ? "ready" : ""}"><span class="v3-ch-dot \${cp.wechat ? "ready" : ""}"></span>公众号</span>
               <span class="v3-ch-dot-item \${cp.youtube ? "ready" : ""}"><span class="v3-ch-dot \${cp.youtube ? "ready" : ""}"></span>YT</span>
             </div>
@@ -884,7 +903,7 @@ function renderPublish() {
               \${hasAny
                 ? \`<button class="v3-btn v3-btn-sm" data-copy-xhs="\${esc(a.id)}">复制小红书</button>\`
                 : \`<button class="v3-btn v3-btn-primary v3-btn-sm" data-quick-copy="\${esc(a.id)}">生成文案</button>\`}
-              <a class="v3-btn v3-btn-ghost v3-btn-sm" href="/api/v3/publish/bundle?assetId=\${encodeURIComponent(a.id)}">发布包</a>
+              <button class="v3-btn v3-btn-ghost v3-btn-sm" data-quick-bundle="\${esc(a.id)}">发布包</button>
               <button class="v3-btn v3-btn-ghost v3-btn-sm" data-mark-pub="\${esc(a.id)}">\${a.status === "published" ? "已发布" : "标记发布"}</button>
             </div>
           </div>
@@ -906,17 +925,29 @@ function renderPublish() {
   c.querySelectorAll("[data-copy-xhs]").forEach((btn) => {
     btn.onclick = async () => {
       const a = state.assets.find((x) => x.id === btn.dataset.copyXhs);
-      const txt = a?.copy?.xiaohongshu || a?.socialCopy?.xiaohongshu || a?.copy?.x || a?.socialCopy?.x || "";
+      const txt = a ? (readCopyVal(a, "xhs") || readCopyVal(a, "x")) : "";
+      if (!txt) return toast("暂无文案，请先点生成文案");
       await navigator.clipboard?.writeText(txt).catch(() => {});
       toast("已复制小红书文案");
+    };
+  });
+  c.querySelectorAll("[data-quick-bundle]").forEach((btn) => {
+    btn.onclick = async () => {
+      toast("正在打包四端发布包...");
+      try {
+        const res = await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickBundle) + "/publish-bundle", { method: "POST", body: JSON.stringify({}) });
+        await refreshAll();
+        toast("已导出到 publish-bundles/");
+        if (res.bundleDir) revealPathInFinder(res.bundleDir);
+      } catch (e) { toast("导出失败：" + e.message); }
     };
   });
   c.querySelectorAll("[data-mark-pub]").forEach((btn) => {
     btn.onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
-      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickReceipt) + "/receipt", {
+      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.markPub) + "/receipt", {
         method: "POST",
-        body: JSON.stringify({ assetId: btn.dataset.markPub, channel: "xiaohongshu", url }),
+        body: JSON.stringify({ channel: "xhs", url }),
       });
       await refreshAll();
       toast("已记录发布回执");
@@ -930,10 +961,10 @@ function openImportModal() {
 }
 
 function openBrandModal() {
-  const umb = state.brands.umbrella || {};
-  $("#brand-author").value = umb.author || umb.name || "";
+  const umb = state.brands.creator || state.brands.umbrella || {};
+  $("#brand-author").value = umb.name || umb.author || "";
   $("#brand-handle").value = umb.handle || "";
-  $("#brand-website").value = umb.website || "";
+  $("#brand-website").value = umb.site || umb.website || "";
   applyTheme(state.themePref);
   $("#brand-products-preview").innerHTML = state.brands.products.map((p) => \`
     <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);font-size:11.5px;color:var(--ink-secondary)">
@@ -969,7 +1000,7 @@ async function refreshAll() {
     api("/api/v3/analytics").catch(() => ({ analytics: null })),
     api("/api/v3/workspace").catch(() => null),
   ]);
-  state.brands = { umbrella: brandsRes.umbrella, products: brandsRes.products || [] };
+  state.brands = { creator: brandsRes.creator || brandsRes.umbrella || {}, umbrella: brandsRes.creator || brandsRes.umbrella || {}, products: brandsRes.products || [] };
   state.assets = assetsRes.assets || [];
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
@@ -1033,11 +1064,11 @@ $("#btn-save-brand").onclick = async () => {
     await api("/api/v3/brands", {
       method: "POST",
       body: JSON.stringify({
-        umbrella: {
-          ...state.brands.umbrella,
-          author: $("#brand-author").value.trim(),
+        creator: {
+          ...(state.brands.creator || state.brands.umbrella || {}),
+          name: $("#brand-author").value.trim(),
           handle: $("#brand-handle").value.trim(),
-          website: $("#brand-website").value.trim(),
+          site: $("#brand-website").value.trim(),
         },
         products: state.brands.products,
       }),
