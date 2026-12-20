@@ -91,7 +91,7 @@ describe('v3-media-hub', () => {
   it('renders the v3.0 Control Room HTML shell with 3 primary views and media endpoints', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('<!doctype html>');
-    expect(html).toContain('Aimake Studio v3.0');
+    expect(html).toContain('Aimake Studio');
     expect(html).toContain('/api/v3/media/stream');
     expect(html).toContain('/api/v3/assets/import');
     expect(html).toContain('/capture-cover');
