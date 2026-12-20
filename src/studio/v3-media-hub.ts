@@ -285,8 +285,10 @@ export async function scanPromoStudio(promoDir: string): Promise<{
       const voRegex = voGlob ? globToRegex(voGlob) : null;
       const matchedVo = voRegex ? voFiles.find((v) => voRegex.test(v.name)) : undefined;
 
-      // Resolve actual rendered video path if present in products/<slug>/<ver>/ or dist-cdn/
+      // Resolve actual rendered video path if present in dist-cdn/videos/<slug>/<ver>/promo.mp4 or products/<slug>/<ver>/
       const candidatePaths = [
+        path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'promo.mp4'),
+        path.join(resolvedDir, 'products', slug, ver, 'promo.mp4'),
         path.join(resolvedDir, 'products', slug, ver, `${slug}-${ver}.mp4`),
         path.join(resolvedDir, 'products', slug, ver, 'output.mp4'),
         path.join(resolvedDir, 'dist-cdn', `${slug}-${ver}.mp4`),
@@ -301,6 +303,9 @@ export async function scanPromoStudio(promoDir: string): Promise<{
       }
 
       const candidateCovers = [
+        path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.jpg'),
+        path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.png'),
+        path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.webp'),
         path.join(resolvedDir, 'products', slug, ver, 'poster.png'),
         path.join(resolvedDir, 'products', slug, ver, 'poster.jpg'),
         path.join(resolvedDir, 'dist-cdn', `${slug}-${ver}-poster.jpg`),
