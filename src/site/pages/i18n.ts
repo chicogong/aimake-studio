@@ -212,8 +212,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '尽管想象，自由创作。',
     heroTitleAccent: '一稿落笔，全端成片。',
     heroSub: [
-      '抛出一个想法，剩下的交给工坊。',
-      '从抓取全网资料、自动成稿排版，到多端发布、监控与运营，全部在本机完成。',
+      '一份本地 Markdown 原稿，直出图文、演示稿与旁白短视频。',
+      '从抓取资料、自动排版到多端发布与运营，全部在本机完成。',
     ],
     primaryCta: '开始创作',
     downloadCta: '下载 macOS 预览版 (v2.1.3 · Apple Silicon)',
@@ -464,8 +464,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: 'Imagine freely.',
     heroTitleAccent: 'Ship every format.',
     heroSub: [
-      'Drop an idea, let the studio handle the rest.',
-      'From live web research and auto-layout to multi-platform publishing, monitoring, and operations — all locally.',
+      'One local Markdown draft into cards, decks, and narrated video.',
+      'From web research and auto-layout to multi-platform publishing — all locally.',
     ],
     primaryCta: 'Start creating',
     downloadCta: 'Download macOS preview (v2.1.3 · Apple Silicon)',
@@ -716,8 +716,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '自由に想像、自在に創作。',
     heroTitleAccent: '一稿から、全媒体へ。',
     heroSub: [
-      'アイデアをひとつ投げるだけ、あとは工房におまかせ。',
-      'Web資料の収集・自動組版から、各媒体への公開・モニタリング・運用までローカルで完結。',
+      '1本のローカル Markdown 原稿から、図版・スライド・ナレーション動画まで直出力。',
+      '資料収集・自動組版から各媒体への公開・運用までローカルで完結。',
     ],
     primaryCta: '制作を始める',
     downloadCta: 'macOS プレビュー版 (v2.1.3 · Apple Silicon)',
@@ -960,8 +960,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '자유롭게 상상하고,',
     heroTitleAccent: '한 번에 모든 채널로.',
     heroSub: [
-      '아이디어 하나만 던지세요, 나머지는 스튜디오가 처리합니다.',
-      '웹 자료 수집과 자동 조판부터 다채널 발행, 모니터링, 운영까지 모두 로컬에서 완결합니다.',
+      '로컬 Markdown 초안 하나로 카드, 슬라이드, 내레이션 영상까지 바로 출력합니다.',
+      '자료 수집과 자동 조판부터 다채널 발행·운영까지 모두 로컬에서 완결합니다.',
     ],
     primaryCta: '창작 시작하기',
     downloadCta: 'macOS 프리뷰 다운로드 (v2.1.3 · Apple Silicon)',
