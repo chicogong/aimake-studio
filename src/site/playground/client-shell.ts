@@ -38,7 +38,9 @@ export function buildPlaygroundShellBootstrapScript(
     const EVERGREEN_WORKS = ${jsonEvergreenWorks};
     const EVERGREEN_SCENES = ${jsonEvergreenScenes};
     const EVERGREEN_SCENE_MAP = new Map(EVERGREEN_SCENES.map(s => [s.id, s]));
-    const DISPLAY_WORKS = WORKS_LIST.length > 0 ? [...WORKS_LIST, ...EVERGREEN_WORKS] : [...EVERGREEN_WORKS];
+    const WORKS_KEYS = new Set(WORKS_LIST.map(work => work.sampleKey));
+    const EXTRA_EVERGREEN_WORKS = EVERGREEN_WORKS.filter(work => !WORKS_KEYS.has(work.sampleKey));
+    const DISPLAY_WORKS = [...WORKS_LIST, ...EXTRA_EVERGREEN_WORKS];
     const DEFAULT_SAMPLE = WORKS_LIST[0]?.sampleKey ?? EVERGREEN_WORKS[0]?.sampleKey ?? 'starter';
 
     // DOM Elements
@@ -260,9 +262,9 @@ export function buildPlaygroundShellBootstrapScript(
       if (WORKS_LIST.length > 0) {
         parts.push(WORKS_LIST.map(renderRow).join(''));
       }
-      if (EVERGREEN_WORKS.length > 0) {
+      if (EXTRA_EVERGREEN_WORKS.length > 0) {
         if (WORKS_LIST.length > 0) parts.push('<div class="nav-subhead">常青示例</div>');
-        parts.push(EVERGREEN_WORKS.map(renderRow).join(''));
+        parts.push(EXTRA_EVERGREEN_WORKS.map(renderRow).join(''));
       }
       parts.push('<div class="nav-subhead">新建</div>');
       parts.push(renderRow({ sampleKey: 'starter', title: '从空白卡片开始', meta: '瑞士网格 · 3:4' }));
