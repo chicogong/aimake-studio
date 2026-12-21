@@ -3370,7 +3370,8 @@ export const CALM_STUDIO_SCRIPT = `
   };
 
   async function createNewWorkspace(starter) {
-    const name = $('new-ws-name').value.trim() || (starter === 'tech-journal' ? '科技图刊' : '');
+    const starterNames = { 'tech-journal': '科技图刊', 'course-notes': '课程讲义起步包', 'lifestyle-guide': '探店旅行起步包', 'brand-launch': '小店上新起步包', 'reading-notes': '读书笔记起步包' };
+    const name = $('new-ws-name').value.trim() || starterNames[starter] || '';
     const workspaceDir = ($('new-ws-dir').value || '').trim();
     if (!name) {
       showToast('请输入工作区名称');
@@ -3382,7 +3383,7 @@ export const CALM_STUDIO_SCRIPT = `
       scenario: state.selectedScenario, starter,
     });
   }
-  $('btn-create-journal').addEventListener('click', () => createNewWorkspace('tech-journal'));
+  document.querySelectorAll('[data-starter-btn]').forEach((btn) => btn.addEventListener('click', () => createNewWorkspace(btn.getAttribute('data-starter-btn'))));
   $('btn-confirm-new-workspace').addEventListener('click', () => createNewWorkspace('blank'));
   $('btn-empty-create-note').addEventListener('click', () => {
     openPolishTab('wiki');

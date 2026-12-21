@@ -8,7 +8,8 @@ import type { AspectRatio, DeckDocument, SupportedLocale } from '../schema/types
 import { rememberDeckName } from './deck-output-name.js';
 import { ingestSource, sha256Hex, slugify } from '../wiki/wiki-engine.js';
 import { configureWorkspaceAgents } from './agent-connector.js';
-import { JOURNAL_COVER_DECK, populateJournalStarter } from './journal-starter.js';
+import { getStarterCoverDeck, isScenarioStarter, populateJournalStarter, populateScenarioStarter } from './journal-starter.js';
+import { WORKSPACE_STARTERS } from './types.js';
 import { inspectWorkspaceSkills, PRESET_SKILL_VERSION } from './preset-skills.js';
 import type {
   CreateWorkspaceDeckOptions,
@@ -551,7 +552,7 @@ export async function initWorkspace(
   options: InitWorkspaceOptions = {}
 ): Promise<WorkspaceSummary> {
   if (!options.starter) return initializeWorkspaceFiles(workspaceDir, options);
-  if (options.starter !== 'blank' && options.starter !== 'tech-journal') throw new Error('未知工作区内容类型');
+  if (!WORKSPACE_STARTERS.includes(options.starter)) throw new Error('未知工作区内容类型');
   const target = path.resolve(workspaceDir);
   const entry = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -568,6 +569,7 @@ export async function initWorkspace(
       registerRecent: false, registryPath: undefined,
     }, target);
     if (options.starter === 'tech-journal') await populateJournalStarter(staging);
+    else if (isScenarioStarter(options.starter)) await populateScenarioStarter(staging, options.starter);
     // rename publishes only into a missing or still-empty destination on the same volume.
     await fs.rename(staging, target).catch((error: NodeJS.ErrnoException) => {
       if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code || '')) throw new WorkspaceStarterConflict();
@@ -694,7 +696,7 @@ async function initializeWorkspaceFiles(
     presetSkillVersion: PRESET_SKILL_VERSION,
     includeClaudeSkills: includeClaude,
     starter,
-    activeDeckRel: existingConfig?.activeDeckRel || (starter === 'tech-journal' ? JOURNAL_COVER_DECK : activeDeckRel),
+    activeDeckRel: existingConfig?.activeDeckRel || ((starter ? getStarterCoverDeck(starter) : null) ?? activeDeckRel),
   };
   await fs.writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
 

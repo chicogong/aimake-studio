@@ -2,7 +2,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) · **한국어**
 
-**36개 디자인 템플릿, 오프라인 Mermaid SVG 다이어그램, Highlight.js 코드 하이라이팅, 7개 워크스페이스 프리셋 AI 스킬 내장. 하나의 Markdown으로 인스타그램 카드뉴스(`keep-all`), 링크드인 PDF 캐러셀, 편집 가능한 `.pptx`, 60fps 영상(`MP4`)을 100% 로컬에서 생성합니다.**
+**강의 노트, 여행·로컬 가이드, 브랜드 신상품, 독서 노트, 업무 보고서, 테크 저널까지 폭넓게 지원합니다. 36개 템플릿(시나리오·비율 필터 포함)과 5종 스타터 워크스페이스를 내장해 하나의 Markdown으로 카드뉴스(`keep-all`), PDF 캐러셀, 편집 가능한 `.pptx`, HTML 리더, 60fps 영상(`MP4`)을 100% 로컬에서 생성합니다.**
 
 웹 플레이그라운드: **[https://aimake.cc/playground/](https://aimake.cc/playground/)**
 

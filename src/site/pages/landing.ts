@@ -193,28 +193,32 @@ ${renderSiteFooter(lang, copy)}
         });
       });
 
-      // Template Marketplace search, category filter & expand/collapse
+      // Template Marketplace search, category + scenario filter & expand/collapse
       var searchEl = document.getElementById('site-market-search');
       var filterBtns = document.querySelectorAll('#site-market-filters [data-filter-cat]');
+      var scenarioBtns = document.querySelectorAll('#site-market-scenario-filters [data-filter-scenario]');
       var cards = document.querySelectorAll('[data-market-card]');
       var btnExpandTpl = document.getElementById('btn-expand-templates');
       var tplExpandWrap = document.getElementById('templates-expand-wrap');
       var emptyResult = document.getElementById('site-market-empty');
       var activeCat = 'all';
+      var activeScenario = 'all';
       var tplExpanded = false;
 
       function applyMarketFilter() {
         var q = searchEl ? searchEl.value.trim().toLowerCase() : '';
         var tokens = q.split(/\\s+/).filter(Boolean);
-        var isFiltering = activeCat !== 'all' || tokens.length > 0;
+        var isFiltering = activeCat !== 'all' || activeScenario !== 'all' || tokens.length > 0;
         var matchingCards = 0;
         cards.forEach(function (card) {
           var cat = card.getAttribute('data-cat') || '';
+          var scenario = card.getAttribute('data-scenario') || '';
           var hay = card.getAttribute('data-search') || '';
           var okCat = activeCat === 'all' || cat === activeCat;
+          var okScenario = activeScenario === 'all' || scenario === activeScenario;
           var okQ = tokens.every(function (term) { return hay.includes(term); });
           var isExtra = card.getAttribute('data-extra-tpl') === 'true';
-          if (okCat && okQ) {
+          if (okCat && okScenario && okQ) {
             matchingCards++;
             card.style.display = 'flex';
             if (isExtra) {
@@ -239,6 +243,13 @@ ${renderSiteFooter(lang, copy)}
         btn.addEventListener('click', function () {
           filterBtns.forEach(function (option) { option.setAttribute('aria-pressed', String(option === btn)); });
           activeCat = btn.getAttribute('data-filter-cat') || 'all';
+          applyMarketFilter();
+        });
+      });
+      scenarioBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          scenarioBtns.forEach(function (option) { option.setAttribute('aria-pressed', String(option === btn)); });
+          activeScenario = btn.getAttribute('data-filter-scenario') || 'all';
           applyMarketFilter();
         });
       });

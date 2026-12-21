@@ -933,8 +933,24 @@ export const CALM_STUDIO_MARKUP = `
           <option value="executive-ppt">工作汇报</option><option value="educator-course">课程教研</option>
         </select>
         <div class="workspace-seed">
+          <div><strong>课程讲义 / 知识卡</strong><p>手冲咖啡萃取教学卡，含可编辑原稿、CC0 配图授权与离线成品。</p></div>
+          <button class="btn btn-sm" data-starter-btn="course-notes">使用此起步包</button>
+        </div>
+        <div class="workspace-seed">
+          <div><strong>探店旅行 / 生活方式</strong><p>鸭川清晨社区烘焙路线，含可编辑原稿、CC0 配图授权与离线成品。</p></div>
+          <button class="btn btn-sm" data-starter-btn="lifestyle-guide">使用此起步包</button>
+        </div>
+        <div class="workspace-seed">
+          <div><strong>小店上新 / 商业品牌</strong><p>早秋手工陶瓷杯上新画册，含规格卖点、CC0 配图授权与离线成品。</p></div>
+          <button class="btn btn-sm" data-starter-btn="brand-launch">使用此起步包</button>
+        </div>
+        <div class="workspace-seed">
+          <div><strong>读书笔记 / 个人成长</strong><p>《刻意练习》精读行动卡，含可编辑原稿、CC0 配图授权与离线成品。</p></div>
+          <button class="btn btn-sm" data-starter-btn="reading-notes">使用此起步包</button>
+        </div>
+        <div class="workspace-seed">
           <div><strong>科技图刊</strong><p>2026 年 11 月存档。两期带图作品、原始资料、知识笔记和离线成品。</p></div>
-          <button class="btn btn-sm" id="btn-create-journal">使用此示例</button>
+          <button class="btn btn-sm" id="btn-create-journal" data-starter-btn="tech-journal">使用此示例</button>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
           <button class="btn" data-close-modal>取消</button>
