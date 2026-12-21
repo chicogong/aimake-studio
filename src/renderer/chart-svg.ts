@@ -101,7 +101,7 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
     const dataPoly = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
     return `
-<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg">
   ${titleSvg}
   ${rings.join('')}
   ${axes.join('')}
@@ -165,7 +165,7 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
     });
 
     return `
-<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg">
   ${titleSvg}
   ${slices.join('')}
   ${legend.join('')}
@@ -214,7 +214,7 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
     );
 
     return `
-<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="${accent}" stop-opacity="0.35" />
@@ -253,7 +253,7 @@ export function renderChartSvg(chart: ChartBlock, options: RenderChartOptions = 
   });
 
   return `
-<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+<svg class="aimake-chart-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg">
   ${titleSvg}
   ${gridLines.join('')}
   <line x1="${chartLeft}" y1="${chartBottom}" x2="${chartRight}" y2="${chartBottom}" stroke="${mutedColor}" stroke-opacity="0.4" stroke-width="1.5" />

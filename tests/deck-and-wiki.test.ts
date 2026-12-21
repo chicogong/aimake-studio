@@ -193,6 +193,7 @@ Card 2 :: Responsive bento columns :: Pro
         { label: 'Q2', value: 250 },
       ],
     });
+    expect(barSvg).not.toContain('height="auto"');
     expect(barSvg).toContain('<svg class="aimake-chart-svg"');
     expect(barSvg).toContain('Metrics');
     expect(barSvg).toContain('Q1');
