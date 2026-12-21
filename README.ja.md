@@ -2,7 +2,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語** · [한국어](./README.ko.md)
 
-**36種類のデザインテンプレート・オフラインMermaid SVG図解・Highlight.js・7種類のプリセットAIスキルを内蔵。1つのMarkdownから、Xの「図解（Zukai）」・LinkedInカルーセルPDF・編集可能なPowerPoint (`.pptx`)・60fps動画 (`MP4`) をローカルで一括生成します。**
+**講義ノート・街歩きガイド・ブランド新作案内・読書メモ・業務スライド・テック図刊まで対応。36種類のテンプレート（用途・画角フィルタ付き）と5種類のスターターワークスペースを内蔵し、1つのMarkdownからX図解（Zukai）・PDFカルーセル・編集可能なPowerPoint (`.pptx`)・HTMLリーダー・60fps動画 (`MP4`) をローカルで生成します。**
 
 Webプレイグラウンド: **[https://aimake.cc/playground/](https://aimake.cc/playground/)**
 

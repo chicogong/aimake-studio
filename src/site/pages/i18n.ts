@@ -10,6 +10,41 @@ export const languages: Record<SiteLang, string> = {
   ko: '한국어',
 };
 
+export type TemplateScenario = 'education' | 'lifestyle' | 'brand' | 'business' | 'news';
+
+export const scenarioNames: Record<TemplateScenario, Record<SiteLang, string>> = {
+  education: { zh: '教育', en: 'Education', ja: '教育', ko: '교육' },
+  lifestyle: { zh: '生活方式', en: 'Lifestyle', ja: 'ライフスタイル', ko: '라이프스타일' },
+  brand: { zh: '商业品牌', en: 'Brand & Retail', ja: 'ブランド', ko: '브랜드' },
+  business: { zh: '职场汇报', en: 'Work & Decks', ja: 'ビジネス', ko: '비즈니스' },
+  news: { zh: '资讯', en: 'News & Digests', ja: 'ニュース', ko: '뉴스' },
+};
+
+export const allScenariosLabel: Record<SiteLang, string> = {
+  zh: '全部场景',
+  en: 'All scenarios',
+  ja: 'すべての用途',
+  ko: '전체 용도',
+};
+
+export function getTemplateScenario(tpl: Pick<MarketplaceTemplateEntry, 'id' | 'category'>): TemplateScenario {
+  if (tpl.category === 'education' || tpl.category === 'zukai' || tpl.id.startsWith('edu-')) return 'education';
+  if (tpl.category === 'presentation' || tpl.category === 'linkedin' || tpl.id.startsWith('ppt-') || tpl.id === 'en-founder-whiteboard' || tpl.id === 'wechat-deep-report' || tpl.id === 'wechat-minimal-brief') return 'business';
+  if (tpl.category === 'cardnews' || tpl.id === 'en-substack-digest' || tpl.id === 'wechat-frontpage-news' || tpl.id === 'wechat-editorial-article' || tpl.id === 'xhs-pro-vs-con') return 'news';
+  if (
+    tpl.id === 'ko-brand-lookbook' ||
+    tpl.id.startsWith('apple-') ||
+    tpl.id === 'poster-risograph' ||
+    tpl.id === 'video-brand-cover' ||
+    tpl.id === 'video-kinetic-reel' ||
+    tpl.id === 'xhs-liquid-glass' ||
+    tpl.id === 'xhs-bold-headline' ||
+    tpl.id === 'xhs-swiss-grid' ||
+    tpl.id === 'xhs-neon-tech'
+  ) return 'brand';
+  return 'lifestyle';
+}
+
 export const categoryNames: Record<MarketplaceTemplateEntry['category'], Record<SiteLang, string>> = {
   xiaohongshu: { zh: '小红书', en: 'RedNote', ja: '小紅書', ko: '샤오홍슈' },
   presentation: { zh: '演示文稿', en: 'Presentations', ja: 'プレゼンテーション', ko: '프레젠테이션' },
@@ -212,8 +247,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '尽管想象，自由创作。',
     heroTitleAccent: '一稿落笔，全端成片。',
     heroSub: [
-      '一份本地 Markdown 原稿，直出图文、演示稿与旁白短视频。',
-      '从抓取资料、自动排版到多端发布与运营，全部在本机完成。',
+      '一份本地 Markdown 原稿，直出课程讲义、探店指南、品牌上新、职场汇报与科技图刊。',
+      '从整理资料、按场景选模板到导出图文、演示稿与旁白短视频，全部在本机完成。',
     ],
     primaryCta: '开始创作',
     downloadCta: '下载 macOS 预览版 (v2.2.0 · Apple Silicon)',
@@ -464,8 +499,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: 'Imagine freely.',
     heroTitleAccent: 'Ship every format.',
     heroSub: [
-      'One local Markdown draft into cards, decks, and narrated video.',
-      'From web research and auto-layout to multi-platform publishing — all locally.',
+      'Turn one local Markdown draft into course handouts, travel guides, brand launches, work decks, and tech journals.',
+      'Pick a scenario template, edit locally, and export cards, slides, PDFs, HTML readers, and narrated video.',
     ],
     primaryCta: 'Start creating',
     downloadCta: 'Download macOS preview (v2.2.0 · Apple Silicon)',
@@ -716,8 +751,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '自由に想像、自在に創作。',
     heroTitleAccent: '一稿から、全媒体へ。',
     heroSub: [
-      '1本のローカル Markdown 原稿から、図版・スライド・ナレーション動画まで直出力。',
-      '資料収集・自動組版から各媒体への公開・運用までローカルで完結。',
+      '1本のローカル Markdown 原稿から、講義ノート・街歩きガイド・ブランド新作案内・業務資料・テック図刊まで直出力。',
+      '用途別テンプレートを選んで編集し、図版・スライド・PDF・ナレーション動画までローカルで完結します。',
     ],
     primaryCta: '制作を始める',
     downloadCta: 'macOS プレビュー版 (v2.2.0 · Apple Silicon)',
@@ -960,8 +995,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     heroTitleMain: '자유롭게 상상하고,',
     heroTitleAccent: '한 번에 모든 채널로.',
     heroSub: [
-      '로컬 Markdown 초안 하나로 카드, 슬라이드, 내레이션 영상까지 바로 출력합니다.',
-      '자료 수집과 자동 조판부터 다채널 발행·운영까지 모두 로컬에서 완결합니다.',
+      '로컬 Markdown 초안 하나로 강의 노트, 여행·로컬 가이드, 브랜드 신상품, 업무 보고, 테크 저널까지 바로 완성합니다.',
+      '시나리오별 템플릿을 고르고 편집해 카드, 슬라이드, PDF, 내레이션 영상까지 로컬에서 출력합니다.',
     ],
     primaryCta: '창작 시작하기',
     downloadCta: 'macOS 프리뷰 다운로드 (v2.2.0 · Apple Silicon)',

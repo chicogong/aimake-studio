@@ -17,6 +17,7 @@ import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
+import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
 import { execFile } from 'node:child_process';
@@ -2184,7 +2185,7 @@ export async function startStudioServer(
           title: String(body.title || `第 ${deck.slides.length + 1} 页核心观点`),
           subtitle: '点击画布上的任意文字即可直接编辑修改',
           bullets: [
-            '第一条核心论据或行动建议',
+            '第一条核心要点或补充说明',
             '第二条真实数据或案例支撑',
             '第三条给读者的清晰收获',
           ],
@@ -2536,10 +2537,11 @@ export async function startStudioServer(
         )
           ? (scenarioRaw as WorkspaceScenarioPreset)
           : 'creator-growth';
-        const starter = body.starter;
-        if (starter !== undefined && starter !== 'blank' && starter !== 'tech-journal') {
+        const starterRaw = body.starter;
+        if (starterRaw !== undefined && (typeof starterRaw !== 'string' || !WORKSPACE_STARTERS.includes(starterRaw as WorkspaceStarter))) {
           throw new HttpError(400, '未知工作区内容类型');
         }
+        const starter = starterRaw as WorkspaceStarter | undefined;
         const baseDir = body.workspaceDir
           ? resolveWorkspaceInput(String(body.workspaceDir).trim())
           : path.join(path.dirname(workspaceDir), slugify(name) || 'Aimake');
@@ -2562,7 +2564,7 @@ export async function startStudioServer(
             break;
           } catch (error) {
             if (!(error instanceof WorkspaceStarterConflict)) throw error;
-            if (body.workspaceDir || starter !== 'tech-journal' || copy >= 100) throw new HttpError(409, error.message);
+            if (body.workspaceDir || starter === 'blank' || copy >= 100) throw new HttpError(409, error.message);
             targetDir = baseDir + '-' + (copy + 1);
           }
         }

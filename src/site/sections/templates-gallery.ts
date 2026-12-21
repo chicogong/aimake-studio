@@ -6,7 +6,7 @@ import {
   type TemplatePack,
 } from '../../marketplace/index.js';
 import type { TemplatePalette } from '../playground/palette.js';
-import { categoryNames, type LangCopy, type SiteLang } from '../pages/i18n.js';
+import { allScenariosLabel, categoryNames, getTemplateScenario, scenarioNames, type LangCopy, type SiteLang, type TemplateScenario } from '../pages/i18n.js';
 import { esc } from './chrome.js';
 
 export const INITIAL_VISIBLE_TEMPLATES = 10;
@@ -42,8 +42,16 @@ export function renderTemplatesSection(
     .join('\n');
 
   const tplCategoryCounts: Record<string, number> = {};
+  const tplScenarioCounts: Record<TemplateScenario, number> = {
+    education: 0,
+    lifestyle: 0,
+    brand: 0,
+    business: 0,
+    news: 0,
+  };
   for (const t of templates) {
     tplCategoryCounts[t.category] = (tplCategoryCounts[t.category] || 0) + 1;
+    tplScenarioCounts[getTemplateScenario(t)] += 1;
   }
 
   const filterOptions = Object.entries(categoryNames)
@@ -51,6 +59,13 @@ export function renderTemplatesSection(
     .map(([id, names]) => ({ id, label: names[lang], count: tplCategoryCounts[id] }));
   const filterButtons = [{ id: 'all', label: copy.allTemplates, count: templates.length }, ...filterOptions]
     .map(({ id, label, count }) => `<button type="button" class="filter-chip" data-filter-cat="${esc(id)}" aria-pressed="${id === 'all'}">${esc(label)} (${count})</button>`)
+    .join('');
+
+  const scenarioOptions = (Object.entries(scenarioNames) as [TemplateScenario, Record<SiteLang, string>][])
+    .filter(([id]) => tplScenarioCounts[id] > 0)
+    .map(([id, names]) => ({ id, label: names[lang], count: tplScenarioCounts[id] }));
+  const scenarioButtons = [{ id: 'all', label: allScenariosLabel[lang], count: templates.length }, ...scenarioOptions]
+    .map(({ id, label, count }) => `<button type="button" class="filter-chip" data-filter-scenario="${esc(id)}" aria-pressed="${id === 'all'}">${esc(label)} (${count})</button>`)
     .join('');
 
   const cardsHtml = templates
@@ -81,8 +96,9 @@ export function renderTemplatesSection(
             </div>
           </a>`;
 
+      const scenario = getTemplateScenario(tpl);
       return `
-      <div class="tpl-card${isExtra ? ' is-collapsed-extra' : ''}" data-market-card="true"${isExtra ? ' data-extra-tpl="true"' : ''} data-cat="${esc(tpl.category)}" data-aspect="${esc(tpl.aspect)}" data-loc="${esc(tpl.defaultLocale)}" data-search="${esc(marketplaceTemplateSearchText(tpl) + ' ' + categoryNames[tpl.category][lang].toLowerCase())}">
+      <div class="tpl-card${isExtra ? ' is-collapsed-extra' : ''}" data-market-card="true"${isExtra ? ' data-extra-tpl="true"' : ''} data-cat="${esc(tpl.category)}" data-scenario="${esc(scenario)}" data-aspect="${esc(tpl.aspect)}" data-loc="${esc(tpl.defaultLocale)}" data-search="${esc(marketplaceTemplateSearchText(tpl) + ' ' + categoryNames[tpl.category][lang].toLowerCase() + ' ' + scenarioNames[scenario][lang].toLowerCase())}">
         ${visualHeaderHtml}
         <div class="tpl-caption-head">
           <h3><a href="/${lang}/templates/${tpl.id}/">${esc(tpl.name[lang])}</a></h3>
@@ -104,6 +120,7 @@ export function renderTemplatesSection(
       <div class="market-controls">
         <input id="site-market-search" data-testid="market-search" type="search" placeholder="${esc(copy.searchTemplates)}" aria-label="${esc(copy.searchTemplates)}" aria-controls="site-market-grid" />
         <div id="site-market-filters">${filterButtons}</div>
+        <div id="site-market-scenario-filters" data-testid="market-scenario-filters" style="display:flex;flex-wrap:wrap;gap:8px;width:100%;">${scenarioButtons}</div>
       </div>
       <p id="site-market-empty" data-testid="market-empty" role="status" hidden>${esc(copy.noTemplates)}</p>
       <div class="grid" id="site-market-grid">${cardsHtml}</div>

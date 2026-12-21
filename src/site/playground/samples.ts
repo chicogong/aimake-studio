@@ -1214,19 +1214,23 @@ export function serializePlaygroundWorks(
   featuredWorks: FeaturedWork[],
   asOf?: Date
 ): PlaygroundWorkEntry[] {
-  return recentNews(featuredWorks, asOf).map((work) => ({
-    sampleKey: work.key,
-    title: work.title,
-    thumbnail: work.thumbnailUrl,
-    meta:
-      work.news.publishedAt.slice(5).replace('-', '.') +
-      ' · ' +
-      (work.format === 'cards' ? '图文' : '演示') +
-      ' · ' +
-      work.pages +
-      ' 页',
-    expiresAt: newsExpiresAt(work.news),
-  }));
+  const newsEntries: PlaygroundWorkEntry[] = recentNews(featuredWorks, asOf)
+    .slice(0, EVERGREEN_LIVE_DEMO_WORKS.length)
+    .map((work) => ({
+      sampleKey: work.key,
+      title: work.title,
+      thumbnail: work.thumbnailUrl,
+      meta:
+        work.news.publishedAt.slice(5).replace('-', '.') +
+        ' · ' +
+        (work.format === 'cards' ? '图文' : '演示') +
+        ' · ' +
+        work.pages +
+        ' 页',
+      expiresAt: newsExpiresAt(work.news),
+    }));
+  // Evergreen multi-scenario works come first and never expire, guaranteeing >= 50% evergreen and non-empty list.
+  return [...EVERGREEN_LIVE_DEMO_WORKS, ...newsEntries];
 }
 
 export function buildPlaygroundSamples(featuredWorks: FeaturedWork[]): Record<string, string> {
