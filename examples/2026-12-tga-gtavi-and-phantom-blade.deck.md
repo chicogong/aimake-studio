@@ -4,7 +4,7 @@ subtitle: AIMAKE PLAY · TGA 2026
 author: Aimake Studio
 date: 2026-12-18
 template: xhs-bold-headline
-ratio: 3:4
+aspect: 3:4
 theme: dark
 ---
 
@@ -12,7 +12,7 @@ theme: dark
 
 ### AIMAKE PLAY · TGA 2026 & PS Blog 年度盛典复盘
 
-![GTA VI 八冠封神](../assets/brand-art-2026/14-miami-tga2026-gtavi-3x4.jpg)
+![GTA VI 八冠封神](./assets/brand-art-2026/14-miami-tga2026-gtavi-3x4.jpg)
 
 > 9 项提名，8 座奖杯，PlayStation 史上最大首发——2026 年的游戏行业，同时见证了巨头封神与国产动作出海高光。
 

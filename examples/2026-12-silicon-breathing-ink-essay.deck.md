@@ -4,7 +4,7 @@ subtitle: 2026 · 岁末特展 · AIMAKE GALLERY
 author: Aimake Studio
 date: 2026-12-18
 template: xhs-paper-editorial
-ratio: 3:4
+aspect: 3:4
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### 2026 · 岁末特展 · AIMAKE GALLERY
 
-![2026 岁末特展：当硅基世界学会呼吸](../assets/brand-art-2026/12-ink-silicon-breathing-3x4.jpg)
+![2026 岁末特展：当硅基世界学会呼吸](./assets/brand-art-2026/12-ink-silicon-breathing-3x4.jpg)
 
 > 最高级的技术，终将像宣纸上的留白一样，退回到人的直觉之后。
 

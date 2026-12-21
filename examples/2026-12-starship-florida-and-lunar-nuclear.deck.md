@@ -4,7 +4,7 @@ subtitle: AIMAKE · SPACE & FRONTIER · DEC 2026
 author: Aimake Studio
 date: 2026-12-18
 template: apple-dark-keynote
-ratio: 16:9
+aspect: 16:9
 theme: dark
 ---
 
@@ -12,7 +12,7 @@ theme: dark
 
 ### AIMAKE · SPACE & FRONTIER · 2026 年 12 月纪实画报
 
-![Super Heavy 助推器运抵佛罗里达发射场](../assets/brand-art-2026/10-space-starship-ksc-imax-16x9.jpg)
+![Super Heavy 助推器运抵佛罗里达发射场](./assets/brand-art-2026/10-space-starship-ksc-imax-16x9.jpg)
 
 > 当重型不锈钢箭体驶入大西洋晨雾，航天正在从「国家庆典」演变为「高频工业基础设施」。
 

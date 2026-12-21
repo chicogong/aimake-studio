@@ -4,7 +4,7 @@ subtitle: AIMAKE · ECONOMY & AI · DEC 2026
 author: Aimake Studio
 date: 2026-12-18
 template: xhs-swiss-grid
-ratio: 3:4
+aspect: 3:4
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### AIMAKE · ECONOMY & AI · 2026 年 12 月特刊
 
-![全双工时代：当软件被 Agent 重写](../assets/brand-art-2026/09-editorial-vermilion-voice-2026-3x4.jpg)
+![全双工时代：当软件被 Agent 重写](./assets/brand-art-2026/09-editorial-vermilion-voice-2026-3x4.jpg)
 
 > 当交互不再等待回车键，软件的计价单位正在从「人头席位」迁移到「任务闭环」。
 

@@ -4,7 +4,7 @@ subtitle: AIMAKE · INDUSTRIAL SPEC · DEC 2026
 author: Aimake Studio
 date: 2026-12-18
 template: ppt-bauhaus-bold
-ratio: 4:5
+aspect: 4:5
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### AIMAKE · INDUSTRIAL SPEC · 2026 年 12 月硬件观察
 
-![具身智能精密机械腕部与光学触觉阵列](../assets/brand-art-2026/11-industrial-humanoid-braun-4x5.jpg)
+![具身智能精密机械腕部与光学触觉阵列](./assets/brand-art-2026/11-industrial-humanoid-braun-4x5.jpg)
 
 > 具身智能的真正分水岭，不在翻跟头视频，而在「精密传动、安全认证与真实售价」。
 

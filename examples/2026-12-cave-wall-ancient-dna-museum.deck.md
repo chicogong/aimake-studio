@@ -4,7 +4,7 @@ subtitle: AIMAKE SCIENCE · DEC 2026
 author: Aimake Studio
 date: 2026-12-18
 template: xhs-warm-magazine
-ratio: 4:5
+aspect: 4:5
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### AIMAKE SCIENCE · 马普进化人类学研究所 2026 年 12 月 16 日突破
 
-![史前洞穴岩壁人类DNA考古发现](../assets/brand-art-2026/15-museum-cave-dna-4x5.jpg)
+![史前洞穴岩壁人类DNA考古发现](./assets/brand-art-2026/15-museum-cave-dna-4x5.jpg)
 
 > 数万年前，谁在黑暗的岩洞深处按下了那枚赭石手印？石头替人类记住了答案。
 
