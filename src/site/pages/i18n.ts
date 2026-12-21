@@ -209,8 +209,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: '设计模板',
     navCli: '本地 AI',
 
-    heroTitleMain: '尽管想象，',
-    heroTitleAccent: '自由创作',
+    heroTitleMain: '尽管想象，自由创作。',
+    heroTitleAccent: '一稿落笔，全端成片。',
     heroSub: [
       '抛出一个想法，剩下的交给工坊。',
       '从抓取全网资料、自动成稿排版，到多端发布、监控与运营，全部在本机完成。',
@@ -462,7 +462,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     navCli: 'Local AI',
 
     heroTitleMain: 'Imagine freely.',
-    heroTitleAccent: 'Make it real.',
+    heroTitleAccent: 'Ship every format.',
     heroSub: [
       'Drop an idea, let the studio handle the rest.',
       'From live web research and auto-layout to multi-platform publishing, monitoring, and operations — all locally.',
@@ -713,8 +713,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     navTemplates: 'テンプレート',
     navCli: 'ローカル AI',
 
-    heroTitleMain: '自由に想像して、',
-    heroTitleAccent: '作品にしよう',
+    heroTitleMain: '自由に想像、自在に創作。',
+    heroTitleAccent: '一稿から、全媒体へ。',
     heroSub: [
       'アイデアをひとつ投げるだけ、あとは工房におまかせ。',
       'Web資料の収集・自動組版から、各媒体への公開・モニタリング・運用までローカルで完結。',
@@ -958,7 +958,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     navCli: '로컬 AI',
 
     heroTitleMain: '자유롭게 상상하고,',
-    heroTitleAccent: '작품으로',
+    heroTitleAccent: '한 번에 모든 채널로.',
     heroSub: [
       '아이디어 하나만 던지세요, 나머지는 스튜디오가 처리합니다.',
       '웹 자료 수집과 자동 조판부터 다채널 발행, 모니터링, 운영까지 모두 로컬에서 완결합니다.',
