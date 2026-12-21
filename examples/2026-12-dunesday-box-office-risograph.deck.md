@@ -4,7 +4,7 @@ subtitle: AIMAKE CINEMA · DEC 2026
 author: Aimake Studio
 date: 2026-12-18
 template: poster-risograph
-ratio: 3:4
+aspect: 3:4
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### AIMAKE CINEMA · 2026 年 12 月 17–18 日影史狂欢
 
-![DUNESDAY 票房狂潮](../assets/brand-art-2026/13-risograph-dunesday-cinema-3x4.jpg)
+![DUNESDAY 票房狂潮](./assets/brand-art-2026/13-risograph-dunesday-cinema-3x4.jpg)
 
 > 曾经好莱坞避之不及的「同日撞档」，在 2026 年冬天成了全球影迷集体请假奔赴的线下节日。
 

@@ -85,7 +85,11 @@ export async function readSlideImage(deck: DeckDocument, slide: DeckSlide): Prom
   if (slide.imageUrl && slide.imageUrl.length <= maxEmbeddedCoverLength && embeddedCoverPattern.test(slide.imageUrl)) {
     return slide.imageUrl;
   }
-  if (!deck.sourcePath || !isSafeRelativeImagePath(slide.imageUrl)) return;
+  if (!deck.sourcePath || !slide.imageUrl) return;
+  if (!isSafeRelativeImagePath(slide.imageUrl)) {
+    console.warn(`[aimake] Slide ${slide.index + 1}: rejected image path "${slide.imageUrl}" (local images must stay inside the deck directory, e.g. ./assets/...)`);
+    return;
+  }
   const decodedPath = decodeRelativeImagePath(slide.imageUrl.trim()) ?? slide.imageUrl.trim();
   const type = imageTypes[path.extname(decodedPath).toLowerCase()];
   if (!type) {
@@ -97,7 +101,10 @@ export async function readSlideImage(deck: DeckDocument, slide: DeckSlide): Prom
     const folder = await fs.realpath(path.dirname(deck.sourcePath));
     const file = await fs.realpath(path.resolve(folder, decodedPath));
     const relative = path.relative(folder, file);
-    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return;
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      console.warn(`[aimake] Slide ${slide.index + 1}: image path "${slide.imageUrl}" resolves outside the deck directory`);
+      return;
+    }
     if (!(await fs.stat(file)).isFile()) return;
     const bytes = await fs.readFile(file);
     if (!hasValidImageSignature(bytes, type)) {

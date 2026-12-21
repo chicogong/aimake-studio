@@ -4,7 +4,7 @@ subtitle: SEOUL LOOKBOOK · WELLNESS 2026
 author: Aimake Studio
 date: 2026-12-18
 template: ko-brand-lookbook
-ratio: 3:4
+aspect: 3:4
 theme: light
 ---
 
@@ -12,7 +12,7 @@ theme: light
 
 ### SEOUL LOOKBOOK · 2026 都市健康与消费风向画册
 
-![清醒生活：神经系统健身时代](../assets/brand-art-2026/16-seoul-wellness-lookbook-3x4.jpg)
+![清醒生活：神经系统健身时代](./assets/brand-art-2026/16-seoul-wellness-lookbook-3x4.jpg)
 
 > 告别极端排毒果汁与盲目内卷，2026 年底的都市人开始像练肌肉一样，认真训练自己的「神经系统韧性」。
 

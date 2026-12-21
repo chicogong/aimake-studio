@@ -300,7 +300,14 @@ export function parseDeckMarkdown(markdown: string, sourcePath?: string): DeckDo
     title: typeof data.title === 'string' ? data.title : DEFAULT_FRONTMATTER.title,
     template: typeof data.template === 'string' ? data.template : DEFAULT_FRONTMATTER.template,
     locale: (typeof data.locale === 'string' ? data.locale : DEFAULT_FRONTMATTER.locale) as SupportedLocale,
-    aspect: (typeof data.aspect === 'string' ? data.aspect : DEFAULT_FRONTMATTER.aspect) as AspectRatio,
+    aspect: (() => {
+      if (typeof data.aspect === 'string') return data.aspect as AspectRatio;
+      if (typeof data.ratio === 'string') {
+        console.warn(`[aimake] Frontmatter "ratio: ${data.ratio}" is deprecated; use "aspect: ${data.ratio}" instead.`);
+        return data.ratio as AspectRatio;
+      }
+      return DEFAULT_FRONTMATTER.aspect;
+    })(),
     ...(data.edition === 'photo-essay' ? { edition: data.edition } : {}),
     persona: typeof data.persona === 'string' ? data.persona : undefined,
     author: typeof data.author === 'string' ? data.author : undefined,
