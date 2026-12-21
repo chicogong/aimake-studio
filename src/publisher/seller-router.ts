@@ -11,6 +11,8 @@ import {
   type PublishMode,
 } from '../jobs/job-bus.js';
 import { buildPlgPinnedComment, buildUtmParams, injectUtmParams } from '../analytics/utm.js';
+import { parseDeckMarkdown } from '../renderer/deck-parser.js';
+import type { SupportedLocale } from '../schema/types.js';
 import { getSellerPublishAdapter, listSupportedSellerChannels } from './adapters/index.js';
 import type { PublishExecutionOutcome } from './adapters/types.js';
 
@@ -49,6 +51,23 @@ function inferWorkspaceDir(jobDir: string, explicit?: string): string {
     return path.dirname(path.dirname(abs));
   }
   return path.dirname(abs);
+}
+
+async function resolveJobLocale(jobDir: string): Promise<SupportedLocale | undefined> {
+  try {
+    const deckRaw = await fs.readFile(path.join(jobDir, 'draft.deck.md'), 'utf8');
+    const doc = parseDeckMarkdown(deckRaw);
+    if (doc.frontmatter.locale) return doc.frontmatter.locale as SupportedLocale;
+  } catch {
+    // ignore missing or unparseable draft
+  }
+  try {
+    const manifest = JSON.parse(await fs.readFile(path.join(jobDir, 'job.json'), 'utf8')) as { locale?: SupportedLocale };
+    if (manifest.locale) return manifest.locale;
+  } catch {
+    // ignore missing manifest
+  }
+  return undefined;
 }
 
 async function loadOrBuildHandoff(jobDir: string): Promise<{ handoffPath: string; handoff: PublishHandoffV2 }> {
@@ -101,6 +120,7 @@ export async function attachPromoMediaToHandoff(
 ): Promise<AttachPromoMediaResult> {
   const jobDir = path.resolve(jobDirInput);
   const { handoffPath, handoff } = await loadOrBuildHandoff(jobDir);
+  const jobLocale = await resolveJobLocale(jobDir);
   const copyIntoJob = options.copyIntoJob !== false;
   const assetsDir = path.join(jobDir, 'assets');
   if (copyIntoJob) await fs.mkdir(assetsDir, { recursive: true });
@@ -168,7 +188,7 @@ export async function attachPromoMediaToHandoff(
           title: handoff.title,
           body: '',
           tags: [],
-          pinnedComment: buildPlgPinnedComment({ targetUrl, template: handoff.template }),
+          pinnedComment: buildPlgPinnedComment({ targetUrl, template: handoff.template, locale: jobLocale }),
         },
         files: [],
         targetUrl,
@@ -187,15 +207,23 @@ export async function attachPromoMediaToHandoff(
       existingFiles.add(mountedCover);
       item.files = [mountedCover, ...Array.from(existingFiles).filter((f) => f !== mountedCover)];
     }
-    if (options.campaign && item.utm) {
-      item.utm = buildUtmParams({
+    if (options.campaign || options.targetBaseUrl) {
+      const utm = buildUtmParams({
         channel: ch,
         jobId: handoff.jobId,
         template: handoff.template,
-        campaign: options.campaign,
+        campaign: options.campaign || item.utm?.utm_campaign,
       });
-      if (item.targetUrl) {
-        item.targetUrl = injectUtmParams(item.targetUrl, item.utm);
+      const base = options.targetBaseUrl || item.targetUrl || defaultWorkBaseUrl(handoff.jobId);
+      const nextTargetUrl = injectUtmParams(base, utm);
+      item.utm = utm;
+      item.targetUrl = nextTargetUrl;
+      if (item.copy?.pinnedComment) {
+        item.copy.pinnedComment = buildPlgPinnedComment({
+          targetUrl: nextTargetUrl,
+          template: handoff.template,
+          locale: jobLocale,
+        });
       }
     }
   }
@@ -218,6 +246,7 @@ export async function runSellerPublish(
   const jobDir = path.resolve(options.jobDir);
   const workspaceDir = inferWorkspaceDir(jobDir, options.workspaceDir);
   const { handoffPath, handoff } = await loadOrBuildHandoff(jobDir);
+  const jobLocale = await resolveJobLocale(jobDir);
 
   const requestedChannels: JobChannel[] = (() => {
     if (!options.channels) {
@@ -273,7 +302,7 @@ export async function runSellerPublish(
           title: handoff.title,
           body: '',
           tags: [],
-          pinnedComment: buildPlgPinnedComment({ targetUrl, template: handoff.template }),
+          pinnedComment: buildPlgPinnedComment({ targetUrl, template: handoff.template, locale: jobLocale }),
         },
         files: [],
         targetUrl,

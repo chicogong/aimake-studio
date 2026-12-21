@@ -277,6 +277,7 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
     const mp4 = path.join(ws, 'demo.mp4');
     await fs.writeFile(mp4, 'fake-mp4', 'utf8');
 
+    const customBase = ['https:', '', 'chico.aimake.cc'].join('/');
     const bundleOut = await runCli([
       'job',
       'bundle',
@@ -287,10 +288,17 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
       mp4,
       '--campaign',
       'cli-dogfood',
+      '--target-url',
+      customBase,
       '--json',
     ]);
     expect(bundleOut.ok).toBe(true);
     expect(bundleOut.mountedVideos).toEqual(['assets/demo.mp4']);
+    const bundledX = bundleOut.handoff.items.find((i: { channel: string }) => i.channel === 'x');
+    expect(bundledX.targetUrl).toContain(`${customBase}/?utm_source=x`);
+    expect(bundledX.targetUrl).toContain('utm_campaign=cli-dogfood');
+    expect(bundledX.copy.pinnedComment).toContain(`${customBase}/?utm_source=x`);
+    expect(bundledX.copy.pinnedComment).toContain('utm_campaign=cli-dogfood');
 
     const pubOut = await runCli([
       'publish',
@@ -303,5 +311,29 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
     expect(pubOut.ok).toBe(true);
     expect(pubOut.outcomes).toHaveLength(3);
     expect(pubOut.outcomes.map((o: { channel: string }) => o.channel)).toEqual(['x', 'xhs', 'wechat']);
+  });
+
+  it('preserves English job locale in pinnedComment when job bundle overrides --campaign or --target-url', async () => {
+    const ws = await makeTempWorkspace();
+    const { jobDir } = await initJob('English Launch Deck', {
+      workspaceDir: ws,
+      channels: ['x'],
+      locale: 'en',
+    });
+
+    const customBase = ['https:', '', 'chico.aimake.cc'].join('/');
+    const bundled = await attachPromoMediaToHandoff(jobDir, {
+      channels: ['x', 'linkedin'],
+      campaign: 'en-launch',
+      targetBaseUrl: customBase,
+    });
+
+    const xItem = bundled.handoff.items.find((i) => i.channel === 'x');
+    const liItem = bundled.handoff.items.find((i) => i.channel === 'linkedin');
+    expect(xItem?.copy.pinnedComment).toContain('Compiled locally with');
+    expect(xItem?.copy.pinnedComment).toContain('utm_campaign=en-launch');
+    expect(xItem?.copy.pinnedComment).not.toContain('本组图文使用');
+    expect(liItem?.copy.pinnedComment).toContain('Compiled locally with');
+    expect(liItem?.copy.pinnedComment).toContain('utm_campaign=en-launch');
   });
 });
