@@ -43,7 +43,7 @@ const studioTest = test.extend<{ studio: { url: string; deckPath: string; worksp
       await use({ url: studio.url, deckPath, workspace: wsDir });
     } finally {
       await studio.close();
-      await fs.rm(tmpDir, { recursive: true, force: true });
+      await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   },
 });
@@ -345,4 +345,7 @@ studioTest('v3 captures the selected playback time instead of the default poster
   expect(result.ok()).toBeTruthy();
   const { coverPath } = await result.json();
   expect((await fs.stat(coverPath)).size).toBeGreaterThan(0);
+  // The response precedes the workspace refresh. Keep the fixture alive until it finishes.
+  await expect(page.locator('#toast')).toHaveText('已保存当前帧作为封面');
+  await page.close();
 });
