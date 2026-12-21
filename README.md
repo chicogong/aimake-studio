@@ -1,6 +1,6 @@
 # Aimake Studio
 
-Create illustrated stories, presentations and videos from an idea and its sources. Try an edition in the web playground, continue editing with a local AI assistant, and carry your style and editorial notes into the next issue.
+Create course handouts, travel and lifestyle guides, brand launch lookbooks, reading notes, work decks, and tech journals from one Markdown draft. Try an evergreen sample in the web playground, pick a starter workspace, and export cards, slides, PDFs, HTML readers, and narrated video locally.
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md)
 
@@ -27,7 +27,7 @@ aimake doctor
 aimake studio --demo
 ```
 
-**Try a complete technology journal.** Choose the journal starter when creating a workspace. It includes two editable issues, three credited images, source notes and offline readers. Blank workspaces also include templates for checking sources, writing a topic brief and tracking updates. [Explore the journal](https://aimake.cc/downloads/aimake-tech-journal.zip).
+**Start from a scenario workspace.** When creating a workspace in Aimake Studio or via `aimake workspace init --starter <name>`, choose from five ready-to-edit starters: `course-notes` (course handouts & knowledge cards), `lifestyle-guide` (cafe & travel guides), `brand-launch` (shop & brand launches), `reading-notes` (book notes & personal growth), and `tech-journal` (a two-issue technology journal). Each starter includes an editable `.deck.md`, original CC0 or attributed media with license notes, a local wiki index, and an offline HTML export. [Explore the tech journal sample](https://aimake.cc/downloads/aimake-tech-journal.zip).
 
 ## From source material to a deliverable
 

@@ -57,7 +57,16 @@ export interface WorkspaceBrandKit {
   watermark: boolean;
 }
 
-export type WorkspaceStarter = 'blank' | 'tech-journal';
+export type ScenarioStarter = 'course-notes' | 'lifestyle-guide' | 'brand-launch' | 'reading-notes';
+export type WorkspaceStarter = 'blank' | 'tech-journal' | ScenarioStarter;
+export const WORKSPACE_STARTERS: readonly WorkspaceStarter[] = [
+  'blank',
+  'tech-journal',
+  'course-notes',
+  'lifestyle-guide',
+  'brand-launch',
+  'reading-notes',
+] as const;
 
 export interface WorkspaceConfig {
   starter?: WorkspaceStarter;

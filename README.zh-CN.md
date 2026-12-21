@@ -1,6 +1,6 @@
 # Aimake Studio 爱创工坊
 
-尽管想象，自由创作。从一个科技选题出发，把原始报道、图片和自己的判断做成图刊、演示文稿或视频。在工坊里试做一页，用本地 AI 接续改稿，给下一期留下来源和编辑手记。
+尽管想象，自由创作。把一份 Markdown 原稿和素材做成课程讲义、探店旅行指南、小店上新图册、读书笔记、职场汇报或科技图刊。在在线工坊试做常青示例，或在桌面端选一套起步工作区，本地直出图文、演示稿、HTML 读物与旁白视频。
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md) · [한국어](./README.ko.md)
 
@@ -27,7 +27,7 @@ aimake doctor
 aimake studio --demo
 ```
 
-**用一份完整图刊上手。** 在工作区菜单选择「新建工作区」，使用「科技图刊」示例。两期作品、三张带署名的图片、知识笔记和离线读物会一起保存在你的文件夹。已有空白工作区可直接从来源核验、主题综述或持续跟踪模板起笔。[示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md)
+**按场景选择起步工作区。** 在「新建工作区」或 `aimake workspace init --starter <名称>` 中提供五套开箱即用的起步包：`course-notes`（课程讲义/知识卡）、`lifestyle-guide`（探店旅行/生活方式）、`brand-launch`（小店上新/品牌）、`reading-notes`（读书笔记/个人成长），以及 `tech-journal`（科技图刊）。每个起步包自带可编辑 `.deck.md` 原稿、配图授权说明、本地知识库索引和离线 HTML 导出样例。[示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md)
 
 ## 从资料到成品
 
