@@ -3108,6 +3108,81 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
       }
     },
     "sampleDeckMd": "---\ntitle: 播客声波 · 9:16 午夜金句口播竖屏短视频 · 2026 旗舰排版样本\ntemplate: video-podcast-wave\nlocale: zh-CN\naspect: 9:16\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - 2026-Trending\n  - short-video\n---\n\n<!-- scene: cover | layout: metrics | eyebrow: SHORT-VIDEO | cite: aimake.cc/templates/video-podcast-wave -->\n\n# 播客声波 · 9:16 午夜金句口播竖屏短视频：高质量内容呈现规范\n\n## 深邃午夜靛蓝渐变底配风格化声波均衡器视觉、发光 ON AIR 徽章、高对比居中金句与安全区底部字幕条。\n\n```metric\n- 上下文节省率: 95% (确定性 AST 编译)\n- 云端数据上传: 0 KB (100% 本地隐私安全)\n- 多端介质直出: 5 种 (图集 · PDF · PPTX · 视频)\n```\n\n- **结构化排版原则**：字距、行高与留白严格遵循黄金比例视觉节奏\n- **原生支持暗黑与明亮双主题**：根据阅读场景与载体自由切换\n\n---\n\n<!-- scene: breakdown | layout: comparison | eyebrow: 核心框架对比 -->\n\n# 传统创作流 vs Aimake 多模态编译飞轮\n\n```compare\n传统繁琐排版 :: 各平台手动粘贴格式错乱 | 素材分散各处难以归档 | 隐私存在泄露风险\nAimake 确定性体系 :: 单一 Markdown 原稿秒级编译 | 36 套旗舰视觉系统开箱即用 | 资产沉淀在本地工作区\n```\n\n- **一稿多出生态兼容**：无缝打通 OpenCode、WorkBuddy、Codex 与 Claude Code\n- **Mermaid 向量图表离线直出**：高保真流程图与时序图，零网络依赖\n\n---\n\n<!-- scene: quote | layout: quote | eyebrow: 创作者宣言 -->\n\n# 让每一次思考都自带多模态传播力\n\n> “最好的排版不是堆砌花哨特效，而是用清晰的物理秩序，让思想的重力自然下沉。” — Aimake 设计宣言\n"
+  },
+  {
+    "manifest": {
+      "id": "video-brand-cover",
+      "name": {
+        "zh": "品牌视频统一封面 (16:9 / 9:16)",
+        "en": "Unified Brand Video Cover (16:9 / 9:16)",
+        "ja": "ブランド動画統一カバー (16:9 / 9:16)",
+        "ko": "브랜드 비디오 통일 커버 (16:9 / 9:16)"
+      },
+      "description": {
+        "zh": "专为多平台 AI 宣传视频与技术拆解片设计的艺术封面模板：自动注入产品品牌色标、超大视觉主标题、核心卖点指标与创作者水印。",
+        "en": "Editorial cinema cover system for multi-platform AI promo & explainer videos with automatic product brand tokens, display typography, and creator watermark.",
+        "ja": "AIプロモ・解説動画向けのエディトリアルカバーテンプレート。",
+        "ko": "AI 프로모 및 설명 영상을 위한 브랜드 통일 커버 템플릿."
+      },
+      "category": "short-video",
+      "defaultLocale": "zh-CN",
+      "aspect": "16:9",
+      "width": 1920,
+      "height": 1080,
+      "supportedFormats": [
+        "png",
+        "html",
+        "pdf"
+      ],
+      "supportsMotion": false,
+      "contributor": {
+        "name": "Aimake Core",
+        "handle": "@chicogong",
+        "url": "https://aimake.cc"
+      },
+      "tags": [
+        "video",
+        "cover",
+        "thumbnail",
+        "brand",
+        "dark",
+        "16x9",
+        "9x16",
+        "flagship"
+      ]
+    },
+    "theme": {
+      "bg": "#0C0D11",
+      "surface": "#15171F",
+      "ink": "#FAFAF9",
+      "muted": "#A1A1AA",
+      "accent": "#2563EB",
+      "accentSoft": "#162043",
+      "border": "#32343A",
+      "borderWidth": "1px",
+      "radius": "24px",
+      "fontStack": "-apple-system, sans-serif",
+      "styleVariant": "video-brand-cover",
+      "dark": {
+        "bg": "#0C0D11",
+        "surface": "#15171F",
+        "ink": "#FAFAF9",
+        "muted": "#A1A1AA",
+        "accent": "#2563EB",
+        "accentSoft": "#162043",
+        "border": "#32343A"
+      },
+      "light": {
+        "bg": "#FAFAFA",
+        "surface": "#FFFFFF",
+        "ink": "#18181B",
+        "muted": "#52525B",
+        "accent": "#2563EB",
+        "accentSoft": "#E0E8FA",
+        "border": "#E4E4E7"
+      }
+    },
+    "sampleDeckMd": "---\ntitle: Brand video cover\ntemplate: video-brand-cover\nlocale: zh-CN\naspect: \"16:9\"\n---\n\n# 品牌视频封面\n\n## 横版预览\n\n---\n\n# 章节标题\n\n## 编辑副标题\n"
   }
 ] as const;
 

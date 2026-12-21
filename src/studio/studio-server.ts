@@ -1,6 +1,25 @@
+import {
+  computeV3Analytics,
+  getV3AssetById,
+  recordV3Receipt,
+  importExternalAsset,
+  loadV3Assets,
+  loadV3Brands,
+  patchV3Asset,
+  saveV3Brands,
+  scanAndMergePromoStudio,
+  ensureV3WorkspaceLayout,
+  type AssetSourcePlatform,
+  type StudioAsset,
+  type V3BrandStore,
+} from './v3-media-hub.js';
+import { renderV3StudioHtml } from './v3-ui/index.js';
+import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
+import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
 import { readHandoffPage } from '../workspace/draft-handoff.js';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import fsSync from 'node:fs';
@@ -8,6 +27,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 import { knowledgeNoteTemplates } from '../wiki/note-templates.js';
 import { listCreativeMemories, readCreativeMemory } from '../wiki/creative-memory.js';
 import {
@@ -480,7 +502,11 @@ function mediaContentDisposition(displayName: string, disposition: 'attachment' 
 function mimeTypeForFile(filePath: string): string {
   const lower = filePath.toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
   if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.webm')) return 'video/webm';
   if (lower.endsWith('.pdf')) return 'application/pdf';
   if (lower.endsWith('.pptx')) {
     return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -488,6 +514,8 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.html')) return 'text/html; charset=utf-8';
   if (lower.endsWith('.srt')) return 'text/plain; charset=utf-8';
   if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
   return 'application/octet-stream';
 }
 
@@ -1362,6 +1390,446 @@ export async function startStudioServer(
       // =======================================================================
       // MULTI-AGENT JOB BUS & OPS ROOM API (jobs/<id>/)
       // =======================================================================
+      // =======================================================================
+      // V3 Multi-Product Brand Kit & Video/Voiceover Media Hub APIs
+      // =======================================================================
+      if (url.pathname.startsWith('/api/v3/')) {
+        if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
+          const layout = await ensureV3WorkspaceLayout(workspaceDir);
+          sendJson(res, 200, { ok: true, ...layout });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/brands') {
+          const brands = await loadV3Brands(workspaceDir);
+          sendJson(res, 200, { ok: true, ...brands });
+          return;
+        }
+        if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/v3/brands') {
+          const body = await readJsonBody(req);
+          const current = await loadV3Brands(workspaceDir);
+          const next: V3BrandStore = {
+            creator: (body.creator as V3BrandStore['creator']) || current.creator,
+            products: Array.isArray(body.products) ? (body.products as V3BrandStore['products']) : current.products,
+            promoStudioDir: typeof body.promoStudioDir === 'string' ? body.promoStudioDir : current.promoStudioDir,
+            updatedAt: new Date().toISOString(),
+          };
+          const saved = await saveV3Brands(workspaceDir, next);
+          sendJson(res, 200, { ok: true, ...saved });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/assets') {
+          const store = await loadV3Assets(workspaceDir);
+          const productId = url.searchParams.get('productId') || '';
+          const kind = url.searchParams.get('kind') || '';
+          const locale = url.searchParams.get('locale') || '';
+          const sourcePlatform = url.searchParams.get('sourcePlatform') || '';
+          const status = url.searchParams.get('status') || '';
+          const filtered = store.assets.filter((item) => {
+            if (productId && productId !== 'all' && item.productId !== productId) return false;
+            if (kind && kind !== 'all' && item.kind !== kind) return false;
+            if (locale && locale !== 'all' && item.locale !== locale) return false;
+            if (sourcePlatform && sourcePlatform !== 'all' && item.sourcePlatform !== sourcePlatform) return false;
+            if (status && status !== 'all' && item.status !== status) return false;
+            return true;
+          });
+          sendJson(res, 200, {
+            ok: true,
+            count: filtered.length,
+            total: store.assets.length,
+            lastPromoScanAt: store.lastPromoScanAt,
+            assets: filtered,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/assets/scan-promo') {
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const promoDir = typeof body.promoDir === 'string' && body.promoDir.trim() ? body.promoDir.trim() : undefined;
+          const result = await scanAndMergePromoStudio(workspaceDir, promoDir);
+          sendJson(res, 200, {
+            ok: true,
+            scannedCount: result.scannedCount,
+            productsCount: result.brands.products.length,
+            assetsCount: result.assets.assets.length,
+            lastPromoScanAt: result.assets.lastPromoScanAt,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/assets/import') {
+          const body = await readJsonBody(req);
+          const title = typeof body.title === 'string' ? body.title.trim() : '';
+          const rawFilePath = typeof body.filePath === 'string' ? body.filePath.trim() : '';
+          if (!title || !rawFilePath) {
+            sendJson(res, 400, { ok: false, error: 'title and filePath are required' });
+            return;
+          }
+          const resolvedFilePath = resolveWorkspaceInput(rawFilePath);
+          const resolvedCoverPath =
+            typeof body.coverPath === 'string' && body.coverPath.trim()
+              ? resolveWorkspaceInput(body.coverPath.trim())
+              : undefined;
+          const rawKind = String(body.kind || 'video');
+          const kind: 'video' | 'voiceover' | 'deck' =
+            rawKind === 'voiceover' || rawKind === 'deck' ? rawKind : 'video';
+          const validAspects = new Set(['16:9', '9:16', '3:4', '4:5', '1:1']);
+          const rawAspect = typeof body.aspectRatio === 'string' ? body.aspectRatio.trim() : '';
+          const asset = await importExternalAsset(workspaceDir, {
+            kind,
+            title,
+            productId: typeof body.productId === 'string' && body.productId.trim() ? body.productId.trim() : 'personal-intro',
+            projectId: typeof body.projectId === 'string' ? body.projectId.trim() : undefined,
+            sourcePlatform: (typeof body.sourcePlatform === 'string' ? body.sourcePlatform.trim() : 'local') as AssetSourcePlatform,
+            locale: body.locale === 'en' || body.locale === 'bilingual' ? body.locale : 'zh-CN',
+            aspectRatio: validAspects.has(rawAspect) ? (rawAspect as '16:9' | '9:16' | '3:4' | '4:5' | '1:1') : undefined,
+            filePath: resolvedFilePath,
+            coverPath: resolvedCoverPath,
+            voicePersona: typeof body.voicePersona === 'string' ? body.voicePersona.trim() : undefined,
+          });
+          sendJson(res, 200, { ok: true, asset });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/media/stream') {
+          const assetId = url.searchParams.get('assetId') || '';
+          const part = url.searchParams.get('part') || 'file';
+          const asset = assetId ? await getV3AssetById(workspaceDir, assetId) : null;
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          let targetPath = part === 'cover' ? asset.coverPath : asset.filePath;
+          // Lazily extract and cache a real video frame thumbnail when coverPath is not yet set
+          if (part === 'cover' && !targetPath && asset.kind === 'video' && asset.filePath) {
+            const coversDir = path.join(workspaceDir, '.aimake', 'covers');
+            const safeName = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 72) || 'cover';
+            const cachedPath = path.join(coversDir, `${safeName}.jpg`);
+            if (fsSync.existsSync(cachedPath)) {
+              targetPath = cachedPath;
+            } else {
+              const ffmpegBin = await resolveWorkingFfmpegBinary().catch(() => null);
+              if (ffmpegBin && fsSync.existsSync(asset.filePath)) {
+                await fs.mkdir(coversDir, { recursive: true });
+                const seekSec = Math.max(0.5, Number(asset.posterSec ?? 2) || 2).toFixed(2);
+                await execFileAsync(ffmpegBin, [
+                  '-y', '-ss', seekSec, '-i', asset.filePath,
+                  '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', cachedPath,
+                ]).catch(() => {});
+                if (fsSync.existsSync(cachedPath)) {
+                  targetPath = cachedPath;
+                  await patchV3Asset(workspaceDir, assetId, { coverPath: cachedPath }).catch(() => {});
+                }
+              }
+            }
+          }
+          if (!targetPath) {
+            sendJson(res, 404, { ok: false, error: 'Media file not attached' });
+            return;
+          }
+          let stat: fsSync.Stats;
+          try {
+            stat = await fs.stat(targetPath);
+            if (!stat.isFile()) throw new Error('Not a file');
+          } catch {
+            sendJson(res, 404, { ok: false, error: 'Media file not found on disk' });
+            return;
+          }
+          const fileSize = stat.size;
+          const mimeType = mimeTypeForFile(targetPath);
+          const rangeHeader = req.headers.range;
+          if (rangeHeader) {
+            const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
+            if (!parsedRange) {
+              res.writeHead(416, {
+                'Content-Range': `bytes */${fileSize}`,
+                'Accept-Ranges': 'bytes',
+              });
+              res.end();
+              return;
+            }
+            const { start, end } = parsedRange;
+            const chunkSize = end - start + 1;
+            res.writeHead(206, {
+              'Content-Type': mimeType,
+              'Accept-Ranges': 'bytes',
+              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+              'Content-Length': String(chunkSize),
+            });
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
+            const stream = fsSync.createReadStream(targetPath, { start, end });
+            stream.on('error', () => {
+              if (!res.headersSent) res.writeHead(500);
+              res.end();
+            });
+            stream.pipe(res);
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeType,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(fileSize),
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          const stream = fsSync.createReadStream(targetPath);
+          stream.on('error', () => {
+            if (!res.headersSent) res.writeHead(500);
+            res.end();
+          });
+          stream.pipe(res);
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/capture-cover')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/capture-cover'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const timeSec = Math.max(0, Number(body.timeSec ?? asset.posterSec ?? 0) || 0);
+          const ffmpegBin = await resolveWorkingFfmpegBinary().catch(() => null);
+          if (!ffmpegBin) {
+            sendJson(res, 503, { ok: false, error: 'ffmpeg is not available on this machine' });
+            return;
+          }
+          const coversDir = path.join(workspaceDir, '.aimake', 'covers');
+          await fs.mkdir(coversDir, { recursive: true });
+          const safeName = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 72) || 'cover';
+          const outPath = path.join(coversDir, `${safeName}.jpg`);
+          await execFileAsync(ffmpegBin, [
+            '-y',
+            '-ss',
+            timeSec.toFixed(2),
+            '-i',
+            asset.filePath,
+            '-frames:v',
+            '1',
+            '-q:v',
+            '2',
+            outPath,
+          ]);
+          const updated = await patchV3Asset(workspaceDir, assetId, { coverPath: outPath });
+          sendJson(res, 200, { ok: true, coverPath: outPath, asset: updated });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/templates') {
+          sendJson(res, 200, { ok: true, templates: V3_FLAGSHIP_TEMPLATES });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/plan') {
+          const body = await readJsonBody(req);
+          const prompt = String(body.prompt || '').trim();
+          if (!prompt) {
+            sendJson(res, 400, { ok: false, error: 'prompt is required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const selectedProductId = body.selectedProductId ? String(body.selectedProductId) : undefined;
+          const plan = planFromPrompt(prompt, brands, selectedProductId);
+          const agents = await detectInstalledAgents()
+            .then((list) => list.map((a) => ({ id: a.id, name: a.name, installed: a.installed })))
+            .catch(() => []);
+          sendJson(res, 200, { ok: true, plan, agents });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/create') {
+          const rawBody = await readJsonBody(req);
+          const body = (
+            rawBody.plan && typeof rawBody.plan === 'object'
+              ? { ...(rawBody.plan as Record<string, unknown>), ...rawBody }
+              : rawBody
+          ) as Record<string, unknown>;
+          const brands = await loadV3Brands(workspaceDir);
+          const basePlan = planFromPrompt(
+            String(body.prompt || body.title || '新宣发作品'),
+            brands,
+            body.productId ? String(body.productId) : undefined
+          );
+          const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
+          const plan: SmartConfirmPlan = {
+            ...basePlan,
+            productId: String(body.productId || basePlan.productId),
+            productName: String(body.productName || matchedProduct?.name || basePlan.productName),
+            templateId: String(body.templateId || basePlan.templateId),
+            aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
+            locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
+            pageCount: Math.max(1, Math.min(8, Number(body.pageCount || basePlan.pageCount) || basePlan.pageCount)),
+            title: String(body.title || basePlan.title).trim() || basePlan.title,
+          };
+          const created = await generateBrandedDeckFromPrompt(workspaceDir, plan, brands);
+          sendJson(res, 200, { ok: true, asset: created, plan });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/decks/preview') {
+          const assetId = url.searchParams.get('assetId') || '';
+          const slideParam = url.searchParams.get('slide');
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset || !asset.filePath) {
+            sendJson(res, 404, { ok: false, error: 'Deck asset not found' });
+            return;
+          }
+          const rawMd = await fs.readFile(asset.filePath, 'utf8');
+          const doc = parseDeckMarkdown(rawMd, asset.filePath);
+          const brands = await loadV3Brands(workspaceDir);
+          const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+          const brandCss = brand ? buildBrandInjectionCss(brand, brands.creator) : '';
+          const slideIdx = slideParam !== null && slideParam !== '' ? Math.max(0, Math.min(doc.slides.length - 1, Number(slideParam) || 0)) : undefined;
+          const compiled = await compileDeckToHtml(doc, {
+            singleSlideIndex: slideIdx,
+            brandCss,
+          });
+          res.writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-aimake-slide-count': String(doc.slides.length),
+          });
+          res.end(compiled.html);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/decks/update') {
+          const body = await readJsonBody(req);
+          const assetId = String(body.assetId || '').trim();
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset || !asset.filePath) {
+            sendJson(res, 404, { ok: false, error: 'Deck asset not found' });
+            return;
+          }
+          const rawMd = await fs.readFile(asset.filePath, 'utf8');
+          const doc = parseDeckMarkdown(rawMd, asset.filePath);
+          if (body.templateId) doc.frontmatter.template = String(body.templateId);
+          if (body.aspectRatio) doc.frontmatter.aspect = String(body.aspectRatio) as AspectRatio;
+          if (body.title) doc.frontmatter.title = String(body.title);
+          const nextMd = serializeDeckMarkdown(doc);
+          await fs.writeFile(asset.filePath, nextMd, 'utf8');
+          const updated = await patchV3Asset(workspaceDir, assetId, {
+            aspectRatio: (doc.frontmatter.aspect as StudioAsset['aspectRatio']) || asset.aspectRatio,
+            title: doc.frontmatter.title || asset.title,
+            templateId: doc.frontmatter.template,
+          });
+          sendJson(res, 200, { ok: true, asset: updated, templateId: doc.frontmatter.template, aspectRatio: doc.frontmatter.aspect, slideCount: doc.slides.length });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/generate-copy')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/generate-copy'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+          const publishCopies = generateMultiPlatformCopies(asset, brand, brands.creator);
+          const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies });
+          sendJson(res, 200, { ok: true, publishCopies, asset: updated });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/analytics') {
+          const store = await loadV3Assets(workspaceDir);
+          sendJson(res, 200, { ok: true, analytics: computeV3Analytics(store.assets) });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/export')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/export'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset || asset.kind !== 'deck') {
+            sendJson(res, 404, { ok: false, error: 'Deck asset not found' });
+            return;
+          }
+          const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
+          const format = String(body.format || 'html') as ExportFormat;
+          const rawMd = await fs.readFile(asset.filePath, 'utf8');
+          const doc = parseDeckMarkdown(rawMd, asset.filePath);
+          const safeId = assetId.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'deck';
+          const outDir = path.join(workspaceDir, 'exports', safeId);
+          await fs.mkdir(outDir, { recursive: true });
+
+          if (format === 'html') {
+            const brands = await loadV3Brands(workspaceDir);
+            const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+            const brandCss = brand ? buildBrandInjectionCss(brand, brands.creator) : '';
+            const compiled = await compileDeckToHtml(doc, { standaloneReader: true, brandCss });
+            const outFile = path.join(outDir, `${safeId}.html`);
+            await fs.writeFile(outFile, compiled.html, 'utf8');
+            sendJson(res, 200, { ok: true, format: 'html', outputDir: outDir, files: [outFile] });
+            return;
+          }
+
+          const artifacts = await exportDeckBundle(doc, format, outDir);
+          sendJson(res, 200, { ok: true, format, outputDir: outDir, files: artifacts });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/publish-bundle')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/publish-bundle'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const asset = await getV3AssetById(workspaceDir, assetId);
+          if (!asset) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const bundle = await buildV3PublishBundle(workspaceDir, asset, brands);
+          const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
+          sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          url.pathname.startsWith('/api/v3/assets/') &&
+          url.pathname.endsWith('/receipt')
+        ) {
+          const encodedId = url.pathname.slice('/api/v3/assets/'.length, -'/receipt'.length);
+          const assetId = decodeURIComponent(encodedId);
+          const body = await readJsonBody(req);
+          const channel = String(body.channel || '').trim();
+          if (!channel) {
+            sendJson(res, 400, { ok: false, error: 'channel is required' });
+            return;
+          }
+          const status = body.status === 'drafted' ? 'drafted' : 'published';
+          const urlStr = body.url ? String(body.url) : undefined;
+          const updated = await recordV3Receipt(workspaceDir, assetId, { channel, status, url: urlStr });
+          if (!updated) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
+          const assetId = decodeURIComponent(url.pathname.slice('/api/v3/assets/'.length));
+          const body = await readJsonBody(req);
+          const updated = await patchV3Asset(workspaceDir, assetId, body as Record<string, never>);
+          if (!updated) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+      }
+
       if (url.pathname === '/api/jobs' || url.pathname.startsWith('/api/jobs/')) {
         const jobsRoot = path.join(workspaceDir, 'jobs');
 
@@ -2397,6 +2865,12 @@ export async function startStudioServer(
       if (req.method === 'GET' && url.pathname === '/') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(buildStudioShellHtml());
+        return;
+      }
+
+      if (req.method === 'GET' && (url.pathname === '/v3' || url.pathname === '/v3/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderV3StudioHtml());
         return;
       }
 

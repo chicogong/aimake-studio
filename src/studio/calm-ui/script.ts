@@ -1023,7 +1023,16 @@ export const CALM_STUDIO_SCRIPT = `
     try {
       const res = await apiJson('/api/radar?' + query);
       if (request !== radarRequest) return;
-      const items = res.items || [];
+      const rawItems = res.items || [];
+      const radarLangPref = studioPreferences.radarLanguage === 'all' ? 'all' : 'zh-CN';
+      const items = radarLangPref === 'zh-CN'
+        ? [...rawItems].sort((a, b) => {
+            const aZh = /[\u4e00-\u9fff]/.test(String(a?.title || '')) ? 0 : 1;
+            const bZh = /[\u4e00-\u9fff]/.test(String(b?.title || '')) ? 0 : 1;
+            if (aZh !== bZh) return aZh - bZh;
+            return new Date(b?.publishedAt || 0).getTime() - new Date(a?.publishedAt || 0).getTime();
+          })
+        : rawItems;
       state.radar = items;
       count.textContent = ' · ' + items.length + ' 条';
       status.textContent = radarClock.format(new Date(res.checkedAt)) + ' 更新';
@@ -1227,7 +1236,10 @@ export const CALM_STUDIO_SCRIPT = `
       $('cfg-ai-status').textContent = '正在读取当前工作区的模型…';
       document.querySelectorAll('.chat-preset-pill.active').forEach((pill) => pill.classList.remove('active'));
     }
-    if (state.workspaceDir !== data.workspaceDir || state.activeDeckRel !== data.activeDeckRel) $('creative-memory-note').value = '';
+    if (state.workspaceDir !== (data.workspaceDir || '') || state.activeDeckRel !== (data.activeDeckRel || '')) {
+      $('creative-memory-note').value = '';
+      $('export-preview-stage').innerHTML = emptyExportPreview;
+    }
     state.workspaceDir = data.workspaceDir || '';
     state.activeDeckRel = data.activeDeckRel || '';
     const nextChatDraftTarget = chatDraftStorageKey(state.workspaceDir, state.activeDeckRel);

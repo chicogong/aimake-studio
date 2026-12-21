@@ -227,10 +227,10 @@ test('Aimake 2.0 Calm Studio E2E: renders calm stage, switches template via Visu
     const savedMd = await fs.readFile(deckPath, 'utf8');
     expect(savedMd).toContain('本地优先架构：真机 E2E 内联编辑验证通过');
 
-    // Open Visual Template Gallery Drawer -> verify 36 real visual template cards + switch template
+    // Open Visual Template Gallery Drawer -> verify 37 real visual template cards + switch template
     await page.locator('#btn-open-gallery').click();
     await expect(page.locator('#drawer-gallery')).toHaveClass(/open/);
-    await expect(page.locator('#gallery-template-grid .tpl-card')).toHaveCount(36);
+    await expect(page.locator('#gallery-template-grid .tpl-card')).toHaveCount(37);
 
     // Verify real rendered thumbnail image loads cleanly
     const thumbRes = await page.request.get(`${studio.url}/api/templates/thumb/xhs-neon-tech.png`);

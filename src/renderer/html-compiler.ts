@@ -34,6 +34,7 @@ import {
 } from './rich-components-html.js';
 import { detectSparseSlideDensityWarnings } from './layout-density.js';
 import { VERTICAL_SAFE_ZONE } from '../schema/video-storyboard.js';
+import { V3_BASE_TYPOGRAPHY_CSS } from '../studio/v3-flagship.js';
 
 hljs.registerLanguage('typescript', langTypescript);
 hljs.registerLanguage('ts', langTypescript);
@@ -133,6 +134,8 @@ export interface CompileHtmlOptions {
   showSafeZoneGuide?: boolean;
   /** Optional callback invoked for each non-breaking layout warning emitted at compile time. */
   onWarning?: (warning: DeckLayoutWarning) => void;
+  /** Optional v3 ProductBrand CSS variables & watermark overrides. */
+  brandCss?: string;
 }
 
 const ASPECT_DIMENSIONS: Record<string, [number, number]> = {
@@ -630,6 +633,8 @@ export async function compileDeckToHtml(
     background: transparent !important;
   }${aspectOverrideCss}${portraitOverrideCss}${verticalSafeZoneCss}${suppressSpeechCaptionCss}${subtitleOverlayCss}${safeZoneGuideCss}
   ${photoEssay ? photoEssayCss : ''}
+  ${V3_BASE_TYPOGRAPHY_CSS}
+  ${safeOptions.brandCss || ''}
 </style>`;
 
   const bootstrapScript = `
@@ -684,6 +689,7 @@ export async function compileDeckToHtml(
     const enh = window.__AIMAKE_PAYLOAD__.enhancements || {};
     const slideEls = document.querySelectorAll('.aimake-slide');
     slideEls.forEach((slideEl, domIdx) => {
+      ${safeOptions.brandCss ? "slideEl.setAttribute('data-brand-injected', 'true');" : ''}
       const targetIdx = window.__AIMAKE_PAYLOAD__.options.singleSlideIndex !== null
         ? window.__AIMAKE_PAYLOAD__.options.singleSlideIndex
         : domIdx;

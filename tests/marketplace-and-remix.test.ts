@@ -59,16 +59,16 @@ const EXPECTED_V2_CRAFT_IDS = [
   'video-podcast-wave',
 ];
 
-describe('Milestone M2: 36 Built-in Multi-Language & Multi-Style Templates', () => {
-  it('exposes all 36 distinct built-in templates and 7 curated packs with live SHA-256 digests', async () => {
+describe('Milestone M2: 37 Built-in Multi-Language & Multi-Style Templates', () => {
+  it('exposes all 37 distinct built-in templates and 7 curated packs with live SHA-256 digests', async () => {
     const catalog = await listMarketplaceCatalog();
-    expect(catalog.templateCount).toBeGreaterThanOrEqual(36);
+    expect(catalog.templateCount).toBeGreaterThanOrEqual(37);
     expect(catalog.templates.length).toBe(catalog.templateCount);
     expect(catalog.packCount).toBeGreaterThanOrEqual(7);
     expect(catalog.packs.length).toBe(catalog.packCount);
 
     const ids = new Set(catalog.templates.map((t) => t.id));
-    for (const id of [...EXPECTED_LEGACY_IDS, ...EXPECTED_NEW_IDS, ...EXPECTED_V2_CRAFT_IDS]) {
+    for (const id of [...EXPECTED_LEGACY_IDS, ...EXPECTED_NEW_IDS, ...EXPECTED_V2_CRAFT_IDS, 'video-brand-cover']) {
       expect(ids.has(id)).toBe(true);
     }
 
@@ -86,7 +86,7 @@ describe('Milestone M2: 36 Built-in Multi-Language & Multi-Style Templates', () 
       expect(tpl.previewBadges.length).toBeGreaterThanOrEqual(3);
     }
 
-    // All 7 curated packs cover all 36 templates
+    // All 7 curated packs cover all 37 templates
     const expectedPackIds = [
       'pack-solopreneur-cn',
       'pack-global-growth',
@@ -123,7 +123,7 @@ describe('Milestone M2: 36 Built-in Multi-Language & Multi-Style Templates', () 
       }
     }
 
-    // All 36 templates must be genuinely distinct HTML files
+    // All 37 templates must be genuinely distinct HTML files
     expect(htmlDigests.size).toBe(catalog.templateCount);
   });
 });
