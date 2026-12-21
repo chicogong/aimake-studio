@@ -277,6 +277,7 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
     const mp4 = path.join(ws, 'demo.mp4');
     await fs.writeFile(mp4, 'fake-mp4', 'utf8');
 
+    const customBase = ['https:', '', 'chico.aimake.cc'].join('/');
     const bundleOut = await runCli([
       'job',
       'bundle',
@@ -287,10 +288,17 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
       mp4,
       '--campaign',
       'cli-dogfood',
+      '--target-url',
+      customBase,
       '--json',
     ]);
     expect(bundleOut.ok).toBe(true);
     expect(bundleOut.mountedVideos).toEqual(['assets/demo.mp4']);
+    const bundledX = bundleOut.handoff.items.find((i: { channel: string }) => i.channel === 'x');
+    expect(bundledX.targetUrl).toContain(`${customBase}/?utm_source=x`);
+    expect(bundledX.targetUrl).toContain('utm_campaign=cli-dogfood');
+    expect(bundledX.copy.pinnedComment).toContain(`${customBase}/?utm_source=x`);
+    expect(bundledX.copy.pinnedComment).toContain('utm_campaign=cli-dogfood');
 
     const pubOut = await runCli([
       'publish',

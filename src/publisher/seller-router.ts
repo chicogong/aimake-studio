@@ -187,15 +187,22 @@ export async function attachPromoMediaToHandoff(
       existingFiles.add(mountedCover);
       item.files = [mountedCover, ...Array.from(existingFiles).filter((f) => f !== mountedCover)];
     }
-    if (options.campaign && item.utm) {
-      item.utm = buildUtmParams({
+    if (options.campaign || options.targetBaseUrl) {
+      const utm = buildUtmParams({
         channel: ch,
         jobId: handoff.jobId,
         template: handoff.template,
-        campaign: options.campaign,
+        campaign: options.campaign || item.utm?.utm_campaign,
       });
-      if (item.targetUrl) {
-        item.targetUrl = injectUtmParams(item.targetUrl, item.utm);
+      const base = options.targetBaseUrl || item.targetUrl || defaultWorkBaseUrl(handoff.jobId);
+      const nextTargetUrl = injectUtmParams(base, utm);
+      item.utm = utm;
+      item.targetUrl = nextTargetUrl;
+      if (item.copy?.pinnedComment) {
+        item.copy.pinnedComment = buildPlgPinnedComment({
+          targetUrl: nextTargetUrl,
+          template: handoff.template,
+        });
       }
     }
   }
