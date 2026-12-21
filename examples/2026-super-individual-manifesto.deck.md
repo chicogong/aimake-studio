@@ -4,7 +4,7 @@ subtitle: AIMAKE · DISPATCH 2026 / ISSUE 01
 author: Aimake Studio
 date: 2026-12-18
 template: apple-dark-keynote
-ratio: 16:9
+aspect: 16:9
 theme: dark
 ---
 
@@ -14,7 +14,7 @@ theme: dark
 
 > 一个人，一座数字编辑部。审美与架构，是最后的文明杠杆。
 
-![AIMAKE Dispatch 2026 封面](../assets/brand-art-2026/05-scifi-cover-super-individual-3x4.jpg)
+![AIMAKE Dispatch 2026 封面](./assets/brand-art-2026/05-scifi-cover-super-individual-3x4.jpg)
 
 ---
 
@@ -32,7 +32,7 @@ theme: dark
 
 ## 02 · 新物种：一个人，一座数字编辑部
 
-![高山观测站：孤独的思考者与尺度](../assets/brand-art-2026/06-scifi-observatory-clean-3x4.jpg)
+![高山观测站：孤独的思考者与尺度](./assets/brand-art-2026/06-scifi-observatory-clean-3x4.jpg)
 
 我们正在见证一种前所未有的个体尺度：
 
@@ -57,7 +57,7 @@ theme: dark
 
 ## 04 · 审美与架构：最后的两大文明杠杆
 
-![云海之上的悬崖工作室](../assets/brand-art-2026/08-scifi-cliff-studio-clouds-16x9.jpg)
+![云海之上的悬崖工作室](./assets/brand-art-2026/08-scifi-cliff-studio-clouds-16x9.jpg)
 
 当工具人人平等，决定作品上限的只有两件事：
 
@@ -84,7 +84,7 @@ theme: dark
 
 ## 06 · 沉默的精密仪器
 
-![Aimake 品牌视觉：钛金属与光学黑曜石](../assets/brand-art-2026/07-scifi-brand-monolith-16x9.jpg)
+![Aimake 品牌视觉：钛金属与光学黑曜石](./assets/brand-art-2026/07-scifi-brand-monolith-16x9.jpg)
 
 好的工具不喧宾夺主。
 
