@@ -56,6 +56,17 @@ import {
   resolveWorkIdentity,
   rollbackWorkIdentityReadModel,
 } from './work-identity.js';
+import {
+  detachContentSource,
+  exportSourceRegistry,
+  listMountedSources,
+  mountContentSource,
+  previewContentSource,
+  queryMountedSourceItems,
+  readMountedItemContent,
+  remapSourceRegistry,
+  rescanContentSource,
+} from './content-source-scanner.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
@@ -2035,6 +2046,134 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, record });
+          return;
+        }
+        // Aimake BYOA B: Read-only Local & GitHub Content Source Mount, Preview, Pagination & Static Content Inspector
+        if (req.method === 'GET' && url.pathname === '/api/v3/sources') {
+          const listed = await listMountedSources(workspaceDir);
+          sendJson(res, 200, listed);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/preview') {
+          const body = await readJsonBody(req);
+          const dirPath = typeof body.dirPath === 'string' ? body.dirPath.trim() : '';
+          if (!dirPath) {
+            sendJson(res, 400, { ok: false, error: 'dirPath is required' });
+            return;
+          }
+          try {
+            const preview = await previewContentSource({
+              workspaceDir,
+              dirPath,
+              label: typeof body.label === 'string' ? body.label : undefined,
+              accessTier: typeof body.accessTier === 'string' ? (body.accessTier as any) : undefined,
+              projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              subpathRules: Array.isArray(body.subpathRules) ? body.subpathRules : undefined,
+            });
+            sendJson(res, 200, preview);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to preview source directory');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/mount') {
+          const body = await readJsonBody(req);
+          const dirPath = typeof body.dirPath === 'string' ? body.dirPath.trim() : '';
+          if (!dirPath) {
+            sendJson(res, 400, { ok: false, error: 'dirPath is required' });
+            return;
+          }
+          try {
+            const snapshot = await mountContentSource({
+              workspaceDir,
+              dirPath,
+              label: typeof body.label === 'string' ? body.label : undefined,
+              accessTier: typeof body.accessTier === 'string' ? (body.accessTier as any) : undefined,
+              projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              subpathRules: Array.isArray(body.subpathRules) ? body.subpathRules : undefined,
+            });
+            sendJson(res, 200, { ok: true, source: snapshot });
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to mount source directory');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/sources/registry/export') {
+          const exported = await exportSourceRegistry(workspaceDir);
+          sendJson(res, 200, exported);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/registry/remap') {
+          const body = await readJsonBody(req);
+          const roots = body.roots && typeof body.roots === 'object' ? (body.roots as Record<string, string>) : null;
+          if (!roots || Object.keys(roots).length === 0) {
+            sendJson(res, 400, { ok: false, error: 'roots map is required' });
+            return;
+          }
+          try {
+            const remapped = await remapSourceRegistry(workspaceDir, roots);
+            sendJson(res, 200, remapped);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to remap source registry');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        const sourceContentMatch = url.pathname.match(/^\/api\/v3\/sources\/items\/([^/]+)\/content$/);
+        if (req.method === 'GET' && sourceContentMatch) {
+          const workId = decodeURIComponent(sourceContentMatch[1]);
+          const chapterPath = url.searchParams.get('chapter') || undefined;
+          try {
+            const result = await readMountedItemContent({ workspaceDir, workId, chapterPath });
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to read item content');
+            const status = msg.includes('Access denied') || msg.includes('Invalid') ? 403 : 404;
+            sendJson(res, status, { ok: false, error: msg });
+          }
+          return;
+        }
+        const sourceRescanMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)\/rescan$/);
+        if (req.method === 'POST' && sourceRescanMatch) {
+          const sourceId = decodeURIComponent(sourceRescanMatch[1]);
+          try {
+            const result = await rescanContentSource(workspaceDir, sourceId);
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        const sourceItemsMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)\/items$/);
+        if (req.method === 'GET' && sourceItemsMatch) {
+          const sourceId = decodeURIComponent(sourceItemsMatch[1]);
+          const result = await queryMountedSourceItems({
+            workspaceDir,
+            sourceId,
+            kind: url.searchParams.get('kind') || undefined,
+            mediaRole: url.searchParams.get('mediaRole') || undefined,
+            locale: url.searchParams.get('locale') || undefined,
+            availability: url.searchParams.get('availability') || undefined,
+            q: url.searchParams.get('q') || undefined,
+            page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : 1,
+            pageSize: url.searchParams.get('pageSize') ? Number(url.searchParams.get('pageSize')) : 25,
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        const sourceDeleteMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)$/);
+        if (req.method === 'DELETE' && sourceDeleteMatch) {
+          const sourceId = decodeURIComponent(sourceDeleteMatch[1]);
+          try {
+            const result = await detachContentSource(workspaceDir, sourceId);
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
           return;
         }
         // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API

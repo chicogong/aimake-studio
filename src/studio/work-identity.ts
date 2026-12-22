@@ -16,7 +16,59 @@ export type PublicationState =
   | 'unknown'
   | 'failed';
 
-export type WorkKind = 'article' | 'deck' | 'book' | 'work-pack' | 'media';
+export type WorkKind = 'article' | 'deck' | 'book' | 'work-pack' | 'media' | 'source-doc' | 'code-evidence';
+export type SourceAccessTier = 'index_only' | 'local_agent' | 'external_service' | 'public_quote';
+export type SourceAvailability = 'active' | 'missing' | 'detached' | 'offline';
+export type MediaRole = 'raw' | 'subtitle' | 'preview' | 'final';
+export type EvidenceLevel = 'proposal' | 'code_exists' | 'tested' | 'released' | 'user_verified';
+
+export interface SourceSubpathRule {
+  subpath: string;
+  projectId?: string;
+  brandId?: string;
+  kindHint?: WorkKind;
+}
+
+export interface SourceGitMeta {
+  isGitRepo: boolean;
+  remoteId?: string;
+  branch?: string;
+  dirty?: boolean;
+  headCommit?: string;
+}
+
+export interface BookChapterRef {
+  id: string;
+  title: string;
+  section: 'front' | 'part' | 'chapter';
+  relativePath: string;
+  headingAnchor?: string;
+  missing?: boolean;
+}
+
+export interface LinkedMediaPointer {
+  id: string;
+  role: MediaRole;
+  relativePath: string;
+  sizeBytes?: number;
+  lfsPointer?: boolean;
+  lfsOid?: string;
+  lfsSize?: number;
+  missing?: boolean;
+}
+
+export interface WorkLicenseMeta {
+  licenseFile?: string;
+  attribution?: string;
+  codeLicense?: string;
+}
+
+export interface WorkLocalePair {
+  locale: string;
+  pairedWorkId?: string;
+  pairedRelativePath?: string;
+  confirmed: boolean;
+}
 
 export interface PortableSourceEntry {
   sourceId: string;
@@ -24,6 +76,13 @@ export interface PortableSourceEntry {
   kind: 'workspace' | 'content_dir' | 'legacy_assets';
   readOnly: boolean;
   addedAt: string;
+  accessTier?: SourceAccessTier;
+  status?: 'active' | 'detached' | 'offline';
+  projectId?: string;
+  brandId?: string;
+  gitMeta?: SourceGitMeta;
+  subpathRules?: SourceSubpathRule[];
+  lastScannedAt?: string;
 }
 
 export interface WorkRevisionRecord {
@@ -58,6 +117,19 @@ export interface WorkRelationRecord {
   linkedAssetIds: string[];
   linkedSlotIds: string[];
   linkedPublicationIds: string[];
+  availability?: SourceAvailability;
+  contentFingerprint?: string;
+  baselineHash?: string;
+  externalModified?: boolean;
+  licenseMeta?: WorkLicenseMeta;
+  localePair?: WorkLocalePair;
+  siteRoute?: string;
+  customComponents?: string[];
+  evidenceLevel?: EvidenceLevel;
+  chapters?: BookChapterRef[];
+  linkedMedia?: LinkedMediaPointer[];
+  internalOnly?: boolean;
+  brandId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -174,19 +246,19 @@ export function computeEventImportKey(event: Record<string, unknown>, source: st
   return `ev_${sha256Short(rawKey, 16)}`;
 }
 
-function aimakeMetaDir(workspaceDir: string): string {
+export function aimakeMetaDir(workspaceDir: string): string {
   return path.join(path.resolve(workspaceDir), '.aimake');
 }
 
-function manifestFilePath(workspaceDir: string): string {
+export function manifestFilePath(workspaceDir: string): string {
   return path.join(aimakeMetaDir(workspaceDir), 'workspace-manifest.json');
 }
 
-function deviceMapFilePath(workspaceDir: string): string {
+export function deviceMapFilePath(workspaceDir: string): string {
   return path.join(aimakeMetaDir(workspaceDir), 'device-source-map.json');
 }
 
-function worksMetaDir(workspaceDir: string): string {
+export function worksMetaDir(workspaceDir: string): string {
   return path.join(aimakeMetaDir(workspaceDir), 'works');
 }
 
@@ -205,7 +277,7 @@ async function readJsonSafe<T>(filePath: string): Promise<T | null> {
 
 const workspaceWriteLocks = new Map<string, Promise<void>>();
 
-async function withWorkspaceLock<T>(workspaceDir: string, fn: () => Promise<T>): Promise<T> {
+export async function withWorkspaceLock<T>(workspaceDir: string, fn: () => Promise<T>): Promise<T> {
   const key = path.resolve(workspaceDir);
   const prev = workspaceWriteLocks.get(key) || Promise.resolve();
   let release!: () => void;
@@ -225,7 +297,7 @@ async function withWorkspaceLock<T>(workspaceDir: string, fn: () => Promise<T>):
   }
 }
 
-async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
+export async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf-8');
@@ -665,6 +737,7 @@ export async function applyWorkspaceMigration(options: {
   failAfterNWorks?: number;
 }): Promise<MigrationPlanResult> {
   const absWs = path.resolve(options.workspaceDir);
+  return withWorkspaceLock(absWs, async () => {
   const manifest = await loadWorkspaceIdentityManifest(absWs);
   const deviceMap = await loadDeviceSourceMap(absWs);
   const existingEvents = await readImportedEvents(absWs);
@@ -867,6 +940,7 @@ export async function applyWorkspaceMigration(options: {
     conflicts,
     resumedFromCheckpoint,
   };
+  });
 }
 
 export async function rebuildWorkIdentityIndex(options: {
@@ -905,13 +979,15 @@ export async function rollbackWorkIdentityReadModel(
   workspaceDir: string
 ): Promise<{ ok: true; readModelEnabled: false; rolledBackAt: string }> {
   const absWs = path.resolve(workspaceDir);
-  const manifest = await loadWorkspaceIdentityManifest(absWs);
-  const now = new Date().toISOString();
-  manifest.readModelEnabled = false;
-  manifest.rolledBackAt = now;
-  manifest.updatedAt = now;
-  await atomicWriteJson(manifestFilePath(absWs), manifest);
-  return { ok: true, readModelEnabled: false, rolledBackAt: now };
+  return withWorkspaceLock(absWs, async () => {
+    const manifest = await loadWorkspaceIdentityManifest(absWs);
+    const now = new Date().toISOString();
+    manifest.readModelEnabled = false;
+    manifest.rolledBackAt = now;
+    manifest.updatedAt = now;
+    await atomicWriteJson(manifestFilePath(absWs), manifest);
+    return { ok: true, readModelEnabled: false, rolledBackAt: now };
+  });
 }
 
 // Use the source and relative path recorded during migration. A display slug

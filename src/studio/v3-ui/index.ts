@@ -47,6 +47,13 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-works">0</span>
         </button>
+        <button class="v3-nav-btn" data-view="sources">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>内容源</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-sources">0</span>
+        </button>
         <button class="v3-nav-btn" data-view="calendar">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -101,6 +108,16 @@ export function renderV3StudioHtml(): string {
   </div>
 
   <!-- Quick Create / Import Modal (keeps Library clean & gallery-first) -->
+  <div class="v3-modal-backdrop" id="source-wizard-modal">
+    <div class="v3-modal" style="max-width:680px;">
+      <div class="v3-modal-head">
+        <h3>接入本地目录 / 已克隆 Git 仓（只读索引）</h3>
+        <button class="v3-btn v3-btn-ghost" data-close-modal="source-wizard-modal">关闭</button>
+      </div>
+      <div class="v3-modal-body" id="source-wizard-body"></div>
+    </div>
+  </div>
+
   <div class="v3-modal-backdrop" id="import-modal">
     <div class="v3-modal">
       <div class="v3-modal-head">
@@ -290,6 +307,18 @@ function buildCopyPatch(asset, ch, text) {
 
 const state = {
   view: "library",
+  mountedSources: [],
+  sourceFilterId: "all",
+  sourceKindFilter: "all",
+  sourceMediaRoleFilter: "all",
+  sourceAvailFilter: "all",
+  sourceSearch: "",
+  sourcePage: 1,
+  sourceItemsResp: { mode: "works", total: 0, page: 1, pageSize: 25, totalPages: 1, items: [] },
+  selectedSourceWorkId: null,
+  selectedChapterPath: null,
+  sourceReaderData: null,
+  sourceWizard: { step: 1, dirPath: "", label: "", accessTier: "index_only", projectId: "", brandId: "", subpathText: "", preview: null, error: "" },
   workspace: null,
   productFilter: "all",
   kindFilter: "all",
@@ -441,8 +470,10 @@ function renderRail() {
   const tlEl = $("#nav-count-timeline");
   if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
   const insEl = $("#nav-count-insights");
-  if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis ? state.insightsReport.kpis.pendingDecisionsCount : 0));
-  const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
+  if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0));
+  const srcNavEl = $("#nav-count-sources");
+  if (srcNavEl) srcNavEl.textContent = String((state.mountedSources || []).filter((s) => s.status !== "detached").length);
+    const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
   $("#nav-studio-tag").textContent = cur ? kindLabel(cur.kind) : "";
@@ -536,6 +567,32 @@ function renderTopbar() {
       await refreshWorks();
       render();
       toast("已扫描 " + state.works.length + " 个作品包");
+    };
+  } else if (state.view === "sources") {
+    const activeSrcs = (state.mountedSources || []).filter((s) => s.status !== "detached");
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">本地与 Git 内容源（只读）</h1>' +
+        '<span class="v3-meta-inline tabular">' + activeSrcs.length + ' 个已挂载来源 · 源目录零写入</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn" id="btn-export-source-registry">导出注册表</button>' +
+        '<button class="v3-btn" id="btn-rescan-all-sources">全部重扫</button>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-open-source-wizard">+ 接入目录 / Git 仓</button>' +
+      '</div>';
+    $("#btn-open-source-wizard").onclick = () => openSourceWizard();
+    $("#btn-rescan-all-sources").onclick = async () => {
+      toast("正在只读重扫已挂载内容源...");
+      await api("/api/v3/sources/all/rescan", { method: "POST", body: "{}" });
+      await refreshMountedSources();
+      render();
+      toast("已完成增量只读重扫");
+    };
+    $("#btn-export-source-registry").onclick = async () => {
+      const reg = await api("/api/v3/sources/registry/export");
+      const jsonText = JSON.stringify(reg, null, 2);
+      navigator.clipboard?.writeText(jsonText).catch(() => {});
+      toast("已导出可移植注册表（" + reg.worksCount + " 条映射，零绝对路径）");
     };
   } else if (state.view === "calendar") {
     const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0;
@@ -2044,6 +2101,431 @@ function injectResponsiveTopbarControls() {
   }
 }
 
+
+async function refreshMountedSources() {
+  const res = await api("/api/v3/sources").catch(() => ({ sources: [] }));
+  state.mountedSources = Array.isArray(res.sources) ? res.sources : [];
+  if (state.sourceFilterId !== "all" && !state.mountedSources.some((s) => s.sourceId === state.sourceFilterId)) {
+    state.sourceFilterId = "all";
+  }
+  await loadSourceItems();
+}
+
+async function loadSourceItems() {
+  const qs = new URLSearchParams();
+  qs.set("kind", state.sourceKindFilter || "all");
+  if (state.sourceKindFilter === "media") qs.set("mediaRole", state.sourceMediaRoleFilter || "all");
+  if (state.sourceAvailFilter && state.sourceAvailFilter !== "all") qs.set("availability", state.sourceAvailFilter);
+  if (state.sourceSearch) qs.set("q", state.sourceSearch);
+  qs.set("page", String(state.sourcePage || 1));
+  qs.set("pageSize", "25");
+  const sid = encodeURIComponent(state.sourceFilterId || "all");
+  const res = await api("/api/v3/sources/" + sid + "/items?" + qs.toString()).catch(() => ({
+    mode: "works", total: 0, page: 1, pageSize: 25, totalPages: 1, items: []
+  }));
+  state.sourceItemsResp = res;
+}
+
+async function openSourceItemContent(workId, chapterPath) {
+  state.selectedSourceWorkId = workId;
+  state.selectedChapterPath = chapterPath || null;
+  const qs = chapterPath ? "?chapter=" + encodeURIComponent(chapterPath) : "";
+  try {
+    state.sourceReaderData = await api("/api/v3/sources/items/" + encodeURIComponent(workId) + "/content" + qs);
+  } catch (err) {
+    state.sourceReaderData = { error: err.message || "无法读取内容" };
+  }
+  if (state.view === "sources") renderSources();
+}
+
+function parseSubpathRulesText(text) {
+  const lines = String(text || "").split(String.fromCharCode(10)).map((l) => l.replace(String.fromCharCode(13), "").trim()).filter(Boolean);
+  const rules = [];
+  for (const line of lines) {
+    const parts = line.split("=");
+    if (parts.length >= 2) {
+      rules.push({ subpath: parts[0].trim(), projectId: parts.slice(1).join("=").trim() });
+    }
+  }
+  return rules;
+}
+
+function openSourceWizard() {
+  state.sourceWizard = {
+    step: 1,
+    dirPath: "",
+    label: "",
+    accessTier: "index_only",
+    projectId: "",
+    brandId: "",
+    subpathText: "",
+    preview: null,
+    error: "",
+  };
+  $("#source-wizard-modal").classList.add("open");
+  renderSourceWizard();
+}
+
+function renderSourceWizard() {
+  const w = state.sourceWizard;
+  const body = $("#source-wizard-body");
+  if (!body) return;
+  const stepsHtml =
+    '<div class="v3-wizard-steps">' +
+      '<div class="v3-wizard-step ' + (w.step === 1 ? "active" : "") + '">1. 选择目录/仓</div>' +
+      '<div class="v3-wizard-step ' + (w.step === 2 ? "active" : "") + '">2. 只读预览</div>' +
+      '<div class="v3-wizard-step ' + (w.step === 3 ? "active" : "") + '">3. 归属与权限</div>' +
+      '<div class="v3-wizard-step ' + (w.step === 4 ? "active" : "") + '">4. 确认挂载</div>' +
+    '</div>';
+
+  let inner = "";
+  if (w.error) {
+    inner += '<div class="v3-source-badge warn" style="margin-bottom:10px;">' + esc(w.error) + '</div>';
+  }
+
+  if (w.step === 1) {
+    inner +=
+      '<div class="v3-field"><label>本地文件夹或已克隆 Git 仓路径（不会写入原目录，不执行 clone/pull）</label>' +
+      '<input id="wiz-dir-path" class="v3-input" placeholder="/path/to/local/content-dir" value="' + esc(w.dirPath) + '" /></div>' +
+      '<div class="v3-field" style="margin-top:8px;"><label>显示名称（可选）</label>' +
+      '<input id="wiz-label" class="v3-input" placeholder="例如：技术书稿 / 博客仓库" value="' + esc(w.label) + '" /></div>' +
+      '<div class="v3-field" style="margin-top:8px;"><label>授权分级（默认仅本地索引）</label>' +
+      '<select id="wiz-access-tier" class="v3-select">' +
+        '<option value="index_only" ' + (w.accessTier === "index_only" ? "selected" : "") + '>仅索引（默认）</option>' +
+        '<option value="local_agent" ' + (w.accessTier === "local_agent" ? "selected" : "") + '>可交给本地助手</option>' +
+        '<option value="external_service" ' + (w.accessTier === "external_service" ? "selected" : "") + '>可交给指定外部服务</option>' +
+        '<option value="public_quote" ' + (w.accessTier === "public_quote" ? "selected" : "") + '>可公开引用</option>' +
+      '</select></div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">' +
+        '<button class="v3-btn" data-close-modal="source-wizard-modal">取消</button>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-wiz-preview">下一步：只读预览</button>' +
+      '</div>';
+  } else if (w.step === 2 && w.preview) {
+    const p = w.preview;
+    const c = p.counts;
+    inner +=
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' +
+        '<span class="v3-source-badge">逻辑 ID: ' + esc(p.sourceId) + '</span>' +
+        '<span class="v3-source-badge">作品: ' + c.worksTotal + '（书 ' + c.books + ' / MDX ' + c.articles + ' / 作品包 ' + c.workPacks + '）</span>' +
+        '<span class="v3-source-badge">媒体池（不计作品）: ' + c.mediaTotal + '（原件 ' + c.mediaByRole.raw + ' / 字幕 ' + c.mediaByRole.subtitle + ' / 预览 ' + c.mediaByRole.preview + ' / 成片 ' + c.mediaByRole.final + '）</span>' +
+        '<span class="v3-source-badge">LFS 指针: ' + c.lfsPointers + '</span>' +
+        '<span class="v3-source-badge">已忽略: ' + c.ignoredCount + '</span>' +
+        (c.rejectedSymlinks > 0 ? '<span class="v3-source-badge warn">拦截越界软链接: ' + c.rejectedSymlinks + '</span>' : '') +
+        (p.gitMeta && p.gitMeta.isGitRepo ? '<span class="v3-source-badge">Git: ' + esc(p.gitMeta.branch || "HEAD") + (p.gitMeta.dirty ? " · 脏工作区" : " · 干净") + '</span>' : '<span class="v3-source-badge">非 Git 目录</span>') +
+      '</div>' +
+      (p.conflicts && p.conflicts.length > 0
+        ? '<div style="margin-bottom:10px;font-size:12px;color:#b45309;"><strong>发现冲突 / 提示 (' + p.conflicts.length + ')：</strong><br/>' + p.conflicts.slice(0, 5).map((cf) => esc(cf.detail)).join("<br/>") + '</div>'
+        : '') +
+      '<div style="max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">' +
+        (p.works.length === 0 ? '<div>未发现可索引作品（仅媒体或空目录）</div>' : p.works.slice(0, 12).map((item) =>
+          '<div style="padding:4px 0;border-bottom:1px solid var(--border);"><strong>' + esc(item.title) + '</strong> · ' + esc(item.kind) + ' · <code>' + esc(item.relativePath) + '</code></div>'
+        ).join("")) +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;">' +
+        '<button class="v3-btn" id="btn-wiz-back-1">上一步</button>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-wiz-to-3">下一步：分配项目与子路径</button>' +
+      '</div>';
+  } else if (w.step === 3) {
+    inner +=
+      '<div class="v3-field"><label>默认归属项目 ID（可选）</label>' +
+      '<input id="wiz-project-id" class="v3-input" placeholder="例如：book-agent-systems" value="' + esc(w.projectId) + '" /></div>' +
+      '<div class="v3-field" style="margin-top:8px;"><label>默认品牌 ID（可选，不填则保持中性）</label>' +
+      '<input id="wiz-brand-id" class="v3-input" placeholder="留空即中性，不串色" value="' + esc(w.brandId) + '" /></div>' +
+      '<div class="v3-field" style="margin-top:8px;"><label>混合单仓子路径路由（可选，每行一条：子路径=项目ID，按最长前缀匹配）</label>' +
+      '<textarea id="wiz-subpath-text" class="v3-textarea" rows="3" placeholder="books=my-book&#10;content/docs=my-blog">' + esc(w.subpathText) + '</textarea></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;">' +
+        '<button class="v3-btn" id="btn-wiz-back-2">上一步</button>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-wiz-to-4">下一步：确认只读挂载</button>' +
+      '</div>';
+  } else if (w.step === 4) {
+    inner +=
+      '<div style="font-size:13px;line-height:1.6;">' +
+        '<p>确认将目录以<strong>只读索引</strong>方式挂载到当前工作区：</p>' +
+        '<ul>' +
+          '<li>逻辑来源 ID：<code>' + esc(w.preview ? w.preview.sourceId : "") + '</code>（绝对路径仅保存在本机设备映射）</li>' +
+          '<li>授权分级：<strong>' + esc(w.accessTier) + '</strong></li>' +
+          '<li>绝不写入原目录、不注入技能、不执行 MDX 代码</li>' +
+        '</ul>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;">' +
+        '<button class="v3-btn" id="btn-wiz-back-3">上一步</button>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-wiz-confirm-mount">确认只读挂载并检查内容</button>' +
+      '</div>';
+  }
+
+  body.innerHTML = stepsHtml + inner;
+
+  const btnPrev = $("#btn-wiz-preview");
+  if (btnPrev) btnPrev.onclick = async () => {
+    w.dirPath = ($("#wiz-dir-path")?.value || "").trim();
+    w.label = ($("#wiz-label")?.value || "").trim();
+    w.accessTier = $("#wiz-access-tier")?.value || "index_only";
+    w.error = "";
+    if (!w.dirPath) { w.error = "请填写本地目录路径"; renderSourceWizard(); return; }
+    try {
+      w.preview = await api("/api/v3/sources/preview", {
+        method: "POST",
+        body: JSON.stringify({ dirPath: w.dirPath, label: w.label, accessTier: w.accessTier }),
+      });
+      w.step = 2;
+    } catch (err) {
+      w.error = err.message || "只读预览失败";
+    }
+    renderSourceWizard();
+  };
+  const b1 = $("#btn-wiz-back-1");
+  if (b1) b1.onclick = () => { w.step = 1; renderSourceWizard(); };
+  const t3 = $("#btn-wiz-to-3");
+  if (t3) t3.onclick = () => { w.step = 3; renderSourceWizard(); };
+  const b2 = $("#btn-wiz-back-2");
+  if (b2) b2.onclick = () => { w.step = 2; renderSourceWizard(); };
+  const t4 = $("#btn-wiz-to-4");
+  if (t4) t4.onclick = () => {
+    w.projectId = ($("#wiz-project-id")?.value || "").trim();
+    w.brandId = ($("#wiz-brand-id")?.value || "").trim();
+    w.subpathText = $("#wiz-subpath-text")?.value || "";
+    w.step = 4;
+    renderSourceWizard();
+  };
+  const b3 = $("#btn-wiz-back-3");
+  if (b3) b3.onclick = () => { w.step = 3; renderSourceWizard(); };
+  const btnMount = $("#btn-wiz-confirm-mount");
+  if (btnMount) btnMount.onclick = async () => {
+    try {
+      const res = await api("/api/v3/sources/mount", {
+        method: "POST",
+        body: JSON.stringify({
+          dirPath: w.dirPath,
+          label: w.label || undefined,
+          accessTier: w.accessTier,
+          projectId: w.projectId || undefined,
+          brandId: w.brandId || undefined,
+          subpathRules: parseSubpathRulesText(w.subpathText),
+        }),
+      });
+      $("#source-wizard-modal").classList.remove("open");
+      state.view = "sources";
+      state.sourceFilterId = res.source ? res.source.sourceId : "all";
+      state.sourcePage = 1;
+      await refreshMountedSources();
+      if (res.source && res.source.works && res.source.works.length > 0) {
+        await openSourceItemContent(res.source.works[0].workId);
+      }
+      render();
+      toast("已只读挂载内容源：" + (res.source ? res.source.label : ""));
+    } catch (err) {
+      w.error = err.message || "挂载失败";
+      renderSourceWizard();
+    }
+  };
+}
+
+function renderSources() {
+  const c = $("#content");
+  c.className = "v3-content flush";
+  const srcs = state.mountedSources || [];
+  const resp = state.sourceItemsResp || { mode: "works", total: 0, page: 1, pageSize: 25, totalPages: 1, items: [] };
+  const reader = state.sourceReaderData;
+
+  const chipsHtml =
+    '<div class="v3-source-chip ' + (state.sourceFilterId === "all" ? "active" : "") + '" data-src-select="all">' +
+      '<strong>全部活跃来源</strong>' +
+    '</div>' +
+    srcs.map((s) =>
+      '<div class="v3-source-chip ' + (state.sourceFilterId === s.sourceId ? "active" : "") + ' ' + (s.status === "offline" ? "offline" : "") + '" data-src-select="' + esc(s.sourceId) + '">' +
+        '<span><strong>' + esc(s.label) + '</strong> (' + s.counts.worksTotal + ' 作品 / ' + s.counts.mediaTotal + ' 媒体)</span>' +
+        '<span class="v3-source-badge">' + esc(s.accessTier) + '</span>' +
+        (s.status === "offline" ? '<span class="v3-source-badge warn">离线快照 ' + esc((s.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
+        (s.status === "detached" ? '<span class="v3-source-badge warn">已断开</span>' : '') +
+        (s.status !== "detached" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-rescan="' + esc(s.sourceId) + '">重扫</button>' : '') +
+        (s.status !== "detached" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-detach="' + esc(s.sourceId) + '">断开</button>' : '') +
+      '</div>'
+    ).join("");
+
+  const listHtml = resp.items.length === 0
+    ? '<div style="padding:24px;text-align:center;opacity:0.7;font-size:13px;">' +
+        (srcs.length === 0 ? '尚未挂载外部只读内容源。点击右上角「+ 接入目录 / Git 仓」开始四步只读接入。' : '当前筛选条件下无匹配条目。') +
+      '</div>'
+    : resp.mode === "media"
+      ? resp.items.map((m) =>
+          '<div class="v3-source-item">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc(m.name) + '</strong><span class="v3-source-badge">' + esc(m.role) + '</span></div>' +
+            '<div style="font-size:11.5px;opacity:0.75;"><code>' + esc(m.relativePath) + '</code></div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              (m.lfsPointer ? '<span class="v3-source-badge warn">LFS 指针 · ' + esc(String(m.lfsSize || m.sizeBytes)) + ' B</span>' : '<span class="v3-source-badge">' + esc(String(m.sizeBytes)) + ' B</span>') +
+              '<span class="v3-source-badge">' + esc(m.availability) + '</span>' +
+            '</div>' +
+          '</div>'
+        ).join("")
+      : resp.items.map((item) =>
+          '<button class="v3-source-item ' + (state.selectedSourceWorkId === item.workId ? "active" : "") + '" data-open-source-work="' + esc(item.workId) + '">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">' +
+              '<strong>' + esc(item.title) + '</strong>' +
+              '<span class="v3-source-badge">' + esc(item.kind) + (item.chapterCount ? ' · ' + item.chapterCount + '章' : '') + '</span>' +
+            '</div>' +
+            '<div style="font-size:11.5px;opacity:0.75;"><code>' + esc(item.relativePath) + '</code></div>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+              (item.localePair && item.localePair.locale !== "default" ? '<span class="v3-source-badge">' + esc(item.localePair.locale) + (item.localePair.pairedRelativePath ? ' · 待确认配对' : '') + '</span>' : '') +
+              (item.externalModified ? '<span class="v3-source-badge warn">外部已改</span>' : '') +
+              (item.availability !== "active" ? '<span class="v3-source-badge warn">' + esc(item.availability) + '</span>' : '') +
+            '</div>' +
+          '</button>'
+        ).join("");
+
+  let readerHtml = '<div style="padding:32px;text-align:center;opacity:0.7;font-size:13px;">点击左侧任意书稿、MDX 或作品包，在此直接只读预览目录与原稿正文（不执行 MDX，不修改原文件）。</div>';
+  if (reader && reader.error) {
+    readerHtml = '<div style="padding:24px;color:#b45309;">' + esc(reader.error) + '</div>';
+  } else if (reader && reader.work) {
+    const rw = reader.work;
+    const chapters = Array.isArray(rw.chapters) ? rw.chapters : [];
+    const hasTree = chapters.length > 0;
+    const treeHtml = hasTree
+      ? '<div class="v3-chapter-tree">' +
+          chapters.map((ch) => {
+            if (ch.section === "part") {
+              return '<div class="v3-chapter-part">' + esc(ch.title) + '</div>';
+            }
+            const active = reader.activeChapterPath === ch.relativePath && (!state.selectedChapterPath || state.selectedChapterPath === ch.relativePath);
+            return '<button class="v3-chapter-btn ' + (active ? "active" : "") + '" data-open-chapter="' + esc(ch.relativePath) + '">' +
+              (ch.section === "front" ? '[前言] ' : '') + esc(ch.title) + (ch.missing ? ' (缺文件)' : '') +
+            '</button>';
+          }).join("") +
+        '</div>'
+      : '';
+    readerHtml =
+      '<div class="v3-sources-reader-head">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">' +
+          '<h3 style="margin:0;font-size:15px;">' + esc(rw.title) + '</h3>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<span class="v3-source-badge">只读 · ' + esc(reader.accessTier) + '</span>' +
+            (reader.format === "mdx-static" ? '<span class="v3-source-badge">静态预览 · 未执行 MDX</span>' : '') +
+            (reader.offlineSnapshot ? '<span class="v3-source-badge warn">离线快照 ' + esc((reader.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
+            (rw.externalModified ? '<span class="v3-source-badge warn">源文件已在外部修改</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div style="font-size:12px;opacity:0.8;display:flex;gap:10px;flex-wrap:wrap;">' +
+          '<span>原目录对照：<code>' + esc(rw.sourceId) + ':' + esc(reader.activeChapterPath) + '</code></span>' +
+          (rw.siteRoute ? '<span>原站路由：<code>' + esc(rw.siteRoute) + '</code></span>' : '') +
+          (rw.licenseMeta && rw.licenseMeta.licenseFile ? '<span>许可：<code>' + esc(rw.licenseMeta.licenseFile) + '</code></span>' : '') +
+          (rw.customComponents && rw.customComponents.length > 0 ? '<span>自定义组件：<code>' + esc(rw.customComponents.join(", ")) + '</code></span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="v3-sources-reader-grid ' + (hasTree ? "" : "single-col") + '">' +
+        treeHtml +
+        '<pre class="v3-static-preview" id="source-static-preview">' + esc(reader.content || "") + '</pre>' +
+      '</div>';
+  }
+
+  c.innerHTML =
+    '<div class="v3-sources-wrap">' +
+      '<div class="v3-sources-strip">' + chipsHtml + '</div>' +
+      '<div class="v3-sources-toolbar">' +
+        '<select id="src-kind-filter" class="v3-select">' +
+          '<option value="all" ' + (state.sourceKindFilter === "all" ? "selected" : "") + '>全部作品（不含媒体）</option>' +
+          '<option value="book" ' + (state.sourceKindFilter === "book" ? "selected" : "") + '>书稿（单文件 / manifest）</option>' +
+          '<option value="article" ' + (state.sourceKindFilter === "article" ? "selected" : "") + '>MDX / 文章</option>' +
+          '<option value="work-pack" ' + (state.sourceKindFilter === "work-pack" ? "selected" : "") + '>POST-PACK 作品包</option>' +
+          '<option value="source-doc" ' + (state.sourceKindFilter === "source-doc" ? "selected" : "") + '>参考源文档</option>' +
+          '<option value="code-evidence" ' + (state.sourceKindFilter === "code-evidence" ? "selected" : "") + '>代码库证据</option>' +
+          '<option value="media" ' + (state.sourceKindFilter === "media" ? "selected" : "") + '>媒体池（原件/字幕/预览/成片）</option>' +
+        '</select>' +
+        (state.sourceKindFilter === "media"
+          ? '<select id="src-media-role" class="v3-select">' +
+              '<option value="all" ' + (state.sourceMediaRoleFilter === "all" ? "selected" : "") + '>全部媒体角色</option>' +
+              '<option value="raw" ' + (state.sourceMediaRoleFilter === "raw" ? "selected" : "") + '>原件 (raw)</option>' +
+              '<option value="subtitle" ' + (state.sourceMediaRoleFilter === "subtitle" ? "selected" : "") + '>字幕 (subtitle)</option>' +
+              '<option value="preview" ' + (state.sourceMediaRoleFilter === "preview" ? "selected" : "") + '>预览 (preview)</option>' +
+              '<option value="final" ' + (state.sourceMediaRoleFilter === "final" ? "selected" : "") + '>成片 (final)</option>' +
+            '</select>'
+          : '') +
+        '<select id="src-avail-filter" class="v3-select">' +
+          '<option value="all" ' + (state.sourceAvailFilter === "all" ? "selected" : "") + '>全部状态</option>' +
+          '<option value="active" ' + (state.sourceAvailFilter === "active" ? "selected" : "") + '>正常可读</option>' +
+          '<option value="modified" ' + (state.sourceAvailFilter === "modified" ? "selected" : "") + '>外部已修改</option>' +
+          '<option value="missing" ' + (state.sourceAvailFilter === "missing" ? "selected" : "") + '>缺源</option>' +
+          '<option value="offline" ' + (state.sourceAvailFilter === "offline" ? "selected" : "") + '>离线快照</option>' +
+        '</select>' +
+        '<input id="src-search-input" class="v3-search" placeholder="筛选标题、相对路径或路由..." value="' + esc(state.sourceSearch) + '" />' +
+      '</div>' +
+      '<div class="v3-sources-split">' +
+        '<div class="v3-sources-list-pane">' +
+          '<div class="v3-sources-list-body">' + listHtml + '</div>' +
+          '<div class="v3-sources-pager">' +
+            '<span class="tabular">共 ' + resp.total + ' 项 · 第 ' + resp.page + ' / ' + resp.totalPages + ' 页</span>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<button class="v3-btn" id="btn-src-prev" ' + (resp.page <= 1 ? "disabled" : "") + '>上一页</button>' +
+              '<button class="v3-btn" id="btn-src-next" ' + (resp.page >= resp.totalPages ? "disabled" : "") + '>下一页</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="v3-sources-reader">' + readerHtml + '</div>' +
+      '</div>' +
+    '</div>';
+
+  c.querySelectorAll("[data-src-select]").forEach((el) => {
+    el.onclick = async (e) => {
+      if (e.target.closest("button")) return;
+      state.sourceFilterId = el.dataset.srcSelect;
+      state.sourcePage = 1;
+      await loadSourceItems();
+      renderSources();
+    };
+  });
+  c.querySelectorAll("[data-src-rescan]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcRescan) + "/rescan", { method: "POST", body: "{}" });
+      await refreshMountedSources();
+      render();
+      toast("已增量重扫该来源");
+    };
+  });
+  c.querySelectorAll("[data-src-detach]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcDetach), { method: "DELETE" });
+      await refreshMountedSources();
+      render();
+      toast("已断开只读挂载（原目录文件已完整保留）");
+    };
+  });
+  $("#src-kind-filter").onchange = async (e) => {
+    state.sourceKindFilter = e.target.value;
+    state.sourcePage = 1;
+    await loadSourceItems();
+    renderSources();
+  };
+  const mr = $("#src-media-role");
+  if (mr) mr.onchange = async (e) => {
+    state.sourceMediaRoleFilter = e.target.value;
+    state.sourcePage = 1;
+    await loadSourceItems();
+    renderSources();
+  };
+  $("#src-avail-filter").onchange = async (e) => {
+    state.sourceAvailFilter = e.target.value;
+    state.sourcePage = 1;
+    await loadSourceItems();
+    renderSources();
+  };
+  $("#src-search-input").oninput = async (e) => {
+    state.sourceSearch = e.target.value;
+    state.sourcePage = 1;
+    await loadSourceItems();
+    renderSources();
+  };
+  $("#btn-src-prev").onclick = async () => {
+    if (state.sourcePage > 1) { state.sourcePage--; await loadSourceItems(); renderSources(); }
+  };
+  $("#btn-src-next").onclick = async () => {
+    if (state.sourcePage < resp.totalPages) { state.sourcePage++; await loadSourceItems(); renderSources(); }
+  };
+  c.querySelectorAll("[data-open-source-work]").forEach((btn) => {
+    btn.onclick = () => openSourceItemContent(btn.dataset.openSourceWork);
+  });
+  c.querySelectorAll("[data-open-chapter]").forEach((btn) => {
+    btn.onclick = () => openSourceItemContent(state.selectedSourceWorkId, btn.dataset.openChapter);
+  });
+}
+
 function render() {
   renderRail();
   renderTopbar();
@@ -2051,6 +2533,7 @@ function render() {
   if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
+  else if (state.view === "sources") renderSources();
   else if (state.view === "calendar") renderCalendar();
   else if (state.view === "timeline") renderTimeline();
   else if (state.view === "insights") renderInsights();
@@ -2078,7 +2561,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await Promise.all([refreshWorks(), refreshCalendarAndTimeline()]);
+  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources()]);
   state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
   renderGitBar();
   if (!state.initialViewPicked) {
@@ -2091,7 +2574,7 @@ async function refreshAll() {
         const found = findWorkEntry(qWork);
         state.selectedWorkId = found ? found.workId : qWork;
       }
-      if (qView && ["library", "studio", "works", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && ["library", "studio", "works", "sources", "calendar", "timeline", "insights", "publish"].includes(qView)) {
         state.view = qView;
       } else if (qWork) {
         state.view = "works";

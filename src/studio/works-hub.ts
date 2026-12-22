@@ -1117,6 +1117,7 @@ export const CREATOR_WORKSPACE_GITIGNORE = [
   '.aimake/v3-assets.json',
   '.aimake/device-source-map.json',
   '.aimake/imported-events.jsonl',
+  '.aimake/sources-index.json',
   '.aimake/run-history.json',
   '',
 ].join('\n');

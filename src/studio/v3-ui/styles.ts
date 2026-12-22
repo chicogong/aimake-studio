@@ -1441,4 +1441,205 @@ button { cursor: pointer; }
     padding: 4px;
   }
 }
+
+/* ===== Aimake BYOA B: Read-Only Content Sources, Chapter Tree & Static Preview ===== */
+.v3-sources-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+.v3-sources-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.v3-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+.v3-source-chip.active {
+  border-color: var(--accent, #2563eb);
+  background: var(--bg-subtle);
+}
+.v3-source-chip.offline {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.v3-sources-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.v3-sources-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 14px;
+  flex: 1;
+  min-height: 420px;
+}
+.v3-sources-list-pane {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  min-height: 0;
+}
+.v3-sources-list-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v3-source-item {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-base);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.v3-source-item.active {
+  border-color: var(--accent, #2563eb);
+  background: var(--bg-subtle);
+}
+.v3-sources-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.v3-sources-reader {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.v3-sources-reader-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v3-sources-reader-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.v3-sources-reader-grid.single-col {
+  grid-template-columns: minmax(0, 1fr);
+}
+.v3-chapter-tree {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg-subtle);
+}
+.v3-chapter-btn {
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.v3-chapter-btn.active {
+  border-color: var(--accent, #2563eb);
+  background: var(--bg-surface);
+  font-weight: 600;
+}
+.v3-chapter-part {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.7;
+  padding: 8px 6px 2px;
+  text-transform: uppercase;
+}
+.v3-static-preview {
+  padding: 14px 16px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0;
+}
+.v3-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.v3-source-badge.warn {
+  border-color: #d97706;
+  color: #b45309;
+}
+.v3-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.v3-wizard-step {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  text-align: center;
+  border: 1px solid var(--border);
+  opacity: 0.65;
+}
+.v3-wizard-step.active {
+  opacity: 1;
+  border-color: var(--accent, #2563eb);
+  font-weight: 600;
+}
+@media (max-width: 1080px) {
+  .v3-sources-split {
+    grid-template-columns: 1fr;
+  }
+  .v3-sources-reader-grid {
+    grid-template-columns: 1fr;
+  }
+  .v3-chapter-tree {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 180px;
+  }
+}
+
 `;
