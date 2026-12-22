@@ -1584,10 +1584,138 @@ export async function submitExternalProposal(options: {
     };
   }
 
-  const ch = options.channel.trim().toLowerCase();
+  const ch = String(options.channel || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(ch)) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.INVALID_ARGUMENTS,
+      httpStatus: 400,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [],
+      next: [],
+      error: { code: 'INVALID_CHANNEL', message: `非法的渠道标识：${options.channel}` },
+    };
+  }
+  const allowedChannels = Array.isArray(inputs.channels)
+    ? inputs.channels.map((x) => String(x).trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (allowedChannels.length > 0 && !allowedChannels.includes(ch)) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.INVALID_ARGUMENTS,
+      httpStatus: 400,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [],
+      next: [],
+      error: { code: 'CHANNEL_NOT_SELECTED', message: `渠道 ${ch} 不在任务已选渠道列表中（允许：${allowedChannels.join(', ')}）` },
+    };
+  }
+
+  // Re-verify source work baseHash/baseRev before accepting external proposal
+  const ed = await loadWorkEditorState({ workspaceDir, workId: inputs.workId }).catch(() => null);
+  if (!ed) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT,
+      httpStatus: 404,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [],
+      next: [],
+      error: { code: 'WORK_NOT_FOUND', message: `未找到关联作品 ${inputs.workId}` },
+    };
+  }
+  if (ed.diskHash !== inputs.baseHash) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT,
+      httpStatus: 409,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [`原稿版本已变更（任务基准 ${inputs.baseRev}，当前 ${shortRevFromHash(ed.diskHash)}）`],
+      next: ['job.handoff'],
+      error: { code: 'BASE_VERSION_CONFLICT', message: '原稿版本已变化，请基于最新版本重新发起交接后再提交提议。' },
+    };
+  }
+
+  const prevOut = checks.outputs.find((o) => o.channel === ch);
+  const alreadyAccepted = Array.isArray(checks.acceptedEditions)
+    ? checks.acceptedEditions.some(
+        (item) =>
+          String(item.channel || '').trim().toLowerCase() === ch ||
+          Boolean(prevOut && item.editionId === prevOut.editionId),
+      )
+    : false;
+  if (
+    alreadyAccepted ||
+    Boolean(
+      prevOut &&
+        ((prevOut as { acceptedAt?: string; status?: string }).acceptedAt ||
+          (prevOut as { status?: string }).status === 'accepted'),
+    )
+  ) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT,
+      httpStatus: 409,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [],
+      next: [],
+      error: { code: 'EDITION_ALREADY_ACCEPTED', message: `渠道 ${ch} 待审稿已采纳，禁止外部提议覆盖。` },
+    };
+  }
+
+  const outDir = path.join(jobDir, 'out');
+  await fs.mkdir(outDir, { recursive: true });
   const outRelPath = `out/${ch}.md`;
-  const outAbsPath = path.join(jobDir, outRelPath);
-  await fs.mkdir(path.dirname(outAbsPath), { recursive: true });
+  const outAbsPath = path.resolve(jobDir, outRelPath);
+  const relCheck = path.relative(outDir, outAbsPath);
+  if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+    return {
+      schemaVersion: BYOA_SCHEMA_VERSION,
+      ok: false,
+      exitCode: BYOA_EXIT_CODES.INVALID_ARGUMENTS,
+      httpStatus: 400,
+      jobId: inputs.jobId,
+      workId: inputs.workId,
+      baseRev: inputs.baseRev,
+      warnings: [],
+      next: [],
+      error: { code: 'OUTPUT_PATH_ESCAPED', message: `提议输出路径超出 job/out 目录边界：${outRelPath}` },
+    };
+  }
+  const realOutDir = await fs.realpath(outDir);
+  if (fsSync.existsSync(outAbsPath)) {
+    const realTarget = await fs.realpath(outAbsPath);
+    const realRel = path.relative(realOutDir, realTarget);
+    if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+      return {
+        schemaVersion: BYOA_SCHEMA_VERSION,
+        ok: false,
+        exitCode: BYOA_EXIT_CODES.INVALID_ARGUMENTS,
+        httpStatus: 400,
+        jobId: inputs.jobId,
+        workId: inputs.workId,
+        baseRev: inputs.baseRev,
+        warnings: [],
+        next: [],
+        error: { code: 'OUTPUT_SYMLINK_ESCAPED', message: '检测到目标文件通过符号链接越出 job/out，已拒绝写入。' },
+      };
+    }
+  }
   await fs.writeFile(outAbsPath, options.content, 'utf8');
   const digest = sha256Text(options.content);
   const now = new Date().toISOString();

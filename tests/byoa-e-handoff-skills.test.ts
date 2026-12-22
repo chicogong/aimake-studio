@@ -588,4 +588,115 @@ describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
     const rubric = JSON.parse(await fs.readFile(path.join(ws, pkt.rubricPath), 'utf8'));
     expect(rubric.candidates.every((c: { score: unknown }) => c.score === null)).toBe(true);
   });
+
+  it('enforces channel allowlist, path confinement, base version verification, and no-overwrite of accepted editions in submitExternalProposal', async () => {
+    const ws = await makeTempDir('aimake-byoa-e-submit-ws-');
+    const srcDir = await makeTempDir('aimake-byoa-e-submit-src-');
+    await fs.writeFile(path.join(srcDir, 'note.md'), '# 外部提议校验样例\n\n版本 v1.0。\n', 'utf8');
+
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      label: '提议校验源',
+      accessTier: 'external_service',
+      projectId: 'proj-sec',
+      brandId: 'brand-sec',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mounted.works[0].workId,
+      brandId: 'brand-sec',
+    });
+    const ed0 = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const baseRev = shortRevFromHash(ed0.diskHash);
+
+    const jobRes = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'proj-sec',
+      brandId: 'brand-sec',
+    });
+    expect(jobRes.ok).toBe(true);
+    const jobId = jobRes.data!.jobId;
+
+    // 1. Invalid channel / path traversal rejected
+    const badPath = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: '../escape',
+      content: 'bad',
+      actor: 'tester',
+    });
+    expect(badPath.ok).toBe(false);
+    expect(badPath.httpStatus).toBe(400);
+
+    // 2. Unselected channel rejected
+    const wrongCh = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: 'xhs',
+      content: 'not allowed',
+      actor: 'tester',
+    });
+    expect(wrongCh.ok).toBe(false);
+    expect(wrongCh.error?.code).toBe('CHANNEL_NOT_SELECTED');
+
+    // 3. Valid proposal succeeds
+    const valid = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: 'wechat',
+      content: '# 合法提议\n\n版本 v1.0。\n',
+      actor: 'tester',
+    });
+    expect(valid.ok).toBe(true);
+    const editionId = valid.data!.outputs.find((o) => o.channel === 'wechat')!.editionId;
+
+    // 4. Accept edition -> subsequent overwrite rejected with 409
+    const accepted = await acceptProposalEdition({
+      workspaceDir: ws,
+      editionId,
+      ifMatchRev: baseRev,
+      jobId,
+    });
+    expect(accepted.ok).toBe(true);
+
+    const overwriteAccepted = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: 'wechat',
+      content: '# 尝试覆盖已采纳稿\n',
+      actor: 'tester',
+    });
+    expect(overwriteAccepted.ok).toBe(false);
+    expect(overwriteAccepted.httpStatus).toBe(409);
+    expect(overwriteAccepted.error?.code).toBe('EDITION_ALREADY_ACCEPTED');
+
+    // 5. Base version conflict on another fresh job rejected with 409
+    const job2 = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'proj-sec',
+      brandId: 'brand-sec',
+    });
+    expect(job2.ok).toBe(true);
+    const workFile = path.join(ws, ed0.relativePath);
+    await fs.appendFile(workFile, '\n外部新增一行。\n', 'utf8');
+    const staleSubmit = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId: job2.data!.jobId,
+      channel: 'wechat',
+      content: '# 过期版本提议\n',
+      actor: 'tester',
+    });
+    expect(staleSubmit.ok).toBe(false);
+    expect(staleSubmit.httpStatus).toBe(409);
+    expect(staleSubmit.error?.code).toBe('BASE_VERSION_CONFLICT');
+  });
 });

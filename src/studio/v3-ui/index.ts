@@ -323,6 +323,8 @@ const state = {
   byoaHandoffWorkId: "",
   byoaHandoffProjectId: "",
   byoaHandoffBrandId: "",
+  byoaManualScopeOverride: false,
+  byoaLastSyncedWorkId: "",
   byoaHandoffChannels: "wechat,xhs",
   byoaLastBrief: null,
   byoaLastEvalPacket: null,
@@ -3275,10 +3277,24 @@ function getSelectedByoaChannels() {
     .filter(Boolean);
 }
 
+function resolveWorkScopeDefaults(activeWork) {
+  if (!activeWork) return { projectId: "", brandId: "" };
+  const mounted = (state.mountedSources || []).filter((s) => s.status !== "detached");
+  const matchedSrc = activeWork.sourceId ? mounted.find((s) => s.sourceId === activeWork.sourceId) : null;
+  const projectId = activeWork.projectId || activeWork.productId || (matchedSrc && matchedSrc.projectId) || "";
+  const brandId = activeWork.brandId || (matchedSrc && matchedSrc.brandId) || "";
+  return { projectId, brandId };
+}
+
 function syncByoaSelectionFromWorks() {
   const works = state.works || [];
   if (works.length === 0) {
     state.byoaHandoffWorkId = "";
+    state.byoaLastSyncedWorkId = "";
+    if (!state.byoaManualScopeOverride) {
+      state.byoaHandoffProjectId = "";
+      state.byoaHandoffBrandId = "";
+    }
     return;
   }
   const existsByoa = state.byoaHandoffWorkId && works.some((w) => w.workId === state.byoaHandoffWorkId);
@@ -3287,13 +3303,17 @@ function syncByoaSelectionFromWorks() {
     state.byoaHandoffWorkId = existsSel ? state.selectedWorkId : (works[0].workId || "");
   }
   const activeWork = works.find((w) => w.workId === state.byoaHandoffWorkId);
-  if (activeWork) {
-    if (!state.byoaHandoffProjectId && activeWork.projectId) {
-      state.byoaHandoffProjectId = activeWork.projectId;
-    }
-    if (!state.byoaHandoffBrandId && activeWork.brandId) {
-      state.byoaHandoffBrandId = activeWork.brandId;
-    }
+  const workChanged = state.byoaLastSyncedWorkId !== state.byoaHandoffWorkId;
+  if (workChanged) {
+    state.byoaLastSyncedWorkId = state.byoaHandoffWorkId;
+    state.byoaManualScopeOverride = false;
+    const defaults = resolveWorkScopeDefaults(activeWork);
+    state.byoaHandoffProjectId = defaults.projectId;
+    state.byoaHandoffBrandId = defaults.brandId;
+  } else if (!state.byoaManualScopeOverride && activeWork) {
+    const defaults = resolveWorkScopeDefaults(activeWork);
+    state.byoaHandoffProjectId = defaults.projectId;
+    state.byoaHandoffBrandId = defaults.brandId;
   }
 }
 
@@ -3625,9 +3645,12 @@ function renderHandoff() {
   if ($("#byoa-work-select")) {
     $("#byoa-work-select").onchange = (e) => {
       state.byoaHandoffWorkId = e.target.value;
+      state.byoaLastSyncedWorkId = state.byoaHandoffWorkId;
+      state.byoaManualScopeOverride = false;
       const w = works.find((x) => x.workId === state.byoaHandoffWorkId);
-      state.byoaHandoffProjectId = (w && w.projectId) || "";
-      state.byoaHandoffBrandId = (w && w.brandId) || "";
+      const defaults = resolveWorkScopeDefaults(w);
+      state.byoaHandoffProjectId = defaults.projectId;
+      state.byoaHandoffBrandId = defaults.brandId;
       renderHandoff();
     };
   }
@@ -3635,10 +3658,16 @@ function renderHandoff() {
     $("#byoa-mode-select").onchange = (e) => { state.byoaHandoffMode = e.target.value; };
   }
   if ($("#byoa-project-select")) {
-    $("#byoa-project-select").onchange = (e) => { state.byoaHandoffProjectId = e.target.value; };
+    $("#byoa-project-select").onchange = (e) => {
+      state.byoaHandoffProjectId = e.target.value;
+      state.byoaManualScopeOverride = true;
+    };
   }
   if ($("#byoa-brand-select")) {
-    $("#byoa-brand-select").onchange = (e) => { state.byoaHandoffBrandId = e.target.value; };
+    $("#byoa-brand-select").onchange = (e) => {
+      state.byoaHandoffBrandId = e.target.value;
+      state.byoaManualScopeOverride = true;
+    };
   }
   document.querySelectorAll("[data-byoa-channel]").forEach((chk) => {
     chk.onchange = () => {

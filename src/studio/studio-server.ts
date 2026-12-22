@@ -2839,10 +2839,17 @@ export async function startStudioServer(
           });
           const identified = await identifyScannedWorks(workspaceDir, scanned.works);
           const relations = await listWorkRelations(workspaceDir);
-          const states = new Map(relations.map(rel => [rel.workId, rel.manuscriptState]));
-          const enrichedWorks = identified.map(w => ({
-            ...w, manuscriptState: states.get(w.workId) || 'draft',
-          }));
+          const relById = new Map(relations.map((rel) => [rel.workId, rel]));
+          const enrichedWorks = identified.map((w) => {
+            const rel = relById.get(w.workId);
+            return {
+              ...w,
+              manuscriptState: rel?.manuscriptState || 'draft',
+              ...(rel?.projectId ? { projectId: rel.projectId } : {}),
+              ...(rel?.brandId ? { brandId: rel.brandId } : {}),
+              ...(rel?.productId ? { productId: rel.productId } : {}),
+            };
+          });
           const assetStore = await loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] }));
           const ledgerEvents = await readLedgerEvents(ledgerPath).catch(() => []);
           const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
