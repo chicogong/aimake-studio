@@ -136,6 +136,8 @@ export interface DerivedWindowMetrics {
   eventCountLabel: '事件数';
   viewsDeltaFromPrev: number | null;
   savesDeltaFromPrev: number | null;
+  seriesBreakFromPrev?: boolean;
+  deltaBlockedReason?: string;
   roiStatus: 'not_available' | 'computed';
   roiDisplay: string;
   effectiveActionsPerHour: number | null;
@@ -1155,14 +1157,26 @@ export async function buildByoaInsightsDashboard(options: {
     series.windows[snap.window] = deriveWindowMetrics(snap, null);
   }
 
-  // Compute orderedPoints & deltas relative to previous window
+  // Compute orderedPoints & deltas relative to previous window; break on seriesBreak or definition version change
   for (const series of postMap.values()) {
     let prevSnap: StoredMetricSnapshot | null = null;
     const pts: DerivedWindowMetrics[] = [];
     for (const w of WINDOW_ORDER) {
       const wm = series.windows[w];
       if (!wm) continue;
-      const derived = deriveWindowMetrics(wm.snapshot, prevSnap);
+      const defChanged = Boolean(
+        prevSnap && prevSnap.metricDefinitionVersion !== wm.snapshot.metricDefinitionVersion,
+      );
+      const isBreak = Boolean(wm.snapshot.seriesBreak || defChanged);
+      const derived = deriveWindowMetrics(wm.snapshot, isBreak ? null : prevSnap);
+      if (prevSnap && isBreak) {
+        derived.seriesBreakFromPrev = true;
+        derived.deltaBlockedReason = wm.snapshot.seriesBreak
+          ? '口径已断开，不算跨口径增量'
+          : `口径版本变更（${prevSnap.metricDefinitionVersion} → ${wm.snapshot.metricDefinitionVersion}），不算跨口径增量`;
+      } else if (wm.snapshot.seriesBreak) {
+        derived.seriesBreakFromPrev = true;
+      }
       series.windows[w] = derived;
       pts.push(derived);
       prevSnap = wm.snapshot;
@@ -1178,9 +1192,10 @@ export async function buildByoaInsightsDashboard(options: {
   const cohortGroups = new Map<string, Array<{ postKey: string; saveRate: number }>>();
   for (const snap of bestByPostWindow.values()) {
     if (Date.parse(snap.capturedAtUtc) < cutoffMs) continue;
+    if (snap.seriesBreak) continue;
     const derived = deriveWindowMetrics(snap, null);
     if (derived.saveRate === null) continue;
-    const cohortKey = `${snap.platform}|${snap.account}|${snap.language}|${snap.format}|${snap.trafficType}|${snap.window}`;
+    const cohortKey = `${snap.platform}|${snap.account}|${snap.language}|${snap.format}|${snap.trafficType}|${snap.window}|${snap.metricDefinitionVersion}`;
     const list = cohortGroups.get(cohortKey) || [];
     list.push({
       postKey: `${snap.platform}::${snap.account}::${snap.externalPostId}`,
@@ -1194,19 +1209,22 @@ export async function buildByoaInsightsDashboard(options: {
     for (const w of WINDOW_ORDER) {
       const wm = series.windows[w];
       if (!wm) continue;
-      const cohortKey = `${series.platform}|${series.account}|${series.language}|${series.format}|${series.trafficType}|${w}`;
+      const cohortKey = `${series.platform}|${series.account}|${series.language}|${series.format}|${series.trafficType}|${w}|${wm.snapshot.metricDefinitionVersion}`;
       const group = cohortGroups.get(cohortKey) || [];
+      // Always exclude self from peer cohort baseline
       const peerRates = group.filter((g) => g.postKey !== series.postKey).map((g) => g.saveRate);
-      const sampleSize = peerRates.length >= 5 ? peerRates.length : group.length;
-      const medianRate = computeMedian(peerRates.length >= 5 ? peerRates : group.map((g) => g.saveRate));
-      const canRecommend = peerRates.length >= 5 && wm.saveRate !== null && medianRate !== null;
+      const sampleSize = peerRates.length;
+      const medianRate = sampleSize > 0 ? computeMedian(peerRates) : null;
+      const canRecommend = sampleSize >= 5 && wm.saveRate !== null && medianRate !== null && !wm.snapshot.seriesBreak;
       const diffPctPoints =
-        wm.saveRate !== null && medianRate !== null
+        sampleSize > 0 && wm.saveRate !== null && medianRate !== null && !wm.snapshot.seriesBreak
           ? Number(((wm.saveRate - medianRate) * 100).toFixed(1))
           : null;
 
       let diffDisplay = '不可算';
-      if (wm.saveRate === null) diffDisplay = '当前帖缺阅读分母，不可算';
+      if (wm.snapshot.seriesBreak) diffDisplay = '口径断开，不混入基线';
+      else if (sampleSize === 0) diffDisplay = '暂无同类';
+      else if (wm.saveRate === null) diffDisplay = '当前帖缺阅读分母，不可算';
       else if (diffPctPoints !== null) {
         const abs = Math.abs(diffPctPoints);
         const fmt = Number.isInteger(abs) ? String(abs) : abs.toFixed(1);
@@ -1218,13 +1236,17 @@ export async function buildByoaInsightsDashboard(options: {
               : '与基线持平';
       }
 
-      const verdict = !canRecommend
-        ? peerRates.length < 5
-          ? `样本仅 ${sampleSize} 篇（< 5），仅作描述，不推荐资源调配或宣布赢家`
-          : '指标缺测或不可算，仅作描述'
-        : diffPctPoints !== null && diffPctPoints > 0
-          ? `样本 ${peerRates.length} 篇中位数 ${formatPct(medianRate)}，当前高 ${Math.abs(diffPctPoints)} 个百分点，可设计单变量验证`
-          : `样本 ${peerRates.length} 篇中位数 ${formatPct(medianRate)}，保持观察`;
+      const verdict = wm.snapshot.seriesBreak
+        ? '口径已断开，不与旧口径基线混算'
+        : sampleSize === 0
+          ? '暂无同类样本（不含本帖），仅描述当前帖表现'
+          : !canRecommend
+            ? sampleSize < 5
+              ? `同类样本仅 ${sampleSize} 篇（< 5，不含本帖），仅作描述，不推荐资源调配或宣布赢家`
+              : '指标缺测或不可算，仅作描述'
+            : diffPctPoints !== null && diffPctPoints > 0
+              ? `同类样本 ${sampleSize} 篇中位数 ${formatPct(medianRate)}，当前高 ${Math.abs(diffPctPoints)} 个百分点，可设计单变量验证`
+              : `同类样本 ${sampleSize} 篇中位数 ${formatPct(medianRate)}，保持观察`;
 
       const comp: CohortBaselineComparison = {
         cohortKey,
@@ -1234,9 +1256,9 @@ export async function buildByoaInsightsDashboard(options: {
         format: series.format,
         trafficType: series.trafficType,
         window: w,
-        sampleSize: peerRates.length >= 5 ? peerRates.length : sampleSize,
+        sampleSize,
         medianSaveRate: medianRate,
-        medianSaveRateDisplay: formatPct(medianRate),
+        medianSaveRateDisplay: sampleSize === 0 ? '暂无同类' : formatPct(medianRate),
         postSaveRate: wm.saveRate,
         postSaveRateDisplay: formatPct(wm.saveRate),
         diffPercentagePoints: diffPctPoints,
