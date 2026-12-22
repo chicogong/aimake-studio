@@ -577,7 +577,11 @@ function renderRail() {
   const worksCountEl = $("#nav-count-works");
   if (worksCountEl) worksCountEl.textContent = String(state.works.length);
   const calEl = $("#nav-count-calendar");
-  if (calEl) calEl.textContent = String((state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0));
+  if (calEl) {
+    const chScheduled = (state.channelCalendarSlots || []).filter((x) => x.status === "scheduled").length;
+    const baseScheduled = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter((x) => x.status === "scheduled").length : 0);
+    calEl.textContent = String(Math.max(baseScheduled, chScheduled));
+  }
   const tlEl = $("#nav-count-timeline");
   if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
   const insEl = $("#nav-count-insights");
@@ -3948,6 +3952,8 @@ async function refreshByoaChannels() {
       state.channelAvailableEJobs = Array.isArray(res.availableEJobs) ? res.availableEJobs : [];
       state.channelCalendarSlots = Array.isArray(res.calendarSlots) ? res.calendarSlots : [];
       state.channelTimeline = Array.isArray(res.timeline) ? res.timeline : [];
+      state.channelSandboxReceipts = Array.isArray(res.sandboxReceipts) ? res.sandboxReceipts : [];
+      if (!state.channelFormDrafts) state.channelFormDrafts = {};
       if (!state.channelSelectedEditionId && state.channelEditions.length > 0) {
         state.channelSelectedEditionId = state.channelEditions[0].editionId;
       }
@@ -3960,6 +3966,7 @@ async function refreshByoaChannels() {
       } else {
         state.channelPreviewData = null;
       }
+      renderRail();
     }
   } catch (e) {
     toast("刷新渠道状态失败：" + (e.message || e));
@@ -3978,6 +3985,21 @@ function chReviewPillClass(st) {
   return "warn";
 }
 
+function chSlotStatusLabel(st) {
+  if (st === "scheduled") return "已排期（模拟）";
+  if (st === "draft") return "模拟草稿已保存";
+  if (st === "failed") return "结果未知（禁重发）";
+  if (st === "archived") return "已撤销";
+  if (st === "published") return "已发布";
+  return st || "未知";
+}
+
+function getChDraft(edId) {
+  if (!state.channelFormDrafts) state.channelFormDrafts = {};
+  if (!state.channelFormDrafts[edId]) state.channelFormDrafts[edId] = {};
+  return state.channelFormDrafts[edId];
+}
+
 function renderChannels() {
   const el = $("#content");
   if (!el) return;
@@ -3986,6 +4008,7 @@ function renderChannels() {
   const eJobs = state.channelAvailableEJobs || [];
   const slots = state.channelCalendarSlots || [];
   const timeline = state.channelTimeline || [];
+  const sandboxReceipts = state.channelSandboxReceipts || [];
   const selected = editions.find((x) => x.editionId === state.channelSelectedEditionId) || editions[0] || null;
   if (selected && state.channelSelectedEditionId !== selected.editionId) {
     state.channelSelectedEditionId = selected.editionId;
@@ -3995,6 +4018,7 @@ function renderChannels() {
     : null;
   const mTab = state.channelMobileTab || "edit";
   const sec = state.channelEditorSection || "body";
+  const draft = selected ? getChDraft(selected.editionId) : {};
 
   const capHtml = caps.map((c) =>
     '<div class="v3-ch-card">' +
@@ -4007,9 +4031,10 @@ function renderChannels() {
     '</div>'
   ).join("");
 
-  const eImportOpts = eJobs.map((j) =>
-    '<option value="' + esc(j.jobId) + '">' + esc(j.jobId) + '（' + esc((j.channels || []).join('/')) + '）</option>'
-  ).join("");
+  const eImportOpts = eJobs.map((j, idx) => {
+    const chLabels = (j.channels || []).map((ch) => ch === "wechat" ? "公众号" : ch === "xhs" ? "小红书" : ch).join("/");
+    return '<option value="' + esc(j.jobId) + '">交接任务 #' + (idx + 1) + '（' + esc(chLabels) + '）</option>';
+  }).join("");
 
   const editionTabs = editions.map((ed) => {
     const chName = ed.channel === "wechat" ? "公众号" : "小红书";
@@ -4024,47 +4049,79 @@ function renderChannels() {
     const affectedHtml = (selected.affectedParagraphs || []).length > 0
       ? selected.affectedParagraphs.map((ap) =>
           '<div class="v3-ch-affected"><strong>原稿第 ' + (ap.paragraphIndex + 1) + ' 段已变更</strong>：' +
-          esc(ap.previousText.slice(0, 80)) + '</div>'
+          esc((ap.previousText || "").slice(0, 80)) + '</div>'
         ).join("")
       : "";
 
+    const uncertainBlocks = Array.isArray(selected.uncertainBlocks) ? selected.uncertainBlocks : [];
+    const uncertainHtml = uncertainBlocks.length > 0
+      ? '<div class="v3-ch-affected" style="margin-bottom:10px;">' +
+          '<strong>发现 ' + uncertainBlocks.length + ' 段待归类内容（含内部标识或来源标记，已拦截交付）</strong>' +
+          uncertainBlocks.map((blk, bIdx) =>
+            '<div style="margin-top:6px;padding:6px;border:1px solid var(--border,#cbd5e1);border-radius:6px;">' +
+              '<div style="font-size:12px;overflow-wrap:anywhere;">' + esc(blk) + '</div>' +
+              '<div class="v3-ch-row" style="margin-top:6px;flex-wrap:wrap;">' +
+                '<button class="v3-btn" data-ch-classify="' + bIdx + '" data-ch-target="author_check">移入作者检查</button>' +
+                '<button class="v3-btn" data-ch-classify="' + bIdx + '" data-ch-target="evidence">移入出处证据</button>' +
+                '<button class="v3-btn" data-ch-classify="' + bIdx + '" data-ch-target="caveat">移入待核实</button>' +
+                '<button class="v3-btn" data-ch-classify="' + bIdx + '" data-ch-target="reader">保留到读者正文</button>' +
+                '<button class="v3-btn" data-ch-classify="' + bIdx + '" data-ch-target="remove">删除</button>' +
+              '</div>' +
+            '</div>'
+          ).join("") +
+        '</div>'
+      : "";
+
+    const valTitle = draft.title !== undefined ? draft.title : (selected.title || "");
+    const valByline = draft.byline !== undefined ? draft.byline : (selected.byline || "");
+    const valOpening = draft.opening !== undefined ? draft.opening : (selected.opening || "");
+    const valBody = draft.body !== undefined ? draft.body : (selected.body || "");
+    const valLinks = draft.links !== undefined ? draft.links : (selected.externalLinks || []).map((l) => l.url).join("\\n");
+    const valChecks = draft.authorChecks !== undefined ? draft.authorChecks : (selected.authorChecks || []).join("\\n");
+    const valStory = draft.storyboardNotes !== undefined ? draft.storyboardNotes : (selected.storyboardNotes || []).join("\\n");
+    const valCaveats = draft.caveats !== undefined ? draft.caveats : (selected.caveats || []).join("\\n");
+    const pubBadge = selected.publicAllowed
+      ? '<span class="v3-ch-pill ok">允许公开</span>'
+      : '<span class="v3-ch-pill err">受限 · 禁公开导出</span>';
+
     const bodyPane =
-      '<div class="v3-ch-field"><label>标题</label><input class="v3-ch-input" id="ch-title" value="' + esc(selected.title || "") + '"></div>' +
-      '<div class="v3-ch-field"><label>作者署名 / 发布身份（缺省禁止交付）</label><input class="v3-ch-input" id="ch-byline" value="' + esc(selected.byline || "") + '" placeholder="例如：林舟（本机模拟）"></div>' +
-      '<div class="v3-ch-field"><label>开头导语</label><textarea class="v3-ch-textarea" id="ch-opening" style="min-height:68px;">' + esc(selected.opening || "") + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>读者可见正文（不会混入内部检查与分镜）</label><textarea class="v3-ch-textarea" id="ch-body">' + esc(selected.body || "") + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>外链（每行一条，仅 http/https）</label><textarea class="v3-ch-textarea" id="ch-links" style="min-height:60px;">' +
-        esc((selected.externalLinks || []).map((l) => l.url).join("\\n")) +
-      '</textarea></div>';
+      '<div class="v3-ch-field"><label>标题</label><input class="v3-ch-input" id="ch-title" value="' + esc(valTitle) + '"></div>' +
+      '<div class="v3-ch-field"><label>作者署名 / 发布身份（缺省禁止交付）</label><input class="v3-ch-input" id="ch-byline" value="' + esc(valByline) + '" placeholder="例如：林舟（本机模拟）"></div>' +
+      '<div class="v3-ch-field"><label>开头导语</label><textarea class="v3-ch-textarea" id="ch-opening" style="min-height:68px;">' + esc(valOpening) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>读者可见正文（不会混入内部检查与分镜）</label><textarea class="v3-ch-textarea" id="ch-body">' + esc(valBody) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>外链（每行一条，仅 http/https）</label><textarea class="v3-ch-textarea" id="ch-links" style="min-height:60px;">' + esc(valLinks) + '</textarea></div>';
 
     const authorPane =
       '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">以下内容仅供作者核验，预览与导出时会自动排除，不会发给读者。</div>' +
-      '<div class="v3-ch-field"><label>作者检查清单（每行一条）</label><textarea class="v3-ch-textarea" id="ch-author-checks">' + esc((selected.authorChecks || []).join("\\n")) + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>分镜 / 封面结构说明（每行一条）</label><textarea class="v3-ch-textarea" id="ch-storyboard">' + esc((selected.storyboardNotes || []).join("\\n")) + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>证据引用与待核实限制（每行一条）</label><textarea class="v3-ch-textarea" id="ch-caveats">' + esc((selected.caveats || []).join("\\n")) + '</textarea></div>';
+      '<div class="v3-ch-field"><label>作者检查清单（每行一条）</label><textarea class="v3-ch-textarea" id="ch-author-checks">' + esc(valChecks) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>分镜 / 插图建议 / 封面结构（每行一条）</label><textarea class="v3-ch-textarea" id="ch-storyboard">' + esc(valStory) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>出处证据与待核实限制（每行一条）</label><textarea class="v3-ch-textarea" id="ch-caveats">' + esc(valCaveats) + '</textarea></div>';
 
     editorHtml =
       '<div class="v3-ch-card ' + (mTab !== "edit" ? "v3-ch-mobile-hide" : "") + '">' +
-        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:10px;">' +
-          '<div><strong>' + (selected.channel === "wechat" ? "微信公众号" : "小红书") + ' 独立编辑</strong> ' +
-            '<span class="v3-ch-pill ' + chReviewPillClass(selected.reviewState) + '">' + esc(chReviewLabel(selected.reviewState)) + '</span></div>' +
+        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;">' +
+          '<div class="v3-ch-row" style="flex-wrap:wrap;"><strong>' + (selected.channel === "wechat" ? "微信公众号" : "小红书") + ' 独立编辑</strong> ' +
+            '<span class="v3-ch-pill ' + chReviewPillClass(selected.reviewState) + '">' + esc(chReviewLabel(selected.reviewState)) + '</span> ' +
+            pubBadge +
+          '</div>' +
           '<div style="font-size:12px;color:var(--muted,#64748b);">账号：' + esc(selected.accountLabel) + '</div>' +
         '</div>' +
         affectedHtml +
+        uncertainHtml +
         '<div class="v3-ch-tabs" style="margin-bottom:10px;">' +
           '<button class="v3-ch-tab ' + (sec === "body" ? "active" : "") + '" id="ch-sec-body">正文区（读者可见）</button>' +
           '<button class="v3-ch-tab ' + (sec === "author" ? "active" : "") + '" id="ch-sec-author">作者说明 / 分镜（内部）</button>' +
         '</div>' +
         (sec === "body" ? bodyPane : authorPane) +
-        '<div class="v3-ch-row" style="margin-top:10px;">' +
+        '<div class="v3-ch-row" style="margin-top:10px;flex-wrap:wrap;">' +
           '<button class="v3-btn" id="btn-ch-save">保存此渠道版本</button>' +
           '<button class="v3-btn" id="btn-ch-reconcile-src">检查原稿变更</button>' +
           (selected.reviewState !== "accepted"
             ? '<button class="v3-btn v3-btn-primary" id="btn-ch-accept">明确采纳（允许交付）</button>'
             : '') +
         '</div>' +
-        '<details style="margin-top:10px;font-size:12px;"><summary>技术详情（版本 / 源稿）</summary>' +
-          '<div style="margin-top:6px;overflow-wrap:anywhere;">版本：<code>' + esc(selected.editionRev) + '</code> · 源作品：<code>' + esc(selected.sourceWorkId) + '</code> @ <code>' + esc(selected.sourceBaseRev) + '</code> · 账号 ID：<code>' + esc(selected.accountId) + '</code></div>' +
+        '<details style="margin-top:10px;font-size:12px;"><summary>技术详情（任务 / 版本 / 源稿 / 授权）</summary>' +
+          '<div style="margin-top:6px;overflow-wrap:anywhere;">交接任务：<code>' + esc(selected.sourceJobId || "-") + '</code> · 版本：<code>' + esc(selected.editionRev) + '</code> · 源作品：<code>' + esc(selected.sourceWorkId) + '</code> @ <code>' + esc(selected.sourceBaseRev) + '</code> · 账号 ID：<code>' + esc(selected.accountId) + '</code> · publicAllowed：<code>' + String(Boolean(selected.publicAllowed)) + '</code></div>' +
         '</details>' +
       '</div>';
   }
@@ -4077,27 +4134,32 @@ function renderChannels() {
         '<span class="v3-ch-pill ' + (ck.ok ? "ok" : ck.blocking ? "err" : "warn") + '">' + (ck.ok ? "通过" : "待处理") + '</span>' +
       '</div>'
     ).join("");
+    const existingSlot = slots.find((s) => s.editionMeta && s.editionMeta.editionId === selected.editionId && s.status !== "archived");
+    const defaultSched = draft.scheduledAt !== undefined ? draft.scheduledAt : (existingSlot && existingSlot.scheduledAt ? existingSlot.scheduledAt : "");
+    const defaultTz = draft.timezone || (existingSlot && existingSlot.timezone) || "Asia/Shanghai";
 
     previewHtml =
       '<div class="v3-ch-card ' + (mTab !== "preview" ? "v3-ch-mobile-hide" : "") + '">' +
-        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:8px;">' +
+        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;">' +
           '<strong>读者预览（已隔离作者说明）</strong>' +
-          '<span class="v3-ch-pill warn">本机模拟</span>' +
+          '<div class="v3-ch-row"><span class="v3-ch-pill warn">本机模拟</span>' +
+            (selected.publicAllowed ? '<span class="v3-ch-pill ok">允许公开</span>' : '<span class="v3-ch-pill err">受限</span>') +
+          '</div>' +
         '</div>' +
         '<div class="v3-ch-preview-box">' + preview.readerHtml + '</div>' +
         '<div style="margin-top:10px;"><strong style="font-size:12px;">送出前检查项</strong>' + checksHtml + '</div>' +
         '<div class="v3-ch-field" style="margin-top:10px;">' +
-          '<label>排期时间（ISO 或本地时间）与时区</label>' +
-          '<div class="v3-ch-row">' +
-            '<input class="v3-ch-input" id="ch-sched-at" style="flex:1;min-width:160px;" value="2027-01-06T18:00:00+08:00">' +
-            '<select class="v3-ch-select" id="ch-sched-tz" style="width:150px;">' +
-              '<option value="Asia/Shanghai">Asia/Shanghai</option>' +
-              '<option value="America/Los_Angeles">America/Los_Angeles</option>' +
-              '<option value="UTC">UTC</option>' +
+          '<label>排期时间（ISO 时间，如 2027-02-09T10:30:00+08:00）与时区</label>' +
+          '<div class="v3-ch-row" style="flex-wrap:wrap;">' +
+            '<input class="v3-ch-input" id="ch-sched-at" style="flex:1;min-width:180px;" placeholder="2027-02-09T10:30:00+08:00" value="' + esc(defaultSched) + '">' +
+            '<select class="v3-ch-select" id="ch-sched-tz" style="width:160px;">' +
+              '<option value="Asia/Shanghai"' + (defaultTz === "Asia/Shanghai" ? " selected" : "") + '>Asia/Shanghai</option>' +
+              '<option value="America/Los_Angeles"' + (defaultTz === "America/Los_Angeles" ? " selected" : "") + '>America/Los_Angeles</option>' +
+              '<option value="UTC"' + (defaultTz === "UTC" ? " selected" : "") + '>UTC</option>' +
             '</select>' +
           '</div>' +
         '</div>' +
-        '<div class="v3-ch-row">' +
+        '<div class="v3-ch-row" style="flex-wrap:wrap;">' +
           '<button class="v3-btn" id="btn-ch-schedule">排入日历</button>' +
           '<button class="v3-btn" id="btn-ch-deliver-bundle">生成本地交付包</button>' +
           '<button class="v3-btn v3-btn-primary" id="btn-ch-deliver-sandbox">模拟草稿交付</button>' +
@@ -4106,43 +4168,84 @@ function renderChannels() {
       '</div>';
   }
 
-  const ledgerRows = timeline.concat([]).slice(0, 12).map((t) => {
+  const slotRows = slots.slice(0, 16).map((s) => {
+    const meta = s.editionMeta || {};
+    const slotId = meta.slotId || "";
+    const editionId = meta.editionId || "";
+    const localDisp = s.displayLocalTime || s.date;
+    const canEdit = slotId && editionId && s.status !== "archived";
+    return '<div class="v3-ch-list-item">' +
+      '<div class="v3-ch-row" style="justify-content:space-between;flex-wrap:wrap;">' +
+        '<strong>' + esc(s.platformLabel || s.platform) + ' · ' + esc(localDisp) + '</strong>' +
+        '<span class="v3-ch-pill ' + (s.status === "failed" ? "err" : s.status === "archived" ? "warn" : "ok") + '">' + esc(chSlotStatusLabel(s.status)) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">时区：' + esc(s.timezone || "Asia/Shanghai") + ' · 版本：' + esc(meta.editionRev || "-") + ' · 源稿：' + esc(meta.sourceBaseRev || "-") + '</div>' +
+      (canEdit
+        ? '<div class="v3-ch-row" style="margin-top:6px;flex-wrap:wrap;">' +
+            '<button class="v3-btn" data-ch-reschedule-slot="' + esc(slotId) + '" data-ch-reschedule-ed="' + esc(editionId) + '" data-ch-reschedule-tz="' + esc(s.timezone || "Asia/Shanghai") + '">改期</button>' +
+            '<button class="v3-btn" data-ch-cancel-slot="' + esc(slotId) + '" data-ch-cancel-ed="' + esc(editionId) + '">撤销排期</button>' +
+          '</div>'
+        : '') +
+    '</div>';
+  }).join("");
+
+  const sandboxRows = sandboxReceipts.slice(0, 16).map((t) => {
     const meta = t.editionMeta || {};
     const rcptId = meta.receiptId || "";
-    const isUnknown = meta.note === "unknown_outcome_timeout" || t.status === "failed";
+    const editionId = meta.editionId || "";
+    const isUnknown = t.persistedState === "unknown" || (!t.persistedState && (meta.note === "unknown_outcome_timeout" || t.status === "failed"));
+    const badgeText = isUnknown
+      ? "结果未知（禁重发）"
+      : t.persistedState === "rejected"
+        ? "已标记未落盘"
+        : "模拟草稿（不计入上线）";
     return '<div class="v3-ch-list-item">' +
-      '<div class="v3-ch-row" style="justify-content:space-between;">' +
+      '<div class="v3-ch-row" style="justify-content:space-between;flex-wrap:wrap;">' +
         '<strong>' + esc(t.platformLabel || t.platform) + ' · ' + esc(t.workTitle || t.workId) + '</strong>' +
-        '<span class="v3-ch-pill ' + (isUnknown ? "err" : "ok") + '">' + esc(isUnknown ? "结果未知（禁重发）" : t.status) + '</span>' +
+        '<span class="v3-ch-pill ' + (isUnknown ? "err" : "warn") + '">' + esc(badgeText) + '</span>' +
       '</div>' +
       '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">账号：' + esc(t.account || "-") + ' · 本机模拟 · ' + esc(t.postUrl || "") + '</div>' +
-      '<div class="v3-ch-row" style="margin-top:6px;">' +
-        '<button class="v3-btn" data-ch-jump-work="' + esc(t.workId) + '">回到当时原稿</button>' +
+      '<div class="v3-ch-row" style="margin-top:6px;flex-wrap:wrap;">' +
+        (editionId ? '<button class="v3-btn" data-ch-snapshot="' + esc(editionId) + '">查看当时原稿快照</button>' : '') +
+        '<button class="v3-btn" data-ch-jump-work="' + esc(t.workId) + '">打开作品最新稿</button>' +
         (isUnknown && rcptId
-          ? '<button class="v3-btn" data-ch-reconcile="' + esc(rcptId) + '">核对确认已落盘</button>'
+          ? '<button class="v3-btn" data-ch-reconcile="' + esc(rcptId) + '" data-ch-res="mark_draft_saved">核对确认已落盘</button>' +
+            '<button class="v3-btn" data-ch-reconcile="' + esc(rcptId) + '" data-ch-res="mark_rejected">标记未落盘</button>'
           : '') +
       '</div>' +
     '</div>';
   }).join("");
 
-  const slotRows = slots.slice(0, 12).map((s) => {
-    const meta = s.editionMeta || {};
-    return '<div class="v3-ch-list-item">' +
+  const publishedRows = timeline.slice(0, 12).map((t) =>
+    '<div class="v3-ch-list-item">' +
       '<div class="v3-ch-row" style="justify-content:space-between;">' +
-        '<strong>' + esc(s.platformLabel || s.platform) + ' · ' + esc(s.date) + '</strong>' +
-        '<span class="v3-ch-pill warn">' + esc(s.status) + '</span>' +
+        '<strong>' + esc(t.platformLabel || t.platform) + ' · ' + esc(t.workTitle || t.workId) + '</strong>' +
+        '<span class="v3-ch-pill ok">已上线</span>' +
       '</div>' +
-      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">版本：' + esc(meta.editionRev || "-") + ' · 源稿：' + esc(meta.sourceBaseRev || "-") + '</div>' +
-    '</div>';
-  }).join("");
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">' + esc(t.postUrl || "") + '</div>' +
+    '</div>'
+  ).join("");
+
+  const snap = state.channelSourceSnapshot;
+  const snapshotHtml = snap
+    ? '<div class="v3-ch-card" style="margin-top:12px;border:1px solid var(--accent,#2563eb);">' +
+        '<div class="v3-ch-row" style="justify-content:space-between;">' +
+          '<strong>当时原稿快照（' + esc(snap.sourceBaseRev) + '）' + (snap.currentMatchesBase ? ' · 与当前一致' : ' · 当前已变为 ' + esc(snap.currentRev)) + '</strong>' +
+          '<button class="v3-btn" id="btn-ch-close-snapshot">关闭</button>' +
+        '</div>' +
+        '<div style="margin-top:8px;max-height:240px;overflow:auto;font-size:12px;">' +
+          (snap.paragraphs || []).map((pg) => '<p style="margin:4px 0;"><strong>[第 ' + (pg.index + 1) + ' 段]</strong> ' + esc(pg.text) + '</p>').join("") +
+        '</div>' +
+      '</div>'
+    : "";
 
   el.innerHTML =
     '<div style="padding:16px;max-width:1280px;">' +
       '<div class="v3-ch-banner">' +
         '<span><strong>本机模拟环境</strong> · 所有草稿、排期与回执仅写入本地沙箱，不会登录真实平台或对外发送内容。</span>' +
-        '<div class="v3-ch-row">' +
+        '<div class="v3-ch-row" style="flex-wrap:wrap;">' +
           '<select class="v3-ch-select" id="ch-import-job" style="width:auto;max-width:240px;">' +
-            (eImportOpts || '<option value="">暂无含公众号/小红书的 E 任务</option>') +
+            (eImportOpts || '<option value="">暂无含公众号/小红书的交接任务</option>') +
           '</select>' +
           '<button class="v3-btn" id="btn-ch-import-wechat">导入公众号</button>' +
           '<button class="v3-btn" id="btn-ch-import-xhs">导入小红书</button>' +
@@ -4156,12 +4259,36 @@ function renderChannels() {
         '<button class="v3-ch-tab ' + (mTab === "ledger" ? "active" : "") + '" data-ch-mtab="ledger">3. 排期与回执</button>' +
       '</div>' +
       '<div class="v3-ch-grid">' + editorHtml + previewHtml + '</div>' +
+      snapshotHtml +
       '<div class="v3-ch-card ' + (mTab !== "ledger" ? "v3-ch-mobile-hide" : "") + '" style="margin-top:16px;">' +
-        '<h3 style="margin:0 0 10px 0;font-size:15px;">统一排期与上线回执（同源账本 · 可点回当时原稿）</h3>' +
+        '<h3 style="margin:0 0 10px 0;font-size:15px;">排期槽（保留原定日期与时区墙上时间）</h3>' +
         (slotRows || '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">暂无排期槽</div>') +
-        (ledgerRows || '<div style="font-size:12px;color:var(--muted,#64748b);">暂无回执记录</div>') +
+        '<h3 style="margin:14px 0 10px 0;font-size:15px;">本机模拟回执（不计入真实上线与分析）</h3>' +
+        (sandboxRows || '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">暂无模拟回执</div>') +
+        '<h3 style="margin:14px 0 10px 0;font-size:15px;">已上线记录（仅真实非模拟）</h3>' +
+        (publishedRows || '<div style="font-size:12px;color:var(--muted,#64748b);">暂无真实上线记录</div>') +
       '</div>' +
     '</div>';
+
+  // Persist unsaved form drafts on every input/change so async re-renders NEVER wipe user input
+  if (selected) {
+    const bindDraft = (sel, key) => {
+      const node = $(sel);
+      if (!node) return;
+      node.oninput = () => { getChDraft(selected.editionId)[key] = node.value; };
+      node.onchange = () => { getChDraft(selected.editionId)[key] = node.value; };
+    };
+    bindDraft("#ch-title", "title");
+    bindDraft("#ch-byline", "byline");
+    bindDraft("#ch-opening", "opening");
+    bindDraft("#ch-body", "body");
+    bindDraft("#ch-links", "links");
+    bindDraft("#ch-author-checks", "authorChecks");
+    bindDraft("#ch-storyboard", "storyboardNotes");
+    bindDraft("#ch-caveats", "caveats");
+    bindDraft("#ch-sched-at", "scheduledAt");
+    bindDraft("#ch-sched-tz", "timezone");
+  }
 
   // Bind events
   el.querySelectorAll("[data-ch-select]").forEach((btn) => {
@@ -4186,9 +4313,27 @@ function renderChannels() {
   const secAuthorBtn = $("#ch-sec-author");
   if (secAuthorBtn) secAuthorBtn.onclick = () => { state.channelEditorSection = "author"; renderChannels(); };
 
+  el.querySelectorAll("[data-ch-classify]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!selected) return;
+      const res = await api("/api/v3/byoa/channels/classify-block", {
+        method: "POST",
+        body: JSON.stringify({
+          editionId: selected.editionId,
+          blockIndex: Number(btn.dataset.chClassify),
+          target: btn.dataset.chTarget,
+        }),
+      });
+      if (!res.ok) { toast(res.error || "归类失败"); return; }
+      await refreshByoaChannels();
+      renderChannels();
+      toast("已归类待核对段落");
+    };
+  });
+
   const importFn = async (ch) => {
     const jobId = $("#ch-import-job") ? $("#ch-import-job").value : "";
-    if (!jobId) { toast("请先选择 E 交接任务"); return; }
+    if (!jobId) { toast("请先选择交接任务"); return; }
     const res = await api("/api/v3/byoa/channels/import-from-e", {
       method: "POST",
       body: JSON.stringify({ jobId, channel: ch }),
@@ -4204,11 +4349,16 @@ function renderChannels() {
 
   if ($("#btn-ch-save") && selected) {
     $("#btn-ch-save").onclick = async () => {
+      const d = getChDraft(selected.editionId);
       const patch = {};
       if ($("#ch-title")) patch.title = $("#ch-title").value;
+      else if (d.title !== undefined) patch.title = d.title;
       if ($("#ch-byline")) patch.byline = $("#ch-byline").value;
+      else if (d.byline !== undefined) patch.byline = d.byline;
       if ($("#ch-opening")) patch.opening = $("#ch-opening").value;
+      else if (d.opening !== undefined) patch.opening = d.opening;
       if ($("#ch-body")) patch.body = $("#ch-body").value;
+      else if (d.body !== undefined) patch.body = d.body;
       if ($("#ch-links")) {
         patch.externalLinks = $("#ch-links").value.split(/\\r?\\n/).map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
       }
@@ -4226,6 +4376,8 @@ function renderChannels() {
         body: JSON.stringify({ editionId: selected.editionId, patch }),
       });
       if (!res.ok) { toast(res.error || "保存失败"); return; }
+      const keepSched = { scheduledAt: d.scheduledAt, timezone: d.timezone };
+      state.channelFormDrafts[selected.editionId] = keepSched;
       await refreshByoaChannels();
       renderChannels();
       toast("已保存渠道版本 " + res.edition.editionRev);
@@ -4256,8 +4408,11 @@ function renderChannels() {
   }
   if ($("#btn-ch-schedule") && selected) {
     $("#btn-ch-schedule").onclick = async () => {
-      const scheduledAt = $("#ch-sched-at") ? $("#ch-sched-at").value : "";
+      const scheduledAt = $("#ch-sched-at") ? $("#ch-sched-at").value.trim() : "";
       const timezone = $("#ch-sched-tz") ? $("#ch-sched-tz").value : "Asia/Shanghai";
+      if (!scheduledAt) { toast("请先填写排期时间"); return; }
+      getChDraft(selected.editionId).scheduledAt = scheduledAt;
+      getChDraft(selected.editionId).timezone = timezone;
       const res = await api("/api/v3/byoa/channels/schedule", {
         method: "POST",
         body: JSON.stringify({ editionId: selected.editionId, scheduledAt, timezone }),
@@ -4270,7 +4425,8 @@ function renderChannels() {
   }
   const deliverFn = async (mode, simulateTimeout) => {
     if (!selected) return;
-    const slotId = (slots.find((s) => s.editionMeta && s.editionMeta.editionId === selected.editionId) || {}).editionMeta?.slotId || ("slot_" + selected.channel + "_manual");
+    const slot = slots.find((s) => s.editionMeta && s.editionMeta.editionId === selected.editionId && s.status !== "archived");
+    const slotId = (slot && slot.editionMeta && slot.editionMeta.slotId) || ("slot_" + selected.channel + "_manual");
     const res = await api("/api/v3/byoa/channels/deliver", {
       method: "POST",
       body: JSON.stringify({ editionId: selected.editionId, slotId, mode, simulateTimeout: Boolean(simulateTimeout) }),
@@ -4283,6 +4439,56 @@ function renderChannels() {
   if ($("#btn-ch-deliver-sandbox")) $("#btn-ch-deliver-sandbox").onclick = () => deliverFn("local_sandbox_draft", false);
   if ($("#btn-ch-deliver-timeout")) $("#btn-ch-deliver-timeout").onclick = () => deliverFn("local_sandbox_draft", true);
 
+  el.querySelectorAll("[data-ch-reschedule-slot]").forEach((btn) => {
+    btn.onclick = async () => {
+      const nextTime = window.prompt("输入新的排期时间（ISO 格式）：", "2027-02-15T10:30:00+08:00");
+      if (!nextTime) return;
+      const confirmed = window.confirm("改期不会同步外部定时任务，确定将此排期槽改期到 " + nextTime + " 吗？");
+      if (!confirmed) return;
+      const res = await api("/api/v3/byoa/channels/reschedule", {
+        method: "POST",
+        body: JSON.stringify({
+          editionId: btn.dataset.chRescheduleEd,
+          slotId: btn.dataset.chRescheduleSlot,
+          newScheduledAt: nextTime,
+          timezone: btn.dataset.chRescheduleTz || "Asia/Shanghai",
+          confirmed: true,
+        }),
+      });
+      await refreshByoaChannels();
+      renderChannels();
+      toast(res.message || (res.ok ? "已改期" : "改期失败"));
+    };
+  });
+  el.querySelectorAll("[data-ch-cancel-slot]").forEach((btn) => {
+    btn.onclick = async () => {
+      const res = await api("/api/v3/byoa/channels/cancel", {
+        method: "POST",
+        body: JSON.stringify({
+          editionId: btn.dataset.chCancelEd,
+          slotId: btn.dataset.chCancelSlot,
+          reason: "creator_canceled",
+        }),
+      });
+      await refreshByoaChannels();
+      renderChannels();
+      toast(res.message || "已撤销排期");
+    };
+  });
+  el.querySelectorAll("[data-ch-snapshot]").forEach((btn) => {
+    btn.onclick = async () => {
+      const res = await api("/api/v3/byoa/channels/source-snapshot?editionId=" + encodeURIComponent(btn.dataset.chSnapshot));
+      if (!res.ok) { toast(res.error || "读取快照失败"); return; }
+      state.channelSourceSnapshot = res.snapshot;
+      renderChannels();
+    };
+  });
+  if ($("#btn-ch-close-snapshot")) {
+    $("#btn-ch-close-snapshot").onclick = () => {
+      state.channelSourceSnapshot = null;
+      renderChannels();
+    };
+  }
   el.querySelectorAll("[data-ch-jump-work]").forEach((btn) => {
     btn.onclick = () => {
       state.selectedWorkId = btn.dataset.chJumpWork;
@@ -4294,7 +4500,10 @@ function renderChannels() {
     btn.onclick = async () => {
       const res = await api("/api/v3/byoa/channels/reconcile-receipt", {
         method: "POST",
-        body: JSON.stringify({ idempotencyKey: btn.dataset.chReconcile, resolution: "mark_draft_saved" }),
+        body: JSON.stringify({
+          idempotencyKey: btn.dataset.chReconcile,
+          resolution: btn.dataset.chRes || "mark_draft_saved",
+        }),
       });
       await refreshByoaChannels();
       renderChannels();
@@ -4340,7 +4549,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff()]);
+  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff(), refreshByoaChannels()]);
   state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
   renderGitBar();
   if (!state.initialViewPicked) {
@@ -4353,7 +4562,7 @@ async function refreshAll() {
         const found = findWorkEntry(qWork);
         state.selectedWorkId = found ? found.workId : qWork;
       }
-      if (qView && ["library", "studio", "works", "sources", "handoff", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && ["library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
         state.view = qView;
       } else if (qWork) {
         state.view = "works";
