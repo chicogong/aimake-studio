@@ -15,7 +15,9 @@ import {
   seedStarterWorkPack,
   getCreatorGitStatus,
   createCreatorGitSnapshot,
+  invalidateWorksScanCache,
 } from '../src/studio/works-hub.js';
+import { appendLedgerEvent, readLedgerEvents } from '../src/studio/creator-ledger.js';
 import { initWorkspace } from '../src/workspace/workspace-manager.js';
 import { loadV3Brands } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
@@ -250,7 +252,7 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       expect(initialStatus.clean).toBe(true);
 
       await fs.writeFile(path.join(repoRoot, 'works', '00-hello-aimake', 'notes.md'), 'draft update\n', 'utf8');
-      const dirtyStatus = await getCreatorGitStatus(repoRoot);
+      const dirtyStatus = await getCreatorGitStatus(repoRoot, true);
       expect(dirtyStatus.clean).toBe(false);
       expect(dirtyStatus.changedCount).toBeGreaterThanOrEqual(1);
 
@@ -266,6 +268,91 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       expect(html).toContain('v3-git-bar');
     } finally {
       await fs.rm(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('accelerates concurrent/warm scans and ledger reads via singleflight + mtime caching and invalidates on writes', async () => {
+    const perfRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-perf-'));
+    const worksDir = path.join(perfRoot, 'works');
+    await fs.mkdir(worksDir, { recursive: true });
+    try {
+      // Create 24 realistic work packs
+      await Promise.all(
+        Array.from({ length: 24 }, async (_, i) => {
+          const slug = `work-${String(i).padStart(2, '0')}`;
+          const d = path.join(worksDir, slug);
+          await fs.mkdir(d, { recursive: true });
+          await fs.writeFile(
+            path.join(d, 'POST-PACK.md'),
+            `# 作品 ${i}\n\n## 小红书\n**标题**：性能压测样本 ${i}\n**正文**：验证并行扫描、单飞去重与内存缓存。\n\n## X\nSample post ${i}\n`,
+            'utf8'
+          );
+          await fs.writeFile(path.join(d, '01-cover.png'), Buffer.from('png'));
+        })
+      );
+
+      invalidateWorksScanCache();
+      const t0 = performance.now();
+      const cold = await scanCreatorWorks({ workspaceDir: perfRoot, socialWorksDir: worksDir, bypassCache: true });
+      const coldMs = performance.now() - t0;
+      expect(cold.works.length).toBe(24);
+
+      // 20 concurrent warm hits (simulating /v3 page load with media + tabs)
+      const t1 = performance.now();
+      const warmBatch = await Promise.all(
+        Array.from({ length: 20 }, () => scanCreatorWorks({ workspaceDir: perfRoot, socialWorksDir: worksDir }))
+      );
+      const warmAvgMs = (performance.now() - t1) / 20;
+      expect(warmBatch.every((r) => r.works.length === 24)).toBe(true);
+      expect(warmAvgMs).toBeLessThan(coldMs);
+
+      // Verify cache invalidates automatically when seeding a new starter work pack
+      await seedStarterWorkPack(worksDir);
+      const afterSeed = await scanCreatorWorks({ workspaceDir: perfRoot, socialWorksDir: worksDir });
+      expect(afterSeed.works.length).toBe(25);
+
+      // Verify ledger mtime+size cache & invalidation on append
+      const ledgerFile = path.join(worksDir, 'ledger.jsonl');
+      const lines = Array.from({ length: 200 }, (_, i) =>
+        JSON.stringify({
+          eventId: `evt_${i}`,
+          ts: new Date(Date.now() - i * 1000).toISOString(),
+          type: 'receipt',
+          workId: `work-${String(i % 24).padStart(2, '0')}`,
+          platform: 'xhs',
+          channelType: 'domestic',
+          status: 'published',
+        })
+      );
+      await fs.writeFile(ledgerFile, lines.join('\n') + '\n', 'utf8');
+
+      const tl0 = performance.now();
+      const coldLedger = await readLedgerEvents(ledgerFile);
+      const coldLedgerMs = performance.now() - tl0;
+      expect(coldLedger.length).toBe(200);
+
+      const tl1 = performance.now();
+      for (let i = 0; i < 20; i++) {
+        const hit = await readLedgerEvents(ledgerFile);
+        expect(hit.length).toBe(200);
+      }
+      const warmLedgerAvgMs = (performance.now() - tl1) / 20;
+      expect(warmLedgerAvgMs).toBeLessThan(coldLedgerMs);
+
+      await appendLedgerEvent(ledgerFile, {
+        type: 'receipt',
+        workId: '00-hello-aimake',
+        platform: 'xhs',
+        status: 'published',
+      });
+      const afterAppend = await readLedgerEvents(ledgerFile);
+      expect(afterAppend.length).toBe(201);
+
+      console.log(
+        `[PERF] works cold=${coldMs.toFixed(2)}ms warmAvg=${warmAvgMs.toFixed(4)}ms speedup=${(coldMs / Math.max(warmAvgMs, 0.001)).toFixed(1)}x | ledger cold=${coldLedgerMs.toFixed(2)}ms warmAvg=${warmLedgerAvgMs.toFixed(4)}ms speedup=${(coldLedgerMs / Math.max(warmLedgerAvgMs, 0.001)).toFixed(1)}x`
+      );
+    } finally {
+      await fs.rm(perfRoot, { recursive: true, force: true });
     }
   });
 });

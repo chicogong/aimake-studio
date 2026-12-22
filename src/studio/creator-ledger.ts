@@ -226,9 +226,22 @@ export function getPlatformMeta(platform: ExtendedPlatformKey): PlatformChannelM
   };
 }
 
+const LEDGER_CACHE = new Map<string, { mtimeMs: number; size: number; events: CreatorLedgerEvent[] }>();
+
+export function invalidateLedgerCache(ledgerPath?: string): void {
+  if (ledgerPath) LEDGER_CACHE.delete(path.resolve(ledgerPath));
+  else LEDGER_CACHE.clear();
+}
+
 export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedgerEvent[]> {
+  const absPath = path.resolve(ledgerPath);
   try {
-    const raw = await fs.readFile(ledgerPath, 'utf8');
+    const stat = await fs.stat(absPath);
+    const cached = LEDGER_CACHE.get(absPath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.events.slice();
+    }
+    const raw = await fs.readFile(absPath, 'utf8');
     const out: CreatorLedgerEvent[] = [];
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
@@ -242,8 +255,10 @@ export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedge
         // skip malformed lines
       }
     }
-    return out;
+    LEDGER_CACHE.set(absPath, { mtimeMs: stat.mtimeMs, size: stat.size, events: out });
+    return out.slice();
   } catch {
+    LEDGER_CACHE.delete(absPath);
     return [];
   }
 }
@@ -261,6 +276,7 @@ export async function appendLedgerEvent(
     channelType: input.channelType || meta.channelType,
   };
   await fs.appendFile(ledgerPath, JSON.stringify(event) + '\n', 'utf8');
+  invalidateLedgerCache(ledgerPath);
   return event;
 }
 

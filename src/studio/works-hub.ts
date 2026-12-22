@@ -215,6 +215,7 @@ export async function saveStudioUserConfig(next: Partial<StudioUserConfig>): Pro
   const filePath = resolveStudioUserConfigPath();
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  invalidateWorksScanCache();
   return merged;
 }
 
@@ -352,6 +353,7 @@ export async function seedStarterWorkPack(targetRootDir: string): Promise<{ work
   ].join('\n');
   await fs.writeFile(path.join(dirPath, '01-cover.svg'), coverSvg, 'utf-8');
   await fs.writeFile(path.join(dirPath, 'POST-PACK.md'), postPackMd, 'utf-8');
+  invalidateWorksScanCache();
   return { workId, dirPath };
 }
 
@@ -911,50 +913,98 @@ async function scanSingleWorkDir(
   };
 }
 
+export interface WorksScanResult {
+  socialWorksDir: string;
+  contentDirs: string[];
+  jobsDir: string;
+  works: CreatorWorkPack[];
+}
+
+const WORKS_SCAN_TTL_MS = 2500;
+const WORKS_SCAN_CACHE = new Map<string, { expiresAt: number; result: WorksScanResult }>();
+const WORKS_SCAN_INFLIGHT = new Map<string, Promise<WorksScanResult>>();
+
+export function invalidateWorksScanCache(): void {
+  WORKS_SCAN_CACHE.clear();
+  WORKS_SCAN_INFLIGHT.clear();
+}
+
 export async function scanCreatorWorks(opts: {
   workspaceDir: string;
   socialWorksDir?: string;
   contentSources?: string[];
   jobsDir?: string;
   forbiddenTerms?: string[];
-}): Promise<{
-  socialWorksDir: string;
-  contentDirs: string[];
-  jobsDir: string;
-  works: CreatorWorkPack[];
-}> {
+  bypassCache?: boolean;
+}): Promise<WorksScanResult> {
   const contentDirs = await resolveCreatorContentDirs(opts);
   const socialWorksDir = opts.socialWorksDir
     ? expandHomePath(opts.socialWorksDir)
     : contentDirs[0] || path.join(path.resolve(opts.workspaceDir), 'works');
   const jobsDir = path.resolve(opts.jobsDir || path.join(opts.workspaceDir, 'jobs'));
-  const works: CreatorWorkPack[] = [];
-  const seenIds = new Set<string>();
+  const cacheKey = JSON.stringify({
+    contentDirs,
+    socialWorksDir,
+    jobsDir,
+    forbidden: [...(opts.forbiddenTerms || []), ...getEnvForbiddenTerms()],
+  });
 
-  const scanRoot = async (rootDir: string, kind: 'social-works' | 'jobs') => {
-    if (!(await pathExists(rootDir))) return;
-    const entries = await fs.readdir(rootDir, { withFileTypes: true }).catch(() => []);
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
-      const fullDir = path.join(rootDir, entry.name);
-      const pack = await scanSingleWorkDir(fullDir, kind, opts.forbiddenTerms);
-      if (!pack) continue;
-      if (seenIds.has(pack.workId)) {
-        pack.workId = `${kind}:${pack.workId}`;
-      }
-      seenIds.add(pack.workId);
-      works.push(pack);
+  const now = Date.now();
+  if (!opts.bypassCache) {
+    const cached = WORKS_SCAN_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.result;
     }
-  };
-
-  for (const dir of contentDirs) {
-    const kind = path.basename(dir) === 'jobs' ? 'jobs' : 'social-works';
-    await scanRoot(dir, kind);
+    const inflight = WORKS_SCAN_INFLIGHT.get(cacheKey);
+    if (inflight) {
+      return inflight;
+    }
   }
 
-  works.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return { socialWorksDir, contentDirs, jobsDir, works };
+  const run = (async (): Promise<WorksScanResult> => {
+    const rootResults = await Promise.all(
+      contentDirs.map(async (rootDir) => {
+        const kind: 'social-works' | 'jobs' = path.basename(rootDir) === 'jobs' ? 'jobs' : 'social-works';
+        if (!(await pathExists(rootDir))) return [] as Array<{ kind: 'social-works' | 'jobs'; pack: CreatorWorkPack }>;
+        const entries = await fs.readdir(rootDir, { withFileTypes: true }).catch(() => []);
+        const candidateDirs = entries.filter(
+          (e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('_')
+        );
+        const packs = await Promise.all(
+          candidateDirs.map((entry) =>
+            scanSingleWorkDir(path.join(rootDir, entry.name), kind, opts.forbiddenTerms)
+          )
+        );
+        return packs
+          .filter((p): p is CreatorWorkPack => Boolean(p))
+          .map((pack) => ({ kind, pack }));
+      })
+    );
+
+    const works: CreatorWorkPack[] = [];
+    const seenIds = new Set<string>();
+    for (const group of rootResults) {
+      for (const { kind, pack } of group) {
+        if (seenIds.has(pack.workId)) {
+          pack.workId = `${kind}:${pack.workId}`;
+        }
+        seenIds.add(pack.workId);
+        works.push(pack);
+      }
+    }
+
+    works.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const result: WorksScanResult = { socialWorksDir, contentDirs, jobsDir, works };
+    WORKS_SCAN_CACHE.set(cacheKey, { expiresAt: Date.now() + WORKS_SCAN_TTL_MS, result });
+    return result;
+  })();
+
+  WORKS_SCAN_INFLIGHT.set(cacheKey, run);
+  try {
+    return await run;
+  } finally {
+    WORKS_SCAN_INFLIGHT.delete(cacheKey);
+  }
 }
 
 export function buildByoCuaPublishPrompt(
@@ -1083,8 +1133,25 @@ async function runGit(cwd: string, args: string[]): Promise<{ ok: boolean; stdou
   }
 }
 
-export async function getCreatorGitStatus(targetDir: string): Promise<CreatorGitStatus> {
+const GIT_STATUS_TTL_MS = 3000;
+const GIT_STATUS_CACHE = new Map<string, { expiresAt: number; status: CreatorGitStatus }>();
+const GIT_STATUS_INFLIGHT = new Map<string, Promise<CreatorGitStatus>>();
+
+export function invalidateGitStatusCache(): void {
+  GIT_STATUS_CACHE.clear();
+  GIT_STATUS_INFLIGHT.clear();
+}
+
+export async function getCreatorGitStatus(targetDir: string, bypassCache = false): Promise<CreatorGitStatus> {
   const absDir = expandHomePath(targetDir);
+  const now = Date.now();
+  if (!bypassCache) {
+    const cached = GIT_STATUS_CACHE.get(absDir);
+    if (cached && cached.expiresAt > now) return cached.status;
+    const inflight = GIT_STATUS_INFLIGHT.get(absDir);
+    if (inflight) return inflight;
+  }
+  const run = (async (): Promise<CreatorGitStatus> => {
   if (!(await pathExists(absDir))) {
     return { isGitRepo: false, changedCount: 0, stagedCount: 0, untrackedCount: 0, clean: true };
   }
@@ -1111,11 +1178,21 @@ export async function getCreatorGitStatus(targetDir: string): Promise<CreatorGit
     untrackedCount,
     clean: lines.length === 0,
   };
+  })();
+  GIT_STATUS_INFLIGHT.set(absDir, run);
+  try {
+    const status = await run;
+    GIT_STATUS_CACHE.set(absDir, { expiresAt: Date.now() + GIT_STATUS_TTL_MS, status });
+    return status;
+  } finally {
+    GIT_STATUS_INFLIGHT.delete(absDir);
+  }
 }
 
 export async function initCreatorGitRepo(workspaceDir: string): Promise<{ initialized: boolean; committed: boolean; commitSha?: string }> {
   const absDir = expandHomePath(workspaceDir);
-  const status = await getCreatorGitStatus(absDir);
+  invalidateGitStatusCache();
+  const status = await getCreatorGitStatus(absDir, true);
   let initialized = false;
   if (!status.isGitRepo) {
     const initRes = await runGit(absDir, ['init', '-b', 'main']);
@@ -1137,6 +1214,7 @@ export async function initCreatorGitRepo(workspaceDir: string): Promise<{ initia
   if (!commitRes.ok) {
     return { initialized, committed: false };
   }
+  invalidateGitStatusCache();
   const head = await runGit(absDir, ['rev-parse', '--short', 'HEAD']);
   return { initialized, committed: true, commitSha: head.ok ? head.stdout : undefined };
 }
@@ -1145,7 +1223,8 @@ export async function createCreatorGitSnapshot(
   targetDir: string,
   customMessage?: string
 ): Promise<{ ok: boolean; commitSha?: string; message: string; nothingToCommit?: boolean; error?: string }> {
-  const status = await getCreatorGitStatus(targetDir);
+  invalidateGitStatusCache();
+  const status = await getCreatorGitStatus(targetDir, true);
   if (!status.isGitRepo || !status.repoRoot) {
     return { ok: false, message: '', error: 'Target directory is not a Git repository' };
   }
@@ -1171,5 +1250,6 @@ export async function createCreatorGitSnapshot(
     return { ok: false, message: msg, error: commitRes.stderr || 'git commit failed' };
   }
   const head = await runGit(status.repoRoot, ['rev-parse', '--short', 'HEAD']);
+  invalidateGitStatusCache();
   return { ok: true, commitSha: head.ok ? head.stdout : undefined, message: msg };
 }

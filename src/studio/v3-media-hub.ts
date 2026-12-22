@@ -88,59 +88,11 @@ export interface V3AssetStore {
 }
 
 const DEFAULT_PRODUCT_NAMES: Record<string, { name: string; tagline: string; primary: string; accent: string }> = {
-  workdeck: {
-    name: 'WorkDeck',
-    tagline: '超级个体多 Agent 指挥台',
-    primary: '#111827',
-    accent: '#2563EB',
-  },
   'aimake-studio': {
     name: 'Aimake Studio',
-    tagline: '产品艺术宣发与增长引擎',
+    tagline: 'Local-First Creator Studio',
     primary: '#0F172A',
     accent: '#E11D48',
-  },
-  'photo-carry': {
-    name: 'PhotoCarry',
-    tagline: 'Mac & iPhone 极简图库随行',
-    primary: '#18181B',
-    accent: '#0EA5E9',
-  },
-  contextland: {
-    name: 'ContextLand',
-    tagline: '本地优先上下文资料库',
-    primary: '#1C1917',
-    accent: '#D97706',
-  },
-  'qingyan-vault': {
-    name: '青砚 Qingyan Vault',
-    tagline: 'Agent-Native 知识案台',
-    primary: '#1E293B',
-    accent: '#059669',
-  },
-  'llm-wiki-canvas': {
-    name: 'LLM Wiki Canvas',
-    tagline: 'Git 级知识审查台',
-    primary: '#111827',
-    accent: '#7C3AED',
-  },
-  'personal-intro': {
-    name: 'Personal IP',
-    tagline: '个人品牌与创作者名片',
-    primary: '#111827',
-    accent: '#DC2626',
-  },
-  'agent-systems': {
-    name: '图解 Agent 系统',
-    tagline: 'AI Agent 系统架构出版系列',
-    primary: '#0F172A',
-    accent: '#2563EB',
-  },
-  'grok-bot-team': {
-    name: 'Grok Bot 实测栏目',
-    tagline: '本地 AI 工程团队实测专栏',
-    primary: '#18181B',
-    accent: '#F59E0B',
   },
 };
 
@@ -244,17 +196,8 @@ export async function scanPromoStudio(promoDir: string): Promise<{
       const base = entry.name.replace(/\.[^.]+$/, '');
       const id = `vo:${base}`;
       const lower = base.toLowerCase();
-      let productId = 'personal-intro';
-      if (lower.includes('workdeck')) productId = 'workdeck';
-      else if (lower.includes('aimake')) productId = 'aimake-studio';
-      else if (lower.includes('photocarry')) productId = 'photo-carry';
-      else if (lower.includes('contextland')) productId = 'contextland';
-      else if (lower.includes('qingyan')) productId = 'qingyan-vault';
-      else if (lower.includes('llm_wiki_canvas')) productId = 'llm-wiki-canvas';
-      else if (lower.includes('agent_systems')) productId = 'agent-systems';
-      else if (lower.includes('explainer_')) productId = 'explainer-series';
-      else if (lower.includes('grok_bot_team')) productId = 'grok-bot-team';
-      else if (lower.includes('personal_intro') || lower.includes('chico')) productId = 'personal-intro';
+      const prefixSlug = lower.split(/[_-]+/)[0] || 'default';
+      const productId = lower.includes('explainer_') ? 'explainer-series' : normalizeProductId(prefixSlug);
 
       productIds.add(productId);
       voFiles.push({ name: entry.name, fullPath, id });

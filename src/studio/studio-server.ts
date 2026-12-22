@@ -1908,6 +1908,7 @@ export async function startStudioServer(
             socialWorksDir,
             contentSources: brands.contentSources,
             forbiddenTerms,
+            bypassCache: url.searchParams.get('refresh') === '1',
           });
           sendJson(res, 200, {
             ok: true,
@@ -1938,9 +1939,16 @@ export async function startStudioServer(
           }
           const safeFile = await resolveContainedExistingFile(work.dirPath, path.basename(fileName));
           const stat = await fs.stat(safeFile);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
           res.writeHead(200, {
             'Content-Type': mimeTypeForFile(safeFile),
             'Content-Length': String(stat.size),
+            ETag: etag,
             'Cache-Control': 'private, max-age=60',
           });
           if (req.method === 'HEAD') {
@@ -2144,9 +2152,16 @@ export async function startStudioServer(
             return;
           }
           const stat = await fs.stat(safe);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
           res.writeHead(200, {
             'Content-Type': mimeTypeForFile(safe),
             'Content-Length': String(stat.size),
+            ETag: etag,
             'Cache-Control': 'private, max-age=60',
           });
           if (req.method === 'HEAD') {
