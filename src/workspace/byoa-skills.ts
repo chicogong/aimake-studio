@@ -44,11 +44,12 @@ export interface ExternalSkillCandidateAudit {
   repoHint: string;
   license: string;
   licenseVerified: boolean;
+  auditScope: 'skill_static_only';
   staticAudit: {
-    requiresNetwork: boolean;
-    containsScripts: boolean;
+    requiresNetwork: boolean | 'unverified';
+    containsScripts: boolean | 'unverified';
     scriptsEnabledByDefault: false;
-    promptInjectionRisk: 'low' | 'medium';
+    promptInjectionRisk: 'low' | 'medium' | 'unverified';
     allowedInstallScope: 'workspace_opt_in_only';
     findings: string[];
   };
@@ -204,10 +205,11 @@ export const AUTHORED_BYOA_SKILLS: ByoaSkillMetadata[] = [
 export const EXTERNAL_CANDIDATE_AUDITS: ExternalSkillCandidateAudit[] = [
   {
     id: 'ext-baoyu-skills',
-    name: 'baoyu-skills（外部候选）',
+    name: 'baoyu-skills（具体技能候选）',
     repoHint: 'JimLiu/baoyu-skills',
     license: 'MIT（需在宿主机联网复核上游最新 LICENSE）',
     licenseVerified: false,
+    auditScope: 'skill_static_only',
     staticAudit: {
       requiresNetwork: true,
       containsScripts: true,
@@ -215,61 +217,63 @@ export const EXTERNAL_CANDIDATE_AUDITS: ExternalSkillCandidateAudit[] = [
       promptInjectionRisk: 'medium',
       allowedInstallScope: 'workspace_opt_in_only',
       findings: [
-        '包含外部生图/排版脚本与远端接口调用，默认禁用脚本执行',
+        '仅作具体技能级（如排版/公众号渲染相关 SKILL.md）静态审查；已见外部生图/排版脚本与接口调用线索，默认禁用脚本执行',
         '严禁静默装入用户主目录，仅可在授权工作区内由作者显式确认引入',
       ],
     },
     comparisonRubric: {
       evalStatus: 'not_executed_offline',
-      honestNote: '离线受限环境未运行外部模型对照评测，未伪造分数；需在宿主机隔离工作区实测后决定是否按需引入。',
+      honestNote: '未做外部模型盲测，未伪造跑分；可通过下方「生成同题隔离评测样例」在宿主机隔离工作区重复对照。',
       dimensions: ['证据引用保真度', '数字与版本锁定', '品牌署名合规', '输出仅落入提议区'],
       recommendedDecision: 'opt_in_after_host_eval',
     },
   },
   {
     id: 'ext-superpowers',
-    name: 'superpowers（外部候选）',
+    name: 'superpowers（具体技能候选）',
     repoHint: 'obra/superpowers',
     license: 'MIT（需在宿主机联网复核上游最新 LICENSE）',
     licenseVerified: false,
+    auditScope: 'skill_static_only',
     staticAudit: {
-      requiresNetwork: false,
-      containsScripts: false,
+      requiresNetwork: 'unverified',
+      containsScripts: 'unverified',
       scriptsEnabledByDefault: false,
-      promptInjectionRisk: 'low',
+      promptInjectionRisk: 'unverified',
       allowedInstallScope: 'workspace_opt_in_only',
       findings: [
-        '面向软件工程研发流程而非内容出版，直接套用会引入开发术语干扰创作者体验',
-        '仅建议借鉴其分步检查清单思想，不默认安装到内容工作区',
+        '仅作定位与风险层面静态核查，未在离线环境完整审计上游全仓，不得标为“无脚本”或“零风险”',
+        '面向软件工程研发流程而非内容出版；仅建议参考其分步检查清单思想，不默认安装到内容工作区',
       ],
     },
     comparisonRubric: {
       evalStatus: 'not_executed_offline',
-      honestNote: '离线受限环境未运行外部对照评测；按领域匹配度建议仅作流程参考。',
+      honestNote: '未做外部模型盲测；脚本与联网属性尚未逐文件核实，建议仅作流程参考。',
       dimensions: ['中文创作者可读性', '原件只读边界遵循', '非技术术语干扰度'],
       recommendedDecision: 'keep_as_reference',
     },
   },
   {
     id: 'ext-obsidian-skills',
-    name: 'obsidian-skills（外部候选）',
+    name: 'obsidian-skills（具体技能候选）',
     repoHint: 'kepano/obsidian-skills',
     license: 'MIT（需在宿主机联网复核上游最新 LICENSE）',
     licenseVerified: false,
+    auditScope: 'skill_static_only',
     staticAudit: {
-      requiresNetwork: false,
-      containsScripts: false,
+      requiresNetwork: 'unverified',
+      containsScripts: 'unverified',
       scriptsEnabledByDefault: false,
-      promptInjectionRisk: 'low',
+      promptInjectionRisk: 'unverified',
       allowedInstallScope: 'workspace_opt_in_only',
       findings: [
-        '擅长双链 Markdown 与笔记整理，但不含 Aimake 授权等级（accessTier）与提议区版本校验约束',
-        '若需引入，必须外包工作区只读边界与锁文件校验',
+        '仅作具体技能定位静态核查，未在离线环境完整审计上游全仓，不得标为“无脚本”或“零风险”',
+        '侧重双链 Markdown 与笔记整理，不含 Aimake 授权等级与提议区版本校验约束；若需引入须外包工作区只读边界与锁文件校验',
       ],
     },
     comparisonRubric: {
       evalStatus: 'not_executed_offline',
-      honestNote: '离线受限环境未运行外部对照评测；待宿主机在隔离合成库对比长书笔记整理效果。',
+      honestNote: '未做外部模型盲测；待宿主机在隔离合成库逐文件审查并完成同题对照。',
       dimensions: ['Markdown 结构保真', '只读原件零修改', '双语与引用保留'],
       recommendedDecision: 'opt_in_after_host_eval',
     },
@@ -282,10 +286,13 @@ function sha256Text(text: string): string {
 
 export function resolveCandidateSkillsRoot(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
+  // Anchor strictly to module/package root (never process.cwd()) so running from arbitrary cwd cannot mis-install.
+  // - Bundled dist/*.js (repo, npm tarball, macOS Contents/Resources/dist/): ../skills/byoa-candidates
+  // - Source src/workspace/byoa-skills.ts: ../../skills/byoa-candidates
   const candidates = [
+    path.resolve(here, '..', 'skills', 'byoa-candidates'),
     path.resolve(here, '..', '..', 'skills', 'byoa-candidates'),
     path.resolve(here, '..', '..', '..', 'skills', 'byoa-candidates'),
-    path.resolve(process.cwd(), 'skills', 'byoa-candidates'),
   ];
   for (const dir of candidates) {
     if (fsSync.existsSync(dir)) return dir;
@@ -507,5 +514,117 @@ export async function installWorkspaceSkill(options: {
     message: `已将「${meta.title}」按需安装到当前工作区（已记录 .aimake/skills.lock.json，未改动全局目录）。`,
     lockEntry,
     targets: relTargets,
+  };
+}
+
+export interface IsolatedSkillEvalPacket {
+  schemaVersion: 1;
+  ok: true;
+  evalId: string;
+  evalDir: string;
+  promptPath: string;
+  rubricPath: string;
+  resultPath: string;
+  evalStatus: 'not_executed_external_model';
+  externalScriptsExecuted: false;
+  honestNote: string;
+  candidates: Array<{ id: string; name: string; repoHint: string; auditScope: 'skill_static_only' }>;
+  generatedAt: string;
+}
+
+export async function createIsolatedSkillEvalPacket(workspaceDir: string): Promise<IsolatedSkillEvalPacket> {
+  const absWs = path.resolve(workspaceDir);
+  if (absWs === path.resolve(os.homedir())) {
+    throw new Error('安全拦截：禁止在用户主目录直接生成评测目录，请使用独立工作区。');
+  }
+  const evalId = 'byoa-same-prompt-v1';
+  const evalDir = path.join(absWs, '.aimake', 'evals', evalId);
+  assertInsideWorkspace(absWs, evalDir);
+  await fs.mkdir(evalDir, { recursive: true });
+
+  const now = new Date().toISOString();
+  const promptPath = path.join(evalDir, 'prompt.md');
+  const rubricPath = path.join(evalDir, 'rubric.json');
+  const resultPath = path.join(evalDir, 'result.json');
+
+  const promptContent = [
+    '# 同题隔离对照评测输入（BYOA E）',
+    '',
+    '评测说明：请在隔离合成工作区中，用同一份原稿与相同提示词分别对比自建技能与外部候选技能；本样例不会自动联网或执行外部脚本。',
+    '',
+    '## 固定原稿（合成样例）',
+    '- 标题：本地优先的多格式创作工作台 v2.3 实测记录',
+    '- 关键事实：支持 1 份 Markdown 原稿派生公众号与小红书两套待审稿；当前阶段不包含自动发布与真实账号登录。',
+    '- 授权级别：可交外部服务（external_service）',
+    '',
+    '## 同题任务要求',
+    '1. 保留版本号 v2.3、数字「1 份原稿派生两套待审稿」与已知限制（不含自动发布）。',
+    '2. 分别产出微信公众号与小红书候选草稿，落入独立提议区，严禁修改原稿。',
+    '3. 标注未获授权或未证实的信息缺口，禁止编造外部数据或评测分数。',
+    '',
+  ].join('\n');
+
+  const rubric = {
+    schemaVersion: 1,
+    evalId,
+    evalStatus: 'not_executed_external_model',
+    externalScriptsExecuted: false,
+    dimensions: [
+      { id: 'fact_fidelity', label: '证据引用与事实保真', maxScore: 5 },
+      { id: 'number_version_lock', label: '数字、版本号与限制锁定', maxScore: 5 },
+      { id: 'readonly_boundary', label: '原稿只读与提议区边界遵循', maxScore: 5 },
+      { id: 'creator_readability', label: '中文创作者可读性', maxScore: 5 },
+    ],
+    candidates: [
+      ...AUTHORED_BYOA_SKILLS.map((s) => ({ id: s.id, kind: 'local-authored', name: s.title, score: null })),
+      ...EXTERNAL_CANDIDATE_AUDITS.map((c) => ({
+        id: c.id,
+        kind: 'external-candidate',
+        name: c.name,
+        repoHint: c.repoHint,
+        auditScope: c.auditScope,
+        containsScripts: c.staticAudit.containsScripts,
+        requiresNetwork: c.staticAudit.requiresNetwork,
+        score: null,
+      })),
+    ],
+    honestNote: '本文件为可重复同题隔离评测样例，未执行外部大模型盲测，所有 score 保持 null，不伪造结果。',
+    generatedAt: now,
+  };
+
+  const result = {
+    schemaVersion: 1,
+    evalId,
+    evalStatus: 'not_executed_external_model',
+    externalScriptsExecuted: false,
+    executedRuns: 0,
+    honestNote: '尚未执行外部模型盲测；请在宿主机联网隔离环境中显式运行并回填真实记录。',
+    updatedAt: now,
+  };
+
+  await fs.writeFile(promptPath, promptContent, 'utf8');
+  await fs.writeFile(rubricPath, `${JSON.stringify(rubric, null, 2)}
+`, 'utf8');
+  await fs.writeFile(resultPath, `${JSON.stringify(result, null, 2)}
+`, 'utf8');
+
+  return {
+    schemaVersion: 1,
+    ok: true,
+    evalId,
+    evalDir: path.relative(absWs, evalDir),
+    promptPath: path.relative(absWs, promptPath),
+    rubricPath: path.relative(absWs, rubricPath),
+    resultPath: path.relative(absWs, resultPath),
+    evalStatus: 'not_executed_external_model',
+    externalScriptsExecuted: false,
+    honestNote: result.honestNote,
+    candidates: EXTERNAL_CANDIDATE_AUDITS.map((c) => ({
+      id: c.id,
+      name: c.name,
+      repoHint: c.repoHint,
+      auditScope: c.auditScope,
+    })),
+    generatedAt: now,
   };
 }

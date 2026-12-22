@@ -2019,4 +2019,47 @@ button { cursor: pointer; }
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.v3-handoff-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.v3-handoff-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: normal;
+}
+.v3-handoff-check-pill input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.v3-handoff-wrap .v3-handoff-card-sub,
+.v3-handoff-wrap .v3-handoff-audit-row,
+.v3-handoff-wrap .v3-meta-inline,
+.v3-handoff-wrap .v3-handoff-job-top strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
+}
+@media (max-width: 680px) {
+  .v3-handoff-card {
+    padding: 12px;
+  }
+  .v3-handoff-wrap .v3-meta-inline {
+    display: inline-block;
+    max-width: 100%;
+    line-height: 1.45;
+  }
+}
 `;

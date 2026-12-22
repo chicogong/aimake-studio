@@ -120,6 +120,7 @@ import {
   type HandoffTargetMode,
 } from '../jobs/byoa-handoff.js';
 import {
+  createIsolatedSkillEvalPacket,
   installWorkspaceSkill,
   listWorkspaceSkillsCatalog,
 } from '../workspace/byoa-skills.js';
@@ -2787,6 +2788,15 @@ export async function startStudioServer(
         if (req.method === 'GET' && url.pathname === '/api/v3/byoa/skills') {
           const catalog = await listWorkspaceSkillsCatalog(workspaceDir);
           sendJson(res, 200, catalog);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/eval') {
+          try {
+            const packet = await createIsolatedSkillEvalPacket(workspaceDir);
+            sendJson(res, 200, packet);
+          } catch (err) {
+            sendJson(res, 403, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/install') {

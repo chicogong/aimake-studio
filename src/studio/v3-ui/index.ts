@@ -325,6 +325,7 @@ const state = {
   byoaHandoffBrandId: "",
   byoaHandoffChannels: "wechat,xhs",
   byoaLastBrief: null,
+  byoaLastEvalPacket: null,
   byoaBusy: false,
   mountedSources: [],
   sourceFilterId: "all",
@@ -2680,6 +2681,7 @@ function renderSources() {
         });
         await refreshWorks();
         state.selectedWorkId = derived.slug || derived.workId;
+        state.byoaHandoffWorkId = state.selectedWorkId;
         state.worksSubMode = "editor";
         state.workEditorState = derived.editorState || null;
         state.workEditorDraft = derived.editorState ? derived.editorState.content : "";
@@ -3244,6 +3246,57 @@ async function byoaFetch(url, opts) {
   return { ok: res.ok, status: res.status, data, errMsg };
 }
 
+function byoaTierLabel(tier) {
+  if (tier === "index_only") return "仅检索";
+  if (tier === "local_agent") return "本机助手可用";
+  if (tier === "external_service") return "可交外部服务";
+  if (tier === "public_quote") return "可公开引用";
+  return tier || "未指定";
+}
+
+function byoaChannelLabel(ch) {
+  if (ch === "wechat") return "微信公众号";
+  if (ch === "xhs" || ch === "xiaohongshu") return "小红书";
+  if (ch === "x" || ch === "twitter") return "X";
+  if (ch === "zhihu") return "知乎";
+  return ch || "未知渠道";
+}
+
+function byoaAuditFlagLabel(val, trueLabel, falseLabel) {
+  if (val === true) return trueLabel;
+  if (val === false) return falseLabel;
+  return "未核实（未全仓审计）";
+}
+
+function getSelectedByoaChannels() {
+  return String(state.byoaHandoffChannels || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+function syncByoaSelectionFromWorks() {
+  const works = state.works || [];
+  if (works.length === 0) {
+    state.byoaHandoffWorkId = "";
+    return;
+  }
+  const existsByoa = state.byoaHandoffWorkId && works.some((w) => w.workId === state.byoaHandoffWorkId);
+  if (!existsByoa) {
+    const existsSel = state.selectedWorkId && works.some((w) => w.workId === state.selectedWorkId);
+    state.byoaHandoffWorkId = existsSel ? state.selectedWorkId : (works[0].workId || "");
+  }
+  const activeWork = works.find((w) => w.workId === state.byoaHandoffWorkId);
+  if (activeWork) {
+    if (!state.byoaHandoffProjectId && activeWork.projectId) {
+      state.byoaHandoffProjectId = activeWork.projectId;
+    }
+    if (!state.byoaHandoffBrandId && activeWork.brandId) {
+      state.byoaHandoffBrandId = activeWork.brandId;
+    }
+  }
+}
+
 async function refreshByoaHandoff() {
   const [jobsRes, skillsRes] = await Promise.all([
     byoaFetch("/api/v3/byoa/jobs").catch(() => ({ ok: false, data: { data: [] } })),
@@ -3251,9 +3304,7 @@ async function refreshByoaHandoff() {
   ]);
   state.byoaJobs = jobsRes.ok && Array.isArray(jobsRes.data && jobsRes.data.data) ? jobsRes.data.data : [];
   state.byoaSkillsCatalog = skillsRes.ok && skillsRes.data && skillsRes.data.ok ? skillsRes.data : null;
-  if (!state.byoaHandoffWorkId && state.works && state.works.length > 0) {
-    state.byoaHandoffWorkId = state.works[0].workId || "";
-  }
+  syncByoaSelectionFromWorks();
 }
 
 function byoaStatusClass(st) {
@@ -3264,13 +3315,60 @@ function byoaStatusClass(st) {
 }
 
 function renderHandoff() {
-  const main = $("#main");
+  const c = $("#content");
+  if (!c) return;
+  syncByoaSelectionFromWorks();
+
   const catalog = state.byoaSkillsCatalog || { actions: [], skills: [], externalCandidates: [] };
   const actions = catalog.actions || [];
   const authoredSkills = catalog.skills || [];
   const externalCandidates = catalog.externalCandidates || [];
   const works = state.works || [];
   const jobs = state.byoaJobs || [];
+  const mounted = (state.mountedSources || []).filter((s) => s.status !== "detached");
+  const selectedChannels = getSelectedByoaChannels();
+
+  const projectSet = new Set();
+  const brandSet = new Set();
+  for (const w of works) {
+    if (w.projectId) projectSet.add(w.projectId);
+    if (w.brandId) brandSet.add(w.brandId);
+  }
+  for (const s of mounted) {
+    if (s.projectId) projectSet.add(s.projectId);
+    if (s.brandId) brandSet.add(s.brandId);
+  }
+  for (const p of (state.brands && state.brands.products) || []) {
+    if (p.id) brandSet.add(p.id);
+  }
+  if (state.byoaHandoffProjectId) projectSet.add(state.byoaHandoffProjectId);
+  if (state.byoaHandoffBrandId) brandSet.add(state.byoaHandoffBrandId);
+
+  const projectOptionsHtml =
+    '<option value="" ' + (!state.byoaHandoffProjectId ? "selected" : "") + '>自动跟随当前作品</option>' +
+    Array.from(projectSet).map((pid) =>
+      '<option value="' + esc(pid) + '" ' + (state.byoaHandoffProjectId === pid ? "selected" : "") + '>' + esc(pid) + '</option>'
+    ).join("");
+
+  const brandOptionsHtml =
+    '<option value="" ' + (!state.byoaHandoffBrandId ? "selected" : "") + '>自动跟随当前作品</option>' +
+    Array.from(brandSet).map((bid) => {
+      const prod = ((state.brands && state.brands.products) || []).find((p) => p.id === bid);
+      return '<option value="' + esc(bid) + '" ' + (state.byoaHandoffBrandId === bid ? "selected" : "") + '>' + esc(prod ? prod.name : bid) + '</option>';
+    }).join("");
+
+  const channelDefs = [
+    { id: "wechat", label: "微信公众号" },
+    { id: "xhs", label: "小红书" },
+    { id: "x", label: "X" },
+    { id: "zhihu", label: "知乎" },
+  ];
+  const channelsHtml = channelDefs.map((ch) =>
+    '<label class="v3-handoff-check-pill">' +
+      '<input type="checkbox" data-byoa-channel="' + esc(ch.id) + '" ' + (selectedChannels.includes(ch.id) ? "checked" : "") + ' />' +
+      '<span>' + esc(ch.label) + '</span>' +
+    '</label>'
+  ).join("");
 
   const actionChipsHtml = actions.map((a) =>
     '<button class="v3-handoff-action-chip ' + (state.byoaSelectedAction === a.actionId ? "active" : "") + '" data-byoa-action="' + esc(a.actionId) + '" title="' + esc(a.description || "") + '">' +
@@ -3282,7 +3380,7 @@ function renderHandoff() {
     ? '<option value="">暂无作品（请先在资料库派生或创建作品）</option>'
     : works.map((w) =>
         '<option value="' + esc(w.workId) + '" ' + (state.byoaHandoffWorkId === w.workId ? "selected" : "") + '>' +
-          esc((w.title || w.workId) + (w.projectId ? " · " + w.projectId : "")) +
+          esc(w.title || w.workId) +
         '</option>'
       ).join("");
 
@@ -3294,25 +3392,25 @@ function renderHandoff() {
           ? '<div style="color:var(--warn);margin-top:4px;">阻断提示：' + esc(brief.blockingConflicts.join("；")) + '</div>'
           : '<div style="color:var(--live);margin-top:4px;">当前授权范围校验通过，可进入交接与待审改编。</div>') +
         (brief.missingAuthorization && brief.missingAuthorization.length > 0
-          ? '<div style="margin-top:4px;">未纳入来源：' + brief.missingAuthorization.map((m) => esc(m.label + "（当前 " + m.actualTier + "，需要 " + m.requiredTier + "）")).join("、") + '</div>'
+          ? '<div style="margin-top:4px;">未纳入来源：' + brief.missingAuthorization.map((m) => esc(m.label + "（当前：" + byoaTierLabel(m.actualTier) + "，需要：" + byoaTierLabel(m.requiredTier) + "）")).join("、") + '</div>'
           : '') +
       '</div>'
     : '';
 
   const jobsHtml = jobs.length === 0
-    ? '<div class="v3-handoff-audit-row">当前工作区还没有交接任务。你可以选择一篇作品，点击上方「创建交接任务」发起离线交接或交给 Gemini。</div>'
+    ? '<div class="v3-handoff-audit-row">当前工作区还没有交接任务。你可以确认作品后，点击左侧「创建交接任务」发起离线交接或交给 Gemini。</div>'
     : jobs.map((job) => {
         const isSel = state.byoaSelectedJobId === job.jobId;
         const outputsHtml = (job.outputs || []).map((out) =>
           '<div class="v3-handoff-btn-row" style="align-items:center;margin-top:4px;">' +
-            '<span class="v3-meta-inline">待审稿：' + esc(out.channel) + '（' + (out.status === "accepted" ? "已采纳" : "待审阅") + '）</span>' +
+            '<span class="v3-meta-inline">待审稿：' + esc(byoaChannelLabel(out.channel)) + '（' + (out.status === "accepted" ? "已采纳" : "待审阅") + '）</span>' +
             '<button class="v3-btn" data-byoa-diff="' + esc(out.editionId) + '" data-byoa-job="' + esc(job.jobId) + '">查看差异</button>' +
             (out.status !== "accepted"
               ? '<button class="v3-btn v3-btn-primary" data-byoa-accept="' + esc(out.editionId) + '" data-byoa-job="' + esc(job.jobId) + '" data-byoa-rev="' + esc(job.baseRev || "") + '">按版本采纳</button>'
               : '') +
           '</div>'
         ).join("");
-        const modeLabel = job.handoffMode === "external_gemini" ? "交给 Gemini（需 external_service）" : "离线文件交接";
+        const modeLabel = job.handoffMode === "external_gemini" ? "交给 Gemini（需可交外部服务授权）" : "离线文件交接（本机）";
         return '<div class="v3-handoff-job-item ' + (isSel ? "selected" : "") + '">' +
           '<div class="v3-handoff-job-top">' +
             '<strong>' + esc(job.title || job.jobId) + '</strong>' +
@@ -3347,6 +3445,8 @@ function renderHandoff() {
                 "jobId: " + job.jobId +
                 (job.workId ? "\\nworkId: " + job.workId : "") +
                 (job.baseRev ? "\\nbaseRev: " + job.baseRev : "") +
+                (job.projectId ? "\\nprojectId: " + job.projectId : "") +
+                (job.brandId ? "\\nbrandId: " + job.brandId : "") +
                 (job.requiredTier ? "\\nrequiredTier: " + job.requiredTier : "") +
                 "\\njobDir: " + (job.jobDir || "") +
                 "\\n恢复命令: " + (job.recoveryCommand || "")
@@ -3360,7 +3460,7 @@ function renderHandoff() {
   const diffHtml = diff
     ? '<div class="v3-handoff-diff-box">' +
         '<div class="v3-handoff-card-head">' +
-          '<h3 class="v3-handoff-card-title">待审稿差异预览（' + esc(diff.channel) + '）</h3>' +
+          '<h3 class="v3-handoff-card-title">待审稿差异预览（' + esc(byoaChannelLabel(diff.channel)) + '）</h3>' +
           '<button class="v3-btn v3-btn-ghost" id="btn-close-byoa-diff">关闭</button>' +
         '</div>' +
         '<div class="v3-handoff-card-sub">' +
@@ -3409,14 +3509,23 @@ function renderHandoff() {
     '</div>'
   ).join("");
 
-  const externalAuditHtml = externalCandidates.map((c) =>
-    '<div class="v3-handoff-audit-row">' +
-      '<div><strong>' + esc(c.name) + '</strong> · 许可：' + esc(c.license) + ' · 离线对照评测：<strong>未执行（不伪造外网跑分）</strong></div>' +
-      '<div>脚本默认禁用 · 禁止静默/全局安装 · 说明：' + esc((c.comparisonRubric && c.comparisonRubric.honestNote) || '') + '</div>' +
-    '</div>'
-  ).join("");
+  const evalPkt = state.byoaLastEvalPacket;
+  const evalHtml = evalPkt
+    ? '<div class="v3-handoff-audit-row">' +
+        '<strong>已生成同题隔离评测样例：</strong>' + esc(evalPkt.evalDir) + '（状态：未做外部模型盲测，未执行任何外部脚本）' +
+      '</div>'
+    : '';
 
-  main.innerHTML =
+  const externalAuditHtml = externalCandidates.map((c) => {
+    const st = c.staticAudit || {};
+    return '<div class="v3-handoff-audit-row">' +
+      '<div><strong>' + esc(c.name) + '</strong> · 许可：' + esc(c.license) + '</div>' +
+      '<div>静态审查范围：仅具体技能级 · 脚本：' + esc(byoaAuditFlagLabel(st.containsScripts, "已见脚本（默认禁用）", "未见脚本")) + ' · 联网：' + esc(byoaAuditFlagLabel(st.requiresNetwork, "需联网", "无需联网")) + '</div>' +
+      '<div>对照评测：<strong>未做外部模型盲测（不伪造外网跑分）</strong> · ' + esc((c.comparisonRubric && c.comparisonRubric.honestNote) || "") + '</div>' +
+    '</div>';
+  }).join("");
+
+  c.innerHTML =
     '<div class="v3-handoff-wrap">' +
       '<div class="v3-handoff-card">' +
         '<div class="v3-handoff-card-head">' +
@@ -3431,7 +3540,7 @@ function renderHandoff() {
           '<div class="v3-handoff-card-head">' +
             '<h2 class="v3-handoff-card-title">发起交接与证据简报</h2>' +
           '</div>' +
-          '<p class="v3-handoff-card-sub">离线文件交接允许使用本机助手（local_agent）授权来源；交给外部 Gemini 必须具备 external_service 或 public_quote 授权，index_only 来源始终排除。</p>' +
+          '<p class="v3-handoff-card-sub">离线文件交接可用「本机助手可用」来源；交给外部 Gemini 必须具备「可交外部服务」或「可公开引用」授权，「仅检索」来源始终排除。</p>' +
           '<div class="v3-handoff-form-row">' +
             '<div class="v3-field">' +
               '<label>选择作品</label>' +
@@ -3441,19 +3550,23 @@ function renderHandoff() {
               '<label>交接方式</label>' +
               '<select class="v3-select" id="byoa-mode-select">' +
                 '<option value="offline_file" ' + (state.byoaHandoffMode === "offline_file" ? "selected" : "") + '>离线文件交接（本机）</option>' +
-                '<option value="external_gemini" ' + (state.byoaHandoffMode === "external_gemini" ? "selected" : "") + '>交给 Gemini（需 external_service）</option>' +
+                '<option value="external_gemini" ' + (state.byoaHandoffMode === "external_gemini" ? "selected" : "") + '>交给 Gemini（需可交外部服务授权）</option>' +
               '</select>' +
             '</div>' +
           '</div>' +
           '<div class="v3-handoff-form-row">' +
             '<div class="v3-field">' +
-              '<label>目标渠道（逗号分隔）</label>' +
-              '<input class="v3-input" id="byoa-channels-input" value="' + esc(state.byoaHandoffChannels) + '" placeholder="wechat,xhs" />' +
+              '<label>项目范围</label>' +
+              '<select class="v3-select" id="byoa-project-select">' + projectOptionsHtml + '</select>' +
             '</div>' +
             '<div class="v3-field">' +
-              '<label>项目 / 品牌范围（可选）</label>' +
-              '<input class="v3-input" id="byoa-scope-input" value="' + esc(state.byoaHandoffProjectId + (state.byoaHandoffBrandId ? ":" + state.byoaHandoffBrandId : "")) + '" placeholder="例如 projectId:brandId（留空跟随作品）" />' +
+              '<label>品牌范围</label>' +
+              '<select class="v3-select" id="byoa-brand-select">' + brandOptionsHtml + '</select>' +
             '</div>' +
+          '</div>' +
+          '<div class="v3-field">' +
+            '<label>目标渠道</label>' +
+            '<div class="v3-handoff-check-row">' + channelsHtml + '</div>' +
           '</div>' +
           '<div class="v3-handoff-btn-row">' +
             '<button class="v3-btn" id="btn-byoa-build-brief">生成证据简报</button>' +
@@ -3476,7 +3589,7 @@ function renderHandoff() {
       '<div class="v3-handoff-card">' +
         '<div class="v3-handoff-card-head">' +
           '<h2 class="v3-handoff-card-title">工作区按需技能（仅装入当前工作区）</h2>' +
-          '<span class="v3-meta-inline">锁定于 .aimake/skills.lock.json · 绝不写入用户主目录</span>' +
+          '<span class="v3-meta-inline">锁定于工作区技能锁文件 · 绝不写入用户主目录</span>' +
         '</div>' +
         '<div class="v3-handoff-skills-grid">' + skillsHtml + '</div>' +
       '</div>' +
@@ -3484,11 +3597,13 @@ function renderHandoff() {
       '<div class="v3-handoff-card">' +
         '<div class="v3-handoff-card-head">' +
           '<h2 class="v3-handoff-card-title">外部候选许可核查与能力边界</h2>' +
+          '<button class="v3-btn" id="btn-byoa-gen-eval">生成同题隔离评测样例</button>' +
         '</div>' +
         '<div class="v3-handoff-audit-list">' +
+          evalHtml +
           externalAuditHtml +
           '<div class="v3-handoff-audit-row">' +
-            '<strong>当前阶段能力边界（如实说明）：</strong>本阶段（BYOA E）未包含自动外发渠道发布、真实平台账号登录及自动化数据抓取（属后续阶段 F/G）；所有外部候选技能均未在离线环境运行真实外部模型对比评测。' +
+            '<strong>当前阶段能力边界（如实说明）：</strong>本阶段（BYOA E）未包含自动外发渠道发布、真实平台账号登录及自动化数据抓取（属后续阶段 F/G）；未安装或运行任何外部候选脚本，也未做外部模型盲测。' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -3497,49 +3612,52 @@ function renderHandoff() {
   document.querySelectorAll("[data-byoa-action]").forEach((btn) => {
     btn.onclick = () => {
       state.byoaSelectedAction = btn.dataset.byoaAction;
-      const act = actions.find((a) => a.actionId === state.byoaSelectedAction);
-      if (act && act.defaultChannels && act.defaultChannels.length > 0) {
-        state.byoaHandoffChannels = act.defaultChannels.join(",");
-      }
       renderHandoff();
     };
   });
 
-  const parseScope = () => {
-    const raw = ($("#byoa-scope-input") ? $("#byoa-scope-input").value : "").trim();
-    if (!raw) return { projectId: undefined, brandId: undefined };
-    const parts = raw.split(":");
-    return {
-      projectId: parts[0] ? parts[0].trim() : undefined,
-      brandId: parts[1] ? parts[1].trim() : undefined,
-    };
-  };
+  const readCurrentScope = () => ({
+    workId: ($("#byoa-work-select") ? $("#byoa-work-select").value : "") || state.byoaHandoffWorkId || state.selectedWorkId || (works[0] ? works[0].workId : ""),
+    projectId: ($("#byoa-project-select") ? $("#byoa-project-select").value : state.byoaHandoffProjectId) || undefined,
+    brandId: ($("#byoa-brand-select") ? $("#byoa-brand-select").value : state.byoaHandoffBrandId) || undefined,
+  });
 
   if ($("#byoa-work-select")) {
-    $("#byoa-work-select").onchange = (e) => { state.byoaHandoffWorkId = e.target.value; };
+    $("#byoa-work-select").onchange = (e) => {
+      state.byoaHandoffWorkId = e.target.value;
+      const w = works.find((x) => x.workId === state.byoaHandoffWorkId);
+      state.byoaHandoffProjectId = (w && w.projectId) || "";
+      state.byoaHandoffBrandId = (w && w.brandId) || "";
+      renderHandoff();
+    };
   }
   if ($("#byoa-mode-select")) {
     $("#byoa-mode-select").onchange = (e) => { state.byoaHandoffMode = e.target.value; };
   }
-  if ($("#byoa-channels-input")) {
-    $("#byoa-channels-input").oninput = (e) => { state.byoaHandoffChannels = e.target.value; };
+  if ($("#byoa-project-select")) {
+    $("#byoa-project-select").onchange = (e) => { state.byoaHandoffProjectId = e.target.value; };
   }
-  if ($("#byoa-scope-input")) {
-    $("#byoa-scope-input").oninput = () => {
-      const sc = parseScope();
-      state.byoaHandoffProjectId = sc.projectId || "";
-      state.byoaHandoffBrandId = sc.brandId || "";
+  if ($("#byoa-brand-select")) {
+    $("#byoa-brand-select").onchange = (e) => { state.byoaHandoffBrandId = e.target.value; };
+  }
+  document.querySelectorAll("[data-byoa-channel]").forEach((chk) => {
+    chk.onchange = () => {
+      const checked = Array.from(document.querySelectorAll("[data-byoa-channel]"))
+        .filter((el) => el.checked)
+        .map((el) => el.dataset.byoaChannel);
+      state.byoaHandoffChannels = checked.join(",");
     };
-  }
+  });
 
   if ($("#btn-byoa-build-brief")) {
     $("#btn-byoa-build-brief").onclick = async () => {
-      if (!state.byoaHandoffWorkId) { toast("请先选择作品"); return; }
-      const sc = parseScope();
+      const sc = readCurrentScope();
+      if (!sc.workId) { toast("请先选择作品"); return; }
+      state.byoaHandoffWorkId = sc.workId;
       const res = await byoaFetch("/api/v3/byoa/brief", {
         method: "POST",
         body: JSON.stringify({
-          workId: state.byoaHandoffWorkId,
+          workId: sc.workId,
           handoffMode: state.byoaHandoffMode,
           projectId: sc.projectId,
           brandId: sc.brandId,
@@ -3554,16 +3672,19 @@ function renderHandoff() {
 
   if ($("#btn-byoa-create-handoff")) {
     $("#btn-byoa-create-handoff").onclick = async () => {
-      if (!state.byoaHandoffWorkId) { toast("请先选择作品"); return; }
-      const sc = parseScope();
+      const sc = readCurrentScope();
+      if (!sc.workId) { toast("请先选择作品"); return; }
+      const chs = getSelectedByoaChannels();
+      if (chs.length === 0) { toast("请至少勾选一个目标渠道"); return; }
+      state.byoaHandoffWorkId = sc.workId;
       const act = actions.find((a) => a.actionId === state.byoaSelectedAction);
       const res = await byoaFetch("/api/v3/byoa/handoff", {
         method: "POST",
         body: JSON.stringify({
-          workId: state.byoaHandoffWorkId,
+          workId: sc.workId,
           handoffMode: state.byoaHandoffMode,
           skillId: act ? act.skillId : undefined,
-          channels: state.byoaHandoffChannels,
+          channels: chs,
           projectId: sc.projectId,
           brandId: sc.brandId,
         }),
@@ -3573,6 +3694,16 @@ function renderHandoff() {
       await refreshByoaHandoff();
       toast("已创建交接任务（当前状态：待领取）");
       render();
+    };
+  }
+
+  if ($("#btn-byoa-gen-eval")) {
+    $("#btn-byoa-gen-eval").onclick = async () => {
+      const res = await byoaFetch("/api/v3/byoa/skills/eval", { method: "POST", body: JSON.stringify({}) });
+      if (!res.ok) { toast("生成评测样例失败：" + res.errMsg); return; }
+      state.byoaLastEvalPacket = res.data;
+      toast("已生成同题隔离评测样例（未做外部模型盲测）");
+      renderHandoff();
     };
   }
 
@@ -3694,7 +3825,7 @@ function renderHandoff() {
       });
       if (!res.ok) { toast("同步失败：" + res.errMsg); return; }
       await refreshByoaHandoff();
-      toast("已覆盖同步并更新 lockfile");
+      toast("已覆盖同步并更新技能锁文件");
       renderHandoff();
     };
   });
@@ -3825,6 +3956,9 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     document.body.classList.remove("v3-rail-open");
     syncWorkUrl(state.selectedWorkId, state.view);
     render();
+    if (state.view === "handoff") {
+      refreshByoaHandoff().then(() => { if (state.view === "handoff") render(); }).catch(() => {});
+    }
   };
 });
 if ($("#rail-backdrop")) {

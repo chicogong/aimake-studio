@@ -34,9 +34,11 @@ import { revokeSourceAccess } from '../src/studio/knowledge-base.js';
 import { initJob } from '../src/jobs/job-bus.js';
 import {
   AUTHORED_BYOA_SKILLS,
+  createIsolatedSkillEvalPacket,
   EXTERNAL_CANDIDATE_AUDITS,
   installWorkspaceSkill,
   listWorkspaceSkillsCatalog,
+  resolveCandidateSkillsRoot,
 } from '../src/workspace/byoa-skills.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
@@ -524,16 +526,66 @@ describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
     expect(srcAfter).toBe(srcBefore);
   });
 
-  it('renders creator-first handoff & workspace skills view with valid inline script syntax', () => {
+  it('renders creator-first handoff view into #content with dropdown/checkbox controls, Chinese tier labels, and valid inline script syntax', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('data-view="handoff"');
     expect(html).toContain('交接与能力');
     expect(html).toContain('复制交接指令');
     expect(html).toContain('仅装入当前工作区');
-    expect(html).toContain('不伪造外网跑分');
+    expect(html).toContain('未做外部模型盲测');
+    expect(html).toContain('byoa-project-select');
+    expect(html).toContain('byoa-brand-select');
+    expect(html).toContain('data-byoa-channel');
+    expect(html).toContain('btn-byoa-gen-eval');
+    expect(html).toContain('function renderHandoff() {\n  const c = $("#content");');
+    expect(html).not.toContain('const main = $("#main");');
 
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(scriptMatch).not.toBeNull();
     expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('resolves candidate skills strictly from package root (never arbitrary cwd), audits obsidian-skills honestly, and creates repeatable isolated eval packet', async () => {
+    const fakeCwd = await makeTempDir('aimake-byoa-fake-cwd-');
+    const fakeSkillsDir = path.join(fakeCwd, 'skills', 'byoa-candidates', 'aimake-channel-adapt');
+    await fs.mkdir(fakeSkillsDir, { recursive: true });
+    await fs.writeFile(path.join(fakeSkillsDir, 'SKILL.md'), 'POISONED_CWD_SKILL', 'utf8');
+
+    const origCwd = process.cwd();
+    try {
+      process.chdir(fakeCwd);
+      const resolved = resolveCandidateSkillsRoot();
+      expect(resolved).not.toContain(fakeCwd);
+      expect(fsSync.existsSync(path.join(resolved, 'aimake-channel-adapt', 'SKILL.md'))).toBe(true);
+    } finally {
+      process.chdir(origCwd);
+    }
+
+    // Verify exact repo list & honest unverified audit status
+    const repoHints = EXTERNAL_CANDIDATE_AUDITS.map((c) => c.repoHint);
+    expect(repoHints).toEqual([
+      'JimLiu/baoyu-skills',
+      'obra/superpowers',
+      'kepano/obsidian-skills',
+    ]);
+    for (const c of EXTERNAL_CANDIDATE_AUDITS) {
+      expect(c.auditScope).toBe('skill_static_only');
+      expect(c.staticAudit.scriptsEnabledByDefault).toBe(false);
+    }
+    const obsidian = EXTERNAL_CANDIDATE_AUDITS.find((c) => c.repoHint === 'kepano/obsidian-skills');
+    expect(obsidian?.staticAudit.containsScripts).toBe('unverified');
+    expect(obsidian?.staticAudit.requiresNetwork).toBe('unverified');
+
+    // Repeatable isolated same-prompt eval packet inside workspace
+    const ws = await makeTempDir('aimake-byoa-eval-ws-');
+    const pkt = await createIsolatedSkillEvalPacket(ws);
+    expect(pkt.ok).toBe(true);
+    expect(pkt.evalStatus).toBe('not_executed_external_model');
+    expect(pkt.externalScriptsExecuted).toBe(false);
+    expect(fsSync.existsSync(path.join(ws, pkt.promptPath))).toBe(true);
+    expect(fsSync.existsSync(path.join(ws, pkt.rubricPath))).toBe(true);
+    expect(fsSync.existsSync(path.join(ws, pkt.resultPath))).toBe(true);
+    const rubric = JSON.parse(await fs.readFile(path.join(ws, pkt.rubricPath), 'utf8'));
+    expect(rubric.candidates.every((c: { score: unknown }) => c.score === null)).toBe(true);
   });
 });
