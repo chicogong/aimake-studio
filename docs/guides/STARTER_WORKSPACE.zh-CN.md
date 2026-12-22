@@ -1,4 +1,29 @@
-# 用科技图刊做第一份作品
+# 用场景起步包做第一份作品
+
+在本地 Studio 或 macOS 桌面端的工作区菜单选择「新建工作区」，可以从 5 套开箱即用的场景起步包中任选一套开始。每套起步包都包含可编辑的 `.deck.md` 原稿、带明确授权说明的配图（`sources/media-license.md` 或来源署名）、本地知识库索引（`wiki/index.md`），以及可直接双击打开的离线 HTML 导出成品（`exports/*.html`）。
+
+## 5 套内置场景起步包
+
+| 起步包标识 (`--starter`) | 适用场景 | 包含内容 |
+| --- | --- | --- |
+| `course-notes` | 课程讲义 / 知识卡 | 4 页课程知识卡原稿、CC0 原创 PNG 封面与授权说明、离线 HTML 讲义 |
+| `lifestyle-guide` | 探店旅行 / 生活方式 | 城市漫步与探店指南原稿、CC0 原创 PNG 封面与授权说明、离线 HTML 图册 |
+| `brand-launch` | 小店上新 / 商业品牌 | 品牌新品发布图册原稿、CC0 原创 PNG 封面与授权说明、离线 HTML 预览 |
+| `reading-notes` | 读书笔记 / 个人成长 | 书籍拆解与复盘笔记原稿、CC0 原创 PNG 封面与授权说明、离线 HTML 读物 |
+| `tech-journal` | 科技图刊 / 深度报道 | 《空间站的货单》与《让雨停下来》两期完整图刊、NASA 署名实拍图与来源档案 |
+
+## 从命令行任选一套起步包
+
+```sh
+# 课程讲义 / 知识卡
+aimake workspace init ./课程讲义 --starter course-notes
+aimake studio --workspace ./课程讲义
+
+# 其他起步包：lifestyle-guide / brand-launch / reading-notes / tech-journal
+aimake workspace init ./探店指南 --starter lifestyle-guide
+```
+
+## 进阶演练：以科技图刊工作区为例
 
 在本地 Studio 或 macOS 的工作区菜单选「新建工作区」，点击「科技图刊」旁的「使用此示例」。窗口会打开《空间站的货单》的第一张。另一期《让雨停下来》在左侧作品集。两期都是截至 2026 年 11 月 30 日的编辑存档。
 
