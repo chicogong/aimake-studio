@@ -19,6 +19,12 @@ test('BYOA G insights UI: unified counts, dual-channel compact list, single char
   });
 
   try {
+    const createRes = await page.request.post(`${server.url}/api/v3/works/create-markdown`, {
+      data: { title: '旅行实测来源稿', body: 'Intro paragraph\n\n## Detail\nBody text' },
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const { workId: sourceWorkId } = await createRes.json();
+
     await page.goto(`${server.url}/v3?view=insights`, { waitUntil: 'networkidle' });
     await expect(page.locator('#byoa-g-panel')).toBeVisible();
     await expect(page.locator('#byoa-g-panel')).toContainText('定时任务：已关闭');
@@ -36,6 +42,7 @@ test('BYOA G insights UI: unified counts, dual-channel compact list, single char
         platform: 'xhs',
         account: 'acct_main',
         externalPostId: 'hero_xhs',
+        sourceWorkId,
         title: '旅行实测 v2.1.0',
         language: 'zh-CN',
         format: 'carousel',
@@ -170,9 +177,26 @@ test('BYOA G insights UI: unified counts, dual-channel compact list, single char
       expect(overflow, `horizontal overflow at width ${width}`).toBe(false);
     }
 
+    // No contradictory legacy 0/100 KPI card visible when imported snapshots exist
+    await expect(page.locator('#content')).not.toContainText('0 / 100');
+    await expect(page.locator('#met-account')).toBeVisible();
+    await expect(page.locator('#met-post-id')).toBeVisible();
+
+    // Dynamic filter updates rail & topbar counts
+    await page.locator('#g-filter-platform').selectOption('wechat');
+    await expect(page.locator('#nav-count-insights')).toHaveText('1');
+    await expect(page.locator('#g-topbar-summary')).toContainText('1 篇有效帖');
+    await page.locator('#g-filter-platform').selectOption('all');
+    await expect(page.locator('#nav-count-insights')).toHaveText('2');
+
     // At 390px mobile cards are shown and desktop table is hidden
     await expect(page.locator('#g-selected-detail .g-mobile-cards')).toBeVisible();
     await expect(page.locator('#g-selected-detail .g-desktop-table')).toBeHidden();
+
+    // Independent [data-g-open-work] button opens source work cleanly
+    await page.locator('#g-post-list .g-post-item', { hasText: '旅行实测 v2.1.0' }).click();
+    await page.locator('[data-g-open-work]').click();
+    await expect(page).toHaveURL(new RegExp(sourceWorkId));
   } finally {
     await server.close();
     await fs.rm(root, { recursive: true, force: true }).catch(() => {});

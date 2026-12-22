@@ -456,4 +456,68 @@ describe('BYOA G insights: snapshots, cohort baselines, learning cards & isolate
       await fs.rm(tempSub, { recursive: true, force: true }).catch(() => {});
     }
   });
+
+  it('breaks delta calculation on seriesBreak or metricDefinitionVersion change and excludes self from cohort baselines', async () => {
+    const ws = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-g-break-'));
+    try {
+      await importMetricSnapshots({
+        workspaceDir: ws,
+        items: [
+          {
+            platform: 'xhs',
+            account: 'acct_solo',
+            externalPostId: 'solo_1',
+            language: 'zh-CN',
+            format: 'carousel',
+            trafficType: 'organic',
+            capturedAt: '2026-12-02T10:00:00Z',
+            window: '24h',
+            metricDefinitionVersion: 'v1',
+            views: 500,
+            saves: 20,
+            source: 'json',
+          },
+          {
+            platform: 'xhs',
+            account: 'acct_solo',
+            externalPostId: 'solo_1',
+            language: 'zh-CN',
+            format: 'carousel',
+            trafficType: 'organic',
+            capturedAt: '2026-12-08T10:00:00Z',
+            window: '7d',
+            metricDefinitionVersion: 'v2',
+            seriesBreak: true,
+            views: 1200,
+            saves: 72,
+            source: 'json',
+          },
+        ],
+      });
+
+      const dash = await buildByoaInsightsDashboard({ workspaceDir: ws });
+      const solo = dash.posts[0];
+      const w24 = solo.windows['24h']!;
+      const w7 = solo.windows['7d']!;
+
+      // Definition change / seriesBreak blocks cross-definition delta
+      expect(w7.seriesBreakFromPrev).toBe(true);
+      expect(w7.viewsDeltaFromPrev).toBeNull();
+      expect(w7.savesDeltaFromPrev).toBeNull();
+      expect(w7.deltaBlockedReason).toContain('口径');
+
+      // Single post never compares against itself
+      expect(solo.baselines['24h']!.sampleSize).toBe(0);
+      expect(solo.baselines['24h']!.medianSaveRateDisplay).toBe('暂无同类');
+      expect(solo.baselines['24h']!.diffDisplay).toBe('暂无同类');
+      expect(solo.baselines['24h']!.canRecommendAllocation).toBe(false);
+
+      // Broken point does not mix into peer baselines
+      expect(solo.baselines['7d']!.sampleSize).toBe(0);
+      expect(solo.baselines['7d']!.diffDisplay).toBe('口径断开，不混入基线');
+      expect(solo.baselines['7d']!.canRecommendAllocation).toBe(false);
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
+    }
+  });
 });
