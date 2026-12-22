@@ -136,6 +136,18 @@ import {
   getEditionSourceSnapshot,
 } from '../publisher/channel-editions.js';
 import {
+  addLearningCounterEvidence,
+  buildByoaInsightsDashboard,
+  confirmLearningCard,
+  createLearningCard,
+  importMetricSnapshots,
+  parseCsvSnapshots,
+  revokeLearningCard,
+  submitTopicFeedbackToWorkdeck,
+  type MetricSnapshotInput,
+  type SnapshotWindow,
+} from '../analytics/byoa-insights.js';
+import {
   createIsolatedSkillEvalPacket,
   installWorkspaceSkill,
   listWorkspaceSkillsCatalog,
@@ -3018,6 +3030,147 @@ export async function startStudioServer(
             sendJson(res, 200, { ok: true, edition });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        // ---- BYOA G: Insights snapshots, cohort baselines, learning cards & isolated WorkDeck feedback ----
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/insights') {
+          const platform = url.searchParams.get('platform') || undefined;
+          const account = url.searchParams.get('account') || undefined;
+          const source = url.searchParams.get('source') || undefined;
+          const rawWindow = url.searchParams.get('window') || undefined;
+          const win = rawWindow && ['all', '24h', '7d', '30d', 'quarterly'].includes(rawWindow)
+            ? (rawWindow as SnapshotWindow | 'all')
+            : undefined;
+          const cohortDaysRaw = url.searchParams.get('cohortDays');
+          const cohortDays = cohortDaysRaw ? Number(cohortDaysRaw) : undefined;
+          const dashboard = await buildByoaInsightsDashboard({
+            workspaceDir,
+            filters: {
+              platform,
+              account,
+              source,
+              window: win,
+              cohortDays: cohortDays && Number.isFinite(cohortDays) ? cohortDays : undefined,
+            },
+          });
+          sendJson(res, 200, { ok: true, dashboard });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/import') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const format = typeof body.format === 'string' ? body.format : 'json';
+          const defaultTimezone = typeof body.defaultTimezone === 'string' ? body.defaultTimezone : 'Asia/Shanghai';
+          let items: MetricSnapshotInput[] = [];
+          if (format === 'csv' && typeof body.csv === 'string') {
+            items = parseCsvSnapshots(body.csv);
+          } else if (Array.isArray(body.items)) {
+            items = body.items as MetricSnapshotInput[];
+          } else if (body.item && typeof body.item === 'object') {
+            items = [body.item as MetricSnapshotInput];
+          }
+          const result = await importMetricSnapshots({
+            workspaceDir,
+            items,
+            defaultTimezone,
+          });
+          sendJson(res, result.ok ? 200 : 400, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const conclusion = typeof body.conclusion === 'string' ? body.conclusion.trim() : '';
+          const hypothesis = typeof body.hypothesis === 'string' ? body.hypothesis.trim() : '';
+          if (!conclusion || !hypothesis) {
+            sendJson(res, 400, { ok: false, error: '请填写经验结论与可验证假设' });
+            return;
+          }
+          const card = await createLearningCard({
+            workspaceDir,
+            conclusion,
+            hypothesis,
+            scope: typeof body.scope === 'string' ? body.scope : '默认栏目',
+            expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : undefined,
+            nextVariableTest: typeof body.nextVariableTest === 'string' ? body.nextVariableTest : '下轮固定其余条件只改单一变量',
+            platform: typeof body.platform === 'string' ? body.platform : undefined,
+            sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+            supportingEvidence: Array.isArray(body.supportingEvidence)
+              ? (body.supportingEvidence as Array<{ summary: string; postKey?: string; sourceWorkId?: string; sourceBaseRev?: string; window?: SnapshotWindow }>)
+              : [],
+          });
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/confirm') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const actor = typeof body.actor === 'string' ? body.actor.trim() : 'author';
+          const card = await confirmLearningCard({ workspaceDir, cardId, actor });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/revoke') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const actor = typeof body.actor === 'string' ? body.actor.trim() : 'author';
+          const reason = typeof body.reason === 'string' ? body.reason : undefined;
+          const card = await revokeLearningCard({ workspaceDir, cardId, actor, reason });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/counter') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const summary = typeof body.summary === 'string' ? body.summary.trim() : '';
+          if (!cardId || !summary) {
+            sendJson(res, 400, { ok: false, error: '请填写 cardId 与反例说明' });
+            return;
+          }
+          const card = await addLearningCounterEvidence({
+            workspaceDir,
+            cardId,
+            summary,
+            postKey: typeof body.postKey === 'string' ? body.postKey : undefined,
+            sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+            archive: Boolean(body.archive),
+          });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/feedback') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const title = typeof body.title === 'string' ? body.title.trim() : '';
+          const hypothesis = typeof body.hypothesis === 'string' ? body.hypothesis.trim() : '';
+          if (!title || !hypothesis) {
+            sendJson(res, 400, { ok: false, error: '请填写选题标题与假设' });
+            return;
+          }
+          try {
+            const result = await submitTopicFeedbackToWorkdeck({
+              workspaceDir,
+              title,
+              hypothesis,
+              platform: typeof body.platform === 'string' ? body.platform : undefined,
+              sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+              learningCardId: typeof body.learningCardId === 'string' ? body.learningCardId : undefined,
+              targetWorkdeckDir: typeof body.targetWorkdeckDir === 'string' ? body.targetWorkdeckDir : undefined,
+              actor: typeof body.actor === 'string' ? body.actor : 'gemini',
+            });
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) });
           }
           return;
         }

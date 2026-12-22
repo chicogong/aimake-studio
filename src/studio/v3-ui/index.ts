@@ -405,6 +405,10 @@ const state = {
   calendarPlan: null,
   timelineData: null,
   insightsReport: null,
+  byoaInsights: null,
+  byoaInsightsFilters: { platform: "all", source: "all", window: "all" },
+  byoaInsightsSelectedPostKey: "",
+  byoaInsightsFeedbackPreview: null,
   calendarMode: "week",
   timelineMode: "feed",
   selectedWorkId: null,
@@ -1762,15 +1766,23 @@ let calTlRefreshSeq = 0;
 
 async function refreshCalendarAndTimeline() {
   const seq = ++calTlRefreshSeq;
-  const [calRes, tlRes, insRes] = await Promise.all([
+  const gf = state.byoaInsightsFilters || { platform: "all", source: "all", window: "all" };
+  const gqs = new URLSearchParams();
+  if (gf.platform && gf.platform !== "all") gqs.set("platform", gf.platform);
+  if (gf.source && gf.source !== "all") gqs.set("source", gf.source);
+  if (gf.window && gf.window !== "all") gqs.set("window", gf.window);
+  const gUrl = "/api/v3/byoa/insights" + (gqs.toString() ? ("?" + gqs.toString()) : "");
+  const [calRes, tlRes, insRes, gRes] = await Promise.all([
     api("/api/v3/calendar").catch(() => null),
     api("/api/v3/timeline").catch(() => null),
     api("/api/v3/insights").catch(() => null),
+    api(gUrl).catch(() => null),
   ]);
   if (seq !== calTlRefreshSeq) return;
   if (calRes && calRes.ok) state.calendarPlan = calRes;
   if (tlRes && tlRes.ok) state.timelineData = tlRes;
   state.insightsReport = insRes?.report || null; state.snapshots = insRes?.snapshots || [];
+  if (gRes && gRes.ok) state.byoaInsights = gRes.dashboard || null;
 }
 
 function openScreenshotModal(absPath, title) {
@@ -2251,6 +2263,187 @@ function renderWindowComparison() {
   }
   return out+'</div>';
 }
+function renderByoaInsightsSvg(post) {
+  const pts = (post && post.orderedPoints) || [];
+  if (!pts.length) return '<div style="font-size:12px;color:var(--text-2);">暂无曲线数据</div>';
+  const w = 360, h = 110, pad = 22;
+  const maxViews = Math.max(1, ...pts.map((p) => (p.snapshot && typeof p.snapshot.views === "number" ? p.snapshot.views : 0)));
+  const stepX = pts.length === 1 ? 0 : (w - pad * 2) / (pts.length - 1);
+  const coords = pts.map((p, idx) => {
+    const v = p.snapshot && typeof p.snapshot.views === "number" ? p.snapshot.views : 0;
+    const x = pts.length === 1 ? w / 2 : pad + idx * stepX;
+    const y = h - pad - (v / maxViews) * (h - pad * 2);
+    return { x: Math.round(x), y: Math.round(y), p, v };
+  });
+  const poly = coords.map((c) => c.x + "," + c.y).join(" ");
+  const dots = coords.map((c) => {
+    const sr = c.p.saveRateDisplay || "不可算";
+    const lbl = c.p.window + ": " + c.v + " 阅读 / 收藏率 " + sr;
+    return '<circle cx="' + c.x + '" cy="' + c.y + '" r="5" fill="#2563eb" style="cursor:pointer;" data-g-drill-post="' + esc(post.postKey) + '" data-g-drill-win="' + esc(c.p.window) + '"><title>' + esc(lbl) + '</title></circle>' +
+      '<text x="' + c.x + '" y="' + (h - 6) + '" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">' + esc(c.p.window) + '</text>' +
+      '<text x="' + c.x + '" y="' + Math.max(12, c.y - 8) + '" text-anchor="middle" font-size="10" fill="currentColor">' + esc(String(c.v)) + '</text>';
+  }).join("");
+  return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-width:440px;height:110px;display:block;overflow:visible;">' +
+    (coords.length > 1 ? '<polyline fill="none" stroke="#2563eb" stroke-width="2" points="' + poly + '" />' : '') +
+    dots +
+  '</svg>';
+}
+
+function renderByoaInsightsSection() {
+  const g = state.byoaInsights || {
+    generatedAtUtc: "",
+    timersEnabled: false,
+    timerNotice: "默认不开启任何后台定时抓取或提醒任务",
+    totalSnapshots: 0,
+    revisionCount: 0,
+    posts: [],
+    learnings: [],
+    confirmedNextRoundLearnings: [],
+    feedbackLog: [],
+    emptyNotice: "尚未导入任何非模拟流量快照。",
+  };
+  const gf = state.byoaInsightsFilters || { platform: "all", source: "all", window: "all" };
+  const posts = Array.isArray(g.posts) ? g.posts : [];
+  const selectedPost = posts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || posts[0] || null;
+  const learnings = Array.isArray(g.learnings) ? g.learnings : [];
+  const fbPrev = state.byoaInsightsFeedbackPreview;
+
+  let h = '<div class="v3-tl-card" id="byoa-g-panel" style="display:flex;flex-direction:column;gap:12px;">';
+  h += '<div class="v3-tl-head" style="flex-wrap:wrap;gap:8px;">' +
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '<strong style="font-size:14px;">流量快照、同类基线与复盘闭环（仅导入数据）</strong>' +
+      '<span class="v3-ch-badge v3-ch-lock">定时任务：已关闭</span>' +
+      '<span class="v3-ch-badge v3-ch-cua">模拟草稿已隔离</span>' +
+    '</div>' +
+    '<span class="v3-meta-inline tabular">快照 ' + g.totalSnapshots + ' 条 · 修订 ' + (g.revisionCount || 0) + ' 次 · 刷新：' + esc((g.generatedAtUtc || "").slice(0, 19).replace("T", " ")) + ' UTC</span>' +
+  '</div>';
+
+  // Filters
+  h += '<div class="v3-p2-bar" style="flex-wrap:wrap;gap:8px;">' +
+    '<label style="font-size:12px;">平台 <select class="v3-p2-select" id="g-filter-platform">' +
+      '<option value="all"' + (gf.platform === "all" ? " selected" : "") + '>全部</option>' +
+      '<option value="wechat"' + (gf.platform === "wechat" ? " selected" : "") + '>公众号</option>' +
+      '<option value="xhs"' + (gf.platform === "xhs" ? " selected" : "") + '>小红书</option>' +
+      '<option value="x"' + (gf.platform === "x" ? " selected" : "") + '>X</option>' +
+    '</select></label>' +
+    '<label style="font-size:12px;">来源 <select class="v3-p2-select" id="g-filter-source">' +
+      '<option value="all"' + (gf.source === "all" ? " selected" : "") + '>全部</option>' +
+      '<option value="manual"' + (gf.source === "manual" ? " selected" : "") + '>手动</option>' +
+      '<option value="csv"' + (gf.source === "csv" ? " selected" : "") + '>CSV</option>' +
+      '<option value="json"' + (gf.source === "json" ? " selected" : "") + '>JSON</option>' +
+    '</select></label>' +
+    '<label style="font-size:12px;">窗口 <select class="v3-p2-select" id="g-filter-window">' +
+      '<option value="all"' + (gf.window === "all" ? " selected" : "") + '>全部</option>' +
+      '<option value="24h"' + (gf.window === "24h" ? " selected" : "") + '>T+24h</option>' +
+      '<option value="7d"' + (gf.window === "7d" ? " selected" : "") + '>T+7d</option>' +
+      '<option value="30d"' + (gf.window === "30d" ? " selected" : "") + '>T+30d</option>' +
+      '<option value="quarterly"' + (gf.window === "quarterly" ? " selected" : "") + '>季度</option>' +
+    '</select></label>' +
+    '<span class="v3-meta-inline">缺成本收益时不标作 ROI；互动合计仅称「事件数」</span>' +
+  '</div>';
+
+  // Import panel
+  h += '<details style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;">' +
+    '<summary style="cursor:pointer;font-size:12.5px;font-weight:600;">导入流量快照（JSON / CSV，严禁模拟草稿）</summary>' +
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">' +
+      '<textarea id="g-import-payload" rows="4" class="v3-p2-input" style="width:100%;font-family:monospace;font-size:11.5px;" placeholder="粘贴 JSON 数组或 CSV（需包含 platform,account,externalPostId,capturedAt,window 等字段）"></textarea>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+        '<select class="v3-p2-select" id="g-import-format"><option value="json">JSON</option><option value="csv">CSV</option></select>' +
+        '<select class="v3-p2-select" id="g-import-tz"><option value="Asia/Shanghai">Asia/Shanghai</option><option value="America/Los_Angeles">America/Los_Angeles</option><option value="UTC">UTC</option></select>' +
+        '<button class="v3-btn v3-btn-primary" id="btn-g-import">导入快照</button>' +
+      '</div>' +
+    '</div>' +
+  '</details>';
+
+  // Empty state or Posts + Curves + Drill-down
+  if (!posts.length) {
+    h += '<div style="padding:12px;border:1px dashed var(--border,#cbd5e1);border-radius:8px;font-size:12.5px;color:var(--text-2);">' + esc(g.emptyNotice || "尚未导入任何非模拟流量快照。") + '</div>';
+  } else {
+    h += '<div style="display:flex;flex-direction:column;gap:10px;">';
+    for (const post of posts) {
+      const isSel = selectedPost && selectedPost.postKey === post.postKey;
+      h += '<div style="border:1px solid ' + (isSel ? '#2563eb' : 'var(--border,#e2e8f0)') + ';border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
+          '<div><strong>' + esc(post.title) + '</strong> <span class="v3-meta-inline">' + esc(post.platform) + ' · ' + esc(post.account) + ' · ' + esc(post.format) + '</span></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            (post.seriesBreaks && post.seriesBreaks.length ? '<span class="v3-ch-badge v3-ch-lock">口径断开: ' + esc(post.seriesBreaks.join(",")) + '</span>' : '') +
+            (post.backfillWindows && post.backfillWindows.length ? '<span class="v3-ch-badge v3-ch-cua">补录: ' + esc(post.backfillWindows.join(",")) + '</span>' : '') +
+            (post.sourceWorkId ? '<button class="v3-btn" data-analyze-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
+            (post.liveUrl ? '<a class="v3-btn" href="' + esc(post.liveUrl) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
+          '</div>' +
+        '</div>' +
+        renderByoaInsightsSvg(post) +
+        '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+          '<thead><tr style="text-align:left;border-bottom:1px solid var(--border,#e2e8f0);"><th>窗口</th><th>阅读</th><th>收藏</th><th>收藏率</th><th>增量</th><th>来源/时区</th><th>状态/缺测</th><th>同类基线</th></tr></thead>' +
+          '<tbody>' +
+            (post.orderedPoints || []).map((pt) => {
+              const s = pt.snapshot;
+              const bl = post.baselines && post.baselines[pt.window];
+              const deltaTxt = (pt.viewsDeltaFromPrev !== null ? ((pt.viewsDeltaFromPrev >= 0 ? "+" : "") + pt.viewsDeltaFromPrev + " 阅") : "-") + " / " + (pt.savesDeltaFromPrev !== null ? ((pt.savesDeltaFromPrev >= 0 ? "+" : "") + pt.savesDeltaFromPrev + " 藏") : "-");
+              const flags = [];
+              if (pt.missingFields && pt.missingFields.length) flags.push("缺测:" + pt.missingFields.join(","));
+              if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见:" + pt.unavailableFields.join(","));
+              if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零:" + pt.zeroFields.join(","));
+              if (s.authExpired) flags.push("授权过期");
+              if (s.revision > 1) flags.push("修订 v" + s.revision);
+              return '<tr style="border-bottom:1px solid var(--border,#f1f5f9);">' +
+                '<td><strong>' + esc(pt.window) + '</strong></td>' +
+                '<td class="tabular">' + (s.views === null ? "缺测" : esc(String(s.views))) + '</td>' +
+                '<td class="tabular">' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</td>' +
+                '<td class="tabular">' + esc(pt.saveRateDisplay) + '</td>' +
+                '<td class="tabular">' + esc(deltaTxt) + '</td>' +
+                '<td>' + esc(s.source) + ' · ' + esc(s.displayLocalTime || s.capturedAtUtc) + '</td>' +
+                '<td>' + esc(flags.length ? flags.join(" / ") : "完整") + ' · ' + esc(pt.roiDisplay) + '</td>' +
+                '<td>' + (bl ? esc(bl.diffDisplay + "（样本 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）")) : "-") + '</td>' +
+              '</tr>';
+            }).join("") +
+          '</tbody></table></div>' +
+      '</div>';
+    }
+    h += '</div>';
+  }
+
+  // Learning Cards + Counter-Evidence + Confirm / Revoke + Isolated Topic Feedback
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px;">' +
+    '<strong style="font-size:13px;">复盘经验卡（已确认可载入下轮：' + (g.confirmedNextRoundLearnings || []).length + ' 条）</strong>' +
+    '<button class="v3-btn" id="btn-g-new-learning" style="height:26px;padding:0 10px;font-size:11.5px;">+ 新建经验卡</button>' +
+  '</div>';
+
+  if (learnings.length) {
+    h += '<div style="display:flex;flex-direction:column;gap:8px;">';
+    for (const lc of learnings) {
+      const stLabel = lc.status === "confirmed" ? "已确认（已载入下轮）" : lc.status === "downgraded" ? "已降级（有反例）" : lc.status === "revoked" ? "已撤销" : lc.status === "archived" ? "已归档" : "待确认";
+      const badgeCls = lc.status === "confirmed" ? "v3-ch-postiz" : lc.status === "downgraded" || lc.status === "revoked" ? "v3-ch-lock" : "v3-ch-cua";
+      h += '<div style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;font-size:12px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
+          '<div><span class="v3-ch-badge ' + badgeCls + '">' + esc(stLabel) + '</span> <strong>' + esc(lc.conclusion) + '</strong></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            (lc.status !== "confirmed" ? '<button class="v3-btn" data-g-confirm="' + esc(lc.id) + '" style="height:24px;padding:0 8px;font-size:11px;">确认采纳</button>' : '') +
+            '<button class="v3-btn" data-g-counter="' + esc(lc.id) + '" style="height:24px;padding:0 8px;font-size:11px;">添加反例</button>' +
+            (lc.status !== "revoked" ? '<button class="v3-btn" data-g-revoke="' + esc(lc.id) + '" style="height:24px;padding:0 8px;font-size:11px;">撤销</button>' : '') +
+            '<button class="v3-btn" data-g-feedback="' + esc(lc.id) + '" style="height:24px;padding:0 8px;font-size:11px;">预览选题回流</button>' +
+          '</div>' +
+        '</div>' +
+        '<div style="color:var(--text-2);margin-top:4px;">假设：' + esc(lc.hypothesis) + ' · 范围：' + esc(lc.scope) + ' · 下轮单变量：' + esc(lc.nextVariableTest) + '</div>' +
+        (lc.counterEvidence && lc.counterEvidence.length ? '<div style="color:#b45309;margin-top:4px;">反例（' + lc.counterEvidence.length + '）：' + esc(lc.counterEvidence.map((ce) => ce.summary).join("；")) + '</div>' : '') +
+      '</div>';
+    }
+    h += '</div>';
+  } else {
+    h += '<div class="v3-meta-inline">暂无复盘经验卡。</div>';
+  }
+
+  if (fbPrev) {
+    h += '<div id="g-feedback-preview" style="border:1px solid #2563eb;border-radius:8px;padding:8px 10px;font-size:12px;">' +
+      '<strong>选题回流结果（' + esc(fbPrev.mode) + '）：</strong>' + esc(fbPrev.reason) +
+      '<div style="color:var(--text-2);margin-top:4px;white-space:pre-wrap;">' + esc(fbPrev.body) + '</div>' +
+    '</div>';
+  }
+
+  h += '</div>';
+  return h;
+}
+
 function renderInsights() {
   const c = $("#content");
   const r = state.insightsReport || {
@@ -2271,6 +2464,7 @@ function renderInsights() {
     '<div class="v3-kpi-card"><span class="v3-kpi-label">待复核建议</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? 0 : r.kpis.pendingDecisionsCount) + ' 条</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
   '</div>';
 
+  html += renderByoaInsightsSection();
   html += renderWindowComparison();
   html += '<div class="v3-p2-bar">' +
     '<strong style="font-size:12.5px;">录入巡检快照：</strong>' +
@@ -2370,6 +2564,118 @@ function renderInsights() {
         });
         toast("已回流选题 (" + (out.via || "workdeck") + ")");
       } catch (e) { toast("回流失败：" + e.message); }
+    };
+  });
+
+  // BYOA G filters, import, drill-down, learning cards & preview-only feedback
+  const bindGFilter = (id, key) => {
+    const el = $(id);
+    if (!el) return;
+    el.onchange = async () => {
+      state.byoaInsightsFilters[key] = el.value;
+      await refreshCalendarAndTimeline();
+      renderInsights();
+    };
+  };
+  bindGFilter("#g-filter-platform", "platform");
+  bindGFilter("#g-filter-source", "source");
+  bindGFilter("#g-filter-window", "window");
+
+  c.querySelectorAll("[data-g-drill-post]").forEach((dot) => {
+    dot.onclick = () => {
+      state.byoaInsightsSelectedPostKey = dot.dataset.gDrillPost || "";
+      renderInsights();
+    };
+  });
+
+  const btnGImport = $("#btn-g-import");
+  if (btnGImport) {
+    btnGImport.onclick = async () => {
+      const payload = ($("#g-import-payload") ? $("#g-import-payload").value : "").trim();
+      const format = $("#g-import-format") ? $("#g-import-format").value : "json";
+      const defaultTimezone = $("#g-import-tz") ? $("#g-import-tz").value : "Asia/Shanghai";
+      if (!payload) { toast("请先粘贴 JSON 或 CSV 数据"); return; }
+      try {
+        const body = format === "csv"
+          ? { format: "csv", csv: payload, defaultTimezone }
+          : { format: "json", items: JSON.parse(payload), defaultTimezone };
+        const res = await api("/api/v3/byoa/insights/import", { method: "POST", body: JSON.stringify(body) });
+        await refreshCalendarAndTimeline();
+        renderInsights();
+        toast("导入完成：新增 " + (res.imported || 0) + "，去重 " + (res.deduped || 0) + "，修订 " + (res.revised || 0) + (res.blockedSimulated ? "，拦截模拟 " + res.blockedSimulated : ""));
+      } catch (e) { toast("导入失败：" + (e.message || e)); }
+    };
+  }
+
+  const btnNewLearn = $("#btn-g-new-learning");
+  if (btnNewLearn) {
+    btnNewLearn.onclick = async () => {
+      const conclusion = window.prompt("输入复盘结论：");
+      if (!conclusion) return;
+      const hypothesis = window.prompt("输入可验证假设：", conclusion);
+      if (!hypothesis) return;
+      await api("/api/v3/byoa/insights/learnings", {
+        method: "POST",
+        body: JSON.stringify({ conclusion, hypothesis, scope: "当前栏目", nextVariableTest: "固定其余条件只改单一变量" }),
+      });
+      await refreshCalendarAndTimeline();
+      renderInsights();
+      toast("已新建待确认经验卡");
+    };
+  }
+
+  c.querySelectorAll("[data-g-confirm]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/v3/byoa/insights/learnings/confirm", {
+        method: "POST",
+        body: JSON.stringify({ cardId: btn.dataset.gConfirm, actor: "author" }),
+      });
+      await refreshCalendarAndTimeline();
+      renderInsights();
+      toast("已确认并载入下轮复盘");
+    };
+  });
+  c.querySelectorAll("[data-g-counter]").forEach((btn) => {
+    btn.onclick = async () => {
+      const summary = window.prompt("输入新增反例说明：");
+      if (!summary) return;
+      await api("/api/v3/byoa/insights/learnings/counter", {
+        method: "POST",
+        body: JSON.stringify({ cardId: btn.dataset.gCounter, summary }),
+      });
+      await refreshCalendarAndTimeline();
+      renderInsights();
+      toast("已添加反例并降级经验卡");
+    };
+  });
+  c.querySelectorAll("[data-g-revoke]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/v3/byoa/insights/learnings/revoke", {
+        method: "POST",
+        body: JSON.stringify({ cardId: btn.dataset.gRevoke, actor: "author", reason: "作者撤销" }),
+      });
+      await refreshCalendarAndTimeline();
+      renderInsights();
+      toast("已撤销经验卡");
+    };
+  });
+  c.querySelectorAll("[data-g-feedback]").forEach((btn) => {
+    btn.onclick = async () => {
+      const lc = ((state.byoaInsights && state.byoaInsights.learnings) || []).find((x) => x.id === btn.dataset.gFeedback);
+      if (!lc) return;
+      const out = await api("/api/v3/byoa/insights/feedback", {
+        method: "POST",
+        body: JSON.stringify({
+          title: lc.conclusion,
+          hypothesis: lc.hypothesis,
+          platform: lc.platform,
+          sourceWorkId: lc.sourceWorkId,
+          learningCardId: lc.id,
+        }),
+      });
+      state.byoaInsightsFeedbackPreview = out.result || null;
+      renderInsights();
+      toast((out.result && out.result.reason) || "已预览选题回流");
     };
   });
 }
