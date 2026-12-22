@@ -50,7 +50,7 @@ export function renderV3StudioHtml(): string {
         <button class="v3-nav-btn" data-view="sources">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            <span>内容源</span>
+            <span>资料库</span>
           </span>
           <span class="v3-count tabular" id="nav-count-sources">0</span>
         </button>
@@ -349,6 +349,15 @@ const state = {
   copyChannel: "xhs",
   showRightPanel: true,
   themePref: "system",
+  worksSubMode: "pack",
+  workEditorState: null,
+  workEditorDraft: "",
+  workEditorConflict: null,
+  workEditorSelectedPara: "",
+  workEditorMobileTab: "editor",
+  workEditorOutlineOpen: false,
+  workEditorPreviewWidth: "mobile",
+  lastFocusEl: null,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -558,10 +567,32 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + state.works.length + ' 个作品包 · 仅限 127.0.0.1 本地预览</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<input class="v3-search" id="works-search-input" placeholder="搜索作品包或平台..." value="' + esc(state.workSearch) + '" />' +
+        '<button class="v3-btn ' + (state.worksSubMode === "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
+        '<button class="v3-btn ' + (state.worksSubMode !== "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" title="切换深浅色主题">' + (state.themePref === "dark" ? "浅色" : "深色") + '</button>' +
+        '<input class="v3-search" id="works-search-input" placeholder="搜索作品或平台..." value="' + esc(state.workSearch) + '" />' +
         '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
       '</div>';
     $("#works-search-input").oninput = (e) => { state.workSearch = e.target.value; renderWorks(); };
+    if ($("#btn-works-mode-editor")) {
+      $("#btn-works-mode-editor").onclick = async () => {
+        state.worksSubMode = "editor";
+        if (state.selectedWorkId) await loadWorkEditor(state.selectedWorkId);
+        render();
+      };
+    }
+    if ($("#btn-works-mode-pack")) {
+      $("#btn-works-mode-pack").onclick = () => {
+        state.worksSubMode = "pack";
+        render();
+      };
+    }
+    if ($("#btn-theme-toggle")) {
+      $("#btn-theme-toggle").onclick = () => {
+        applyTheme(state.themePref === "dark" ? "light" : "dark");
+        renderTopbar();
+      };
+    }
     $("#btn-rescan-works").onclick = async () => {
       toast("正在扫描 social-works 与 jobs 目录...");
       await refreshWorks();
@@ -1323,14 +1354,18 @@ function renderWorks() {
     c.innerHTML = q
       ? '<div class="v3-empty">没有匹配「' + esc(q) + '」的作品包。</div>'
       : '<div class="v3-empty" style="max-width:520px;margin:48px auto;text-align:left;padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);">' +
-          '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">还没有发现本地作品包</div>' +
-          '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">Aimake Studio 采用「引擎与内容仓库解耦」设计：你可以先一键生成示例作品包体验全流程，或者绑定你自己的本地作品仓库目录（支持多目录）。</div>' +
+          '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">工作区暂无创作稿（资料库已只读挂载 ' + (state.mountedSources || []).reduce((n, s) => n + (s.status !== "detached" ? (s.counts ? s.counts.works : 0) : 0), 0) + ' 篇原件）</div>' +
+          '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">已挂载的资料库内容始终保持只读。你可以从资料库打开任意章节或文章，一键点击「基于此稿创作」在工作区生成独立衍生稿，或直接新建纯 Markdown 稿件。</div>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-            '<button class="v3-btn v3-btn-primary" id="btn-empty-new-md">新建作品</button>' +
-            '<button class="v3-btn" id="btn-bind-sources">打开已有目录</button>' +
+            '<button class="v3-btn v3-btn-primary" id="btn-go-sources-derive">去资料库选稿创作</button>' +
+            '<button class="v3-btn" id="btn-empty-new-md">新建纯 Markdown</button>' +
+            '<button class="v3-btn" id="btn-bind-sources">接入更多目录</button>' +
             '<button class="v3-btn v3-btn-ghost" id="btn-seed-starter">试用示例</button>' +
           '</div>' +
         '</div>';
+    if ($("#btn-go-sources-derive")) {
+      $("#btn-go-sources-derive").onclick = () => { state.view = "sources"; render(); };
+    }
     if ($("#btn-empty-new-md")) {
       $("#btn-empty-new-md").onclick = () => openImportModal("plain-md");
     }
@@ -1359,6 +1394,10 @@ function renderWorks() {
   }
   const work = list.find((w) => w.workId === state.selectedWorkId) || list[0];
   state.selectedWorkId = work.workId;
+  if (state.worksSubMode === "editor") {
+    renderWorkUnifiedEditor(work, list);
+    return;
+  }
   const platKeys = Object.keys(work.channels || {});
   if (platKeys.length && !work.channels[state.workPlatform]) {
     state.workPlatform = platKeys[0];
@@ -2396,7 +2435,8 @@ function renderSources() {
       '<div class="v3-sources-reader-head">' +
         '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">' +
           '<h3 style="margin:0;font-size:15px;">' + esc(rw.title) + '</h3>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+            '<button class="v3-btn v3-btn-primary" id="btn-derive-from-source" data-source-work-id="' + esc(rw.workId) + '">基于此稿创作</button>' +
             '<span class="v3-source-badge">只读 · ' + esc(reader.accessTier) + '</span>' +
             (reader.format === "mdx-static" ? '<span class="v3-source-badge">静态预览 · 未执行 MDX</span>' : '') +
             (reader.offlineSnapshot ? '<span class="v3-source-badge warn">离线快照 ' + esc((reader.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
@@ -2521,10 +2561,368 @@ function renderSources() {
   c.querySelectorAll("[data-open-source-work]").forEach((btn) => {
     btn.onclick = () => openSourceItemContent(btn.dataset.openSourceWork);
   });
+  const btnDerive = $("#btn-derive-from-source");
+  if (btnDerive) {
+    btnDerive.onclick = async () => {
+      const srcWorkId = btnDerive.dataset.sourceWorkId;
+      if (!srcWorkId) return;
+      try {
+        toast("正在工作区创建独立衍生稿（原目录只读）...");
+        const derived = await api("/api/v3/works/derive-from-source", {
+          method: "POST",
+          body: JSON.stringify({
+            sourceWorkId: srcWorkId,
+            chapterPath: state.selectedChapterPath || undefined,
+          }),
+        });
+        await refreshWorks();
+        state.selectedWorkId = derived.slug || derived.workId;
+        state.worksSubMode = "editor";
+        state.workEditorState = derived.editorState || null;
+        state.workEditorDraft = derived.editorState ? derived.editorState.content : "";
+        state.workEditorConflict = null;
+        state.view = "works";
+        render();
+        toast("已创建独立衍生稿，原件保持只读");
+      } catch (err) {
+        toast("创建衍生稿失败：" + (err.message || "未知错误"));
+      }
+    };
+  }
   c.querySelectorAll("[data-open-chapter]").forEach((btn) => {
     btn.onclick = () => openSourceItemContent(state.selectedSourceWorkId, btn.dataset.openChapter);
   });
 }
+
+
+async function loadWorkEditor(workId) {
+  try {
+    const res = await api("/api/v3/works/" + encodeURIComponent(workId) + "/editor");
+    state.workEditorState = res.editor;
+    state.workEditorDraft = res.editor ? res.editor.content : "";
+    state.workEditorConflict = null;
+    if (res.editor && res.editor.paragraphs && res.editor.paragraphs.length > 0 && !state.workEditorSelectedPara) {
+      state.workEditorSelectedPara = res.editor.paragraphs[0].paragraphId;
+    }
+  } catch (err) {
+    state.workEditorState = { error: err.message || "无法加载原稿编辑器" };
+  }
+}
+
+function renderSafeChannelPreview(content) {
+  const nl = String.fromCharCode(10);
+  const fenceTicks = String.fromCharCode(96, 96, 96);
+  const lines = String(content || "").split(nl);
+  const out = [];
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const t = raw.trim();
+    if (t.startsWith(fenceTicks) || t.startsWith("~~~")) {
+      inCode = !inCode;
+      out.push('<div style="font-family:monospace;font-size:12px;opacity:0.75;">' + esc(raw) + '</div>');
+      continue;
+    }
+    if (inCode) {
+      out.push('<pre style="margin:2px 0;font-size:12px;overflow-x:auto;">' + esc(raw) + '</pre>');
+      continue;
+    }
+    if (t.length > 2 && t[0] === "<" && t[1] >= "A" && t[1] <= "Z") {
+      let endIdx = 2;
+      while (endIdx < t.length && t[endIdx] !== " " && t[endIdx] !== "/" && t[endIdx] !== ">") endIdx++;
+      const tag = t.slice(1, endIdx);
+      out.push('<div class="v3-mdx-placeholder"><strong>MDX 静态占位 · &lt;' + esc(tag) + '&gt;</strong>（未执行代码）<pre style="margin:4px 0 0;font-size:11px;white-space:pre-wrap;">' + esc(raw) + '</pre></div>');
+      continue;
+    }
+    if (t.startsWith("# ")) out.push('<h2 style="margin:10px 0 6px;font-size:18px;">' + esc(t.slice(2)) + '</h2>');
+    else if (t.startsWith("## ")) out.push('<h3 style="margin:10px 0 6px;font-size:15px;">' + esc(t.slice(3)) + '</h3>');
+    else if (t.startsWith("### ")) out.push('<h4 style="margin:8px 0 4px;font-size:14px;">' + esc(t.slice(4)) + '</h4>');
+    else if (t === "") out.push('<div style="height:6px;"></div>');
+    else out.push('<p style="margin:4px 0;">' + esc(raw) + '</p>');
+  }
+  return out.join("");
+}
+
+function renderWorkUnifiedEditor(work, list) {
+  const c = $("#content");
+  c.className = "v3-content flush";
+  const ed = state.workEditorState;
+  if (!ed || (ed.slug !== work.workId && ed.workId !== work.workId && !ed.error)) {
+    c.innerHTML = '<div class="v3-empty">正在加载无损原稿编辑器...</div>';
+    loadWorkEditor(work.workId).then(() => { if (state.view === "works" && state.worksSubMode === "editor") renderWorkUnifiedEditor(work, list); });
+    return;
+  }
+  if (ed.error) {
+    c.innerHTML = '<div class="v3-empty">' + esc(ed.error) + '<div style="margin-top:10px;"><button class="v3-btn" id="btn-ed-back-pack">返回渠道宣发视图</button></div></div>';
+    $("#btn-ed-back-pack").onclick = () => { state.worksSubMode = "pack"; render(); };
+    return;
+  }
+
+  const pendingSugs = (ed.suggestions || []).filter((s) => s.status === "pending");
+  const conflict = state.workEditorConflict;
+
+  const outlineHtml = (ed.outline || []).length
+    ? ed.outline.map((o) =>
+        '<button class="v3-outline-item ' + (state.workEditorSelectedPara === o.paragraphId ? "active" : "") + '" data-jump-para="' + esc(o.paragraphId) + '" style="padding-left:' + (8 + (o.level - 1) * 10) + 'px;">' +
+          '<span>' + esc(o.title) + '</span><span style="opacity:0.6;">L' + o.startLine + '</span>' +
+        '</button>'
+      ).join("")
+    : (ed.paragraphs || []).slice(0, 20).map((p, idx) =>
+        '<button class="v3-outline-item ' + (state.workEditorSelectedPara === p.paragraphId ? "active" : "") + '" data-jump-para="' + esc(p.paragraphId) + '">' +
+          '<span>段落 ' + (idx + 1) + ' (' + esc(p.kind) + ')</span><span style="opacity:0.6;">L' + p.startLine + '</span>' +
+        '</button>'
+      ).join("");
+
+  const footnotesHtml = (ed.footnotes || []).length
+    ? '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;"><div style="font-size:11px;font-weight:700;opacity:0.75;margin-bottom:4px;">脚注定位 (' + ed.footnotes.length + ')</div>' +
+        ed.footnotes.map((f) => '<button class="v3-outline-item" data-jump-para="' + esc(f.paragraphId) + '"><span>' + esc(f.label) + ' ' + esc(f.text.slice(0, 22)) + '</span><span>L' + f.startLine + '</span></button>').join("") +
+      '</div>'
+    : '';
+
+  const mediaHtml =
+    '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">' +
+      '<div style="font-size:11px;font-weight:700;opacity:0.75;margin-bottom:6px;">关联影音与素材 (' + (ed.linkedMedia || []).length + ')</div>' +
+      ((ed.linkedMedia || []).map((m) =>
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:12px;padding:4px 0;">' +
+          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(m.relativePath) + '">[' + esc(m.role) + '] ' + esc(m.label || m.relativePath) + (m.missing ? " (缺文件)" : "") + '</span>' +
+          '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-unlink-media="' + esc(m.id) + '">解绑</button>' +
+        '</div>'
+      ).join("") || '<div style="font-size:12px;opacity:0.65;">尚未关联媒体指针</div>') +
+      '<div style="display:flex;gap:4px;margin-top:6px;">' +
+        '<input id="ed-media-path" class="v3-input" style="font-size:12px;padding:4px 6px;" placeholder="相对路径如 media/demo.mp4" />' +
+        '<button class="v3-btn" id="btn-ed-link-media" style="font-size:12px;padding:4px 8px;">关联</button>' +
+      '</div>' +
+    '</div>';
+
+  const conflictHtml = conflict
+    ? '<div class="v3-conflict-banner" id="ed-conflict-banner">' +
+        '<div style="font-weight:700;margin-bottom:4px;">外部修改冲突（HTTP 409）</div>' +
+        '<div>' + esc(conflict.message) + '</div>' +
+        '<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button class="v3-btn" id="btn-ed-reload-disk">载入本地最新</button>' +
+          '<button class="v3-btn v3-btn-primary" id="btn-ed-force-save">保留当前并覆盖</button>' +
+        '</div>' +
+      '</div>'
+    : '';
+
+  const sugsHtml = pendingSugs.length
+    ? pendingSugs.map((s) =>
+        '<div class="v3-suggestion-card" data-sug-id="' + esc(s.id) + '">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">' +
+            '<strong>段落建议 · ' + esc(s.reason) + '</strong>' +
+            '<span style="opacity:0.65;">' + esc(s.paragraphId) + '</span>' +
+          '</div>' +
+          '<div class="v3-diff-del">- ' + esc(s.before) + '</div>' +
+          '<div class="v3-diff-add">+ ' + esc(s.after) + '</div>' +
+          '<div style="display:flex;gap:6px;margin-top:6px;">' +
+            '<button class="v3-btn v3-btn-primary" data-apply-sug="' + esc(s.id) + '">接受此段</button>' +
+            '<button class="v3-btn" data-reject-sug="' + esc(s.id) + '">退回</button>' +
+          '</div>' +
+        '</div>'
+      ).join("")
+    : '<div style="font-size:12px;opacity:0.7;margin-top:8px;">当前暂无待审段落建议。选中大纲段落后可在下方发起按段修改建议。</div>';
+
+  c.innerHTML =
+    '<div style="display:flex;flex-direction:column;height:100%;min-height:0;">' +
+      '<div class="v3-editor-mobile-tabs">' +
+        '<button class="v3-btn ' + (state.workEditorMobileTab === "editor" ? "v3-btn-primary" : "") + '" data-ed-mob="editor">原稿</button>' +
+        '<button class="v3-btn ' + (state.workEditorMobileTab === "preview" ? "v3-btn-primary" : "") + '" data-ed-mob="preview">预览</button>' +
+        '<button class="v3-btn ' + (state.workEditorMobileTab === "qa" ? "v3-btn-primary" : "") + '" data-ed-mob="qa">质检</button>' +
+        '<button class="v3-btn" id="btn-ed-mob-outline">大纲</button>' +
+      '</div>' +
+      '<div class="v3-editor-shell" data-mobile-tab="' + esc(state.workEditorMobileTab) + '">' +
+        '<aside class="v3-editor-pane v3-editor-outline-pane ' + (state.workEditorOutlineOpen ? "drawer-open" : "") + '" aria-label="章节与段落大纲">' +
+          '<div class="v3-editor-pane-head">' +
+            '<strong style="font-size:13px;">章节与段落</strong>' +
+            '<button class="v3-btn v3-btn-ghost" id="btn-close-outline-drawer" style="padding:2px 6px;font-size:11px;">收起</button>' +
+          '</div>' +
+          '<div class="v3-editor-pane-body">' +
+            outlineHtml + footnotesHtml + mediaHtml +
+          '</div>' +
+        '</aside>' +
+        '<section class="v3-editor-pane v3-editor-main-pane">' +
+          '<div class="v3-editor-pane-head">' +
+            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+              '<button class="v3-btn" id="btn-toggle-outline-drawer" style="padding:4px 8px;font-size:12px;">大纲</button>' +
+              '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>' +
+              (ed.derivedFrom ? '<span class="v3-pill">衍生自只读原件 · ' + esc(ed.derivedFrom.relativePath) + '</span>' : '<span class="v3-pill">工作区原稿</span>') +
+            '</div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button class="v3-btn" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
+              '<button class="v3-btn v3-btn-primary" id="btn-ed-save">保存原稿</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-editor-pane-body">' +
+            conflictHtml +
+            '<textarea id="editor-raw-textarea" class="v3-editor-textarea" aria-label="Markdown 原稿编辑区">' + esc(state.workEditorDraft) + '</textarea>' +
+            '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">' +
+              '<div style="font-size:12px;font-weight:700;">按段审稿建议（' + pendingSugs.length + ' 条待处理）</div>' +
+              sugsHtml +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+        '<section class="v3-editor-pane v3-editor-preview-pane">' +
+          '<div class="v3-editor-pane-head">' +
+            '<strong style="font-size:13px;">渠道真实宽度预览</strong>' +
+            '<div style="display:flex;gap:4px;">' +
+              '<button class="v3-btn ' + (state.workEditorPreviewWidth === "mobile" ? "v3-btn-primary" : "") + '" id="btn-ed-w-mobile" style="padding:3px 8px;font-size:11px;">手机宽度</button>' +
+              '<button class="v3-btn ' + (state.workEditorPreviewWidth === "wide" ? "v3-btn-primary" : "") + '" id="btn-ed-w-wide" style="padding:3px 8px;font-size:11px;">博客宽栏</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-editor-pane-body">' +
+            '<div class="v3-preview-frame ' + (state.workEditorPreviewWidth === "mobile" ? "mobile-width" : "") + '">' +
+              renderSafeChannelPreview(state.workEditorDraft) +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+      '</div>' +
+    '</div>';
+
+  const ta = $("#editor-raw-textarea");
+  if (ta) {
+    ta.oninput = (e) => {
+      state.workEditorDraft = e.target.value;
+      const pf = c.querySelector(".v3-preview-frame");
+      if (pf) pf.innerHTML = renderSafeChannelPreview(state.workEditorDraft);
+    };
+  }
+  const openDrawer = (opener) => {
+    state.lastFocusEl = opener;
+    state.workEditorOutlineOpen = true;
+    renderWorkUnifiedEditor(work, list);
+  };
+  const closeDrawer = () => {
+    state.workEditorOutlineOpen = false;
+    renderWorkUnifiedEditor(work, list);
+    if (state.lastFocusEl && typeof state.lastFocusEl.focus === "function") {
+      try { state.lastFocusEl.focus(); } catch {}
+    }
+  };
+  if ($("#btn-toggle-outline-drawer")) $("#btn-toggle-outline-drawer").onclick = (e) => state.workEditorOutlineOpen ? closeDrawer() : openDrawer(e.currentTarget);
+  if ($("#btn-ed-mob-outline")) $("#btn-ed-mob-outline").onclick = (e) => state.workEditorOutlineOpen ? closeDrawer() : openDrawer(e.currentTarget);
+  if ($("#btn-close-outline-drawer")) $("#btn-close-outline-drawer").onclick = () => closeDrawer();
+
+  c.querySelectorAll("[data-ed-mob]").forEach((btn) => {
+    btn.onclick = () => { state.workEditorMobileTab = btn.dataset.edMob; renderWorkUnifiedEditor(work, list); };
+  });
+  if ($("#btn-ed-w-mobile")) $("#btn-ed-w-mobile").onclick = () => { state.workEditorPreviewWidth = "mobile"; renderWorkUnifiedEditor(work, list); };
+  if ($("#btn-ed-w-wide")) $("#btn-ed-w-wide").onclick = () => { state.workEditorPreviewWidth = "wide"; renderWorkUnifiedEditor(work, list); };
+
+  c.querySelectorAll("[data-jump-para]").forEach((btn) => {
+    btn.onclick = () => {
+      state.workEditorSelectedPara = btn.dataset.jumpPara;
+      const p = (ed.paragraphs || []).find((x) => x.paragraphId === btn.dataset.jumpPara);
+      if (p && ta) {
+        ta.focus();
+        ta.setSelectionRange(p.startOffset, p.endOffset);
+      }
+      if (state.workEditorOutlineOpen) closeDrawer();
+    };
+  });
+
+  const doSave = async (forceOverwrite) => {
+    const res = await fetch("/api/v3/works/" + encodeURIComponent(ed.workId) + "/save", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        content: state.workEditorDraft,
+        expectedBaseHash: ed.diskHash,
+        forceOverwrite: Boolean(forceOverwrite),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409 && data.conflict) {
+      state.workEditorConflict = data.conflict;
+      renderWorkUnifiedEditor(work, list);
+      toast("检测到外部修改冲突，已阻止覆盖");
+      return;
+    }
+    if (!res.ok) {
+      toast("保存失败：" + (data.error || res.status));
+      return;
+    }
+    state.workEditorState = data.editor;
+    state.workEditorDraft = data.editor.content;
+    state.workEditorConflict = null;
+    renderWorkUnifiedEditor(work, list);
+    toast("已无损保存原稿");
+  };
+  if ($("#btn-ed-save")) $("#btn-ed-save").onclick = () => doSave(false);
+  if ($("#btn-ed-force-save")) $("#btn-ed-force-save").onclick = () => doSave(true);
+  if ($("#btn-ed-reload-disk")) $("#btn-ed-reload-disk").onclick = async () => { await loadWorkEditor(ed.workId); renderWorkUnifiedEditor(work, list); toast("已载入本地最新原稿"); };
+  if ($("#btn-ed-undo")) $("#btn-ed-undo").onclick = async () => {
+    const u = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/undo", { method: "POST", body: "{}" });
+    state.workEditorState = u.state;
+    state.workEditorDraft = u.state.content;
+    state.workEditorConflict = null;
+    renderWorkUnifiedEditor(work, list);
+    toast(u.undone ? "已撤销上一次修改" : "没有可撤销的记录");
+  };
+
+  c.querySelectorAll("[data-apply-sug]").forEach((btn) => {
+    btn.onclick = async () => {
+      const sugId = btn.dataset.applySug;
+      const res = await fetch("/api/v3/works/" + encodeURIComponent(ed.workId) + "/suggestions/" + encodeURIComponent(sugId) + "/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedBaseHash: ed.diskHash }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.conflict) {
+        state.workEditorConflict = data.conflict;
+        renderWorkUnifiedEditor(work, list);
+        toast("原稿已变更，建议无法直接套用");
+        return;
+      }
+      state.workEditorState = data.editor;
+      state.workEditorDraft = data.editor.content;
+      renderWorkUnifiedEditor(work, list);
+      toast("已按段接受建议");
+    };
+  });
+  c.querySelectorAll("[data-reject-sug]").forEach((btn) => {
+    btn.onclick = async () => {
+      const sugId = btn.dataset.rejectSug;
+      const data = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/suggestions/" + encodeURIComponent(sugId) + "/reject", { method: "POST", body: "{}" });
+      state.workEditorState = data.editor;
+      renderWorkUnifiedEditor(work, list);
+      toast("已退回该段建议");
+    };
+  });
+  if ($("#btn-ed-link-media")) {
+    $("#btn-ed-link-media").onclick = async () => {
+      const p = ($("#ed-media-path") ? $("#ed-media-path").value : "").trim();
+      if (!p) return;
+      const data = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/media/link", {
+        method: "POST",
+        body: JSON.stringify({ relativePath: p, role: "preview" }),
+      });
+      state.workEditorState = data.editor;
+      renderWorkUnifiedEditor(work, list);
+      toast("已关联媒体指针");
+    };
+  }
+  c.querySelectorAll("[data-unlink-media]").forEach((btn) => {
+    btn.onclick = async () => {
+      const data = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/media/" + encodeURIComponent(btn.dataset.unlinkMedia), { method: "DELETE" });
+      state.workEditorState = data.editor;
+      renderWorkUnifiedEditor(work, list);
+      toast("已解绑媒体指针");
+    };
+  });
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    if (state.workEditorOutlineOpen) {
+      state.workEditorOutlineOpen = false;
+      render();
+      if (state.lastFocusEl && typeof state.lastFocusEl.focus === "function") {
+        try { state.lastFocusEl.focus(); } catch {}
+      }
+    }
+  }
+});
 
 function render() {
   renderRail();

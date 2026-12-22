@@ -70,6 +70,23 @@ export interface WorkLocalePair {
   confirmed: boolean;
 }
 
+export interface SourceRef {
+  sourceId: string;
+  sourceWorkId?: string;
+  relativePath: string;
+  chapterPath?: string;
+  baseHash: string;
+  commit?: string;
+  lineRange?: [number, number];
+  timeRange?: [number, number];
+  author?: string;
+  accessTier: SourceAccessTier;
+  visibility?: 'local_only' | 'shared' | 'public';
+  capturedAt: string;
+  reviewDueAt?: string;
+  usedByParagraphIds?: string[];
+}
+
 export interface PortableSourceEntry {
   sourceId: string;
   label: string;
@@ -77,6 +94,7 @@ export interface PortableSourceEntry {
   readOnly: boolean;
   addedAt: string;
   accessTier?: SourceAccessTier;
+  grantEpoch?: number;
   status?: 'active' | 'detached' | 'offline';
   projectId?: string;
   brandId?: string;
@@ -130,6 +148,12 @@ export interface WorkRelationRecord {
   linkedMedia?: LinkedMediaPointer[];
   internalOnly?: boolean;
   brandId?: string;
+  productId?: string;
+  attributionMode?: 'personal' | 'product';
+  releaseTag?: string;
+  derivedFrom?: SourceRef;
+  citations?: SourceRef[];
+  needsReviewParagraphs?: string[];
   createdAt: string;
   updatedAt: string;
 }

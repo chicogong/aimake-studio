@@ -67,6 +67,17 @@ import {
   remapSourceRegistry,
   rescanContentSource,
 } from './content-source-scanner.js';
+import {
+  applyParagraphSuggestion,
+  createParagraphSuggestion,
+  deriveWorkFromSource,
+  linkWorkMedia,
+  loadWorkEditorState,
+  rejectParagraphSuggestion,
+  saveWorkEditorContent,
+  undoWorkEditor,
+  unlinkWorkMedia,
+} from './work-editor.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
@@ -2007,6 +2018,156 @@ export async function startStudioServer(
           });
           sendJson(res, 200, { ok: true, ...created });
           return;
+        }
+        // BYOA C: Derive independent workspace draft from read-only mounted source + Unified Editor APIs
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/derive-from-source') {
+          const body = await readJsonBody(req);
+          const sourceWorkId = typeof body.sourceWorkId === 'string' ? body.sourceWorkId.trim() : '';
+          if (!sourceWorkId) {
+            sendJson(res, 400, { ok: false, error: 'Missing sourceWorkId' });
+            return;
+          }
+          try {
+            const derived = await deriveWorkFromSource({
+              workspaceDir,
+              sourceWorkId,
+              chapterPath: typeof body.chapterPath === 'string' ? body.chapterPath : undefined,
+              title: typeof body.title === 'string' ? body.title : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              productId: typeof body.productId === 'string' ? body.productId : undefined,
+              attributionMode:
+                body.attributionMode === 'personal' || body.attributionMode === 'product'
+                  ? body.attributionMode
+                  : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...derived });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        const editorMatch = url.pathname.match(/^\/api\/v3\/works\/([^/]+)\/(editor|save|suggestions|undo|media)(?:\/(.+))?$/);
+        if (editorMatch) {
+          const targetWorkId = decodeURIComponent(editorMatch[1]);
+          const action = editorMatch[2];
+          const sub = editorMatch[3] || '';
+          try {
+            if (req.method === 'GET' && action === 'editor' && !sub) {
+              const state = await loadWorkEditorState({ workspaceDir, workId: targetWorkId });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+            if (req.method === 'PUT' && action === 'save' && !sub) {
+              const body = await readJsonBody(req);
+              if (typeof body.content !== 'string') {
+                sendJson(res, 400, { ok: false, error: 'Missing content string' });
+                return;
+              }
+              const saved = await saveWorkEditorContent({
+                workspaceDir,
+                workId: targetWorkId,
+                content: body.content,
+                expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+                forceOverwrite: Boolean(body.forceOverwrite),
+                summary: typeof body.summary === 'string' ? body.summary : undefined,
+              });
+              if (!saved.ok) {
+                sendJson(res, 409, { ok: false, conflict: saved.conflict, error: saved.conflict.message });
+                return;
+              }
+              sendJson(res, 200, { ok: true, editor: saved.state });
+              return;
+            }
+            if (req.method === 'POST' && action === 'suggestions' && !sub) {
+              const body = await readJsonBody(req);
+              const paragraphId = typeof body.paragraphId === 'string' ? body.paragraphId : '';
+              const proposedText = typeof body.proposedText === 'string' ? body.proposedText : '';
+              const reason = typeof body.reason === 'string' ? body.reason : '段落建议';
+              if (!paragraphId || typeof body.proposedText !== 'string') {
+                sendJson(res, 400, { ok: false, error: 'Missing paragraphId or proposedText' });
+                return;
+              }
+              const suggestion = await createParagraphSuggestion({
+                workspaceDir,
+                workId: targetWorkId,
+                paragraphId,
+                proposedText,
+                reason,
+                author: typeof body.author === 'string' ? body.author : undefined,
+              });
+              sendJson(res, 200, { ok: true, suggestion });
+              return;
+            }
+            const sugAction = sub.match(/^([^/]+)\/(apply|reject)$/);
+            if (req.method === 'POST' && action === 'suggestions' && sugAction) {
+              const sugId = decodeURIComponent(sugAction[1]);
+              const op = sugAction[2];
+              const body = await readJsonBody(req);
+              if (op === 'apply') {
+                const applied = await applyParagraphSuggestion({
+                  workspaceDir,
+                  workId: targetWorkId,
+                  suggestionId: sugId,
+                  expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+                });
+                if (!applied.ok) {
+                  sendJson(res, 409, { ok: false, conflict: applied.conflict, error: applied.conflict.message });
+                  return;
+                }
+                sendJson(res, 200, { ok: true, editor: applied.state });
+                return;
+              }
+              const rejectedState = await rejectParagraphSuggestion({
+                workspaceDir,
+                workId: targetWorkId,
+                suggestionId: sugId,
+              });
+              sendJson(res, 200, { ok: true, editor: rejectedState });
+              return;
+            }
+            if (req.method === 'POST' && action === 'undo' && !sub) {
+              const undone = await undoWorkEditor({ workspaceDir, workId: targetWorkId });
+              sendJson(res, 200, { ok: true, ...undone });
+              return;
+            }
+            if (req.method === 'POST' && action === 'media' && sub === 'link') {
+              const body = await readJsonBody(req);
+              const relativePath = typeof body.relativePath === 'string' ? body.relativePath.trim() : '';
+              const role =
+                body.role === 'raw' || body.role === 'subtitle' || body.role === 'preview' || body.role === 'final'
+                  ? body.role
+                  : 'preview';
+              if (!relativePath) {
+                sendJson(res, 400, { ok: false, error: 'Missing relativePath' });
+                return;
+              }
+              const state = await linkWorkMedia({
+                workspaceDir,
+                workId: targetWorkId,
+                role,
+                relativePath,
+                sourceId: typeof body.sourceId === 'string' ? body.sourceId : undefined,
+                label: typeof body.label === 'string' ? body.label : undefined,
+                timecode: typeof body.timecode === 'string' ? body.timecode : undefined,
+                scriptNote: typeof body.scriptNote === 'string' ? body.scriptNote : undefined,
+                lfsPointer: Boolean(body.lfsPointer),
+                missing: Boolean(body.missing),
+              });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+            if (req.method === 'DELETE' && action === 'media' && sub) {
+              const mediaId = decodeURIComponent(sub);
+              const state = await unlinkWorkMedia({ workspaceDir, workId: targetWorkId, mediaId });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            sendJson(res, msg.includes('strictly read-only') ? 403 : 400, { ok: false, error: msg });
+            return;
+          }
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/identity/migrate') {
           const body = await readJsonBody(req);
