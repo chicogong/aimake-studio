@@ -1943,11 +1943,18 @@ export async function startStudioServer(
           const body = await readJsonBody(req);
           const workId = String(body.workId || '').trim();
           const rawPlatform = String(body.platform || '').trim();
-          if (!workId || !(rawPlatform in WORK_PLATFORM_META)) {
+          const inspectUrl = typeof body.inspectUrl === 'string' ? body.inspectUrl.trim() : '';
+          const windowLabel =
+            body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          if (!workId || !rawPlatform) {
             sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
             return;
           }
-          const platform = rawPlatform as WorkPlatformKey;
+          const isKnownPlatform = rawPlatform in WORK_PLATFORM_META;
+          if (!isKnownPlatform && !inspectUrl) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
           const brands = await loadV3Brands(workspaceDir);
           const socialWorksDir =
             typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
@@ -1958,24 +1965,38 @@ export async function startStudioServer(
             : [];
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, forbiddenTerms });
           const work = scanned.works.find((w) => w.workId === workId);
-          if (!work) {
+          if (!work && !inspectUrl) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
           }
-          const inspectUrl = typeof body.inspectUrl === 'string' ? body.inspectUrl.trim() : '';
-          const windowLabel =
-            body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          const fallbackWork = work || { workId, title: String(body.workTitle || workId) };
           const mode = body.mode === 'direct' ? 'direct' : 'draft-first';
-          const prompt = inspectUrl
-            ? buildByoCuaInspectPrompt(work, platform, inspectUrl, windowLabel)
-            : buildByoCuaPublishPrompt(work, platform, { mode });
+          let prompt: string;
+          if (inspectUrl) {
+            if (isKnownPlatform) {
+              prompt = buildByoCuaInspectPrompt(fallbackWork, rawPlatform as WorkPlatformKey, inspectUrl, windowLabel);
+            } else {
+              const pLabel = String(body.platformLabel || rawPlatform);
+              prompt = [
+                `请打开我本机 Chrome 中的已发布链接进行数据巡检（${windowLabel}）：`,
+                `- 作品：${fallbackWork.title} (${fallbackWork.workId})`,
+                `- 平台：${pLabel} (${rawPlatform})`,
+                `- 链接：${inspectUrl}`,
+                '',
+                '请读取当前的阅读/播放量、点赞、收藏、评论数，并摘录最多 3 条高价值读者评论原话，完成后运行或返回以下命令回填台账：',
+                `aimake metrics record ${fallbackWork.workId} --platform ${rawPlatform} --window ${windowLabel} --views <数> --likes <数> --saves <数> --comments <数>`,
+              ].join('\n');
+            }
+          } else {
+            prompt = buildByoCuaPublishPrompt(work!, rawPlatform as WorkPlatformKey, { mode });
+          }
           sendJson(res, 200, {
             ok: true,
-            workId: work.workId,
-            platform,
+            workId: fallbackWork.workId,
+            platform: rawPlatform,
             mode: inspectUrl ? 'inspect' : mode,
             prompt,
-            preflight: work.preflight,
+            preflight: work?.preflight,
           });
           return;
         }

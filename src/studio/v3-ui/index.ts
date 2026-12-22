@@ -1420,6 +1420,33 @@ function renderCalendar() {
         (cellSlots.length > 3 ? '<div class="v3-meta-inline">+' + (cellSlots.length - 3) + ' 更多</div>' : '') +
       '</div>';
     }
+    html += '</div>';
+    const focusDate = state.selectedMonthDate || dates[0] || todayStr;
+    const focusSlots = plan.byDate[focusDate] || [];
+    html += '<div class="v3-tl-card" style="margin-top:4px;">' +
+      '<div class="v3-tl-head">' +
+        '<strong style="font-size:13px;">当日排期明细（' + esc(focusDate) + ' · ' + focusSlots.length + ' 项）</strong>' +
+        (focusSlots.length > 0 ? '<button type="button" class="v3-btn v3-btn-sm" id="btn-copy-day-cua" data-day-cua="' + esc(focusDate) + '">复制当日 CUA 任务清单</button>' : '') +
+      '</div>';
+    if (focusSlots.length === 0) {
+      html += '<div style="font-size:12px;color:var(--text-3);">当天暂无排期，已将日期填入上方快速排期栏，可直接排入作品。</div>';
+    } else {
+      html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:6px;">' +
+        focusSlots.map((s) =>
+          '<div class="v3-cal-slot">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+              '<strong style="font-size:12.5px;">' + esc(s.platformLabel) + '</strong>' +
+              '<span>' + renderChannelBadgeHtml(s) + '</span>' +
+            '</div>' +
+            '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
+              '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
+              (s.postUrl ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+            '</div>' +
+          '</div>'
+        ).join('') +
+      '</div>';
+    }
     html += '</div></div>';
   } else if (dates.length === 0) {
     html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">当前 ledger.jsonl 还没有排期或发布记录。你可以使用上方表单排期，或运行 <code>aimake receipt import-md</code> 导入历史台账。</div></div>';
@@ -1483,10 +1510,30 @@ function renderCalendar() {
   }
   c.querySelectorAll("[data-pick-cal-date]").forEach((el) => {
     el.onclick = () => {
+      state.selectedMonthDate = el.dataset.pickCalDate;
+      renderCalendar();
       const inp = $("#cal-date-input");
-      if (inp) { inp.value = el.dataset.pickCalDate; toast("已选中排期日期：" + el.dataset.pickCalDate); }
+      if (inp) inp.value = state.selectedMonthDate;
+      toast("已选中排期日期：" + state.selectedMonthDate);
     };
   });
+  const btnDayCua = $("#btn-copy-day-cua");
+  if (btnDayCua) {
+    btnDayCua.onclick = async () => {
+      const d = btnDayCua.dataset.dayCua || "";
+      const slots = (plan.byDate && plan.byDate[d]) || [];
+      const lines = [
+        "【Aimake Studio 当日发布/巡检任务清单 · " + d + "】",
+        "安全边界：小红书通道严格单会话锁（禁止并发多开），所有中文平台默认 Draft-First 发布前截图确认。",
+        "",
+        ...slots.map((s, idx) =>
+          (idx + 1) + ". [" + (s.channelBadge || "BYO-CUA") + "] " + s.platformLabel + " — " + s.workTitle + " (" + s.workId + ") | 状态: " + s.status + (s.postUrl ? " | 原文: " + s.postUrl : "")
+        ),
+      ];
+      await navigator.clipboard?.writeText(lines.join("\\n")).catch(() => {});
+      toast("已复制 " + d + " 当日 CUA 任务清单（" + slots.length + " 项）");
+    };
+  }
   c.querySelectorAll("[data-pick-unsched]").forEach((el) => {
     el.onclick = () => {
       const sel = $("#cal-work-select");
@@ -1560,7 +1607,8 @@ function renderTimeline() {
             '</div>' +
             '<div style="display:flex;align-items:center;gap:8px;">' +
               (e.postUrl
-                ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>'
+                ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
+                  '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
                 : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel) + ' · ' + esc(e.status) + '</span>') +
               (e.screenshotPath
                 ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
@@ -1582,6 +1630,25 @@ function renderTimeline() {
 
   c.querySelectorAll("[data-shot-path]").forEach((btn) => {
     btn.onclick = () => openScreenshotModal(btn.dataset.shotPath, btn.dataset.shotTitle);
+  });
+  c.querySelectorAll("[data-inspect-url]").forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        const res = await api("/api/v3/works/cua-prompt", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: btn.dataset.inspectWork,
+            workTitle: btn.dataset.inspectTitle,
+            platform: btn.dataset.inspectPlat,
+            platformLabel: btn.dataset.inspectLabel,
+            inspectUrl: btn.dataset.inspectUrl,
+            window: "T+24h",
+          }),
+        });
+        await navigator.clipboard?.writeText(res.prompt || "").catch(() => {});
+        toast("已复制 " + (btn.dataset.inspectLabel || "") + " BYO-CUA 巡检指令，发给 CUA 即可自动读数回填");
+      } catch (e) { toast("生成巡检指令失败：" + e.message); }
+    };
   });
 
   const btnRec = $("#btn-record-receipt");
