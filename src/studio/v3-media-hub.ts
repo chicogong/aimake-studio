@@ -32,6 +32,8 @@ export interface ProductBrand {
     repoDir?: string;
     promoDir?: string;
     jobsDir?: string;
+    socialWorksDir?: string;
+    blogDir?: string;
   };
 }
 
@@ -73,6 +75,8 @@ export interface V3BrandStore {
   creator: CreatorProfile;
   products: ProductBrand[];
   promoStudioDir?: string;
+  socialWorksDir?: string;
+  blogDir?: string;
   updatedAt: string;
 }
 
@@ -148,9 +152,13 @@ function defaultBrands(): V3BrandStore {
     },
     products: ['workdeck', 'aimake-studio', 'personal-intro'].map((id) => buildDefaultProductBrand(id)),
     promoStudioDir: path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
+    socialWorksDir: path.join(os.homedir(), 'Github', 'personal', 'creator-ops', 'social-works'),
+    blogDir: path.join(os.homedir(), 'Github', 'personal', 'blog'),
     updatedAt: new Date().toISOString(),
   };
 }
+
+export * from './works-hub.js';
 
 export function normalizeProductId(rawSlug: string): string {
   const cleaned = rawSlug.trim().toLowerCase().replace(/-en$/, '');

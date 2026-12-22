@@ -13,6 +13,14 @@ import {
   type StudioAsset,
   type V3BrandStore,
 } from './v3-media-hub.js';
+import {
+  buildByoCuaInspectPrompt,
+  buildByoCuaPublishPrompt,
+  runWorkPreflight,
+  scanCreatorWorks,
+  WORK_PLATFORM_META,
+  type WorkPlatformKey,
+} from './works-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
@@ -1827,6 +1835,138 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API
+        if (req.method === 'GET' && url.pathname === '/api/v3/works') {
+          const brands = await loadV3Brands(workspaceDir);
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const socialWorksDir = queryDir.trim()
+            ? resolveWorkspaceInput(queryDir.trim())
+            : brands.socialWorksDir;
+          const forbiddenRaw = url.searchParams.get('forbidden') || '';
+          const forbiddenTerms = forbiddenRaw
+            .split(/[,，\n]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const scanned = await scanCreatorWorks({
+            workspaceDir,
+            socialWorksDir,
+            forbiddenTerms,
+          });
+          sendJson(res, 200, {
+            ok: true,
+            socialWorksDir: scanned.socialWorksDir,
+            jobsDir: scanned.jobsDir,
+            count: scanned.works.length,
+            works: scanned.works,
+            platforms: WORK_PLATFORM_META,
+          });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {
+          const workId = url.searchParams.get('workId') || '';
+          const fileName = url.searchParams.get('file') || '';
+          if (!workId || !fileName) {
+            sendJson(res, 400, { ok: false, error: 'workId and file are required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const socialWorksDir = queryDir.trim()
+            ? resolveWorkspaceInput(queryDir.trim())
+            : brands.socialWorksDir;
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const safeFile = await resolveContainedExistingFile(work.dirPath, path.basename(fileName));
+          const stat = await fs.stat(safeFile);
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safeFile),
+            'Content-Length': String(stat.size),
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safeFile).pipe(res);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/preflight') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir =
+            typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
+              ? resolveWorkspaceInput(body.socialWorksDir.trim())
+              : brands.socialWorksDir;
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : typeof body.forbiddenTerms === 'string'
+              ? body.forbiddenTerms.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
+              : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, forbiddenTerms });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const platform = typeof body.platform === 'string' && body.platform in WORK_PLATFORM_META
+            ? (body.platform as WorkPlatformKey)
+            : undefined;
+          if (platform && work.channels[platform]) {
+            const ch = work.channels[platform]!;
+            if (typeof body.title === 'string') ch.title = body.title;
+            if (typeof body.body === 'string') ch.body = body.body;
+            if (typeof body.summary === 'string') ch.summary = body.summary;
+            if (Array.isArray(body.tags)) ch.tags = body.tags.map(String);
+          }
+          const preflight = await runWorkPreflight(work, { forbiddenTerms });
+          sendJson(res, 200, { ok: true, workId: work.workId, preflight });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/cua-prompt') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const rawPlatform = String(body.platform || '').trim();
+          if (!workId || !(rawPlatform in WORK_PLATFORM_META)) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
+          const platform = rawPlatform as WorkPlatformKey;
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir =
+            typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
+              ? resolveWorkspaceInput(body.socialWorksDir.trim())
+              : brands.socialWorksDir;
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, forbiddenTerms });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const inspectUrl = typeof body.inspectUrl === 'string' ? body.inspectUrl.trim() : '';
+          const windowLabel =
+            body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          const mode = body.mode === 'direct' ? 'direct' : 'draft-first';
+          const prompt = inspectUrl
+            ? buildByoCuaInspectPrompt(work, platform, inspectUrl, windowLabel)
+            : buildByoCuaPublishPrompt(work, platform, { mode });
+          sendJson(res, 200, {
+            ok: true,
+            workId: work.workId,
+            platform,
+            mode: inspectUrl ? 'inspect' : mode,
+            prompt,
+            preflight: work.preflight,
+          });
           return;
         }
       }

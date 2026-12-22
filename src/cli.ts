@@ -58,6 +58,13 @@ import {
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
 import { openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
 import {
+  buildByoCuaInspectPrompt,
+  buildByoCuaPublishPrompt,
+  scanCreatorWorks,
+  WORK_PLATFORM_META,
+  type WorkPlatformKey,
+} from './studio/works-hub.js';
+import {
   processChatMessage,
   rollbackChatSnapshot,
   type ChatBackendId,
@@ -2184,6 +2191,106 @@ program
   .action(async (opts: { workspace?: string; debug?: boolean }) => {
     await startStdioAcpServer(opts);
   });
+
+const cuaCmd = program
+  .command('cua')
+  .description('BYO-CUA publishing & inspection prompt generator for Gemini / OpenAI / Claude Computer Use');
+
+cuaCmd
+  .command('list')
+  .description('List scanned creator works with parsed platforms and preflight redline status')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
+  .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
+  .option('--json', 'Emit machine-readable JSON')
+  .action(async (opts: { dir?: string; workspace: string; forbidden?: string; json?: boolean }) => {
+    const forbiddenTerms = opts.forbidden
+      ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const scanned = await scanCreatorWorks({
+      workspaceDir: path.resolve(opts.workspace),
+      socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+      forbiddenTerms,
+    });
+    const lines = scanned.works.map((w) => {
+      const plats = Object.keys(w.channels).join(',') || 'none';
+      const qa = w.preflight.ok
+        ? `QA PASS (${w.preflight.warnCount} warn)`
+        : `BLOCKED (${w.preflight.errorCount} err, ${w.preflight.warnCount} warn)`;
+      return `• ${w.workId} [${w.sourceKind}] | ${qa} | platforms: ${plats} — ${w.title}`;
+    });
+    printResult(
+      { ok: true, socialWorksDir: scanned.socialWorksDir, jobsDir: scanned.jobsDir, count: scanned.works.length, works: scanned.works },
+      opts.json,
+      lines.length ? lines.join('\n') : `No creator works found in ${scanned.socialWorksDir}`
+    );
+  });
+
+cuaCmd
+  .command('prompt <workId>')
+  .description('Generate a copy-ready BYO-CUA publish (Draft-First) or metrics inspection prompt')
+  .requiredOption('-p, --platform <platform>', 'Target platform: xhs | jike | wechat | x | zhihu | juejin | devto | bilibili')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
+  .option('--mode <mode>', 'Safety mode: draft-first | direct', 'draft-first')
+  .option('--inspect', 'Generate metrics & comments inspection prompt instead of publish prompt')
+  .option('--url <postUrl>', 'Published post URL (required with --inspect)')
+  .option('--window <window>', 'Inspection window: T+24h | T+7d | T+30d', 'T+24h')
+  .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
+  .option('--json', 'Emit machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        dir?: string;
+        workspace: string;
+        mode: string;
+        inspect?: boolean;
+        url?: string;
+        window: string;
+        forbidden?: string;
+        json?: boolean;
+      }
+    ) => {
+      const rawPlatform = opts.platform.trim().toLowerCase();
+      if (!(rawPlatform in WORK_PLATFORM_META)) {
+        throw new CliError(
+          `Unsupported platform "${opts.platform}". Valid: ${Object.keys(WORK_PLATFORM_META).join(', ')}`,
+          EXIT_CODES.INVALID_ARGUMENTS
+        );
+      }
+      const platform = rawPlatform as WorkPlatformKey;
+      const forbiddenTerms = opts.forbidden
+        ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+        : undefined;
+      const scanned = await scanCreatorWorks({
+        workspaceDir: path.resolve(opts.workspace),
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+        forbiddenTerms,
+      });
+      const work = scanned.works.find((w) => w.workId === workId);
+      if (!work) {
+        throw new CliError(
+          `Work "${workId}" not found in ${scanned.socialWorksDir} or ${scanned.jobsDir}`,
+          EXIT_CODES.NOT_FOUND
+        );
+      }
+      if (opts.inspect && !opts.url?.trim()) {
+        throw new CliError('--url <postUrl> is required when using --inspect', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
+      const mode = opts.mode === 'direct' ? 'direct' : 'draft-first';
+      const prompt = opts.inspect
+        ? buildByoCuaInspectPrompt(work, platform, opts.url!.trim(), win)
+        : buildByoCuaPublishPrompt(work, platform, { mode });
+      printResult(
+        { ok: true, workId: work.workId, platform, mode: opts.inspect ? 'inspect' : mode, preflight: work.preflight, prompt },
+        opts.json,
+        prompt
+      );
+    }
+  );
 
 function isDirectCliInvocation(): boolean {
   if (!process.argv[1]) return false;

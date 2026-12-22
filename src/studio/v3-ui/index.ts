@@ -40,6 +40,13 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count" id="nav-studio-tag"></span>
         </button>
+        <button class="v3-nav-btn" data-view="works">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>作品预览</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-works">0</span>
+        </button>
         <button class="v3-nav-btn" data-view="publish">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
@@ -226,6 +233,14 @@ const state = {
   search: "",
   brands: { umbrella: { author: "Chico Gong", handle: "@chicogong", website: "chico.aimake.cc" }, products: [] },
   assets: [],
+  works: [],
+  worksMeta: { socialWorksDir: "", jobsDir: "" },
+  selectedWorkId: null,
+  workPlatform: "xhs",
+  workImageIndex: 0,
+  workSearch: "",
+  workForbidden: (() => { try { return localStorage.getItem("aimake_v3_forbidden_terms") || ""; } catch { return ""; } })(),
+  lastCuaPrompt: "",
   templates: [],
   analytics: null,
   selectedAssetId: null,
@@ -315,6 +330,8 @@ function filteredAssets() {
 
 function renderRail() {
   $("#nav-count-all").textContent = String(state.assets.length);
+  const worksCountEl = $("#nav-count-works");
+  if (worksCountEl) worksCountEl.textContent = String(state.works.length);
   const pubCount = state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
@@ -393,6 +410,23 @@ function renderTopbar() {
     $("#btn-back-lib").onclick = () => { state.view = "library"; render(); };
     $("#btn-toggle-panel").onclick = () => { state.showRightPanel = !state.showRightPanel; render(); };
     $("#btn-go-publish").onclick = () => { state.view = "publish"; render(); };
+  } else if (state.view === "works") {
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">本地作品预览与红线质检台</h1>' +
+        '<span class="v3-meta-inline tabular">' + state.works.length + ' 个作品包 · 仅限 127.0.0.1 本地预览</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<input class="v3-search" id="works-search-input" placeholder="搜索作品包或平台..." value="' + esc(state.workSearch) + '" />' +
+        '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
+      '</div>';
+    $("#works-search-input").oninput = (e) => { state.workSearch = e.target.value; renderWorks(); };
+    $("#btn-rescan-works").onclick = async () => {
+      toast("正在扫描 social-works 与 jobs 目录...");
+      await refreshWorks();
+      render();
+      toast("已扫描 " + state.works.length + " 个作品包");
+    };
   } else {
     tb.innerHTML = \`
       <div class="v3-topbar-left">
@@ -999,11 +1033,204 @@ function openBrandModal() {
   $("#brand-modal").classList.add("open");
 }
 
+async function refreshWorks() {
+  const q = state.workForbidden ? "?forbidden=" + encodeURIComponent(state.workForbidden) : "";
+  const res = await api("/api/v3/works" + q).catch(() => ({ works: [] }));
+  state.works = res.works || [];
+  state.worksMeta = { socialWorksDir: res.socialWorksDir || "", jobsDir: res.jobsDir || "" };
+  if (!state.selectedWorkId && state.works.length > 0) {
+    state.selectedWorkId = state.works[0].workId;
+    const firstPlats = Object.keys(state.works[0].channels || {});
+    if (firstPlats.length > 0) state.workPlatform = firstPlats[0];
+  }
+}
+
+function workMediaUrl(workId, absPath) {
+  const name = String(absPath || "").split(/[\\/]/).pop() || "";
+  return "/api/v3/works/media?workId=" + encodeURIComponent(workId) + "&file=" + encodeURIComponent(name);
+}
+
+function renderWorks() {
+  const c = $("#content");
+  c.classList.add("flush");
+  const q = state.workSearch.trim().toLowerCase();
+  const list = state.works.filter((w) => {
+    if (!q) return true;
+    const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
+    return hay.includes(q);
+  });
+  if (!list.length) {
+    c.classList.remove("flush");
+    c.innerHTML = '<div class="v3-empty">未扫描到作品包（已检查 social-works/ 与 jobs/）。点右上角「重新扫描」重试。</div>';
+    return;
+  }
+  const work = list.find((w) => w.workId === state.selectedWorkId) || list[0];
+  state.selectedWorkId = work.workId;
+  const platKeys = Object.keys(work.channels || {});
+  if (platKeys.length && !work.channels[state.workPlatform]) {
+    state.workPlatform = platKeys[0];
+    state.workImageIndex = 0;
+  }
+  const ch = work.channels[state.workPlatform] || {
+    platform: state.workPlatform,
+    label: state.workPlatform,
+    title: work.title,
+    body: "",
+    tags: [],
+    assets: work.assets || [],
+    method: "byo-cua",
+  };
+  const imgs = (ch.assets && ch.assets.length ? ch.assets : work.assets || []);
+  const imgIdx = imgs.length ? ((state.workImageIndex % imgs.length) + imgs.length) % imgs.length : 0;
+  const activeImg = imgs[imgIdx];
+  const isWide = ["zhihu", "juejin", "devto", "bilibili", "x"].includes(state.workPlatform);
+  const carouselCls = state.workPlatform === "wechat" ? "wechat-cover" : isWide ? "wide-cover" : "";
+  const titleLen = (ch.title || "").trim().length;
+  const bodyLen = (ch.body || "").trim().length;
+  let meterHtml = '<span class="v3-pill">' + bodyLen + ' 字</span>';
+  if (state.workPlatform === "xhs") {
+    meterHtml = '<span class="v3-pill ' + (titleLen > 20 ? "err" : "pass") + '">标题 ' + titleLen + '/20</span> ' +
+      '<span class="v3-pill ' + (bodyLen > 1000 ? "err" : "pass") + '">正文 ' + bodyLen + '/1000</span>';
+  } else if (state.workPlatform === "wechat") {
+    meterHtml = '<span class="v3-pill">2.35:1 头图</span> <span class="v3-pill">摘要 ' + (ch.summary || "").length + '/120</span>';
+  } else if (state.workPlatform === "x") {
+    meterHtml = '<span class="v3-pill ' + (bodyLen > 280 ? "warn" : "pass") + '">推文 ' + bodyLen + ' 字符</span>';
+  }
+
+  const chIssues = (work.preflight?.issues || []).filter((it) => !it.channel || it.channel === state.workPlatform);
+  const qaHtml = chIssues.length === 0
+    ? '<div class="v3-pill pass" style="align-self:flex-start">✓ 当前渠道红线质检全部通过</div>'
+    : chIssues.map((it) => '<div class="v3-qa-issue ' + esc(it.severity) + '">' + esc(it.message) + '</div>').join("");
+
+  const listHtml = list.map((w) => {
+    const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
+    const plats = Object.keys(w.channels || {});
+    return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + '" data-select-work="' + esc(w.workId) + '">' +
+      '<div class="v3-work-item-title">' + esc(w.title) + '</div>' +
+      '<div class="v3-work-badges">' +
+        '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
+        plats.slice(0, 4).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
+      '</div>' +
+    '</button>';
+  }).join("");
+
+  const platTabsHtml = platKeys.map((pk) =>
+    '<button class="v3-plat-btn ' + (pk === state.workPlatform ? "active" : "") + '" data-work-plat="' + esc(pk) + '">' + esc(work.channels[pk]?.label || pk) + '</button>'
+  ).join("");
+
+  const mediaHtml = activeImg
+    ? '<div class="v3-carousel ' + carouselCls + '"><img src="' + workMediaUrl(work.workId, activeImg) + '" alt="" />' +
+      (imgs.length > 1 ? '<div class="v3-carousel-nav"><button id="btn-work-img-prev">←</button><span>' + (imgIdx + 1) + ' / ' + imgs.length + '</span><button id="btn-work-img-next">→</button></div>' : '') +
+      '</div>'
+    : '';
+
+  const tagsHtml = ch.tags && ch.tags.length
+    ? '<div class="v3-device-tags">' + ch.tags.map((t) => '<span class="v3-tag-blue">' + esc(t) + '</span>').join("") + '</div>'
+    : '';
+
+  c.innerHTML =
+    '<div class="v3-works-layout">' +
+      '<aside class="v3-works-list">' + listHtml + '</aside>' +
+      '<section class="v3-works-stage">' +
+        '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
+        '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
+          '<div class="v3-device-head">' +
+            '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "Postiz API" : "BYO-CUA") + '</span>' +
+            '<div>' + meterHtml + '</div>' +
+          '</div>' +
+          mediaHtml +
+          '<div class="v3-device-body">' +
+            '<div class="v3-device-title">' + esc(ch.title || work.title) + '</div>' +
+            (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
+            '<div class="v3-device-text">' + esc(ch.body || "（当前渠道暂无正文）") + '</div>' +
+            tagsHtml +
+            (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      '<aside class="v3-works-qa">' +
+        '<div class="v3-qa-card">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+            '<strong style="font-size:13px;">红线质检门（Preflight）</strong>' +
+            '<span class="v3-pill ' + (work.preflight?.ok ? "pass" : "err") + '">' + (work.preflight?.ok ? "PASS" : (work.preflight?.errorCount || 0) + " 阻断") + '</span>' +
+          '</div>' +
+          qaHtml +
+          '<div class="v3-field" style="margin-top:4px;">' +
+            '<label>自定义隐私红线词（逗号分隔，仅存本机浏览器）</label>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<input class="v3-input" id="input-work-forbidden" placeholder="例如：真名,前司名" value="' + esc(state.workForbidden) + '" />' +
+              '<button class="v3-btn v3-btn-sm" id="btn-recheck-work">复检</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="v3-qa-card">' +
+          '<strong style="font-size:13px;">BYO-CUA 指挥台（Gemini / OpenAI CUA）</strong>' +
+          '<div style="font-size:12px;color:var(--ink-muted);line-height:1.5;">默认启用 Draft-First 安全边界：CUA 填完标题、正文与配图后停在「发布」按钮前截图确认。</div>' +
+          '<button class="v3-btn v3-btn-primary" id="btn-copy-cua-prompt">一键复制 BYO-CUA 发布指令</button>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+            '<button class="v3-btn v3-btn-sm" id="btn-copy-work-body">复制纯正文</button>' +
+            '<button class="v3-btn v3-btn-sm" id="btn-open-work-dir">打开目录</button>' +
+          '</div>' +
+          (state.lastCuaPrompt ? '<pre class="v3-cua-preview">' + esc(state.lastCuaPrompt) + '</pre>' : '') +
+        '</div>' +
+      '</aside>' +
+    '</div>';
+
+  c.querySelectorAll("[data-select-work]").forEach((el) => {
+    el.onclick = () => {
+      state.selectedWorkId = el.dataset.selectWork;
+      state.workImageIndex = 0;
+      state.lastCuaPrompt = "";
+      renderWorks();
+    };
+  });
+  c.querySelectorAll("[data-work-plat]").forEach((el) => {
+    el.onclick = () => {
+      state.workPlatform = el.dataset.workPlat;
+      state.workImageIndex = 0;
+      state.lastCuaPrompt = "";
+      renderWorks();
+    };
+  });
+  if ($("#btn-work-img-prev")) $("#btn-work-img-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
+  if ($("#btn-work-img-next")) $("#btn-work-img-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
+  $("#btn-recheck-work").onclick = async () => {
+    state.workForbidden = $("#input-work-forbidden").value.trim();
+    try { localStorage.setItem("aimake_v3_forbidden_terms", state.workForbidden); } catch {}
+    await refreshWorks();
+    renderWorks();
+    toast("已完成隐私与红线复检");
+  };
+  $("#btn-copy-work-body").onclick = async () => {
+    await navigator.clipboard?.writeText(ch.body || "").catch(() => {});
+    toast("已复制 " + (ch.label || state.workPlatform) + " 正文");
+  };
+  $("#btn-open-work-dir").onclick = () => revealPathInFinder(work.dirPath);
+  $("#btn-copy-cua-prompt").onclick = async () => {
+    try {
+      const res = await api("/api/v3/works/cua-prompt", {
+        method: "POST",
+        body: JSON.stringify({
+          workId: work.workId,
+          platform: state.workPlatform,
+          mode: "draft-first",
+          forbiddenTerms: state.workForbidden ? state.workForbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : [],
+        }),
+      });
+      state.lastCuaPrompt = res.prompt || "";
+      await navigator.clipboard?.writeText(state.lastCuaPrompt).catch(() => {});
+      renderWorks();
+      toast("已复制 BYO-CUA 指挥指令，可直接发给 Gemini / OpenAI CUA");
+    } catch (e) { toast("生成指令失败：" + e.message); }
+  };
+}
+
 function render() {
   renderRail();
   renderTopbar();
   if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
+  else if (state.view === "works") renderWorks();
   else renderPublish();
 }
 
@@ -1020,6 +1247,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
+  await refreshWorks();
   render();
 }
 
