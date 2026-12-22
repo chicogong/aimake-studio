@@ -55,7 +55,33 @@ import {
   rebuildWorkIdentityIndex,
   resolveWorkIdentity,
   rollbackWorkIdentityReadModel,
+  type SourceAccessTier,
 } from './work-identity.js';
+import {
+  analyzeSourceUpdateImpact,
+  buildHandoffPack,
+  readHandoffPack,
+  rebuildKnowledgeBaseIndex,
+  revokeSourceAccess,
+  searchKnowledgeBase,
+} from './knowledge-base.js';
+import {
+  adoptEditorialRule,
+  checkClaimsAgainstProductFacts,
+  exportAllHandbooks,
+  generateRelativeEditorialPlan,
+  getActiveEditorialRules,
+  loadHandbook,
+  proposeEditorialRule,
+  recordProductRelease,
+  rejectEditorialRule,
+  revokeEditorialRule,
+  rollbackEditorialRule,
+  saveHandbook,
+  validateAttribution,
+  type HandbookType,
+  type RuleScope,
+} from './creator-handbooks.js';
 import {
   detachContentSource,
   exportSourceRegistry,
@@ -2334,6 +2360,227 @@ export async function startStudioServer(
             sendJson(res, 200, result);
           } catch (err: any) {
             sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        // BYOA D: Traceable Knowledge Base, Authorization Revocation & Four Creator Handbooks
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/rebuild') {
+          const index = await rebuildKnowledgeBaseIndex(workspaceDir);
+          sendJson(res, 200, { ok: true, index });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/search') {
+          const body = await readJsonBody(req);
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const requiredTier: SourceAccessTier = typeof body?.requiredTier === 'string' && validTiers.has(body.requiredTier)
+            ? (body.requiredTier as SourceAccessTier)
+            : 'local_agent';
+          const result = await searchKnowledgeBase({
+            workspaceDir,
+            query: String(body?.query || ''),
+            requiredTier,
+            brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
+            projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
+            locale: typeof body?.locale === 'string' ? body.locale : undefined,
+            branch: typeof body?.branch === 'string' ? body.branch : undefined,
+            limit: typeof body?.limit === 'number' ? body.limit : 12,
+          });
+          sendJson(res, 200, { ok: true, ...result });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/handoff-pack') {
+          const body = await readJsonBody(req);
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const tierRaw = typeof body?.requiredTier === 'string' ? body.requiredTier : (typeof body?.targetTier === 'string' ? body.targetTier : '');
+          const requiredTier: SourceAccessTier = validTiers.has(tierRaw)
+            ? (tierRaw as SourceAccessTier)
+            : 'external_service';
+          const pack = await buildHandoffPack({
+            workspaceDir,
+            query: String(body?.query || ''),
+            requiredTier,
+            brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
+            projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
+            targetRecipient: typeof body?.targetRecipient === 'string' ? body.targetRecipient : 'local-editor',
+            allowedPurpose: typeof body?.allowedPurpose === 'string' ? body.allowedPurpose : 'draft_evidence',
+            maxSnippets: typeof body?.maxSnippets === 'number' ? body.maxSnippets : 10,
+          });
+          sendJson(res, 200, { ok: true, pack });
+          return;
+        }
+        const kbPackMatch = url.pathname.match(/^\/api\/v3\/kb\/handoff-pack\/([^/]+)$/);
+        if (req.method === 'GET' && kbPackMatch) {
+          const packId = decodeURIComponent(kbPackMatch[1]);
+          const result = await readHandoffPack(workspaceDir, packId);
+          const statusCode = result.valid ? 200 : result.status;
+          sendJson(res, statusCode, { ok: result.valid, ...result });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/revoke') {
+          const body = await readJsonBody(req);
+          const sourceId = String(body?.sourceId || '').trim();
+          if (!sourceId) {
+            sendJson(res, 400, { ok: false, error: 'sourceId is required' });
+            return;
+          }
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const rawNewTier = typeof body?.newAccessTier === 'string' ? body.newAccessTier : (typeof body?.newTier === 'string' ? body.newTier : '');
+          const newAccessTier: SourceAccessTier = validTiers.has(rawNewTier)
+            ? (rawNewTier as SourceAccessTier)
+            : 'index_only';
+          try {
+            const result = await revokeSourceAccess({
+              workspaceDir,
+              sourceId,
+              newAccessTier,
+              reason: typeof body?.reason === 'string' ? body.reason : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        const kbImpactMatch = url.pathname.match(/^\/api\/v3\/kb\/impact\/([^/]+)$/);
+        if (req.method === 'GET' && kbImpactMatch) {
+          const sourceId = decodeURIComponent(kbImpactMatch[1]);
+          const impact = await analyzeSourceUpdateImpact(workspaceDir, sourceId);
+          sendJson(res, 200, { ok: true, ...impact });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/handbooks/export') {
+          const exported = await exportAllHandbooks(workspaceDir);
+          sendJson(res, 200, { ok: true, ...exported });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/attribution/validate') {
+          const body = await readJsonBody(req);
+          const result = await validateAttribution(workspaceDir, {
+            brandId: String(body?.brandId || ''),
+            attributionMode: body?.attributionMode === 'product' ? 'product' : 'personal',
+            publishIdentityId: typeof body?.publishIdentityId === 'string' ? body.publishIdentityId : undefined,
+            text: typeof body?.text === 'string' ? body.text : undefined,
+            productId: typeof body?.productId === 'string' ? body.productId : undefined,
+          });
+          sendJson(res, result.valid ? 200 : 422, { ok: result.valid, ...result });
+          return;
+        }
+        const productReleaseMatch = url.pathname.match(/^\/api\/v3\/handbooks\/products\/([^/]+)\/releases$/);
+        if (req.method === 'POST' && productReleaseMatch) {
+          const productId = decodeURIComponent(productReleaseMatch[1]);
+          const body = await readJsonBody(req);
+          try {
+            const result = await recordProductRelease(workspaceDir, productId, {
+              tag: String(body?.tag || ''),
+              version: String(body?.version || body?.tag || ''),
+              commit: typeof body?.commit === 'string' ? body.commit : undefined,
+              releaseDate: typeof body?.releaseDate === 'string' ? body.releaseDate : undefined,
+              status: body?.status === 'planned' || body?.status === 'retracted' ? body.status : 'released',
+              summary: String(body?.summary || ''),
+              featureIds: Array.isArray(body?.featureIds) ? body.featureIds.map(String) : [],
+              evidence: Array.isArray(body?.evidence) ? body.evidence : [],
+              screenshots: Array.isArray(body?.screenshots) ? body.screenshots.map(String) : [],
+              testedScope: String(body?.testedScope || ''),
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Product not found' });
+          }
+          return;
+        }
+        const productClaimsMatch = url.pathname.match(/^\/api\/v3\/handbooks\/products\/([^/]+)\/check-claims$/);
+        if (req.method === 'POST' && productClaimsMatch) {
+          const productId = decodeURIComponent(productClaimsMatch[1]);
+          const body = await readJsonBody(req);
+          const result = await checkClaimsAgainstProductFacts(workspaceDir, {
+            productId,
+            text: String(body?.text || ''),
+          });
+          sendJson(res, result.ok ? 200 : 422, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/handbooks/editorial/rules/active') {
+          const rules = await getActiveEditorialRules(workspaceDir, {
+            locale: url.searchParams.get('locale') || undefined,
+          });
+          sendJson(res, 200, { ok: true, rules });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/editorial/rules') {
+          const body = await readJsonBody(req);
+          try {
+            const result = await proposeEditorialRule(workspaceDir, {
+              ruleId: typeof body?.ruleId === 'string' ? body.ruleId : undefined,
+              title: String(body?.title || ''),
+              instruction: String(body?.instruction || ''),
+              owner: String(body?.owner || 'creator'),
+              source: String(body?.source || 'manual'),
+              scope: (typeof body?.scope === 'string' && ['selection', 'work', 'channel', 'product', 'personal_default'].includes(body.scope)
+                ? (body.scope as RuleScope)
+                : 'work'),
+              locale: typeof body?.locale === 'string' ? body.locale : 'zh-CN',
+              expiresAt: typeof body?.expiresAt === 'string' ? body.expiresAt : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 422, { ok: false, error: err?.message || 'Invalid editorial rule' });
+          }
+          return;
+        }
+        const ruleActionMatch = url.pathname.match(/^\/api\/v3\/handbooks\/editorial\/rules\/([^/]+)\/(adopt|reject|revoke|rollback)$/);
+        if (req.method === 'POST' && ruleActionMatch) {
+          const ruleId = decodeURIComponent(ruleActionMatch[1]);
+          const action = ruleActionMatch[2];
+          const body = await readJsonBody(req);
+          try {
+            let rule;
+            if (action === 'adopt') {
+              rule = await adoptEditorialRule(
+                workspaceDir,
+                ruleId,
+                typeof body?.confirmedBy === 'string' ? body.confirmedBy : 'creator',
+                typeof body?.instruction === 'string' ? body.instruction : undefined,
+              );
+            } else if (action === 'reject') {
+              rule = await rejectEditorialRule(workspaceDir, ruleId, String(body?.actor || 'creator'), typeof body?.note === 'string' ? body.note : undefined);
+            } else if (action === 'revoke') {
+              rule = await revokeEditorialRule(workspaceDir, ruleId, String(body?.actor || 'creator'), typeof body?.note === 'string' ? body.note : undefined);
+            } else {
+              rule = await rollbackEditorialRule(
+                workspaceDir,
+                ruleId,
+                typeof body?.targetVersion === 'number' ? body.targetVersion : undefined,
+              );
+            }
+            sendJson(res, 200, { ok: true, rule });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Rule action failed' });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/ops/plan') {
+          const body = await readJsonBody(req);
+          const plan = await generateRelativeEditorialPlan(workspaceDir, {
+            planId: typeof body?.planId === 'string' ? body.planId : undefined,
+            productId: String(body?.productId || 'default'),
+            releaseTag: String(body?.releaseTag || 'v1.0.0'),
+            anchorDate: typeof body?.anchorDate === 'string' ? body.anchorDate : undefined,
+            delayed: Boolean(body?.delayed),
+            delayReason: typeof body?.delayReason === 'string' ? body.delayReason : undefined,
+          });
+          sendJson(res, 200, { ok: true, plan });
+          return;
+        }
+        const handbookTypeMatch = url.pathname.match(/^\/api\/v3\/handbooks\/(brand|products|editorial|ops)$/);
+        if (handbookTypeMatch && (req.method === 'GET' || req.method === 'PUT')) {
+          const type = handbookTypeMatch[1] as HandbookType;
+          if (req.method === 'GET') {
+            const handbook = await loadHandbook(workspaceDir, type);
+            sendJson(res, 200, { ok: true, handbook });
+          } else {
+            const body = await readJsonBody(req);
+            const handbook = await saveHandbook(workspaceDir, type, (body && typeof body === 'object' ? body : {}) as Record<string, unknown>);
+            sendJson(res, 200, { ok: true, handbook });
           }
           return;
         }

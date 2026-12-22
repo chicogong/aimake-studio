@@ -357,6 +357,12 @@ const state = {
   workEditorMobileTab: "editor",
   workEditorOutlineOpen: false,
   workEditorPreviewWidth: "mobile",
+  workEditorRightTab: "preview",
+  kbQuery: "",
+  kbRequiredTier: "local_agent",
+  kbBrandId: "",
+  kbResult: null,
+  handbooksExport: null,
   lastFocusEl: null,
 };
 
@@ -2377,6 +2383,7 @@ function renderSources() {
         (s.status === "offline" ? '<span class="v3-source-badge warn">离线快照 ' + esc((s.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
         (s.status === "detached" ? '<span class="v3-source-badge warn">已断开</span>' : '') +
         (s.status !== "detached" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-rescan="' + esc(s.sourceId) + '">重扫</button>' : '') +
+        (s.status !== "detached" && s.accessTier !== "index_only" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-revoke="' + esc(s.sourceId) + '">撤权</button>' : '') +
         (s.status !== "detached" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-detach="' + esc(s.sourceId) + '">断开</button>' : '') +
       '</div>'
     ).join("");
@@ -2519,6 +2526,25 @@ function renderSources() {
       toast("已增量重扫该来源");
     };
   });
+  c.querySelectorAll("[data-src-revoke]").forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const sid = btn.dataset.srcRevoke;
+      if (!sid) return;
+      const r = await fetch("/api/v3/kb/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId: sid, newAccessTier: "index_only", reason: "creator_ui_revoke" }),
+      }).then((x) => x.json()).catch(() => ({ ok: false }));
+      if (r && r.ok) {
+        toast("已撤权降级为 index_only，并立即失效旧任务包（epoch=" + String(r.grantEpoch || "") + "）");
+        await refreshSourcesData();
+        renderSources();
+      } else {
+        toast("撤权失败：" + String((r && r.error) || "未知错误"));
+      }
+    };
+  });
   c.querySelectorAll("[data-src-detach]").forEach((btn) => {
     btn.onclick = async () => {
       await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcDetach), { method: "DELETE" });
@@ -2643,6 +2669,73 @@ function renderSafeChannelPreview(content) {
   return out.join("");
 }
 
+function renderEditorKbPanel() {
+  const res = state.kbResult;
+  const hitsHtml = !res
+    ? '<div style="font-size:12px;opacity:0.7;margin-top:8px;">仅按后端授权范围检索已挂载资料；支持按 accessTier、品牌与版本追溯。</div>'
+    : (res.missingEvidence
+        ? '<div style="margin-top:8px;padding:8px;border:1px solid var(--warn,#d97706);border-radius:8px;font-size:12px;"><strong>缺证据提示：</strong>' + esc((res.evidenceGaps || []).join("；") || "当前授权范围内未找到可引用的证据。") + '</div>'
+        : '') +
+      ((res.contradictions && res.contradictions.length > 0)
+        ? '<div style="margin-top:6px;padding:8px;border:1px solid var(--danger,#dc2626);border-radius:8px;font-size:12px;"><strong>检测到 ' + res.contradictions.length + ' 处来源表述冲突，请核对版本。</strong></div>'
+        : '') +
+      (res.hits || []).map((h) =>
+        '<div style="margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:12px;">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc((h.chunk && h.chunk.title) || h.sourceRef.relativePath) + '</strong><span class="v3-source-badge">' + esc((h.chunk && h.chunk.accessTier) || "") + '</span></div>' +
+          '<div style="font-size:11px;opacity:0.75;margin:3px 0;"><code>' + esc(h.sourceRef.sourceId + ":" + h.sourceRef.relativePath) + '</code>' + (h.sourceRef.lineStart ? ' · L' + h.sourceRef.lineStart : '') + '</div>' +
+          '<div style="white-space:pre-wrap;line-height:1.45;">' + esc(((h.chunk && h.chunk.text) || "").slice(0, 220)) + '</div>' +
+          '<div style="font-size:11px;opacity:0.7;margin-top:4px;">命中理由：' + esc((h.hitReasons || []).join(" · ")) + '</div>' +
+        '</div>'
+      ).join("");
+  return '<div style="display:flex;flex-direction:column;gap:8px;">' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      '<input id="ed-kb-query" class="v3-input" style="flex:1;min-width:120px;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
+      '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级">' +
+        '<option value="index_only" ' + (state.kbRequiredTier === "index_only" ? "selected" : "") + '>index_only</option>' +
+        '<option value="local_agent" ' + (state.kbRequiredTier === "local_agent" ? "selected" : "") + '>local_agent</option>' +
+        '<option value="external_service" ' + (state.kbRequiredTier === "external_service" ? "selected" : "") + '>external_service</option>' +
+        '<option value="public_quote" ' + (state.kbRequiredTier === "public_quote" ? "selected" : "") + '>public_quote</option>' +
+      '</select>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      '<input id="ed-kb-brand" class="v3-input" style="flex:1;min-width:100px;" placeholder="品牌隔离 brandId（可选）" value="' + esc(state.kbBrandId) + '" />' +
+      '<button class="v3-btn" id="btn-ed-kb-rebuild" style="padding:4px 8px;font-size:12px;">重建索引</button>' +
+      '<button class="v3-btn v3-btn-primary" id="btn-ed-kb-search" style="padding:4px 10px;font-size:12px;">检索证据</button>' +
+    '</div>' +
+    hitsHtml +
+  '</div>';
+}
+
+function renderEditorHandbooksPanel() {
+  const hb = state.handbooksExport;
+  if (!hb) {
+    return '<div style="font-size:12px;opacity:0.75;">正在加载四本手册（品牌、产品、编辑、排期）...</div>';
+  }
+  const rules = (hb.handbooks && hb.handbooks.editorial && hb.handbooks.editorial.rules) || [];
+  const rulesHtml = rules.length === 0
+    ? '<div style="font-size:12px;opacity:0.7;">暂无编辑规则。改稿建议需明确采纳后才会生效。</div>'
+    : rules.map((r) =>
+        '<div style="padding:8px;border:1px solid var(--border);border-radius:8px;font-size:12px;margin-top:6px;">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc(r.title) + '</strong><span class="v3-source-badge">' + esc(r.status + " · v" + r.version) + '</span></div>' +
+          '<div style="margin:4px 0;opacity:0.85;">' + esc(r.instruction) + '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            (r.status !== "adopted" ? '<button class="v3-btn v3-btn-primary" style="padding:2px 8px;font-size:11px;" data-rule-action="adopt" data-rule-id="' + esc(r.ruleId) + '">采纳</button>' : '') +
+            (r.status === "adopted" ? '<button class="v3-btn" style="padding:2px 8px;font-size:11px;" data-rule-action="revoke" data-rule-id="' + esc(r.ruleId) + '">撤销</button>' : '') +
+            ((r.previousVersions && r.previousVersions.length > 0) ? '<button class="v3-btn" style="padding:2px 8px;font-size:11px;" data-rule-action="rollback" data-rule-id="' + esc(r.ruleId) + '">回滚</button>' : '') +
+          '</div>' +
+        '</div>'
+      ).join("");
+  return '<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+      '<strong>版本化四本手册</strong>' +
+      '<button class="v3-btn" id="btn-ed-hb-export" style="padding:3px 8px;font-size:11px;">导出 JSON</button>' +
+    '</div>' +
+    '<pre style="margin:0;padding:8px;background:var(--surface-2,rgba(0,0,0,0.04));border-radius:8px;white-space:pre-wrap;font-size:11.5px;">' + esc(hb.markdownSummary || "") + '</pre>' +
+    '<div style="font-weight:700;margin-top:4px;">编辑规则采纳与回滚</div>' +
+    rulesHtml +
+  '</div>';
+}
+
 function renderWorkUnifiedEditor(work, list) {
   const c = $("#content");
   c.className = "v3-content flush";
@@ -2763,16 +2856,26 @@ function renderWorkUnifiedEditor(work, list) {
         '</section>' +
         '<section class="v3-editor-pane v3-editor-preview-pane">' +
           '<div class="v3-editor-pane-head">' +
-            '<strong style="font-size:13px;">渠道真实宽度预览</strong>' +
-            '<div style="display:flex;gap:4px;">' +
-              '<button class="v3-btn ' + (state.workEditorPreviewWidth === "mobile" ? "v3-btn-primary" : "") + '" id="btn-ed-w-mobile" style="padding:3px 8px;font-size:11px;">手机宽度</button>' +
-              '<button class="v3-btn ' + (state.workEditorPreviewWidth === "wide" ? "v3-btn-primary" : "") + '" id="btn-ed-w-wide" style="padding:3px 8px;font-size:11px;">博客宽栏</button>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+              '<button class="v3-btn ' + (state.workEditorRightTab === "preview" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-preview" style="padding:3px 8px;font-size:11px;">渠道预览</button>' +
+              '<button class="v3-btn ' + (state.workEditorRightTab === "kb" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-kb" style="padding:3px 8px;font-size:11px;">证据检索</button>' +
+              '<button class="v3-btn ' + (state.workEditorRightTab === "handbooks" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-handbooks" style="padding:3px 8px;font-size:11px;">四本手册</button>' +
             '</div>' +
+            (state.workEditorRightTab === "preview"
+              ? '<div style="display:flex;gap:4px;">' +
+                  '<button class="v3-btn ' + (state.workEditorPreviewWidth === "mobile" ? "v3-btn-primary" : "") + '" id="btn-ed-w-mobile" style="padding:3px 8px;font-size:11px;">手机宽度</button>' +
+                  '<button class="v3-btn ' + (state.workEditorPreviewWidth === "wide" ? "v3-btn-primary" : "") + '" id="btn-ed-w-wide" style="padding:3px 8px;font-size:11px;">博客宽栏</button>' +
+                '</div>'
+              : '') +
           '</div>' +
           '<div class="v3-editor-pane-body">' +
-            '<div class="v3-preview-frame ' + (state.workEditorPreviewWidth === "mobile" ? "mobile-width" : "") + '">' +
-              renderSafeChannelPreview(state.workEditorDraft) +
-            '</div>' +
+            (state.workEditorRightTab === "preview"
+              ? '<div class="v3-preview-frame ' + (state.workEditorPreviewWidth === "mobile" ? "mobile-width" : "") + '">' +
+                  renderSafeChannelPreview(state.workEditorDraft) +
+                '</div>'
+              : state.workEditorRightTab === "kb"
+                ? renderEditorKbPanel()
+                : renderEditorHandbooksPanel()) +
           '</div>' +
         '</section>' +
       '</div>' +
@@ -2807,6 +2910,56 @@ function renderWorkUnifiedEditor(work, list) {
   });
   if ($("#btn-ed-w-mobile")) $("#btn-ed-w-mobile").onclick = () => { state.workEditorPreviewWidth = "mobile"; renderWorkUnifiedEditor(work, list); };
   if ($("#btn-ed-w-wide")) $("#btn-ed-w-wide").onclick = () => { state.workEditorPreviewWidth = "wide"; renderWorkUnifiedEditor(work, list); };
+  if ($("#btn-ed-rtab-preview")) $("#btn-ed-rtab-preview").onclick = () => { state.workEditorRightTab = "preview"; renderWorkUnifiedEditor(work, list); };
+  if ($("#btn-ed-rtab-kb")) $("#btn-ed-rtab-kb").onclick = () => { state.workEditorRightTab = "kb"; renderWorkUnifiedEditor(work, list); };
+  if ($("#btn-ed-rtab-handbooks")) $("#btn-ed-rtab-handbooks").onclick = async () => {
+    state.workEditorRightTab = "handbooks";
+    state.handbooksExport = await fetch("/api/v3/handbooks/export").then((x) => x.json()).catch(() => null);
+    renderWorkUnifiedEditor(work, list);
+  };
+  if ($("#btn-ed-kb-rebuild")) $("#btn-ed-kb-rebuild").onclick = async () => {
+    await fetch("/api/v3/kb/rebuild", { method: "POST" }).catch(() => null);
+    toast("知识库派生索引已重建（未修改任何外部原件）");
+  };
+  if ($("#btn-ed-kb-search")) $("#btn-ed-kb-search").onclick = async () => {
+    state.kbQuery = ($("#ed-kb-query") && $("#ed-kb-query").value) || "";
+    state.kbRequiredTier = ($("#ed-kb-tier") && $("#ed-kb-tier").value) || "local_agent";
+    state.kbBrandId = ($("#ed-kb-brand") && $("#ed-kb-brand").value) || "";
+    state.kbResult = await fetch("/api/v3/kb/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: state.kbQuery,
+        requiredTier: state.kbRequiredTier,
+        brandId: state.kbBrandId || undefined,
+      }),
+    }).then((x) => x.json()).catch(() => null);
+    renderWorkUnifiedEditor(work, list);
+  };
+  if ($("#btn-ed-hb-export")) $("#btn-ed-hb-export").onclick = () => {
+    if (!state.handbooksExport) return;
+    const blob = new Blob([JSON.stringify(state.handbooksExport, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aimake-handbooks-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  c.querySelectorAll("[data-rule-action]").forEach((btn) => {
+    btn.onclick = async () => {
+      const act = btn.dataset.ruleAction;
+      const rid = btn.dataset.ruleId;
+      if (!act || !rid) return;
+      await fetch("/api/v3/handbooks/editorial/rules/" + encodeURIComponent(rid) + "/" + act, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmedBy: "creator" }),
+      }).catch(() => null);
+      state.handbooksExport = await fetch("/api/v3/handbooks/export").then((x) => x.json()).catch(() => null);
+      renderWorkUnifiedEditor(work, list);
+    };
+  });
 
   c.querySelectorAll("[data-jump-para]").forEach((btn) => {
     btn.onclick = () => {
