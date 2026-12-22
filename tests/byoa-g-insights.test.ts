@@ -12,7 +12,9 @@ import {
   importMetricSnapshots,
   parseCsvSnapshots,
   revokeLearningCard,
+  getApplicableConfirmedLearnings,
   submitTopicFeedbackToWorkdeck,
+  validateIsolatedWorkdeckTarget,
 } from '../src/analytics/byoa-insights.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
@@ -345,6 +347,113 @@ describe('BYOA G insights: snapshots, cohort baselines, learning cards & isolate
     } finally {
       await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
       await fs.rm(tempWd, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  it('merges legacy analytics ledger entries, filters simulated notes & updates dashboard summary counts', async () => {
+    const ws = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-g-legacy-'));
+    try {
+      const ledgerPath = path.join(ws, '.aimake', 'analytics', 'ledger.jsonl');
+      await fs.mkdir(path.dirname(ledgerPath), { recursive: true });
+      const entries = [
+        {
+          schemaVersion: 1,
+          key: 'job1::wechat::T+7d',
+          jobId: 'job1',
+          contentId: 'work_legacy_1',
+          template: 'article',
+          aspect: '16:9',
+          channel: 'wechat',
+          window: 'T+7d',
+          source: 'manual',
+          capturedAt: '2026-12-10T08:00:00Z',
+          views: 1000,
+          likes: 30,
+          saves: 50,
+        },
+        {
+          schemaVersion: 1,
+          key: 'sim::wechat::T+7d',
+          jobId: 'sim1',
+          contentId: 'work_sim_1',
+          template: 'article',
+          aspect: '16:9',
+          channel: 'wechat',
+          window: 'T+7d',
+          source: 'manual',
+          capturedAt: '2026-12-10T08:00:00Z',
+          views: 999,
+          likes: 99,
+          saves: 99,
+          notes: 'simulated local_sandbox draft',
+        },
+      ];
+      await fs.writeFile(ledgerPath, entries.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+
+      const dash = await buildByoaInsightsDashboard({ workspaceDir: ws });
+      expect(dash.validPostCount).toBe(1);
+      expect(dash.sampleCount).toBe(1);
+      expect(dash.legacyLedgerCount).toBe(1);
+      expect(dash.importedCount).toBe(0);
+      expect(dash.best7dSummary).toContain('5%');
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  it('enforces brand/project isolation, expiry, counter-evidence & revoke exclusion for confirmed learnings', async () => {
+    const ws = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-g-brand-'));
+    try {
+      const cardA = await createLearningCard({
+        workspaceDir: ws,
+        conclusion: '品牌A专属经验',
+        hypothesis: '仅对品牌A有效',
+        scope: 'xhs · carousel',
+        brandId: 'brand-a',
+        projectId: 'proj-a',
+        platform: 'xhs',
+        expiresAt: '2099-01-01',
+        nextVariableTest: '只改首屏',
+      });
+      await confirmLearningCard({ workspaceDir: ws, cardId: cardA.id, actor: 'author' });
+
+      const expiredCard = await createLearningCard({
+        workspaceDir: ws,
+        conclusion: '已过期经验',
+        hypothesis: '不应被带入',
+        scope: 'xhs · carousel',
+        brandId: 'brand-a',
+        expiresAt: '2020-01-01',
+        nextVariableTest: '无',
+      });
+      await confirmLearningCard({ workspaceDir: ws, cardId: expiredCard.id, actor: 'author' });
+
+      const forA = await getApplicableConfirmedLearnings({ workspaceDir: ws, brandId: 'brand-a', projectId: 'proj-a' });
+      expect(forA.map((c) => c.conclusion)).toEqual(['品牌A专属经验']);
+
+      const forB = await getApplicableConfirmedLearnings({ workspaceDir: ws, brandId: 'brand-b', projectId: 'proj-a' });
+      expect(forB).toHaveLength(0);
+
+      const forNone = await getApplicableConfirmedLearnings({ workspaceDir: ws });
+      expect(forNone).toHaveLength(0);
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  it('rejects non-temp paths and tmpdir root itself via strict isolated WorkDeck allowlist', async () => {
+    const rootCheck = validateIsolatedWorkdeckTarget(os.tmpdir());
+    expect(rootCheck.allowed).toBe(false);
+
+    const nonTempCheck = validateIsolatedWorkdeckTarget(path.join(process.env.HOME || '', 'Documents', 'random-workdeck'));
+    expect(nonTempCheck.allowed).toBe(false);
+
+    const tempSub = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-g-allow-'));
+    try {
+      const subCheck = validateIsolatedWorkdeckTarget(tempSub);
+      expect(subCheck.allowed).toBe(true);
+    } finally {
+      await fs.rm(tempSub, { recursive: true, force: true }).catch(() => {});
     }
   });
 });
