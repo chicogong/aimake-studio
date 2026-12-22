@@ -6,9 +6,17 @@
 
 [在线工坊](https://aimake.cc/playground/) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
 
-![macOS 科技图刊工作区中的《空间站的货单》](./docs/assets/desktop-tech-journal.jpg)
+![Aimake Studio macOS 桌面端舞台中的《Open Bench》16:9 编辑风作品](./docs/assets/desktop-open-bench.jpg)
 
-*五套场景起步包之一：《空间站的货单》保留了 NASA 发射现场和空间站实验的原始照片（[查看原稿与来源](./examples/news-cygnus-xl/)）。同时内置[四套非科技起步包](./examples/workspace-starters/)（课程讲义、探店旅行指南、品牌上新、读书笔记）。*
+*Aimake Studio macOS 正式版 16:9 编辑风舞台实拍。内置五套开箱即用场景起步包（[课程讲义、探店旅行指南、品牌上新、读书笔记](./examples/workspace-starters/)，以及[科技图刊](./examples/news-cygnus-xl/)）。*
+
+## 作品与界面预览
+
+| 3:4 暖阳杂志画报封面（含灵感雷达与素材库） | 16:9 视觉叙事与摄影构图 |
+| --- | --- |
+| ![3:4 暖阳杂志画报封面与灵感雷达](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 桌面灯光视觉叙事样稿](./docs/assets/desktop-desk-lighting.jpg) |
+| **一稿直出 6 种原生格式（含剪映草稿）** | **本机 AI 协同改稿与内联 Diff 一键应用** |
+| ![多模态成品交付面板：公众号 HTML、3x 高清图组、矢量 PDF、原生 PPTX、MP4、剪映草稿](./docs/assets/desktop-open-bench-export.jpg) | ![本机 OpenCode CLI 对话改稿与内联 Diff 对比](./docs/assets/desktop-portrait-review-ai-result.jpg) |
 
 ## 开始使用
 
