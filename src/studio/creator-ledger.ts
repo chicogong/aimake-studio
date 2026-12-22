@@ -130,6 +130,7 @@ export interface CreatorLedgerEvent {
   screenshotPath?: string;
   window?: 'T+24h' | 'T+7d' | 'T+30d';
   metrics?: MetricSnapshot;
+  topComments?: string[];
   notes?: string;
 }
 

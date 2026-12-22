@@ -1203,4 +1203,12 @@ button { cursor: pointer; }
   .v3-shot-modal.open { display: flex; }
   .v3-shot-box { max-width: 90vw; max-height: 88vh; background: var(--bg-panel); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .v3-shot-box img { max-width: 84vw; max-height: 76vh; object-fit: contain; border-radius: 8px; }
+
+  /* Phase 3: Decision-First Insights */
+  .v3-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .v3-kpi-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .v3-kpi-label { font-size: 12px; color: var(--text-2); }
+  .v3-kpi-val { font-size: 24px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+  .v3-heat-bar { height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; width: 100%; }
+  .v3-heat-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #8b5cf6); }
 `;

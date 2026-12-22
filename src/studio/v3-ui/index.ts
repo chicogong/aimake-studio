@@ -61,6 +61,13 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-timeline">0</span>
         </button>
+        <button class="v3-nav-btn" data-view="insights">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            <span>热度与建议</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-insights">0</span>
+        </button>
         <button class="v3-nav-btn" data-view="publish">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
@@ -262,6 +269,7 @@ const state = {
   worksMeta: { socialWorksDir: "", jobsDir: "" },
   calendarPlan: null,
   timelineData: null,
+  insightsReport: null,
   calendarMode: "week",
   timelineMode: "feed",
   selectedWorkId: null,
@@ -365,6 +373,8 @@ function renderRail() {
   if (calEl) calEl.textContent = String((state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.length : 0));
   const tlEl = $("#nav-count-timeline");
   if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
+  const insEl = $("#nav-count-insights");
+  if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis ? state.insightsReport.kpis.pendingDecisionsCount : 0));
   const pubCount = state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
@@ -490,6 +500,17 @@ function renderTopbar() {
     $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
     $("#btn-tl-story").onclick = () => { state.timelineMode = "story"; render(); };
     $("#btn-tl-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("时间线已刷新"); };
+  } else if (state.view === "insights") {
+    const r = state.insightsReport;
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">热度分析与投入建议（Decision-First Insights）</h1>' +
+        '<span class="v3-meta-inline tabular">' + (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · ⚠️ Low Confidence (n<5)' : '')) : '加载中') + '</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
+      '</div>';
+    $("#btn-ins-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("热度分析已刷新"); };
   } else {
     tb.innerHTML = \`
       <div class="v3-topbar-left">
@@ -1290,12 +1311,14 @@ function renderWorks() {
 
 
 async function refreshCalendarAndTimeline() {
-  const [calRes, tlRes] = await Promise.all([
+  const [calRes, tlRes, insRes] = await Promise.all([
     api("/api/v3/calendar").catch(() => null),
     api("/api/v3/timeline").catch(() => null),
+    api("/api/v3/insights").catch(() => null),
   ]);
   if (calRes && calRes.ok) state.calendarPlan = calRes;
   if (tlRes && tlRes.ok) state.timelineData = tlRes;
+  if (insRes && insRes.ok) state.insightsReport = insRes.report;
 }
 
 function openScreenshotModal(absPath, title) {
@@ -1532,6 +1555,128 @@ function renderTimeline() {
   }
 }
 
+
+function renderInsights() {
+  const c = $("#content");
+  const r = state.insightsReport || {
+    sampleCount: 0,
+    lowConfidence: true,
+    kpis: { weightedHeatIndex: 0, highIntentRatePct: 0, topRoiPlatform: "暂无数据", topRoiPlatformScore: 0, pendingDecisionsCount: 0 },
+    platformSummaries: [],
+    recommendations: [],
+    radarSources: [],
+  };
+  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + '</option>').join("");
+
+  let html = '<div class="v3-p2-wrap">';
+  html += '<div class="v3-kpi-grid">' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">7 日加权热度指数</span><span class="v3-kpi-val tabular">' + r.kpis.weightedHeatIndex + ' / 100</span><span class="v3-meta-inline">' + (r.lowConfidence ? '⚠️ Low Confidence (样本 < 5)' : '样本充足') + '</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">高意向转化率（藏/评/UTM）</span><span class="v3-kpi-val tabular">' + r.kpis.highIntentRatePct + '%</span><span class="v3-meta-inline">按真实 ledger.jsonl 计算</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">当前最高 ROI 平台</span><span class="v3-kpi-val">' + esc(r.kpis.topRoiPlatform) + '</span><span class="v3-meta-inline tabular">Heat ' + r.kpis.topRoiPlatformScore + ' / 100</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">待执行投入决策</span><span class="v3-kpi-val tabular">' + r.kpis.pendingDecisionsCount + ' 条</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
+  '</div>';
+
+  html += '<div class="v3-p2-bar">' +
+    '<strong style="font-size:12.5px;">录入巡检快照：</strong>' +
+    '<select class="v3-p2-select" id="met-work">' + (workOptions || '<option value="hello-world-intro-card">hello-world-intro-card</option>') + '</select>' +
+    '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
+    '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
+    '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
+    '<input type="number" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
+    '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
+    '<input type="number" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
+    '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:200px;flex:1;" />' +
+    '<button class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
+  '</div>';
+
+  if (r.recommendations && r.recommendations.length > 0) {
+    html += '<div style="font-weight:700;font-size:13.5px;">可执行投入建议（Decision Queue）</div>';
+    html += '<div class="v3-tl-list">';
+    for (let i = 0; i < r.recommendations.length; i++) {
+      const rec = r.recommendations[i];
+      html += '<div class="v3-tl-card">' +
+        '<div class="v3-tl-head">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<span class="v3-ch-badge ' + (rec.priority === "high" ? "v3-ch-postiz" : "v3-ch-cua") + '">' + esc(rec.categoryLabel) + '</span>' +
+            '<strong>' + esc(rec.title) + '</strong>' +
+          '</div>' +
+          '<button class="v3-btn" data-idea-idx="' + i + '" style="height:26px;padding:0 10px;font-size:11.5px;">回流 WorkDeck 选题</button>' +
+        '</div>' +
+        '<div style="font-size:12.5px;color:var(--text-2);">' + esc(rec.rationale) + '</div>' +
+        '<div style="font-size:12.5px;color:var(--text);">👉 ' + esc(rec.action) + '</div>' +
+      '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (r.platformSummaries && r.platformSummaries.length > 0) {
+    html += '<div style="font-weight:700;font-size:13.5px;">分平台热度曲线与精力配比</div>';
+    html += '<div class="v3-story-grid">';
+    for (const p of r.platformSummaries) {
+      html += '<div class="v3-story-card">' +
+        '<div class="v3-tl-head">' +
+          '<strong>' + esc(p.platformLabel) + '</strong>' +
+          '<span class="v3-ch-badge ' + (p.tier === "core_60" ? "v3-ch-postiz" : p.tier === "optimize_format" ? "v3-ch-lock" : "v3-ch-cua") + '">' + esc(p.tierLabel) + '</span>' +
+        '</div>' +
+        '<div class="v3-heat-bar"><div class="v3-heat-fill" style="width:' + Math.min(100, p.avgHeatScore) + '%;"></div></div>' +
+        '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-2);">' +
+          '<span>Heat ' + p.avgHeatScore + '/100 · 阅读 ' + p.totalViews + '</span>' +
+          '<span>' + (p.curveType === "burst_48h" ? "48h 爆发型" : "长尾搜索型") + (p.lowConfidence ? " · n=" + p.sampleCount + " (低置信)" : "") + '</span>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--text-2);">' + esc(p.recommendation) + '</div>' +
+      '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (r.radarSources && r.radarSources.length > 0) {
+    html += '<div class="v3-tl-card"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">选题雷达与数据巡检通道</div>' +
+      '<div class="v3-story-chips">' +
+      r.radarSources.map((rs) => '<span class="v3-ch-badge v3-ch-cua">' + esc(rs.name) + '</span>').join("") +
+      '</div></div>';
+  }
+  html += '</div>';
+  c.innerHTML = html;
+
+  const btnSave = $("#btn-save-metrics");
+  if (btnSave) {
+    btnSave.onclick = async () => {
+      try {
+        await api("/api/v3/metrics", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: $("#met-work").value,
+            platform: $("#met-platform").value,
+            window: $("#met-window").value,
+            views: $("#met-views").value,
+            likes: $("#met-likes").value,
+            saves: $("#met-saves").value,
+            comments: $("#met-comments").value,
+            comment: $("#met-comment-txt").value.trim(),
+          }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("巡检数据已写入 ledger.jsonl");
+      } catch (e) { toast("写入失败：" + e.message); }
+    };
+  }
+
+  c.querySelectorAll("[data-idea-idx]").forEach((btn) => {
+    btn.onclick = async () => {
+      const rec = r.recommendations[Number(btn.dataset.ideaIdx)];
+      if (!rec) return;
+      try {
+        const out = await api("/api/v3/insights/feedback", {
+          method: "POST",
+          body: JSON.stringify({ body: rec.suggestedIdeaBody }),
+        });
+        toast("已回流选题 (" + (out.via || "workdeck") + ")");
+      } catch (e) { toast("回流失败：" + e.message); }
+    };
+  });
+}
+
 function render() {
   renderRail();
   renderTopbar();
@@ -1540,6 +1685,7 @@ function render() {
   else if (state.view === "works") renderWorks();
   else if (state.view === "calendar") renderCalendar();
   else if (state.view === "timeline") renderTimeline();
+  else if (state.view === "insights") renderInsights();
   else renderPublish();
 }
 

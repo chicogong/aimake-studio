@@ -160,6 +160,7 @@ function defaultBrands(): V3BrandStore {
 
 export * from './works-hub.js';
 export * from './creator-ledger.js';
+export * from '../analytics/creator-insights.js';
 
 export function normalizeProductId(rawSlug: string): string {
   const cleaned = rawSlug.trim().toLowerCase().replace(/-en$/, '');

@@ -58,6 +58,7 @@ import {
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
 import { openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
 import {
+  defaultSocialWorksDir,
   buildByoCuaInspectPrompt,
   buildByoCuaPublishPrompt,
   scanCreatorWorks,
@@ -74,6 +75,7 @@ import {
   type ReceiptStatus,
 } from './studio/creator-ledger.js';
 import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
+import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/creator-insights.js';
 import {
   processChatMessage,
   rollbackChatSnapshot,
@@ -2464,6 +2466,118 @@ postizCmd
       );
     }
   );
+
+
+const metricsCmd = program
+  .command('metrics')
+  .description('Record T+24h/7d/30d performance snapshots and audience comments into ledger.jsonl');
+
+metricsCmd
+  .command('record <workId>')
+  .description('Append a metrics & audience comment snapshot to ledger.jsonl')
+  .requiredOption('--platform <platform>', 'Platform key')
+  .option('--window <window>', 'Observation window: T+24h | T+7d | T+30d', 'T+24h')
+  .option('--views <n>', 'Views / reads count')
+  .option('--likes <n>', 'Likes count')
+  .option('--saves <n>', 'Saves / bookmarks count')
+  .option('--comments <n>', 'Comments count')
+  .option('--shares <n>', 'Shares / retweets count')
+  .option('--clicks <n>', 'UTM / link clicks count')
+  .option('--comment <text>', 'High-value audience comment quote (repeatable)', (v, prev: string[]) => [...prev, v], [])
+  .option('--notes <text>', 'Optional notes')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        window?: string;
+        views?: string;
+        likes?: string;
+        saves?: string;
+        comments?: string;
+        shares?: string;
+        clicks?: string;
+        comment?: string[];
+        notes?: string;
+        dir?: string;
+        json?: boolean;
+      }
+    ) => {
+      const platform = normalizeExtendedPlatform(opts.platform);
+      if (!platform) {
+        throw new CliError(`Unsupported platform "${opts.platform}"`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
+      const num = (v?: string) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+      const ledgerPath = defaultLedgerPath(opts.dir);
+      const event = await appendLedgerEvent(ledgerPath, {
+        type: 'metrics',
+        workId,
+        platform,
+        window: win,
+        metrics: {
+          views: num(opts.views),
+          likes: num(opts.likes),
+          saves: num(opts.saves),
+          comments: num(opts.comments),
+          shares: num(opts.shares),
+          clicks: num(opts.clicks),
+        },
+        topComments: opts.comment && opts.comment.length > 0 ? opts.comment : undefined,
+        notes: opts.notes,
+      });
+      printResult(
+        { ok: true, ledgerPath, event },
+        opts.json,
+        `Recorded ${win} metrics ${event.eventId} for ${workId} [${platform}]`
+      );
+    }
+  );
+
+const insightsCmd = program
+  .command('insights')
+  .description('Decision-First Heat Score, Platform ROI Advisor & WorkDeck idea feedback loop');
+
+insightsCmd
+  .command('report')
+  .description('Generate Decision-First Insights report from ledger.jsonl')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; workspace: string; json?: boolean }) => {
+    const scanned = await scanCreatorWorks({
+      workspaceDir: path.resolve(opts.workspace),
+      socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+    });
+    const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+    const events = await readLedgerEvents(ledgerPath);
+    const report = buildCreatorInsightsReport(events, scanned.works);
+    const lines = [
+      `Heat Index: ${report.kpis.weightedHeatIndex}/100 | High-Intent: ${report.kpis.highIntentRatePct}% | Top ROI: ${report.kpis.topRoiPlatform} (${report.kpis.topRoiPlatformScore}) | Samples: ${report.sampleCount}${report.lowConfidence ? ' [Low Confidence]' : ''}`,
+      ...report.recommendations.map((r) => `• [${r.categoryLabel}] ${r.title} -> ${r.action}`),
+    ];
+    printResult({ ok: true, ledgerPath, report }, opts.json, lines.join('\n'));
+  });
+
+insightsCmd
+  .command('feedback')
+  .description('Push a high-value comment or insight directly into WorkDeck Inbox')
+  .requiredOption('--body <text>', 'Idea or audience pain point text')
+  .option('--actor <name>', 'Reporter actor name', 'aimake')
+  .option('--workdeck-dir <dir>', 'WorkDeck directory')
+  .option('--dir <dir>', 'Social works directory for local fallback')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { body: string; actor?: string; workdeckDir?: string; dir?: string; json?: boolean }) => {
+    const res = await pushIdeaToWorkDeck({
+      body: opts.body,
+      actor: opts.actor || 'aimake',
+      workdeckDir: opts.workdeckDir,
+      fallbackFile: path.join(path.resolve(opts.dir || defaultSocialWorksDir()), 'insights-ideas.md'),
+    });
+    printResult(res, opts.json, `Feedback recorded via ${res.via}: ${res.detail}`);
+  });
 
 function isDirectCliInvocation(): boolean {
   if (!process.argv[1]) return false;

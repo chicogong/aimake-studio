@@ -159,6 +159,8 @@ async function pathExists(target: string): Promise<boolean> {
 }
 
 export function defaultSocialWorksDir(): string {
+  const fromEnv = process.env.AIMAKE_SOCIAL_WORKS_DIR?.trim();
+  if (fromEnv) return path.resolve(fromEnv);
   return path.join(os.homedir(), 'Github', 'personal', 'creator-ops', 'social-works');
 }
 

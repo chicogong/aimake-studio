@@ -20,6 +20,8 @@ import {
   normalizeExtendedPlatform,
   readLedgerEvents,
   type ReceiptStatus,
+  buildCreatorInsightsReport,
+  pushIdeaToWorkDeck,
 } from './v3-media-hub.js';
 import {
   buildByoCuaInspectPrompt,
@@ -2107,6 +2109,71 @@ export async function startStudioServer(
             return;
           }
           fsSync.createReadStream(safe).pipe(res);
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/insights') {
+          const brands = await loadV3Brands(workspaceDir);
+          const customDir = url.searchParams.get('dir')?.trim();
+          const socialWorksDir = customDir ? resolveWorkspaceInput(customDir) : brands.socialWorksDir;
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir });
+          const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+          const events = await readLedgerEvents(ledgerPath);
+          const report = buildCreatorInsightsReport(events, scanned.works);
+          sendJson(res, 200, { ok: true, ledgerPath, report });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/metrics') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir =
+            typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
+              ? resolveWorkspaceInput(body.socialWorksDir.trim())
+              : brands.socialWorksDir;
+          const ledgerPath = defaultLedgerPath(socialWorksDir);
+          const win = body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          const num = (v: unknown) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+          const rawComment = typeof body.comment === 'string' ? body.comment.trim() : '';
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'metrics',
+            workId,
+            platform,
+            window: win,
+            metrics: {
+              views: num(body.views),
+              likes: num(body.likes),
+              saves: num(body.saves),
+              comments: num(body.comments),
+              shares: num(body.shares),
+              clicks: num(body.clicks),
+            },
+            topComments: rawComment ? [rawComment] : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/insights/feedback') {
+          const body = await readJsonBody(req);
+          const text = String(body.body || '').trim();
+          if (!text) {
+            sendJson(res, 400, { ok: false, error: 'body is required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir = brands.socialWorksDir || defaultSocialWorksDir();
+          const result = await pushIdeaToWorkDeck({
+            body: text,
+            actor: 'aimake',
+            fallbackFile: path.join(path.resolve(socialWorksDir), 'insights-ideas.md'),
+          });
+          sendJson(res, 200, result);
           return;
         }
       }
