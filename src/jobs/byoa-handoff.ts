@@ -32,6 +32,7 @@ import {
   parseMarkdownSections,
 } from '../studio/work-editor.js';
 import { readLedgerEvents } from '../studio/creator-ledger.js';
+import { getApplicableConfirmedLearnings, type LearningCard } from '../analytics/byoa-insights.js';
 import { getJobStatus, readJobManifest } from './job-bus.js';
 
 export const BYOA_SCHEMA_VERSION = 1 as const;
@@ -160,6 +161,7 @@ export interface EvidenceBriefResult {
   }>;
   contradictions: KbContradictionPair[];
   blockingConflicts: string[];
+  confirmedLearnings: LearningCard[];
   canFinalize: boolean;
   packId?: string;
   grantEpochs: Record<string, number>;
@@ -762,6 +764,12 @@ export async function buildEvidenceBrief(options: {
     packId = pack.packId;
   }
 
+  const confirmedLearnings = await getApplicableConfirmedLearnings({
+    workspaceDir,
+    brandId,
+    projectId,
+  });
+
   const brief: EvidenceBriefResult = {
     schemaVersion: BYOA_SCHEMA_VERSION,
     requestId,
@@ -779,13 +787,14 @@ export async function buildEvidenceBrief(options: {
     missingAuthorization: grantCheck.excludedSources,
     contradictions: kbRes.contradictions,
     blockingConflicts,
+    confirmedLearnings,
     canFinalize: blockingConflicts.length === 0,
     packId,
     grantEpochs: grantCheck.grantEpochs,
     dryRun: Boolean(options.dryRun),
     planSummary: options.dryRun
-      ? `预演打包：检索 ${kbRes.hits.length} 条获准证据（授权门槛 ${requiredTier}），未写入任何文件。`
-      : `已生成证据简报：${usableFacts.length} 条可用事实、${internalBackground.length} 条内部背景、${grantCheck.excludedSources.length} 个因授权不足被排除来源。`,
+      ? `预演打包：检索 ${kbRes.hits.length} 条获准证据（授权门槛 ${requiredTier}），关联 ${confirmedLearnings.length} 条已确认复用经验，未写入任何文件。`
+      : `已生成证据简报：${usableFacts.length} 条可用事实、${internalBackground.length} 条内部背景、${confirmedLearnings.length} 条已确认复用经验、${grantCheck.excludedSources.length} 个因授权不足被排除来源。`,
     generatedAt: new Date().toISOString(),
   };
 

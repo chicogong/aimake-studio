@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parseScheduledDateTime } from '../publisher/channel-editions.js';
+import { readAnalyticsLedger } from './ledger.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -196,6 +199,11 @@ export interface LearningCard {
   conclusion: string;
   hypothesis: string;
   scope: string;
+  brandId?: string;
+  projectId?: string;
+  sourcePostKey?: string;
+  sampleSize?: number;
+  baselineSaveRateDisplay?: string;
   expiresAt?: string;
   nextVariableTest: string;
   platform?: string;
@@ -239,6 +247,11 @@ export interface ByoaInsightsDashboard {
     cohortDays?: number;
   };
   totalSnapshots: number;
+  validPostCount: number;
+  sampleCount: number;
+  legacyLedgerCount: number;
+  importedCount: number;
+  best7dSummary: string;
   revisionCount: number;
   posts: PostInsightSeries[];
   baselines: CohortBaselineComparison[];
@@ -812,12 +825,53 @@ export async function listLearningCards(workspaceDir: string): Promise<LearningC
   return [...byId.values()].sort((a, b) => b.updatedAtUtc.localeCompare(a.updatedAtUtc));
 }
 
+export function isLearningCardExpired(card: LearningCard, nowMs = Date.now()): boolean {
+  if (!card.expiresAt || !card.expiresAt.trim()) return false;
+  const parsed = Date.parse(card.expiresAt);
+  if (!Number.isFinite(parsed)) return false;
+  return parsed < nowMs;
+}
+
+export async function getApplicableConfirmedLearnings(options: {
+  workspaceDir: string;
+  brandId?: string;
+  projectId?: string;
+  platform?: string;
+  nowIso?: string;
+}): Promise<LearningCard[]> {
+  const cards = await listLearningCards(options.workspaceDir);
+  const nowMs = options.nowIso ? Date.parse(options.nowIso) : Date.now();
+  const targetBrand = options.brandId?.trim();
+  const targetProject = options.projectId?.trim();
+  const targetPlatform = options.platform?.trim().toLowerCase();
+  return cards.filter((card) => {
+    if (card.status !== 'confirmed') return false;
+    if (card.counterEvidence.length > 0) return false;
+    if (isLearningCardExpired(card, nowMs)) return false;
+    if (card.brandId && card.brandId.trim()) {
+      if (!targetBrand || card.brandId.trim() !== targetBrand) return false;
+    }
+    if (card.projectId && card.projectId.trim()) {
+      if (!targetProject || card.projectId.trim() !== targetProject) return false;
+    }
+    if (targetPlatform && card.platform && card.platform.trim()) {
+      if (card.platform.trim().toLowerCase() !== targetPlatform) return false;
+    }
+    return true;
+  });
+}
+
 export async function createLearningCard(options: {
   workspaceDir: string;
   id?: string;
   conclusion: string;
   hypothesis: string;
   scope: string;
+  brandId?: string;
+  projectId?: string;
+  sourcePostKey?: string;
+  sampleSize?: number;
+  baselineSaveRateDisplay?: string;
   expiresAt?: string;
   nextVariableTest: string;
   platform?: string;
@@ -830,10 +884,15 @@ export async function createLearningCard(options: {
     conclusion: options.conclusion.trim(),
     hypothesis: options.hypothesis.trim(),
     scope: options.scope.trim(),
-    expiresAt: options.expiresAt,
+    brandId: options.brandId?.trim() || undefined,
+    projectId: options.projectId?.trim() || undefined,
+    sourcePostKey: options.sourcePostKey?.trim() || undefined,
+    sampleSize: typeof options.sampleSize === 'number' && Number.isFinite(options.sampleSize) ? options.sampleSize : undefined,
+    baselineSaveRateDisplay: options.baselineSaveRateDisplay?.trim() || undefined,
+    expiresAt: options.expiresAt?.trim() || undefined,
     nextVariableTest: options.nextVariableTest.trim(),
-    platform: options.platform?.trim().toLowerCase(),
-    sourceWorkId: options.sourceWorkId?.trim(),
+    platform: options.platform?.trim().toLowerCase() || undefined,
+    sourceWorkId: options.sourceWorkId?.trim() || undefined,
     supportingEvidence: (options.supportingEvidence || []).map((ev) => ({
       ...ev,
       id: `ev_${crypto.randomUUID().slice(0, 8)}`,
@@ -949,22 +1008,108 @@ export async function buildByoaInsightsDashboard(options: {
     if (!prev || s.revision >= prev.revision) latestByDedupeKey.set(s.dedupeKey, s);
   }
 
-  const allLatest = [...latestByDedupeKey.values()].filter((s) => !s.simulated);
+  const importedLatest = [...latestByDedupeKey.values()].filter((s) => !s.simulated);
 
-  // Cumulative rule: per (postKey, window), take ONLY the latest qualified snapshot (never sum!)
+  // Merge legacy .aimake/analytics/ledger.jsonl entries (non-simulated only)
+  let legacyRaw: Awaited<ReturnType<typeof readAnalyticsLedger>> = [];
+  try {
+    legacyRaw = await readAnalyticsLedger(absWs);
+  } catch {
+    legacyRaw = [];
+  }
+  const legacyMapped: StoredMetricSnapshot[] = [];
+  for (const entry of legacyRaw) {
+    if (entry.notes && /simulated|local_sandbox/i.test(entry.notes)) continue;
+    const mappedWindow: SnapshotWindow | null =
+      entry.window === 'T+24h'
+        ? '24h'
+        : entry.window === 'T+7d'
+          ? '7d'
+          : entry.window === 'T+30d'
+            ? '30d'
+            : null;
+    if (!mappedWindow) continue;
+    const platform = String(entry.channel || 'wechat').toLowerCase();
+    const account = 'legacy-ledger';
+    const externalPostId = entry.jobId || entry.contentId || entry.key;
+    const capturedAtUtc = entry.capturedAt && Number.isFinite(Date.parse(entry.capturedAt))
+      ? new Date(entry.capturedAt).toISOString()
+      : new Date().toISOString();
+    legacyMapped.push({
+      snapshotId: `legacy_${entry.key}`,
+      dedupeKey: `legacy_${entry.key}`,
+      revision: 1,
+      platform,
+      account,
+      externalPostId,
+      title: entry.contentId || entry.jobId || entry.key,
+      sourceWorkId: entry.contentId || undefined,
+      language: 'zh-CN',
+      format: entry.template || 'article',
+      template: entry.template,
+      hookType: entry.hookStyle,
+      trafficType: 'organic',
+      capturedAtUtc,
+      originalTimezone: 'Asia/Shanghai',
+      displayLocalTime: capturedAtUtc,
+      window: mappedWindow,
+      metricDefinitionVersion: 'legacy-ledger-v1',
+      seriesBreak: false,
+      backfill: false,
+      source: entry.source === 'manual' ? 'manual' : 'official_readonly',
+      authExpired: false,
+      simulated: false,
+      views: Number.isFinite(entry.views) ? entry.views : null,
+      impressions: null,
+      saves: Number.isFinite(entry.saves) ? entry.saves : null,
+      likes: Number.isFinite(entry.likes) ? entry.likes : null,
+      comments: typeof entry.comments === 'number' ? entry.comments : null,
+      clicks: typeof entry.clicks === 'number' ? entry.clicks : null,
+      follows: null,
+      completions: typeof entry.completionRate === 'number' ? entry.completionRate : null,
+      conversions: null,
+      workHours: null,
+      cost: null,
+      revenue: null,
+      metricStatuses: {
+        views: Number.isFinite(entry.views) ? 'ok' : 'missing',
+        impressions: 'missing',
+        saves: Number.isFinite(entry.saves) ? 'ok' : 'missing',
+        likes: Number.isFinite(entry.likes) ? 'ok' : 'missing',
+        comments: typeof entry.comments === 'number' ? 'ok' : 'missing',
+        clicks: typeof entry.clicks === 'number' ? 'ok' : 'missing',
+        follows: 'missing',
+        completions: typeof entry.completionRate === 'number' ? 'ok' : 'missing',
+        conversions: 'missing',
+      },
+      importedAtUtc: capturedAtUtc,
+    });
+  }
+
+  // Cumulative rule: per (postKey, window), imported snapshots always take precedence over legacy ledger
   const bestByPostWindow = new Map<string, StoredMetricSnapshot>();
-  for (const s of allLatest) {
+  for (const s of legacyMapped) {
+    const postKey = `${s.platform}::${s.account}::${s.externalPostId}`;
+    const pwKey = `${postKey}::${s.window}`;
+    const cur = bestByPostWindow.get(pwKey);
+    if (!cur || s.capturedAtUtc >= cur.capturedAtUtc) {
+      bestByPostWindow.set(pwKey, s);
+    }
+  }
+  for (const s of importedLatest) {
     const postKey = `${s.platform}::${s.account}::${s.externalPostId}`;
     const pwKey = `${postKey}::${s.window}`;
     const cur = bestByPostWindow.get(pwKey);
     if (
       !cur ||
+      cur.metricDefinitionVersion === 'legacy-ledger-v1' ||
       s.capturedAtUtc > cur.capturedAtUtc ||
       (s.capturedAtUtc === cur.capturedAtUtc && s.importedAtUtc >= cur.importedAtUtc)
     ) {
       bestByPostWindow.set(pwKey, s);
     }
   }
+  const allLatest = [...importedLatest, ...legacyMapped];
 
   const f = options.filters || {};
   const postMap = new Map<string, PostInsightSeries>();
@@ -1105,7 +1250,16 @@ export async function buildByoaInsightsDashboard(options: {
   }
 
   const posts = [...postMap.values()].sort((a, b) => a.postKey.localeCompare(b.postKey));
-  const confirmedNextRoundLearnings = learnings.filter((c) => c.status === 'confirmed');
+  const confirmedNextRoundLearnings = learnings.filter(
+    (c) => c.status === 'confirmed' && c.counterEvidence.length === 0 && !isLearningCardExpired(c),
+  );
+  const sevenDayRates = posts
+    .map((p) => p.windows['7d']?.saveRate)
+    .filter((r): r is number => r !== null && r !== undefined && Number.isFinite(r));
+  const sevenDayMedian = computeMedian(sevenDayRates);
+  const best7dSummary = sevenDayRates.length > 0
+    ? `7天中位收藏率 ${formatPct(sevenDayMedian)}（${sevenDayRates.length} 篇）`
+    : '暂无 7 天完整样本';
 
   return {
     generatedAtUtc: new Date().toISOString(),
@@ -1114,7 +1268,12 @@ export async function buildByoaInsightsDashboard(options: {
     simulationBlockedCount: 0,
     botOrSelfTestFilteredCount: 0,
     filtersApplied: f,
-    totalSnapshots: allLatest.length,
+    totalSnapshots: bestByPostWindow.size,
+    validPostCount: posts.length,
+    sampleCount: bestByPostWindow.size,
+    legacyLedgerCount: legacyMapped.length,
+    importedCount: importedLatest.length,
+    best7dSummary,
     revisionCount,
     posts,
     baselines,
@@ -1126,10 +1285,58 @@ export async function buildByoaInsightsDashboard(options: {
   };
 }
 
-function isDefaultRealWorkdeckPath(targetDir: string): boolean {
-  const resolved = path.resolve(targetDir);
-  const homeReal = path.resolve(process.env.HOME || '', 'Github', '.workdeck');
-  return resolved === homeReal;
+function resolveExistingRealPath(targetPath: string): string {
+  const abs = path.resolve(targetPath);
+  if (fsSync.existsSync(abs)) {
+    return fsSync.realpathSync(abs);
+  }
+  const parent = path.dirname(abs);
+  if (parent === abs) return abs;
+  return path.join(resolveExistingRealPath(parent), path.basename(abs));
+}
+
+function isStrictlyInside(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+export function validateIsolatedWorkdeckTarget(targetDir: string): {
+  allowed: boolean;
+  resolvedDir: string;
+  reason: string;
+} {
+  const resolvedDir = resolveExistingRealPath(targetDir);
+  const homeReal = resolveExistingRealPath(path.join(process.env.HOME || '', 'Github', '.workdeck'));
+  if (resolvedDir === homeReal || isStrictlyInside(resolvedDir, homeReal)) {
+    return {
+      allowed: false,
+      resolvedDir,
+      reason: '已拦截对真实 ~/Github/.workdeck 的写入；请使用隔离临时 WorkDeck 目录。',
+    };
+  }
+  const allowedRoots = new Set<string>([
+    resolveExistingRealPath(os.tmpdir()),
+    resolveExistingRealPath('/tmp'),
+    resolveExistingRealPath('/private/tmp'),
+  ]);
+  const customRoot = process.env.AIMAKE_ISOLATED_WORKDECK_ROOT?.trim();
+  if (customRoot) {
+    allowedRoots.add(resolveExistingRealPath(customRoot));
+  }
+  for (const root of allowedRoots) {
+    if (isStrictlyInside(resolvedDir, root)) {
+      return {
+        allowed: true,
+        resolvedDir,
+        reason: '已校验为隔离临时目录。',
+      };
+    }
+  }
+  return {
+    allowed: false,
+    resolvedDir,
+    reason: '仅允许写入系统临时目录（os.tmpdir() / /tmp）或授权 AIMAKE_ISOLATED_WORKDECK_ROOT 下的独立子目录，已回退为预览。',
+  };
 }
 
 export async function submitTopicFeedbackToWorkdeck(options: {
@@ -1167,8 +1374,8 @@ export async function submitTopicFeedbackToWorkdeck(options: {
     };
   }
 
-  const targetDir = path.resolve(options.targetWorkdeckDir);
-  if (isDefaultRealWorkdeckPath(targetDir)) {
+  const check = validateIsolatedWorkdeckTarget(options.targetWorkdeckDir);
+  if (!check.allowed) {
     return {
       fingerprint,
       title: options.title.trim(),
@@ -1177,10 +1384,11 @@ export async function submitTopicFeedbackToWorkdeck(options: {
       sourceWorkId: options.sourceWorkId,
       learningCardId: options.learningCardId,
       mode: 'preview_only',
-      targetWorkdeckDir: targetDir,
-      reason: '已拦截对真实 ~/Github/.workdeck 的写入；请使用隔离临时 WorkDeck 目录。',
+      targetWorkdeckDir: check.resolvedDir,
+      reason: check.reason,
     };
   }
+  const targetDir = check.resolvedDir;
 
   const logFile = feedbackLogPath(options.workspaceDir);
   const existing = await readJsonl<{

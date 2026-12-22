@@ -3090,6 +3090,11 @@ export async function startStudioServer(
             conclusion,
             hypothesis,
             scope: typeof body.scope === 'string' ? body.scope : '默认栏目',
+            brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+            projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+            sourcePostKey: typeof body.sourcePostKey === 'string' ? body.sourcePostKey : undefined,
+            sampleSize: typeof body.sampleSize === 'number' && Number.isFinite(body.sampleSize) ? body.sampleSize : undefined,
+            baselineSaveRateDisplay: typeof body.baselineSaveRateDisplay === 'string' ? body.baselineSaveRateDisplay : undefined,
             expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : undefined,
             nextVariableTest: typeof body.nextVariableTest === 'string' ? body.nextVariableTest : '下轮固定其余条件只改单一变量',
             platform: typeof body.platform === 'string' ? body.platform : undefined,
@@ -3559,6 +3564,29 @@ export async function startStudioServer(
             topComments: rawComment ? [rawComment] : undefined,
             notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
           });
+          const mappedWindow: SnapshotWindow = win === 'T+7d' ? '7d' : win === 'T+30d' ? '30d' : '24h';
+          await importMetricSnapshots({
+            workspaceDir,
+            items: [
+              {
+                platform,
+                account: typeof body.account === 'string' && body.account.trim() ? body.account.trim() : 'manual-entry',
+                externalPostId: typeof body.postId === 'string' && body.postId.trim() ? body.postId.trim() : workId,
+                title: typeof body.workTitle === 'string' && body.workTitle.trim() ? body.workTitle.trim() : workId,
+                sourceWorkId: workId,
+                capturedAt: new Date().toISOString(),
+                timezone: 'Asia/Shanghai',
+                window: mappedWindow,
+                source: 'manual',
+                views: num(body.views) ?? null,
+                likes: num(body.likes) ?? null,
+                saves: num(body.saves) ?? null,
+                comments: num(body.comments) ?? null,
+                clicks: num(body.clicks) ?? null,
+                evidenceSummary: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+              },
+            ],
+          }).catch(() => {});
           sendJson(res, 200, { ok: true, ledgerPath, event });
           return;
         }
