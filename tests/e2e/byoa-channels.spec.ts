@@ -173,12 +173,20 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
       expect(overflow, `horizontal overflow at width ${width}`).toBe(false);
     }
 
-    // Cancel active slot and wait for cancel to complete (buttons disappear, active calendar count drops to 0)
+    // Mobile theme toggle must keep #btn-toggle-rail visible (F7 regression)
+    await expect(page.locator('#btn-toggle-rail')).toBeVisible();
+    await page.locator('#btn-theme-toggle').click();
+    await expect(page.locator('#btn-toggle-rail')).toBeVisible();
+
+    // Cancel active slot and wait for cancel to complete (buttons disappear, active calendar & topbar counts drop to 0)
     await page.locator('[data-ch-cancel-slot]').first().click();
     await expect(page.locator('[data-ch-cancel-slot]')).toHaveCount(0);
     await expect(page.locator('#nav-count-calendar')).toHaveText('0');
+    await expect(page.locator('#topbar .v3-meta-inline')).toContainText('2 份渠道稿 · 0 条排期');
 
-    // Switch to old Calendar view: no UUID prefix in quick-schedule selector, clear Chinese empty state for active slots
+    // On 390px mobile viewport, open the rail before clicking navigation — NO page.reload() (F8 regression)
+    await page.locator('#btn-toggle-rail').click();
+    await expect(page.locator('[data-view="calendar"]')).toBeVisible();
     await page.locator('[data-view="calendar"]').click();
     await expect(page.locator('#cal-work-select option').first()).not.toContainText(derived.workId);
     await expect(page.locator('#content')).toContainText('当前没有待发布的排期');

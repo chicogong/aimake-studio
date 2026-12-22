@@ -713,11 +713,11 @@ function renderTopbar() {
     };
   } else if (state.view === "channels") {
     const edCount = (state.channelEditions || []).length;
-    const slotCount = (state.channelCalendarSlots || []).length;
+    const activeSlotCount = (state.channelCalendarSlots || []).filter((s) => s.status !== "archived").length;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
         '<h1 class="v3-page-title">渠道与排期</h1>' +
-        '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + slotCount + ' 条排期</span>' +
+        '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + activeSlotCount + ' 条排期</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
@@ -855,6 +855,7 @@ function renderTopbar() {
     };
     $("#btn-pub-back").onclick = () => { state.view = "library"; render(); };
   }
+  injectResponsiveTopbarControls();
 }
 
 function isPortraitAspect(ratio) {
@@ -1757,12 +1758,16 @@ function renderWorks() {
 }
 
 
+let calTlRefreshSeq = 0;
+
 async function refreshCalendarAndTimeline() {
+  const seq = ++calTlRefreshSeq;
   const [calRes, tlRes, insRes] = await Promise.all([
     api("/api/v3/calendar").catch(() => null),
     api("/api/v3/timeline").catch(() => null),
     api("/api/v3/insights").catch(() => null),
   ]);
+  if (seq !== calTlRefreshSeq) return;
   if (calRes && calRes.ok) state.calendarPlan = calRes;
   if (tlRes && tlRes.ok) state.timelineData = tlRes;
   state.insightsReport = insRes?.report || null; state.snapshots = insRes?.snapshots || [];
@@ -4029,9 +4034,16 @@ function renderHandoff() {
 }
 
 
-async function refreshByoaChannels() {
+let byoaChRefreshSeq = 0;
+
+async function refreshByoaChannels(syncCalendar = true) {
+  const seq = ++byoaChRefreshSeq;
   try {
-    const res = await api("/api/v3/byoa/channels");
+    const [res] = await Promise.all([
+      api("/api/v3/byoa/channels"),
+      syncCalendar !== false ? refreshCalendarAndTimeline() : Promise.resolve(),
+    ]);
+    if (seq !== byoaChRefreshSeq) return;
     if (res && res.ok) {
       state.channelEditions = Array.isArray(res.editions) ? res.editions : [];
       state.channelCapabilities = Array.isArray(res.capabilities) ? res.capabilities : [];
@@ -4048,13 +4060,16 @@ async function refreshByoaChannels() {
           method: "POST",
           body: JSON.stringify({ editionId: state.channelSelectedEditionId }),
         }).catch(() => null);
+        if (seq !== byoaChRefreshSeq) return;
         state.channelPreviewData = prev && prev.ok ? prev.preview : null;
       } else {
         state.channelPreviewData = null;
       }
       renderRail();
+      renderTopbar();
     }
   } catch (e) {
+    if (seq !== byoaChRefreshSeq) return;
     toast("刷新渠道状态失败：" + (e.message || e));
   }
 }
@@ -4642,7 +4657,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff(), refreshByoaChannels()]);
+  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff(), refreshByoaChannels(false)]);
   state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
   renderGitBar();
   if (!state.initialViewPicked) {
@@ -4733,6 +4748,18 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     render();
     if (state.view === "handoff") {
       refreshByoaHandoff().then(() => { if (state.view === "handoff") render(); }).catch(() => {});
+    } else if (state.view === "channels") {
+      refreshByoaChannels(true).then(() => { if (state.view === "channels") render(); }).catch(() => {});
+    } else if (state.view === "calendar" || state.view === "timeline" || state.view === "insights") {
+      refreshCalendarAndTimeline().then(() => {
+        if (state.view === "calendar" || state.view === "timeline" || state.view === "insights") {
+          renderRail();
+          renderTopbar();
+          if (state.view === "calendar") renderCalendar();
+          else if (state.view === "timeline") renderTimeline();
+          else renderInsights();
+        }
+      }).catch(() => {});
     }
   };
 });
