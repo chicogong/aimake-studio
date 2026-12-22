@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { CREATOR_WORKSPACE_GITIGNORE, initCreatorGitRepo, seedStarterWorkPack } from '../studio/works-hub.js';
 import { parseDeckMarkdown, serializeDeckMarkdown } from '../renderer/deck-parser.js';
 import { listTemplates } from '../renderer/html-compiler.js';
 import type { AspectRatio, DeckDocument, SupportedLocale } from '../schema/types.js';
@@ -601,7 +602,7 @@ async function initializeWorkspaceFiles(
   const starter = existingConfig?.starter || options.starter;
 
   // 1. Create standard closed-loop directory layout
-  const subdirs = ['sources', 'wiki', 'briefs', 'decks', 'exports', '.aimake'];
+  const subdirs = ['sources', 'wiki', 'briefs', 'decks', 'works', 'exports', '.aimake'];
   await Promise.all(subdirs.map((d) => fs.mkdir(path.join(absWorkspace, d), { recursive: true })));
 
   // 2. Initialize .aimake/brand-kit.json if missing
@@ -708,6 +709,22 @@ async function initializeWorkspaceFiles(
     scenario: config.scenario,
     workspaceName: config.name,
   });
+
+  // 7b. Write creator .gitignore if missing, optionally seed works/00-hello-aimake and init Git repo
+  const gitignorePath = path.join(absWorkspace, '.gitignore');
+  if (!(await fileExists(gitignorePath))) {
+    await fs.writeFile(gitignorePath, CREATOR_WORKSPACE_GITIGNORE, 'utf8');
+  }
+  if (options.seedStarterWork || options.initGit) {
+    const worksDir = path.join(absWorkspace, 'works');
+    const existingWorks = (await fs.readdir(worksDir).catch(() => [])).filter((n) => !n.startsWith('.'));
+    if (existingWorks.length === 0) {
+      await seedStarterWorkPack(worksDir);
+    }
+  }
+  if (options.initGit) {
+    await initCreatorGitRepo(absWorkspace);
+  }
 
   // 8. Register recent workspace ONLY when explicitly requested or isolated registryPath is passed
   if (options.registerRecent || options.registryPath) {

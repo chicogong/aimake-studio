@@ -328,6 +328,8 @@ export interface InitWorkspaceOptions {
   handle?: string;
   registryPath?: string;
   registerRecent?: boolean;
+  initGit?: boolean;
+  seedStarterWork?: boolean;
 }
 
 export interface CreateWorkspaceDeckOptions {

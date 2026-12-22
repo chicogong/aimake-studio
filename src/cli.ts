@@ -1555,6 +1555,8 @@ workspaceCmd
   )
   .option('--locale <locale>', 'Default locale (zh-CN | en | ja | ko)', 'zh-CN')
   .option('--starter <type>', 'Starter pack: blank | tech-journal | course-notes | lifestyle-guide | brand-launch | reading-notes')
+  .option('--git', 'Initialize a Git repository with creator .gitignore, starter work pack, and initial commit')
+  .option('--starter-work', 'Seed works/00-hello-aimake/ sample creator work pack')
   .option('--no-claude', 'Skip writing .claude/skills/ mirror')
   .option('--json', 'Emit machine-readable JSON')
   .action(
@@ -1563,6 +1565,8 @@ workspaceCmd
       opts: {
         name?: string;
         starter?: 'blank' | 'tech-journal' | 'course-notes' | 'lifestyle-guide' | 'brand-launch' | 'reading-notes';
+        git?: boolean;
+        starterWork?: boolean;
         scenario: WorkspaceScenarioPreset;
         locale: SupportedLocale;
         claude?: boolean;
@@ -1576,6 +1580,8 @@ workspaceCmd
         scenario: opts.scenario,
         locale: opts.locale,
         includeClaude: opts.claude !== false,
+        initGit: Boolean(opts.git),
+        seedStarterWork: Boolean(opts.starterWork || opts.git),
         cliPath: path.join(REPO_ROOT, 'dist', 'cli.js'),
         registerRecent: false,
       });

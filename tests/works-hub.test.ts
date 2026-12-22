@@ -13,7 +13,10 @@ import {
   resolveCreatorLedgerPath,
   saveStudioUserConfig,
   seedStarterWorkPack,
+  getCreatorGitStatus,
+  createCreatorGitSnapshot,
 } from '../src/studio/works-hub.js';
+import { initWorkspace } from '../src/workspace/workspace-manager.js';
 import { loadV3Brands } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
@@ -218,6 +221,51 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       if (prevWorksEnv === undefined) delete process.env.AIMAKE_SOCIAL_WORKS_DIR;
       else process.env.AIMAKE_SOCIAL_WORKS_DIR = prevWorksEnv;
       await fs.rm(ossRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('initializes a Git-backed creator workspace with .gitignore, starter work pack, and supports status/snapshot', async () => {
+    const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-git-ws-'));
+    try {
+      await initWorkspace(repoRoot, {
+        name: 'Creator Repo',
+        initGit: true,
+        includeClaude: false,
+        registerRecent: false,
+      });
+
+      const gitignore = await fs.readFile(path.join(repoRoot, '.gitignore'), 'utf8');
+      expect(gitignore).toContain('exports/');
+      expect(gitignore).toContain('imports/*.mp4');
+      expect(gitignore).toContain('.aimake/v3-assets.json');
+
+      const starterMd = await fs.readFile(
+        path.join(repoRoot, 'works', '00-hello-aimake', 'POST-PACK.md'),
+        'utf8'
+      );
+      expect(starterMd).toContain('示例作品包');
+
+      const initialStatus = await getCreatorGitStatus(repoRoot);
+      expect(initialStatus.isGitRepo).toBe(true);
+      expect(initialStatus.clean).toBe(true);
+
+      await fs.writeFile(path.join(repoRoot, 'works', '00-hello-aimake', 'notes.md'), 'draft update\n', 'utf8');
+      const dirtyStatus = await getCreatorGitStatus(repoRoot);
+      expect(dirtyStatus.clean).toBe(false);
+      expect(dirtyStatus.changedCount).toBeGreaterThanOrEqual(1);
+
+      const snap = await createCreatorGitSnapshot(repoRoot, 'chore(works): test snapshot');
+      expect(snap.ok).toBe(true);
+      expect(snap.commitSha).toBeTruthy();
+
+      const afterStatus = await getCreatorGitStatus(repoRoot);
+      expect(afterStatus.clean).toBe(true);
+
+      const html = renderV3StudioHtml();
+      expect(html).toContain('btn-pick-content-dir');
+      expect(html).toContain('v3-git-bar');
+    } finally {
+      await fs.rm(repoRoot, { recursive: true, force: true });
     }
   });
 });

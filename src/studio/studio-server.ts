@@ -24,6 +24,8 @@ import {
 import {
   buildByoCuaInspectPrompt,
   buildByoCuaPublishPrompt,
+  createCreatorGitSnapshot,
+  getCreatorGitStatus,
   resolveCreatorContentDirs,
   resolveCreatorLedgerPath,
   runWorkPreflight,
@@ -2209,6 +2211,28 @@ export async function startStudioServer(
             fallbackFile: path.join(path.resolve(primaryWorksDir), 'insights-ideas.md'),
           });
           sendJson(res, 200, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/git/status') {
+          const { primaryWorksDir } = await resolveV3Context();
+          let status = await getCreatorGitStatus(primaryWorksDir);
+          if (!status.isGitRepo) {
+            status = await getCreatorGitStatus(workspaceDir);
+          }
+          sendJson(res, 200, { ok: true, ...status });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/git/snapshot') {
+          const body = await readJsonBody(req);
+          const { primaryWorksDir } = await resolveV3Context();
+          const probe = await getCreatorGitStatus(primaryWorksDir);
+          const target = probe.isGitRepo ? primaryWorksDir : workspaceDir;
+          const result = await createCreatorGitSnapshot(
+            target,
+            typeof body.message === 'string' ? body.message : undefined
+          );
+          const nextStatus = await getCreatorGitStatus(target);
+          sendJson(res, result.ok ? 200 : 400, { ...result, status: nextStatus });
           return;
         }
       }

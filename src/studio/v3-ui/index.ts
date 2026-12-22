@@ -83,6 +83,7 @@ export function renderV3StudioHtml(): string {
       </div>
 
       <div class="v3-rail-footer">
+        <div id="v3-git-bar" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-subtle);font-size:11.5px;"></div>
         <button class="v3-nav-btn" id="btn-open-brands">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -195,7 +196,10 @@ export function renderV3StudioHtml(): string {
         <div id="brand-products-preview" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div class="v3-field" style="margin-top:6px;">
-        <label>本地作品目录（contentSources，每行一个目录，支持 ~/ 路径）</label>
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>本地作品目录（contentSources，每行一个目录，支持 ~/）</span>
+          <button type="button" class="v3-btn" id="btn-pick-content-dir" style="height:24px;padding:0 8px;font-size:11px;">＋ 选择本地目录</button>
+        </label>
         <textarea class="v3-input" id="brand-content-sources" rows="3" style="height:auto;padding:8px 10px;font-family:var(--font-mono);font-size:12px;" placeholder="~/my-content-repo/social-works"></textarea>
       </div>
       <div class="v3-field">
@@ -275,6 +279,7 @@ const state = {
   assets: [],
   works: [],
   worksMeta: { socialWorksDir: "", jobsDir: "" },
+  gitStatus: { isGitRepo: false, branch: "", changedCount: 0, clean: true },
   calendarPlan: null,
   timelineData: null,
   insightsReport: null,
@@ -1858,6 +1863,8 @@ async function refreshAll() {
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
   await Promise.all([refreshWorks(), refreshCalendarAndTimeline()]);
+  state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
+  renderGitBar();
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
     if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
@@ -1865,6 +1872,39 @@ async function refreshAll() {
     }
   }
   render();
+}
+
+function renderGitBar() {
+  const bar = $("#v3-git-bar");
+  if (!bar) return;
+  const g = state.gitStatus || {};
+  if (!g.isGitRepo) {
+    bar.style.display = "none";
+    return;
+  }
+  bar.style.display = "block";
+  const statusText = g.clean
+    ? '<span style="color:#16a34a;">已同步</span>'
+    : '<span style="color:#d97706;">' + g.changedCount + ' 处改动</span>';
+  bar.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+      '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+        '<strong style="color:var(--text);">git:' + esc(g.branch || "main") + '</strong> · ' + statusText +
+      '</div>' +
+      (!g.clean
+        ? '<button class="v3-btn" id="btn-git-snapshot" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">保存快照</button>'
+        : '') +
+    '</div>';
+  if ($("#btn-git-snapshot")) {
+    $("#btn-git-snapshot").onclick = async () => {
+      try {
+        const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
+        if (res.status) state.gitStatus = res.status;
+        renderGitBar();
+        toast(res.nothingToCommit ? "工作区已干净，无需快照" : "已保存 Git 快照：" + (res.commitSha || "OK"));
+      } catch (e) { toast("快照失败：" + e.message); }
+    };
+  }
 }
 
 document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
@@ -1918,6 +1958,28 @@ $("#btn-create-deck").onclick = async () => {
     toast("已生成：" + created.asset.title);
   } catch (e) { toast("生成失败：" + e.message); }
 };
+if ($("#btn-pick-content-dir")) {
+  $("#btn-pick-content-dir").onclick = async () => {
+    if (typeof window.__aimakeInvokeNative === "function") {
+      try {
+        const res = await window.__aimakeInvokeNative("pickFolder", {
+          title: "选择本地作品目录",
+          prompt: "绑定目录",
+        });
+        if (res && !res.cancelled && res.path) {
+          const box = $("#brand-content-sources");
+          const lines = (box.value || "").split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
+          if (!lines.includes(res.path)) lines.push(res.path);
+          box.value = lines.join("\\n");
+          toast("已添加目录：" + res.path);
+        }
+      } catch (e) { toast("打开目录选择器失败：" + e.message); }
+    } else {
+      toast("浏览器模式请直接在下方文本框粘贴本地目录路径（桌面端支持一键弹窗选择）");
+      if ($("#brand-content-sources")) $("#brand-content-sources").focus();
+    }
+  };
+}
 $("#btn-save-brand").onclick = async () => {
   try {
     await api("/api/v3/brands", {

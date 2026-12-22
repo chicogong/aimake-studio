@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -1038,4 +1041,135 @@ export function buildByoCuaInspectPrompt(
     '3. 整理为下面命令并执行（或直接输出给我复制执行）：',
     `   aimake metrics record ${work.workId} --platform ${platform} --window ${windowLabel} --views <N> --likes <N> --saves <N> --comments <N> --shares <N> --notes "<核心评论洞察>"`,
   ].join('\n');
+}
+
+export const CREATOR_WORKSPACE_GITIGNORE = [
+  '# Aimake Studio Creator Workspace — track text/packs/ledger, ignore heavy media & local caches',
+  '.DS_Store',
+  'Thumbs.db',
+  'exports/',
+  'publish-bundles/',
+  'imports/*.mp4',
+  'imports/*.mov',
+  'imports/*.mkv',
+  'imports/*.wav',
+  'imports/*.m4a',
+  '.aimake/v3-assets.json',
+  '.aimake/run-history.json',
+  '',
+].join('\n');
+
+export interface CreatorGitStatus {
+  isGitRepo: boolean;
+  repoRoot?: string;
+  branch?: string;
+  changedCount: number;
+  stagedCount: number;
+  untrackedCount: number;
+  clean: boolean;
+}
+
+async function runGit(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+  try {
+    const { stdout, stderr } = await execFileAsync('git', args, {
+      cwd,
+      timeout: 8000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    return { ok: true, stdout: stdout.trim(), stderr: stderr.trim() };
+  } catch (err) {
+    const e = err as { stdout?: string; stderr?: string; message?: string };
+    return { ok: false, stdout: String(e.stdout || '').trim(), stderr: String(e.stderr || e.message || '').trim() };
+  }
+}
+
+export async function getCreatorGitStatus(targetDir: string): Promise<CreatorGitStatus> {
+  const absDir = expandHomePath(targetDir);
+  if (!(await pathExists(absDir))) {
+    return { isGitRepo: false, changedCount: 0, stagedCount: 0, untrackedCount: 0, clean: true };
+  }
+  const top = await runGit(absDir, ['rev-parse', '--show-toplevel']);
+  if (!top.ok || !top.stdout) {
+    return { isGitRepo: false, changedCount: 0, stagedCount: 0, untrackedCount: 0, clean: true };
+  }
+  const repoRoot = top.stdout;
+  const branchRes = await runGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const statusRes = await runGit(repoRoot, ['status', '--porcelain']);
+  const lines = statusRes.ok && statusRes.stdout ? statusRes.stdout.split(/\r?\n/).filter(Boolean) : [];
+  let stagedCount = 0;
+  let untrackedCount = 0;
+  for (const line of lines) {
+    if (line.startsWith('??')) untrackedCount += 1;
+    else if (line[0] && line[0] !== ' ') stagedCount += 1;
+  }
+  return {
+    isGitRepo: true,
+    repoRoot,
+    branch: branchRes.ok && branchRes.stdout ? branchRes.stdout : 'main',
+    changedCount: lines.length,
+    stagedCount,
+    untrackedCount,
+    clean: lines.length === 0,
+  };
+}
+
+export async function initCreatorGitRepo(workspaceDir: string): Promise<{ initialized: boolean; committed: boolean; commitSha?: string }> {
+  const absDir = expandHomePath(workspaceDir);
+  const status = await getCreatorGitStatus(absDir);
+  let initialized = false;
+  if (!status.isGitRepo) {
+    const initRes = await runGit(absDir, ['init', '-b', 'main']);
+    if (!initRes.ok) {
+      await runGit(absDir, ['init']);
+    }
+    initialized = true;
+  }
+  const hasCommit = await runGit(absDir, ['rev-parse', '--verify', 'HEAD']);
+  if (hasCommit.ok) {
+    return { initialized, committed: false, commitSha: hasCommit.stdout.slice(0, 7) };
+  }
+  await runGit(absDir, ['add', '-A']);
+  const commitRes = await runGit(absDir, [
+    '-c', 'user.name=Aimake Studio',
+    '-c', 'user.email=studio@aimake.local',
+    'commit', '-m', 'chore: init aimake creator workspace',
+  ]);
+  if (!commitRes.ok) {
+    return { initialized, committed: false };
+  }
+  const head = await runGit(absDir, ['rev-parse', '--short', 'HEAD']);
+  return { initialized, committed: true, commitSha: head.ok ? head.stdout : undefined };
+}
+
+export async function createCreatorGitSnapshot(
+  targetDir: string,
+  customMessage?: string
+): Promise<{ ok: boolean; commitSha?: string; message: string; nothingToCommit?: boolean; error?: string }> {
+  const status = await getCreatorGitStatus(targetDir);
+  if (!status.isGitRepo || !status.repoRoot) {
+    return { ok: false, message: '', error: 'Target directory is not a Git repository' };
+  }
+  if (status.clean) {
+    return { ok: true, message: 'Working tree clean', nothingToCommit: true };
+  }
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const msg = (customMessage || '').trim() || `chore(works): studio snapshot ${stamp}`;
+  const addRes = await runGit(status.repoRoot, ['add', '-A']);
+  if (!addRes.ok) {
+    return { ok: false, message: msg, error: addRes.stderr || 'git add failed' };
+  }
+  let commitRes = await runGit(status.repoRoot, ['commit', '-m', msg]);
+  if (!commitRes.ok && /user\.name|user\.email|Please tell me who you are/i.test(commitRes.stderr)) {
+    commitRes = await runGit(status.repoRoot, [
+      '-c', 'user.name=Aimake Studio',
+      '-c', 'user.email=studio@aimake.local',
+      'commit', '-m', msg,
+    ]);
+  }
+  if (!commitRes.ok) {
+    return { ok: false, message: msg, error: commitRes.stderr || 'git commit failed' };
+  }
+  const head = await runGit(status.repoRoot, ['rev-parse', '--short', 'HEAD']);
+  return { ok: true, commitSha: head.ok ? head.stdout : undefined, message: msg };
 }
