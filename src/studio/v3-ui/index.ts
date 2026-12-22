@@ -2306,16 +2306,35 @@ function renderByoaInsightsSvg(post) {
     const y = h - pad - (v / maxViews) * (h - pad * 2);
     return { x: Math.round(x), y: Math.round(y), p, v };
   });
-  const poly = coords.map((c) => c.x + "," + c.y).join(" ");
+  const segments = [];
+  let curSeg = [];
+  let breakMarkers = "";
+  for (let i = 0; i < coords.length; i++) {
+    const c = coords[i];
+    if (i > 0 && c.p.seriesBreakFromPrev) {
+      if (curSeg.length > 1) segments.push(curSeg);
+      const midX = Math.round((coords[i - 1].x + c.x) / 2);
+      breakMarkers += '<line x1="' + midX + '" y1="10" x2="' + midX + '" y2="' + (h - 20) + '" stroke="#b45309" stroke-width="1" stroke-dasharray="3,3" />' +
+        '<text x="' + midX + '" y="10" text-anchor="middle" font-size="9" fill="#b45309">口径断开</text>';
+      curSeg = [c];
+    } else {
+      curSeg.push(c);
+    }
+  }
+  if (curSeg.length > 1) segments.push(curSeg);
+  const polylines = segments
+    .map((seg) => '<polyline fill="none" stroke="#2563eb" stroke-width="2" points="' + seg.map((c) => c.x + "," + c.y).join(" ") + '" />')
+    .join("");
   const dots = coords.map((c) => {
     const sr = c.p.saveRateDisplay || "不可算";
-    const lbl = c.p.window + ": " + c.v + " 阅读 / 收藏率 " + sr;
-    return '<circle cx="' + c.x + '" cy="' + c.y + '" r="5" fill="#2563eb" style="cursor:pointer;" data-g-drill-post="' + esc(post.postKey) + '" data-g-drill-win="' + esc(c.p.window) + '"><title>' + esc(lbl) + '</title></circle>' +
+    const lbl = c.p.window + ": " + c.v + " 阅读 / 收藏率 " + sr + (c.p.deltaBlockedReason ? (" / " + c.p.deltaBlockedReason) : "");
+    return '<circle cx="' + c.x + '" cy="' + c.y + '" r="5" fill="' + (c.p.seriesBreakFromPrev ? "#b45309" : "#2563eb") + '" style="cursor:pointer;" data-g-drill-post="' + esc(post.postKey) + '" data-g-drill-win="' + esc(c.p.window) + '"><title>' + esc(lbl) + '</title></circle>' +
       '<text x="' + c.x + '" y="' + (h - 6) + '" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">' + esc(c.p.window) + '</text>' +
       '<text x="' + c.x + '" y="' + Math.max(12, c.y - 8) + '" text-anchor="middle" font-size="10" fill="currentColor">' + esc(String(c.v)) + '</text>';
   }).join("");
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-width:440px;height:110px;display:block;overflow:visible;">' +
-    (coords.length > 1 ? '<polyline fill="none" stroke="#2563eb" stroke-width="2" points="' + poly + '" />' : '') +
+    polylines +
+    breakMarkers +
     dots +
   '</svg>';
 }
@@ -2417,7 +2436,7 @@ function renderByoaInsightsSection() {
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
             (post.seriesBreaks && post.seriesBreaks.length ? '<span class="v3-ch-badge v3-ch-lock">口径断开: ' + esc(post.seriesBreaks.join(",")) + '</span>' : '') +
             (post.backfillWindows && post.backfillWindows.length ? '<span class="v3-ch-badge v3-ch-cua">补录: ' + esc(post.backfillWindows.join(",")) + '</span>' : '') +
-            (post.sourceWorkId ? '<button class="v3-btn" data-analyze-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
+            (post.sourceWorkId ? '<button class="v3-btn" data-g-open-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
             (post.liveUrl ? '<a class="v3-btn" href="' + esc(post.liveUrl) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
           '</div>' +
         '</div>' +
@@ -2428,7 +2447,7 @@ function renderByoaInsightsSection() {
             (post.orderedPoints || []).map((pt) => {
               const s = pt.snapshot;
               const bl = post.baselines && post.baselines[pt.window];
-              const deltaTxt = (pt.viewsDeltaFromPrev !== null ? ((pt.viewsDeltaFromPrev >= 0 ? "+" : "") + pt.viewsDeltaFromPrev + " 阅") : "-") + " / " + (pt.savesDeltaFromPrev !== null ? ((pt.savesDeltaFromPrev >= 0 ? "+" : "") + pt.savesDeltaFromPrev + " 藏") : "-");
+              const deltaTxt = pt.deltaBlockedReason ? "口径断开，不算增量" : ((pt.viewsDeltaFromPrev !== null ? ((pt.viewsDeltaFromPrev >= 0 ? "+" : "") + pt.viewsDeltaFromPrev + " 阅") : "-") + " / " + (pt.savesDeltaFromPrev !== null ? ((pt.savesDeltaFromPrev >= 0 ? "+" : "") + pt.savesDeltaFromPrev + " 藏") : "-"));
               const flags = [];
               if (pt.missingFields && pt.missingFields.length) flags.push("缺测:" + pt.missingFields.join(","));
               if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见:" + pt.unavailableFields.join(","));
@@ -2443,7 +2462,7 @@ function renderByoaInsightsSection() {
                 '<td class="tabular">' + esc(deltaTxt) + '</td>' +
                 '<td>' + esc(s.source) + ' · ' + esc(s.displayLocalTime || s.capturedAtUtc) + '</td>' +
                 '<td><details><summary style="cursor:pointer;">' + esc(flags.length ? ("共 " + flags.length + " 项提醒") : "完整") + '</summary><div style="padding-top:4px;font-size:11px;color:var(--text-2);">' + esc(flags.length ? flags.join(" / ") : "无缺测") + ' · ' + esc(pt.roiDisplay) + '</div></details></td>' +
-                '<td>' + (bl ? esc(bl.diffDisplay + "（样本 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）")) : "-") + '</td>' +
+                '<td>' + (bl ? esc(bl.sampleSize === 0 ? bl.diffDisplay : (bl.diffDisplay + "（同类 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）"))) : "-") + '</td>' +
               '</tr>';
             }).join("") +
           '</tbody></table></div>' +
@@ -2573,89 +2592,106 @@ function renderInsights() {
     recommendations: [],
     radarSources: [],
   };
-  const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(w.title) + '</option>').join("");
+  const cleanTitle = (w) => {
+    const t = String(w && w.title || "").trim();
+    if (!t) return "未命名作品";
+    return t.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[-_·]?\s*/i, "").trim() || t.slice(0, 20);
+  };
+  const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(cleanTitle(w)) + '</option>').join("");
 
   let html = '<div class="v3-p2-wrap">';
-  html += '<div class="v3-kpi-grid">' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">综合互动热度</span><span class="v3-kpi-val tabular">' + r.kpis.weightedHeatIndex + ' / 100</span><span class="v3-meta-inline">' + (r.lowConfidence ? '不足 5 篇，仅供观察' : '样本充足') + '</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">每百次阅读的收藏、评论及点击</span><span class="v3-kpi-val tabular">' + r.kpis.highIntentRatePct + ' 次</span><span class="v3-meta-inline">按真实 ledger.jsonl 计算</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">互动热度较高的平台</span><span class="v3-kpi-val">' + (r.lowConfidence ? "样本不足" : esc(r.kpis.topRoiPlatform)) + '</span><span class="v3-meta-inline tabular">Heat ' + r.kpis.topRoiPlatformScore + ' / 100</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">待复核建议</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? 0 : r.kpis.pendingDecisionsCount) + ' 条</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
-  '</div>';
-
   html += renderByoaInsightsSection();
   html += renderWindowComparison();
-  html += '<div class="v3-p2-bar">' +
+  html += '<div class="v3-p2-bar" style="flex-wrap:wrap;gap:6px;">' +
     '<strong style="font-size:12.5px;">录入巡检快照：</strong>' +
     '<select class="v3-p2-select" id="met-work">' + (workOptions || '<option value="">请选择作品</option>') + '</select>' +
     '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
+    '<input type="text" class="v3-p2-input" id="met-account" placeholder="账号（可选）" style="width:110px;" />' +
+    '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:140px;" />' +
     '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
     '<input type="number" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
-    '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:200px;flex:1;" />' +
+    '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:180px;flex:1;" />' +
     '<button class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
   '</div>';
 
-  if (!r.lowConfidence && r.recommendations && r.recommendations.length > 0) {
-    html += '<div style="font-weight:700;font-size:13.5px;">可执行投入建议（Decision Queue）</div>';
-    html += '<div class="v3-tl-list">';
-    for (let i = 0; i < r.recommendations.length; i++) {
-      const rec = r.recommendations[i];
-      html += '<div class="v3-tl-card">' +
-        '<div class="v3-tl-head">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-            '<span class="v3-ch-badge ' + (rec.priority === "high" ? "v3-ch-postiz" : "v3-ch-cua") + '">' + esc(rec.categoryLabel) + '</span>' +
-            '<strong>' + esc(rec.title) + '</strong>' +
+  if (r.sampleCount > 0) {
+    html += '<details style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;">' +
+      '<summary style="cursor:pointer;font-size:12.5px;font-weight:600;">旧版热度参考（仅本地 ledger.jsonl，共 ' + r.sampleCount + ' 条；与上方导入范围可能不同）</summary>' +
+      '<div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">' +
+        '<div class="v3-kpi-grid">' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">综合互动热度</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? '样本不足' : (r.kpis.weightedHeatIndex + ' / 100')) + '</span><span class="v3-meta-inline">' + (r.lowConfidence ? '不足 5 篇，仅供观察' : '样本充足') + '</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">每百次阅读互动事件</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? '待积累' : (r.kpis.highIntentRatePct + ' 次')) + '</span><span class="v3-meta-inline">按本地 ledger.jsonl 计算</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">互动热度较高的平台</span><span class="v3-kpi-val">' + (r.lowConfidence ? "样本不足" : esc(r.kpis.topRoiPlatform)) + '</span><span class="v3-meta-inline tabular">Heat ' + (r.lowConfidence ? '—' : (r.kpis.topRoiPlatformScore + ' / 100')) + '</span></div>' +
+          '<div class="v3-kpi-card"><span class="v3-kpi-label">待复核建议</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? '—' : (r.kpis.pendingDecisionsCount + ' 条')) + '</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
+        '</div>';
+    if (!r.lowConfidence && r.recommendations && r.recommendations.length > 0) {
+      html += '<div style="font-weight:700;font-size:13.5px;">可执行投入建议（Decision Queue）</div>';
+      html += '<div class="v3-tl-list">';
+      for (let i = 0; i < r.recommendations.length; i++) {
+        const rec = r.recommendations[i];
+        html += '<div class="v3-tl-card">' +
+          '<div class="v3-tl-head">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<span class="v3-ch-badge ' + (rec.priority === "high" ? "v3-ch-postiz" : "v3-ch-cua") + '">' + esc(rec.categoryLabel) + '</span>' +
+              '<strong>' + esc(rec.title) + '</strong>' +
+            '</div>' +
+            '<button class="v3-btn" data-idea-idx="' + i + '" style="height:26px;padding:0 10px;font-size:11.5px;">回流 WorkDeck 选题</button>' +
           '</div>' +
-          '<button class="v3-btn" data-idea-idx="' + i + '" style="height:26px;padding:0 10px;font-size:11.5px;">回流 WorkDeck 选题</button>' +
-        '</div>' +
-        '<div style="font-size:12.5px;color:var(--text-2);">' + esc(rec.rationale) + '</div>' +
-        '<div style="font-size:12.5px;color:var(--text);">👉 ' + esc(rec.action) + '</div>' +
-      '</div>';
+          '<div style="font-size:12.5px;color:var(--text-2);">' + esc(rec.rationale) + '</div>' +
+          '<div style="font-size:12.5px;color:var(--text);">👉 ' + esc(rec.action) + '</div>' +
+        '</div>';
+      }
+      html += '</div>';
     }
-    html += '</div>';
-  }
-
-  if (r.platformSummaries && r.platformSummaries.length > 0) {
-    html += '<div style="font-weight:700;font-size:13.5px;">各平台表现</div>';
-    html += '<div class="v3-story-grid">';
-    for (const p of r.platformSummaries) {
-      html += '<div class="v3-story-card">' +
-        '<div class="v3-tl-head">' +
-          '<strong>' + esc(p.platformLabel) + '</strong>' +
-          '<span class="v3-ch-badge ' + (p.tier === "core_60" ? "v3-ch-postiz" : p.tier === "optimize_format" ? "v3-ch-lock" : "v3-ch-cua") + '">' + (p.lowConfidence ? "仅供观察" : esc(p.tierLabel)) + '</span>' +
-        '</div>' +
-        '<div class="v3-heat-bar"><div class="v3-heat-fill" style="width:' + Math.min(100, p.avgHeatScore) + '%;"></div></div>' +
-        '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-2);">' +
-          '<span>Heat ' + p.avgHeatScore + '/100 · 阅读 ' + p.totalViews + '</span>' +
-          '<span>' + (p.curveType === "burst_48h" ? "48h 爆发型" : "长尾搜索型") + (p.lowConfidence ? " · n=" + p.sampleCount + " (低置信)" : "") + '</span>' +
-        '</div>' +
-        '<div style="font-size:12px;color:var(--text-2);">' + (p.lowConfidence ? "先积累同类样本，再比较投入" : esc(p.recommendation)) + '</div>' +
-      '</div>';
+    if (r.platformSummaries && r.platformSummaries.length > 0) {
+      html += '<div style="font-weight:700;font-size:13.5px;">各平台表现</div>';
+      html += '<div class="v3-story-grid">';
+      for (const p of r.platformSummaries) {
+        html += '<div class="v3-story-card">' +
+          '<div class="v3-tl-head">' +
+            '<strong>' + esc(p.platformLabel) + '</strong>' +
+            '<span class="v3-ch-badge ' + (p.tier === "core_60" ? "v3-ch-postiz" : p.tier === "optimize_format" ? "v3-ch-lock" : "v3-ch-cua") + '">' + (p.lowConfidence ? "仅供观察" : esc(p.tierLabel)) + '</span>' +
+          '</div>' +
+          '<div class="v3-heat-bar"><div class="v3-heat-fill" style="width:' + Math.min(100, p.avgHeatScore) + '%;"></div></div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-2);">' +
+            '<span>Heat ' + p.avgHeatScore + '/100 · 阅读 ' + p.totalViews + '</span>' +
+            '<span>' + (p.curveType === "burst_48h" ? "48h 爆发型" : "长尾搜索型") + (p.lowConfidence ? " · n=" + p.sampleCount + " (低置信)" : "") + '</span>' +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-2);">' + (p.lowConfidence ? "先积累同类样本，再比较投入" : esc(p.recommendation)) + '</div>' +
+        '</div>';
+      }
+      html += '</div>';
     }
-    html += '</div>';
+    html += '</div></details>';
   }
 
   if (r.radarSources && r.radarSources.length > 0) {
-    html += '<div class="v3-tl-card"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">可选的调研与巡检工具 · 未检测连接状态</div>' +
-      '<div class="v3-story-chips">' +
+    html += '<details style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;"><summary style="cursor:pointer;font-size:12px;color:var(--text-2);">可选的调研与巡检工具 · 未检测连接状态</summary>' +
+      '<div class="v3-story-chips" style="margin-top:6px;">' +
       r.radarSources.map((rs) => '<span class="v3-ch-badge v3-ch-cua">' + esc(rs.name) + '</span>').join("") +
-      '</div></div>';
+      '</div></details>';
   }
   html += '</div>';
   c.innerHTML = html;
 
   c.querySelectorAll("[data-analyze-work]").forEach(b => b.onclick = () => openWork(b.dataset.analyzeWork));
+  c.querySelectorAll("[data-g-open-work]").forEach(b => b.onclick = () => openWork(b.dataset.gOpenWork));
   const btnSave = $("#btn-save-metrics");
   if (btnSave) {
     btnSave.onclick = async () => {
       try {
+        const wId = $("#met-work").value;
+        const wObj = (state.works || []).find((x) => x.workId === wId);
         await api("/api/v3/metrics", {
           method: "POST",
           body: JSON.stringify({
-            workId: $("#met-work").value,
+            workId: wId,
+            workTitle: wObj ? cleanTitle(wObj) : undefined,
+            account: ($("#met-account") ? $("#met-account").value.trim() : "") || undefined,
+            postId: ($("#met-post-id") ? $("#met-post-id").value.trim() : "") || undefined,
             platform: $("#met-platform").value,
             window: $("#met-window").value,
             views: $("#met-views").value,
@@ -2666,7 +2702,9 @@ function renderInsights() {
           }),
         });
         await refreshCalendarAndTimeline();
-        render();
+        renderRail();
+        renderTopbar();
+        renderInsights();
         toast("已保存表现数据");
       } catch (e) { toast("写入失败：" + e.message); }
     };
@@ -2693,6 +2731,8 @@ function renderInsights() {
     el.onchange = async () => {
       state.byoaInsightsFilters[key] = el.value;
       await refreshCalendarAndTimeline();
+      renderRail();
+      renderTopbar();
       renderInsights();
     };
   };
