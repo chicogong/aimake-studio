@@ -47,6 +47,20 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-works">0</span>
         </button>
+        <button class="v3-nav-btn" data-view="calendar">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>发布排期</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-calendar">0</span>
+        </button>
+        <button class="v3-nav-btn" data-view="timeline">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+            <span>上线时间线</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-timeline">0</span>
+        </button>
         <button class="v3-nav-btn" data-view="publish">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
@@ -189,6 +203,17 @@ export function renderV3StudioHtml(): string {
 
   <div class="v3-toast" id="toast"></div>
 
+
+<div class="v3-shot-modal" id="shot-modal">
+  <div class="v3-shot-box">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+      <strong id="shot-modal-title" style="font-size:13px;">发布留证截图</strong>
+      <button class="v3-btn" id="btn-close-shot">关闭</button>
+    </div>
+    <img id="shot-modal-img" src="" alt="Publish proof screenshot" />
+  </div>
+</div>
+
 <script>
 window.__aimakePrepareToQuit = async () => ({ ready: true });
 function revealPathInFinder(targetPath) {
@@ -235,6 +260,10 @@ const state = {
   assets: [],
   works: [],
   worksMeta: { socialWorksDir: "", jobsDir: "" },
+  calendarPlan: null,
+  timelineData: null,
+  calendarMode: "week",
+  timelineMode: "feed",
   selectedWorkId: null,
   workPlatform: "xhs",
   workImageIndex: 0,
@@ -332,6 +361,10 @@ function renderRail() {
   $("#nav-count-all").textContent = String(state.assets.length);
   const worksCountEl = $("#nav-count-works");
   if (worksCountEl) worksCountEl.textContent = String(state.works.length);
+  const calEl = $("#nav-count-calendar");
+  if (calEl) calEl.textContent = String((state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.length : 0));
+  const tlEl = $("#nav-count-timeline");
+  if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
   const pubCount = state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
@@ -427,6 +460,36 @@ function renderTopbar() {
       render();
       toast("已扫描 " + state.works.length + " 个作品包");
     };
+  } else if (state.view === "calendar") {
+    const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.length : 0;
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">波次发布排期（Calendar）</h1>' +
+        '<span class="v3-meta-inline tabular">' + slotCount + ' 条排期/已发记录 · Postiz API + BYO-CUA 协同</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
+        '<button class="v3-btn' + (state.calendarMode === "month" ? " v3-btn-primary" : "") + '" id="btn-cal-month">月视图</button>' +
+        '<button class="v3-btn" id="btn-cal-refresh">刷新</button>' +
+      '</div>';
+    $("#btn-cal-week").onclick = () => { state.calendarMode = "week"; render(); };
+    $("#btn-cal-month").onclick = () => { state.calendarMode = "month"; render(); };
+    $("#btn-cal-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("排期已刷新"); };
+  } else if (state.view === "timeline") {
+    const pubCount = state.timelineData ? state.timelineData.totalPublished : 0;
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">已发布时间线（Published Timeline）</h1>' +
+        '<span class="v3-meta-inline tabular">' + pubCount + ' 条已上线 · 点击平台徽标直达原文</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn' + (state.timelineMode === "feed" ? " v3-btn-primary" : "") + '" id="btn-tl-feed">全局时间流</button>' +
+        '<button class="v3-btn' + (state.timelineMode === "story" ? " v3-btn-primary" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
+        '<button class="v3-btn" id="btn-tl-refresh">刷新</button>' +
+      '</div>';
+    $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
+    $("#btn-tl-story").onclick = () => { state.timelineMode = "story"; render(); };
+    $("#btn-tl-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("时间线已刷新"); };
   } else {
     tb.innerHTML = \`
       <div class="v3-topbar-left">
@@ -1225,12 +1288,258 @@ function renderWorks() {
   };
 }
 
+
+async function refreshCalendarAndTimeline() {
+  const [calRes, tlRes] = await Promise.all([
+    api("/api/v3/calendar").catch(() => null),
+    api("/api/v3/timeline").catch(() => null),
+  ]);
+  if (calRes && calRes.ok) state.calendarPlan = calRes;
+  if (tlRes && tlRes.ok) state.timelineData = tlRes;
+}
+
+function openScreenshotModal(absPath, title) {
+  const modal = $("#shot-modal");
+  const img = $("#shot-modal-img");
+  const t = $("#shot-modal-title");
+  if (!modal || !img) return;
+  if (t) t.textContent = title || "发布留证截图";
+  img.src = "/api/v3/receipts/screenshot?path=" + encodeURIComponent(absPath);
+  modal.classList.add("open");
+}
+
+function renderChannelBadgeHtml(slot) {
+  const cls = slot.channelType === "postiz_api" ? "v3-ch-postiz" : "v3-ch-cua";
+  const lockHtml = slot.singleSessionLock ? ' <span class="v3-ch-badge v3-ch-lock">🔒 单会话锁</span>' : "";
+  return '<span class="v3-ch-badge ' + cls + '">[' + esc(slot.channelBadge || "BYO-CUA") + ']</span>' + lockHtml;
+}
+
+function formatMetricsText(m) {
+  if (!m) return "";
+  const parts = [];
+  if (typeof m.views === "number") parts.push(m.views + " 阅读");
+  if (typeof m.likes === "number") parts.push(m.likes + " 赞");
+  if (typeof m.saves === "number") parts.push(m.saves + " 藏");
+  if (typeof m.comments === "number") parts.push(m.comments + " 评");
+  return parts.join(" · ");
+}
+
+function renderCalendar() {
+  const c = $("#content");
+  const plan = state.calendarPlan || { slots: [], byDate: {}, unscheduledWorks: [], postizConfigured: false, xhsSingleSessionLockWarning: "" };
+  const dates = Object.keys(plan.byDate || {}).sort((a, b) => b.localeCompare(a));
+  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + ' — ' + esc(w.title.slice(0, 28)) + '</option>').join("");
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  let html = '<div class="v3-p2-wrap">';
+  html += '<div class="v3-lock-banner">' +
+    '<span>⚠️ ' + esc(plan.xhsSingleSessionLockWarning || "小红书通道启用单会话锁：禁止并发打开多个浏览器会话。") + '</span>' +
+    '<span class="v3-ch-badge ' + (plan.postizConfigured ? "v3-ch-postiz" : "v3-ch-cua") + '">' +
+      (plan.postizConfigured ? "Postiz API 已连接" : "Postiz 离线计划模式（配置 POSTIZ_API_KEY 启用）") +
+    '</span>' +
+  '</div>';
+
+  html += '<div class="v3-p2-bar">' +
+    '<strong style="font-size:12.5px;">快速排期：</strong>' +
+    '<select class="v3-p2-select" id="cal-work-select">' + (workOptions || '<option value="">无作品包</option>') + '</select>' +
+    '<select class="v3-p2-select" id="cal-platform-select">' +
+      '<option value="xhs">小红书 [BYO-CUA 🔒]</option>' +
+      '<option value="wechat">微信公众号 [BYO-CUA]</option>' +
+      '<option value="jike">即刻 [BYO-CUA]</option>' +
+      '<option value="zhihu">知乎 [BYO-CUA]</option>' +
+      '<option value="juejin">稀土掘金 [BYO-CUA]</option>' +
+      '<option value="bilibili">B 站 [BYO-CUA]</option>' +
+      '<option value="x">X (Twitter) [Postiz API]</option>' +
+      '<option value="devto">Dev.to [Postiz API]</option>' +
+      '<option value="bluesky">Bluesky [Postiz API]</option>' +
+      '<option value="linkedin">LinkedIn [Postiz API]</option>' +
+      '<option value="youtube">YouTube [Postiz API]</option>' +
+    '</select>' +
+    '<input type="date" class="v3-p2-input" id="cal-date-input" value="' + todayStr + '" />' +
+    '<input type="text" class="v3-p2-input" id="cal-wave-input" placeholder="波次如 W2" style="width:96px;" />' +
+    '<button class="v3-btn v3-btn-primary" id="btn-add-schedule">排入日历</button>' +
+  '</div>';
+
+  if (dates.length === 0) {
+    html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">当前 ledger.jsonl 还没有排期或发布记录。你可以使用上方表单排期，或运行 <code>aimake receipt import-md</code> 导入历史台账。</div></div>';
+  } else {
+    html += '<div class="v3-cal-grid" style="' + (state.calendarMode === "month" ? "grid-template-columns:repeat(auto-fill,minmax(220px,1fr));" : "") + '">';
+    for (const d of dates) {
+      const slots = plan.byDate[d] || [];
+      html += '<div class="v3-cal-day">';
+      html += '<div class="v3-cal-day-hd"><span>' + esc(d) + '</span><span class="v3-meta-inline tabular">' + slots.length + ' 项</span></div>';
+      for (const s of slots) {
+        html += '<div class="v3-cal-slot">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+            '<strong style="font-size:12.5px;">' + esc(s.platformLabel) + '</strong>' +
+            '<span>' + renderChannelBadgeHtml(s) + '</span>' +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
+            '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
+            (s.postUrl ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+          '</div>' +
+        '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (plan.unscheduledWorks && plan.unscheduledWorks.length > 0) {
+    html += '<div class="v3-tl-card">' +
+      '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">待排期作品包（' + plan.unscheduledWorks.length + '）</div>' +
+      '<div class="v3-story-chips">' +
+        plan.unscheduledWorks.map((w) =>
+          '<span class="v3-ch-badge ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '">' +
+            esc(w.workId) + ' (' + (w.preflightOk ? "QA PASS" : "待修红线") + ')' +
+          '</span>'
+        ).join("") +
+      '</div>' +
+    '</div>';
+  }
+  html += '</div>';
+  c.innerHTML = html;
+
+  const btnAdd = $("#btn-add-schedule");
+  if (btnAdd) {
+    btnAdd.onclick = async () => {
+      const workId = $("#cal-work-select").value;
+      const platform = $("#cal-platform-select").value;
+      const scheduledAt = $("#cal-date-input").value;
+      const wave = $("#cal-wave-input").value.trim();
+      if (!workId || !scheduledAt) return toast("请选择作品包与日期");
+      try {
+        await api("/api/v3/calendar/schedule", {
+          method: "POST",
+          body: JSON.stringify({ workId, platform, scheduledAt, wave }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已排入发布日历");
+      } catch (e) { toast("排期失败：" + e.message); }
+    };
+  }
+}
+
+function renderTimeline() {
+  const c = $("#content");
+  const tl = state.timelineData || { chronological: [], workStories: [], totalPublished: 0, totalReceipts: 0 };
+  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + '</option>').join("");
+
+  let html = '<div class="v3-p2-wrap">';
+  html += '<div class="v3-p2-bar">' +
+    '<strong style="font-size:12.5px;">录入发布回执：</strong>' +
+    '<select class="v3-p2-select" id="rcpt-work-select">' + (workOptions || '<option value="hello-world-intro-card">hello-world-intro-card</option>') + '</select>' +
+    '<select class="v3-p2-select" id="rcpt-platform-select">' +
+      '<option value="xhs">小红书</option><option value="wechat">微信公众号</option><option value="zhihu">知乎</option>' +
+      '<option value="juejin">稀土掘金</option><option value="jike">即刻</option><option value="bilibili">B 站</option>' +
+      '<option value="x">X (Twitter)</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option>' +
+    '</select>' +
+    '<input type="url" class="v3-p2-input" id="rcpt-url-input" placeholder="线上原文 URL" style="min-width:240px;flex:1;" />' +
+    '<input type="text" class="v3-p2-input" id="rcpt-shot-input" placeholder="可选：本地留证截图绝对路径" style="width:200px;" />' +
+    '<button class="v3-btn v3-btn-primary" id="btn-record-receipt">写入台账</button>' +
+  '</div>';
+
+  if (state.timelineMode === "story") {
+    const stories = tl.workStories || [];
+    if (stories.length === 0) {
+      html += '<div class="v3-tl-card">暂无已发布作品记录。</div>';
+    } else {
+      html += '<div class="v3-story-grid">';
+      for (const st of stories) {
+        html += '<div class="v3-story-card">' +
+          '<div class="v3-tl-head">' +
+            '<strong style="font-size:14px;">' + esc(st.workTitle) + '</strong>' +
+            '<span class="v3-meta-inline tabular">' + st.publishedCount + '/' + st.totalChannels + ' 已上线</span>' +
+          '</div>' +
+          '<div style="font-size:11.5px;color:var(--text-3);font-family:var(--font-mono);">' + esc(st.workId) + ' · 首发 ' + esc((st.firstPublishedAt || "").slice(0, 10)) + '</div>' +
+          '<div class="v3-story-chips">' +
+            st.channels.map((ch) => {
+              const mTxt = formatMetricsText(ch.metrics);
+              const badge = ch.postUrl
+                ? '<a class="v3-tl-link" href="' + esc(ch.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + (mTxt ? ' · ' + esc(mTxt) : '') + ' ↗</a>'
+                : '<span class="v3-ch-badge v3-ch-cua">' + esc(ch.platformLabel) + ' (' + esc(ch.status) + ')' + (mTxt ? ' · ' + esc(mTxt) : '') + '</span>';
+              const shotBtn = ch.screenshotPath
+                ? ' <button class="v3-btn" data-shot-path="' + esc(ch.screenshotPath) + '" data-shot-title="' + esc(ch.workTitle + ' · ' + ch.platformLabel) + '" style="height:22px;padding:0 6px;font-size:11px;">留证图</button>'
+                : '';
+              return '<span style="display:inline-flex;align-items:center;gap:4px;">' + badge + shotBtn + '</span>';
+            }).join("") +
+          '</div>' +
+        '</div>';
+      }
+      html += '</div>';
+    }
+  } else {
+    const entries = tl.chronological || [];
+    if (entries.length === 0) {
+      html += '<div class="v3-tl-card">暂无已发布回执。可运行 <code>aimake receipt record</code> 或上方表单录入。</div>';
+    } else {
+      html += '<div class="v3-tl-list">';
+      for (const e of entries) {
+        const mTxt = formatMetricsText(e.metrics);
+        html += '<div class="v3-tl-card">' +
+          '<div class="v3-tl-head">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<span class="v3-meta-inline tabular">' + esc((e.publishedAt || "").slice(0, 10)) + '</span>' +
+              '<strong>' + esc(e.workTitle) + '</strong>' +
+              renderChannelBadgeHtml(e) +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;">' +
+              (e.postUrl
+                ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>'
+                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel) + ' · ' + esc(e.status) + '</span>') +
+              (e.screenshotPath
+                ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
+                : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--text-2);">' +
+            '<span style="font-family:var(--font-mono);color:var(--text-3);">' + esc(e.workId) + '</span>' +
+            (mTxt ? '<span style="color:var(--text);font-weight:600;">📊 ' + esc(mTxt) + '</span>' : '') +
+            (e.notes ? '<span>' + esc(e.notes) + '</span>' : '') +
+          '</div>' +
+        '</div>';
+      }
+      html += '</div>';
+    }
+  }
+  html += '</div>';
+  c.innerHTML = html;
+
+  c.querySelectorAll("[data-shot-path]").forEach((btn) => {
+    btn.onclick = () => openScreenshotModal(btn.dataset.shotPath, btn.dataset.shotTitle);
+  });
+
+  const btnRec = $("#btn-record-receipt");
+  if (btnRec) {
+    btnRec.onclick = async () => {
+      const workId = $("#rcpt-work-select").value;
+      const platform = $("#rcpt-platform-select").value;
+      const postUrl = $("#rcpt-url-input").value.trim();
+      const screenshotPath = $("#rcpt-shot-input").value.trim();
+      if (!workId || !platform) return toast("请选择作品和平台");
+      try {
+        await api("/api/v3/receipts", {
+          method: "POST",
+          body: JSON.stringify({ workId, platform, status: "published", postUrl: postUrl || undefined, screenshotPath: screenshotPath || undefined }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已写入 ledger.jsonl 发布回执");
+      } catch (e) { toast("写入失败：" + e.message); }
+    };
+  }
+}
+
 function render() {
   renderRail();
   renderTopbar();
   if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
+  else if (state.view === "calendar") renderCalendar();
+  else if (state.view === "timeline") renderTimeline();
   else renderPublish();
 }
 
@@ -1247,7 +1556,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await refreshWorks();
+  await Promise.all([refreshWorks(), refreshCalendarAndTimeline()]);
   render();
 }
 
@@ -1321,6 +1630,11 @@ $("#btn-save-brand").onclick = async () => {
     toast("设置已保存");
   } catch (e) { toast("保存失败：" + e.message); }
 };
+
+const closeShotBtn = $("#btn-close-shot");
+if (closeShotBtn) closeShotBtn.onclick = () => $("#shot-modal").classList.remove("open");
+const shotModal = $("#shot-modal");
+if (shotModal) shotModal.onclick = (e) => { if (e.target === shotModal) shotModal.classList.remove("open"); };
 
 refreshAll();
 </script>

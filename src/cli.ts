@@ -65,6 +65,16 @@ import {
   type WorkPlatformKey,
 } from './studio/works-hub.js';
 import {
+  appendLedgerEvent,
+  buildPublishedTimeline,
+  defaultLedgerPath,
+  importPublishingLedgerFile,
+  normalizeExtendedPlatform,
+  readLedgerEvents,
+  type ReceiptStatus,
+} from './studio/creator-ledger.js';
+import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
+import {
   processChatMessage,
   rollbackChatSnapshot,
   type ChatBackendId,
@@ -2288,6 +2298,169 @@ cuaCmd
         { ok: true, workId: work.workId, platform, mode: opts.inspect ? 'inspect' : mode, preflight: work.preflight, prompt },
         opts.json,
         prompt
+      );
+    }
+  );
+
+
+const receiptCmd = program
+  .command('receipt')
+  .description('Record and inspect append-only multi-platform publish receipts (ledger.jsonl)');
+
+receiptCmd
+  .command('record <workId>')
+  .description('Append a publish receipt event to ledger.jsonl')
+  .requiredOption('--platform <platform>', 'Platform key (xhs, jike, wechat, zhihu, juejin, bilibili, x, devto, bluesky, linkedin, youtube, reddit)')
+  .option('--url <postUrl>', 'Live published post URL')
+  .option('--post-id <id>', 'Platform post ID or slug')
+  .option('--status <status>', 'Receipt status: published | draft | scheduled | archived | failed', 'published')
+  .option('--screenshot <path>', 'Local screenshot proof path')
+  .option('--account <account>', 'Account handle or name')
+  .option('--title <title>', 'Work title override')
+  .option('--scheduled-at <iso>', 'Scheduled ISO timestamp or YYYY-MM-DD')
+  .option('--published-at <iso>', 'Published ISO timestamp or YYYY-MM-DD')
+  .option('--notes <text>', 'Optional notes')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        url?: string;
+        postId?: string;
+        status?: string;
+        screenshot?: string;
+        account?: string;
+        title?: string;
+        scheduledAt?: string;
+        publishedAt?: string;
+        notes?: string;
+        dir?: string;
+        json?: boolean;
+      }
+    ) => {
+      const platform = normalizeExtendedPlatform(opts.platform);
+      if (!platform) {
+        throw new CliError(`Unsupported platform "${opts.platform}"`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+      const status = validStatuses.includes(opts.status as ReceiptStatus)
+        ? (opts.status as ReceiptStatus)
+        : 'published';
+      const ledgerPath = defaultLedgerPath(opts.dir);
+      const event = await appendLedgerEvent(ledgerPath, {
+        type: 'receipt',
+        workId,
+        workTitle: opts.title,
+        platform,
+        status,
+        postUrl: opts.url,
+        postId: opts.postId,
+        account: opts.account,
+        scheduledAt: opts.scheduledAt,
+        publishedAt: opts.publishedAt || (status === 'published' ? new Date().toISOString() : undefined),
+        screenshotPath: opts.screenshot ? path.resolve(opts.screenshot) : undefined,
+        notes: opts.notes,
+      });
+      printResult(
+        { ok: true, ledgerPath, event },
+        opts.json,
+        `Recorded receipt ${event.eventId}: ${workId} [${platform}] -> ${status}${event.postUrl ? ` (${event.postUrl})` : ''}`
+      );
+    }
+  );
+
+receiptCmd
+  .command('list')
+  .description('List published timeline entries from ledger.jsonl')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--work <workId>', 'Filter by workId')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; work?: string; json?: boolean }) => {
+    const ledgerPath = defaultLedgerPath(opts.dir);
+    const events = await readLedgerEvents(ledgerPath);
+    const timeline = buildPublishedTimeline(events);
+    const filtered = opts.work
+      ? timeline.chronological.filter((e) => e.workId === opts.work)
+      : timeline.chronological;
+    const lines = filtered.map(
+      (e) =>
+        `• ${e.publishedAt.slice(0, 10)} | [${e.platformLabel}/${e.channelBadge}] ${e.workId} (${e.status})${e.postUrl ? ` -> ${e.postUrl}` : ''}`
+    );
+    printResult(
+      { ok: true, ledgerPath, count: filtered.length, entries: filtered, workStories: timeline.workStories },
+      opts.json,
+      lines.length ? lines.join('\n') : `No receipts found in ${ledgerPath}`
+    );
+  });
+
+receiptCmd
+  .command('import-md <markdownPath>')
+  .description('Import historical publishing table rows from PUBLISHING-LEDGER.md into ledger.jsonl')
+  .option('--work <workId>', 'Default workId for imported rows', 'hello-world-intro-card')
+  .option('--title <title>', 'Default work title')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (markdownPath: string, opts: { work?: string; title?: string; dir?: string; json?: boolean }) => {
+    const absMd = path.resolve(markdownPath);
+    const ledgerPath = defaultLedgerPath(opts.dir || path.dirname(absMd));
+    const res = await importPublishingLedgerFile(absMd, ledgerPath, {
+      defaultWorkId: opts.work,
+      defaultWorkTitle: opts.title,
+    });
+    printResult(
+      { ok: true, ledgerPath, ...res },
+      opts.json,
+      `Imported ${res.imported} receipts (${res.skippedDuplicates} duplicates skipped) into ${ledgerPath}`
+    );
+  });
+
+const postizCmd = program
+  .command('postiz')
+  .description('Overseas multi-platform draft & schedule adapter via Postiz CLI/API');
+
+postizCmd
+  .command('plan <workId>')
+  .description('Generate a Postiz draft or schedule payload for an overseas platform')
+  .requiredOption('--platform <platform>', 'Overseas platform (x, devto, bluesky, linkedin, youtube, reddit, etc.)')
+  .option('--mode <mode>', 'draft | schedule | now', 'draft')
+  .option('--date <iso>', 'Scheduled ISO datetime')
+  .option('--dir <dir>', 'Social works directory')
+  .option('--workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: { platform: string; mode?: string; date?: string; dir?: string; workspace: string; json?: boolean }
+    ) => {
+      if (!isPostizSupportedPlatform(opts.platform)) {
+        throw new CliError(`Platform "${opts.platform}" is not routed via Postiz overseas adapter`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const scanned = await scanCreatorWorks({
+        workspaceDir: path.resolve(opts.workspace),
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+      });
+      const work = scanned.works.find((w) => w.workId === workId);
+      if (!work) {
+        throw new CliError(`Work "${workId}" not found`, EXIT_CODES.NOT_FOUND);
+      }
+      const chKey = opts.platform === 'devto' || opts.platform === 'x' ? opts.platform : 'x';
+      const ch = work.channels[chKey] || Object.values(work.channels)[0];
+      const content = ch ? [ch.title, ch.body].filter(Boolean).join('\n\n') : work.title;
+      const mode = opts.mode === 'schedule' || opts.mode === 'now' ? opts.mode : 'draft';
+      const plan = buildPostizCliPlan({
+        platform: opts.platform,
+        content,
+        mediaFiles: ch?.assets || [],
+        tags: ch?.tags || [],
+        mode,
+        scheduledAt: opts.date,
+      });
+      printResult(
+        { ok: true, workId, plan },
+        opts.json,
+        `${plan.command} ${plan.args.map((a) => (a.includes(' ') || a.includes('\n') ? JSON.stringify(a) : a)).join(' ')}`
       );
     }
   );

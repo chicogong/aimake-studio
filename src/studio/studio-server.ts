@@ -12,6 +12,14 @@ import {
   type AssetSourcePlatform,
   type StudioAsset,
   type V3BrandStore,
+  appendLedgerEvent,
+  buildCalendarPlan,
+  buildPublishedTimeline,
+  defaultLedgerPath,
+  defaultSocialWorksDir,
+  normalizeExtendedPlatform,
+  readLedgerEvents,
+  type ReceiptStatus,
 } from './v3-media-hub.js';
 import {
   buildByoCuaInspectPrompt,
@@ -1967,6 +1975,138 @@ export async function startStudioServer(
             prompt,
             preflight: work.preflight,
           });
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/calendar') {
+          const brands = await loadV3Brands(workspaceDir);
+          const customDir = url.searchParams.get('dir')?.trim();
+          const socialWorksDir = customDir ? resolveWorkspaceInput(customDir) : brands.socialWorksDir;
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir });
+          const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+          const events = await readLedgerEvents(ledgerPath);
+          const plan = buildCalendarPlan(ledgerPath, events, scanned.works);
+          sendJson(res, 200, {
+            ok: true,
+            postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
+            ...plan,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/calendar/schedule') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          const scheduledAt = String(body.scheduledAt || '').trim();
+          if (!workId || !platform || !scheduledAt) {
+            sendJson(res, 400, { ok: false, error: 'workId, platform, and scheduledAt are required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir =
+            typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
+              ? resolveWorkspaceInput(body.socialWorksDir.trim())
+              : brands.socialWorksDir;
+          const ledgerPath = defaultLedgerPath(socialWorksDir);
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'schedule',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status: 'scheduled',
+            wave: typeof body.wave === 'string' ? body.wave.trim() || undefined : undefined,
+            scheduledAt,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/timeline') {
+          const brands = await loadV3Brands(workspaceDir);
+          const customDir = url.searchParams.get('dir')?.trim();
+          const socialWorksDir = customDir ? resolveWorkspaceInput(customDir) : brands.socialWorksDir;
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir });
+          const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+          const events = await readLedgerEvents(ledgerPath);
+          const timeline = buildPublishedTimeline(events, scanned.works);
+          sendJson(res, 200, { ok: true, ledgerPath, ...timeline });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/receipts') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir =
+            typeof body.socialWorksDir === 'string' && body.socialWorksDir.trim()
+              ? resolveWorkspaceInput(body.socialWorksDir.trim())
+              : brands.socialWorksDir;
+          const ledgerPath = defaultLedgerPath(socialWorksDir);
+          const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+          const status = validStatuses.includes(body.status as ReceiptStatus)
+            ? (body.status as ReceiptStatus)
+            : 'published';
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'receipt',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status,
+            postUrl: typeof body.postUrl === 'string' ? body.postUrl.trim() || undefined : undefined,
+            postId: typeof body.postId === 'string' ? body.postId.trim() || undefined : undefined,
+            account: typeof body.account === 'string' ? body.account.trim() || undefined : undefined,
+            publishedAt:
+              typeof body.publishedAt === 'string' && body.publishedAt.trim()
+                ? body.publishedAt.trim()
+                : new Date().toISOString(),
+            screenshotPath:
+              typeof body.screenshotPath === 'string' && body.screenshotPath.trim()
+                ? path.resolve(body.screenshotPath.trim())
+                : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/receipts/screenshot') {
+          const rawFile = url.searchParams.get('path')?.trim() || '';
+          if (!rawFile) {
+            sendJson(res, 400, { ok: false, error: 'path is required' });
+            return;
+          }
+          const brands = await loadV3Brands(workspaceDir);
+          const allowedRoots = [
+            path.resolve(brands.socialWorksDir || defaultSocialWorksDir()),
+            path.resolve(workspaceDir),
+          ];
+          const resolved = path.resolve(rawFile);
+          const isAllowed = allowedRoots.some(
+            (r) => resolved === r || resolved.startsWith(r + path.sep)
+          );
+          if (!isAllowed) {
+            sendJson(res, 403, { ok: false, error: 'Screenshot path outside allowed creator workspace' });
+            return;
+          }
+          const safe = await resolveContainedExistingFile(path.dirname(resolved), path.basename(resolved));
+          if (!safe) {
+            sendJson(res, 404, { ok: false, error: 'Screenshot not found' });
+            return;
+          }
+          const stat = await fs.stat(safe);
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safe),
+            'Content-Length': String(stat.size),
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safe).pipe(res);
           return;
         }
       }
