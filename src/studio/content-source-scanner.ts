@@ -1870,6 +1870,7 @@ export async function readMountedItemContent(options: {
   workspaceDir: string;
   workId: string;
   chapterPath?: string;
+  fullText?: boolean;
 }): Promise<{
   ok: true;
   work: SourceWorkPreviewItem;
@@ -1982,7 +1983,7 @@ export async function readMountedItemContent(options: {
 
   const raw = await fs.readFile(realTarget, 'utf-8');
   const maxChars = 60000;
-  const truncated = raw.length > maxChars;
+  const truncated = !options.fullText && raw.length > maxChars;
   const content = truncated ? raw.slice(0, maxChars) + '\n\n... [只读预览已截断，原文件未修改]' : raw;
   const lower = targetRel.toLowerCase();
   const format = lower.endsWith('.mdx')

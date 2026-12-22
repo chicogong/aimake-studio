@@ -2635,6 +2635,13 @@ async function loadWorkEditor(workId) {
   }
 }
 
+function renderEditorLine(raw) {
+  // Show destinations without loading resources or running embedded markup.
+  return esc(raw).replace(/!?\\[([^\\]]+)\\]\\(([^)]+)\\)/g, (all, label, target) =>
+    '<span style="text-decoration:underline;text-underline-offset:3px;">' + label + '</span> <small style="opacity:.7;overflow-wrap:anywhere;">' + target + '</small>'
+  ).replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+}
+
 function renderSafeChannelPreview(content) {
   const nl = String.fromCharCode(10);
   const fenceTicks = String.fromCharCode(96, 96, 96);
@@ -2664,7 +2671,7 @@ function renderSafeChannelPreview(content) {
     else if (t.startsWith("## ")) out.push('<h3 style="margin:10px 0 6px;font-size:15px;">' + esc(t.slice(3)) + '</h3>');
     else if (t.startsWith("### ")) out.push('<h4 style="margin:8px 0 4px;font-size:14px;">' + esc(t.slice(4)) + '</h4>');
     else if (t === "") out.push('<div style="height:6px;"></div>');
-    else out.push('<p style="margin:4px 0;">' + esc(raw) + '</p>');
+    else out.push('<p style="margin:4px 0;">' + renderEditorLine(raw) + '</p>');
   }
   return out.join("");
 }
@@ -2838,7 +2845,7 @@ function renderWorkUnifiedEditor(work, list) {
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
               '<button class="v3-btn" id="btn-toggle-outline-drawer" style="padding:4px 8px;font-size:12px;">大纲</button>' +
               '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>' +
-              (ed.derivedFrom ? '<span class="v3-pill">衍生自只读原件 · ' + esc(ed.derivedFrom.relativePath) + '</span>' : '<span class="v3-pill">工作区原稿</span>') +
+              (ed.derivedFrom ? '<span class="v3-pill">衍生自只读原件 · ' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '</span>' : '<span class="v3-pill">工作区原稿</span>') +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
               '<button class="v3-btn" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
@@ -2979,7 +2986,7 @@ function renderWorkUnifiedEditor(work, list) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         content: state.workEditorDraft,
-        expectedBaseHash: ed.diskHash,
+        expectedBaseHash: (forceOverwrite && state.workEditorConflict?.diskHash) || ed.diskHash,
         forceOverwrite: Boolean(forceOverwrite),
       }),
     });
@@ -3004,7 +3011,14 @@ function renderWorkUnifiedEditor(work, list) {
   if ($("#btn-ed-force-save")) $("#btn-ed-force-save").onclick = () => doSave(true);
   if ($("#btn-ed-reload-disk")) $("#btn-ed-reload-disk").onclick = async () => { await loadWorkEditor(ed.workId); renderWorkUnifiedEditor(work, list); toast("已载入本地最新原稿"); };
   if ($("#btn-ed-undo")) $("#btn-ed-undo").onclick = async () => {
-    const u = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/undo", { method: "POST", body: "{}" });
+    if (state.workEditorDraft !== ed.content) return toast("请先保存当前修改，再撤销已保存的版本");
+    let u;
+    try {
+      u = await api("/api/v3/works/" + encodeURIComponent(ed.workId) + "/undo", { method: "POST", body: JSON.stringify({ expectedBaseHash: ed.diskHash }) });
+    } catch (err) {
+      toast(err.message || "撤销失败，请先核对原稿");
+      return;
+    }
     state.workEditorState = u.state;
     state.workEditorDraft = u.state.content;
     state.workEditorConflict = null;
@@ -3014,6 +3028,7 @@ function renderWorkUnifiedEditor(work, list) {
 
   c.querySelectorAll("[data-apply-sug]").forEach((btn) => {
     btn.onclick = async () => {
+      if (state.workEditorDraft !== ed.content) return toast("请先保存当前修改，再接受建议");
       const sugId = btn.dataset.applySug;
       const res = await fetch("/api/v3/works/" + encodeURIComponent(ed.workId) + "/suggestions/" + encodeURIComponent(sugId) + "/apply", {
         method: "POST",

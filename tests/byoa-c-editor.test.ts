@@ -260,3 +260,29 @@ describe('Aimake BYOA C: Unified editor, read-only source derivation, lossless M
     expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
 });
+
+it('derives the entire text and protects other editors on undo', async () => {
+  const workspaceDir = await makeTempDir('studio-review-');
+  const dirPath = await makeTempDir('studio-long-');
+  const text = '# 长文\n\n' + '一'.repeat(61000) + '\n尾声';
+  await writeFileEnsured(path.join(dirPath, 'article.md'), text);
+  const mount = await mountContentSource({ workspaceDir, dirPath, label: '书稿' });
+  const d = await deriveWorkFromSource({ workspaceDir, sourceWorkId: mount.works[0].workId });
+  expect(d.editorState.content.length).toBe(text.length);
+  expect(d.editorState.content).toBe(text);
+  const opts = { workspaceDir, workId: d.workId };
+  await saveWorkEditorContent({ ...opts, content: '一稿', expectedBaseHash: d.editorState.diskHash });
+  await expect(undoWorkEditor({ ...opts, expectedBaseHash: d.editorState.diskHash })).rejects.toThrow('已更新');
+  await fs.appendFile(d.filePath, '外部修改');
+  await expect(undoWorkEditor(opts)).rejects.toThrow('已更新');
+  expect(await fs.readFile(d.filePath, 'utf8')).toBe('一稿外部修改');
+  expect((await loadWorkEditorState(opts)).undoDepth).toBe(1);
+});
+
+it('keeps mounted sources inside the workspace read only', async () => {
+  const workspaceDir = await makeTempDir('studio-nested-');
+  const dirPath = path.join(workspaceDir, 'originals');
+  await writeFileEnsured(path.join(dirPath, 'article.md'), '# 旧稿');
+  const mount = await mountContentSource({ workspaceDir, dirPath, label: '书稿' });
+  await expect(loadWorkEditorState({ workspaceDir, workId: mount.works[0].workId })).rejects.toThrow('read-only');
+});

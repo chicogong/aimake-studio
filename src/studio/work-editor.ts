@@ -475,9 +475,14 @@ async function resolveEditableWorkFile(
   const absWs = path.resolve(workspaceDir);
 
   // 1) Try canonical work-identity record first
+  if (!workIdOrSlug || path.basename(workIdOrSlug) !== workIdOrSlug || ['.', '..'].includes(workIdOrSlug)) {
+    throw new Error('无效作品标识');
+  }
+  const manifest = await loadWorkspaceIdentityManifest(absWs);
   const resolvedRel = await resolveWorkIdentity(absWs, workIdOrSlug);
   if (resolvedRel) {
     const rel = resolvedRel;
+    if (manifest.sources.some((s) => s.sourceId === rel.sourceId && s.readOnly)) throw new Error('Source is strictly read-only');
     const deviceMap = await loadDeviceSourceMap(absWs);
     const srcRoot = deviceMap.roots[rel.sourceId];
     if (srcRoot) {
@@ -530,6 +535,8 @@ async function resolveEditableWorkFile(
       mdFiles[0];
     if (preferred) {
       const absFile = path.join(dir, preferred);
+      const root = await fs.realpath(absWs);
+      if (!(await fs.realpath(absFile)).startsWith(root + path.sep)) throw new Error('Source is strictly read-only');
       const raw = await fs.readFile(absFile, 'utf-8');
       const heading = raw.match(/^#\s+(.+)$/m)?.[1]?.trim() || workIdOrSlug;
       return {
@@ -591,7 +598,9 @@ export async function deriveWorkFromSource(options: {
     workspaceDir: absWs,
     workId: options.sourceWorkId,
     chapterPath: options.chapterPath,
+    fullText: true,
   });
+  if (readRes.offlineSnapshot || readRes.truncated) throw new Error('请重新连接原件后再创建完整稿件');
 
   const idx = await loadSourcesIndex(absWs);
   const srcWork = readRes.work;
@@ -626,6 +635,9 @@ export async function deriveWorkFromSource(options: {
   const result = await withWorkspaceLock(absWs, async () => {
     const worksRoot = path.join(absWs, 'works');
     await fs.mkdir(worksRoot, { recursive: true });
+    if ((await fs.realpath(worksRoot)) !== path.join(await fs.realpath(absWs), 'works')) {
+      throw new Error('工作区作品目录不可重定向');
+    }
 
     let slug = baseSlug;
     let suffix = 2;
@@ -844,8 +856,7 @@ export async function saveWorkEditorContent(options: {
 
     if (
       options.expectedBaseHash &&
-      options.expectedBaseHash !== diskHash &&
-      !options.forceOverwrite
+      options.expectedBaseHash !== diskHash
     ) {
       const changedParagraphIds = findChangedParagraphIds(meta.lastSavedContent, currentDisk);
       return {
@@ -959,7 +970,8 @@ export async function applyParagraphSuggestion(options: {
       throw new Error(`Suggestion not found: ${options.suggestionId}`);
     }
     const checkHash = options.expectedBaseHash || sug.baseHash;
-    if (checkHash !== diskHash) {
+    if (sug.status !== 'pending') throw new Error('此建议已处理');
+    if (checkHash !== diskHash || sug.baseHash !== diskHash) {
       return {
         ok: false as const,
         conflict: {
@@ -1036,6 +1048,7 @@ export async function rejectParagraphSuggestion(options: {
 export async function undoWorkEditor(options: {
   workspaceDir: string;
   workId: string;
+  expectedBaseHash?: string;
 }): Promise<{ undone: boolean; restoredRevId?: string; state: WorkEditorState }> {
   const absWs = path.resolve(options.workspaceDir);
   return withWorkspaceLock(absWs, async () => {
@@ -1049,6 +1062,9 @@ export async function undoWorkEditor(options: {
       currentDisk,
       diskHash
     );
+    if (diskHash !== meta.lastSavedHash || (options.expectedBaseHash && options.expectedBaseHash !== diskHash)) {
+      throw new Error('原稿已更新，撤销已取消。请重新载入后核对。');
+    }
     const prev = meta.revisions.pop();
     if (!prev) {
       const state = await loadWorkEditorState({ workspaceDir: absWs, workId: resolved.workId });
