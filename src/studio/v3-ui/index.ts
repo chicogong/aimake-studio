@@ -1117,11 +1117,13 @@ function openBrandModal() {
   if ($("#brand-content-sources")) $("#brand-content-sources").value = sources.join("\\n");
   if ($("#brand-ledger-path")) $("#brand-ledger-path").value = state.brands.ledgerPath || "";
   applyTheme(state.themePref);
-  $("#brand-products-preview").innerHTML = state.brands.products.map((p) => \`
-    <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);font-size:11.5px;color:var(--ink-secondary)">
-      <span class="v3-dot" style="background:\${esc(p.primaryColor || p.color || "#6f6e6a")}"></span>\${esc(p.name)}
-    </span>
-  \`).join("");
+  $("#brand-products-preview").innerHTML = state.brands.products.length
+    ? state.brands.products.map((p) => \`
+      <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);font-size:11.5px;color:var(--ink-secondary)">
+        <span class="v3-dot" style="background:\${esc(p.primaryColor || p.color || "#6f6e6a")}"></span>\${esc(p.name)}
+      </span>
+    \`).join("")
+    : '<span style="font-size:11.5px;color:var(--text-3);">未配置（可选，多产品矩阵时在 .aimake/brands.json 中添加）</span>';
   if (state.workspace && $("#workspace-dirs-box")) {
     const dirs = state.workspace.directories || [];
     $("#workspace-dirs-box").innerHTML =
@@ -1857,7 +1859,15 @@ async function refreshAll() {
     api("/api/v3/analytics").catch(() => ({ analytics: null })),
     api("/api/v3/workspace").catch(() => null),
   ]);
-  state.brands = { creator: brandsRes.creator || brandsRes.umbrella || {}, umbrella: brandsRes.creator || brandsRes.umbrella || {}, products: brandsRes.products || [] };
+  state.brands = {
+    creator: brandsRes.creator || brandsRes.umbrella || {},
+    umbrella: brandsRes.creator || brandsRes.umbrella || {},
+    products: brandsRes.products || [],
+    contentSources: Array.isArray(brandsRes.contentSources) ? brandsRes.contentSources : [],
+    socialWorksDir: brandsRes.socialWorksDir || "",
+    ledgerPath: brandsRes.ledgerPath || "",
+    promoStudioDir: brandsRes.promoStudioDir || "",
+  };
   state.assets = assetsRes.assets || [];
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
