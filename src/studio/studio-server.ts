@@ -132,6 +132,8 @@ import {
   saveChannelEdition,
   scheduleChannelEdition,
   type ChannelKey,
+  classifyUncertainBlock,
+  getEditionSourceSnapshot,
 } from '../publisher/channel-editions.js';
 import {
   createIsolatedSkillEvalPacket,
@@ -2980,6 +2982,43 @@ export async function startStudioServer(
             ledgerPath,
           });
           sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/channels/source-snapshot') {
+          const editionId = (url.searchParams.get('editionId') || '').trim();
+          if (!editionId) {
+            sendJson(res, 400, { ok: false, error: '缺少 editionId 参数' });
+            return;
+          }
+          try {
+            const snapshot = await getEditionSourceSnapshot(workspaceDir, editionId);
+            sendJson(res, 200, { ok: true, snapshot });
+          } catch (err) {
+            sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/classify-block') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+          const blockIndex = typeof body.blockIndex === 'number' ? body.blockIndex : Number(body.blockIndex);
+          const target = typeof body.target === 'string' ? body.target : 'author_check';
+          const allowed = ['reader', 'author_check', 'evidence', 'storyboard', 'caveat', 'remove'];
+          if (!editionId || !Number.isInteger(blockIndex) || !allowed.includes(target)) {
+            sendJson(res, 400, { ok: false, error: '参数无效：请提供 editionId、blockIndex 和合法 target' });
+            return;
+          }
+          try {
+            const edition = await classifyUncertainBlock({
+              workspaceDir,
+              editionId,
+              blockIndex,
+              target: target as 'reader' | 'author_check' | 'evidence' | 'storyboard' | 'caveat' | 'remove',
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/install') {

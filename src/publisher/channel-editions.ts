@@ -79,6 +79,10 @@ export interface ChannelEditionRecord {
   storyboardNotes: string[];
   evidenceRefs: string[];
   caveats: string[];
+  /** Ambiguous/uncertain blocks awaiting explicit author classification (blocks delivery until cleared). */
+  uncertainBlocks: string[];
+  /** Explicit public release authorization; external_service processing does NOT imply publicAllowed: true. */
+  publicAllowed: boolean;
   reviewState: ChannelEditionReviewState;
   acceptedAt?: string;
   acceptedBy?: string;
@@ -110,6 +114,7 @@ export interface ChannelCapabilityEntry {
 export interface ChannelCheckItem {
   key:
     | 'body_clean'
+    | 'uncertain_blocks_resolved'
     | 'byline_present'
     | 'account_bound'
     | 'numbers_preserved'
@@ -201,14 +206,31 @@ const CAPABILITY_STATUS_LABELS: Record<ChannelCapabilityStatus, string> = {
   restricted: '当前受限',
 };
 
-const INTERNAL_SECTION_RE = /^##\s*(作者检查|作者说明|内部说明|内部备注|分镜结构|分镜脚本|证据引用|待核实|限制与待核实|检查清单|Author\s*Notes|Storyboard|Checklist)/i;
+const INTERNAL_SECTION_RE = /^#{2,3}\s*(?:[一二三四五六七八九十]+、|第\s*\d+\s*页[：:]\s*)?(作者检查|作者说明|内部说明|内部备注|分镜结构|分镜脚本|插图建议(?:与图注)?|图注|出处(?:与待人工判断差异)?|待人工判断|发布前人工核对清单|人工核对清单|证据引用|待核实|限制与待核实|检查清单|Author\s*Notes|Storyboard|Checklist)/i;
+const INTERNAL_LINE_META_RE = /^(?:\*\*(?:读者问题|下一步行动|图\s*\d+\s*建议)\*\*\s*[：:]|\*图注\*\s*[：:]|出处\s*[：:]|仍需人工判断\s*[：:])/i;
 const INTERNAL_LEAK_PATTERNS = [
   /<!--\s*internal/i,
   /<!--\s*author-notes/i,
   /\[作者检查\]/,
   /\[内部备注\]/,
   /\[分镜\]/,
+  /\bpublicAllowed\s*[:=]?/i,
+  /\bsourceId\s*:/i,
+  /\bexternal_service\b/i,
+  /\blocal_agent\b/i,
+  /\bsrc_workspace\b/i,
+  /\brev-[a-f0-9]{6,}\b/i,
+  /\bsrc_[a-z0-9_]{6,}\b/i,
+  /图\s*\d+\s*建议/,
+  /\*?图注\*?\s*[：:]/,
+  /仍需人工判断/,
+  /人工核对清单/,
+  /读者问题\s*[：:]/,
+  /下一步行动\s*[：:]/,
+  /^出处\s*[：:]/m,
 ];
+const UNCERTAIN_INLINE_RE = /(`?(?:external_service|local_agent|src_workspace|publicAllowed|sourceId|rev-[a-f0-9]{6,}|src_[a-z0-9_]{6,})`?)/i;
+const inFlightDeliveries = new Map<string, Promise<ChannelDeliveryResult>>();
 
 function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
@@ -352,6 +374,8 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   storyboardNotes: string[];
   evidenceRefs: string[];
   caveats: string[];
+  uncertainBlocks: string[];
+  publicAllowed: boolean;
   cards: ChannelCardItem[];
   links: ExternalLinkItem[];
 } {
@@ -360,7 +384,10 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   const storyboardNotes: string[] = [];
   const evidenceRefs: string[] = [];
   const caveats: string[] = [];
+  const uncertainBlocks: string[] = [];
   const cards: ChannelCardItem[] = [];
+  const explicitlyRestricted = /publicAllowed\s*[:=]\s*false/i.test(cleaned);
+  const publicAllowed = !explicitlyRestricted && /publicAllowed\s*[:=]\s*true/i.test(cleaned);
 
   // Strip HTML internal comments into authorChecks
   const withoutComments = cleaned.replace(
@@ -379,6 +406,22 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   const readerLines: string[] = [];
   let currentInternal: 'checks' | 'storyboard' | 'evidence' | 'caveats' | null = null;
   let title = '';
+  let currentXhsCardTitle = '';
+
+  const flushXhsCard = (heading?: string) => {
+    if (heading && channel === 'xhs') {
+      const role: ChannelCardItem['role'] = /封面/.test(heading)
+        ? 'cover'
+        : /清单/.test(heading)
+          ? 'checklist'
+          : 'process';
+      cards.push({
+        order: cards.length + 1,
+        role,
+        caption: heading.replace(/^###\s*/, '').trim(),
+      });
+    }
+  };
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -386,15 +429,21 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
       title = trimmed.replace(/^#\s+/, '').trim();
       continue;
     }
-    if (/^##\s+/.test(trimmed)) {
+    if (/^#{2,3}\s+/.test(trimmed)) {
       if (INTERNAL_SECTION_RE.test(trimmed)) {
-        if (/分镜|storyboard/i.test(trimmed)) currentInternal = 'storyboard';
-        else if (/证据|evidence/i.test(trimmed)) currentInternal = 'evidence';
-        else if (/待核实|限制|caveat/i.test(trimmed)) currentInternal = 'caveats';
+        if (/分镜|插图建议|图注|storyboard/i.test(trimmed)) currentInternal = 'storyboard';
+        else if (/证据|出处|evidence/i.test(trimmed)) currentInternal = 'evidence';
+        else if (/待核实|限制|待人工判断|caveat/i.test(trimmed)) currentInternal = 'caveats';
         else currentInternal = 'checks';
+        if (/插图建议|图注/.test(trimmed)) storyboardNotes.push(trimmed.replace(/^#{2,3}\s*/, '').trim());
         continue;
       } else {
         currentInternal = null;
+        if (channel === 'xhs' && /^###\s*(?:封面|第\s*\d+\s*页)/.test(trimmed)) {
+          currentXhsCardTitle = trimmed.replace(/^###\s*/, '').trim();
+          flushXhsCard(currentXhsCardTitle);
+          continue;
+        }
       }
     }
     if (currentInternal) {
@@ -403,7 +452,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
       if (!item) continue;
       if (currentInternal === 'storyboard') {
         storyboardNotes.push(item);
-        if (channel === 'xhs') {
+        if (channel === 'xhs' && !/插图建议|图注/.test(item)) {
           cards.push({
             order: cards.length + 1,
             role: cards.length === 0 ? 'cover' : /清单/.test(item) ? 'checklist' : 'process',
@@ -419,8 +468,19 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
       }
       continue;
     }
-    if (INTERNAL_LEAK_PATTERNS.some((re) => re.test(trimmed))) {
+    if (INTERNAL_LINE_META_RE.test(trimmed)) {
+      if (/^出处\s*[：:]/.test(trimmed)) evidenceRefs.push(trimmed);
+      else if (/图\s*\d+\s*建议|图注/.test(trimmed)) storyboardNotes.push(trimmed);
+      else if (/仍需人工判断/.test(trimmed)) caveats.push(trimmed);
+      else authorChecks.push(trimmed);
+      continue;
+    }
+    if (/<!--\s*(?:internal|author-notes)/i.test(trimmed) || /\[(?:作者检查|内部备注|分镜)\]/.test(trimmed)) {
       authorChecks.push(trimmed);
+      continue;
+    }
+    if (trimmed && UNCERTAIN_INLINE_RE.test(trimmed)) {
+      uncertainBlocks.push(trimmed);
       continue;
     }
     readerLines.push(line);
@@ -446,6 +506,8 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
     storyboardNotes,
     evidenceRefs,
     caveats,
+    uncertainBlocks,
+    publicAllowed,
     cards,
     links,
   };
@@ -612,6 +674,8 @@ export async function importChannelEditionFromE(options: {
     storyboardNotes: existing ? existing.storyboardNotes : parsed.storyboardNotes,
     evidenceRefs: existing ? existing.evidenceRefs : parsed.evidenceRefs,
     caveats: existing ? existing.caveats : parsed.caveats,
+    uncertainBlocks: existing ? (existing.uncertainBlocks || []) : parsed.uncertainBlocks,
+    publicAllowed: existing ? Boolean(existing.publicAllowed) : parsed.publicAllowed,
     reviewState: existing
       ? existing.reviewState
       : isAlreadyAcceptedInE
@@ -652,6 +716,8 @@ export async function saveChannelEdition(options: {
       | 'storyboardNotes'
       | 'evidenceRefs'
       | 'caveats'
+      | 'uncertainBlocks'
+      | 'publicAllowed'
     >
   > & { externalLinks?: Array<{ url: string; label?: string }> };
 }): Promise<ChannelEditionRecord> {
@@ -683,6 +749,8 @@ export async function saveChannelEdition(options: {
     ...(options.patch.storyboardNotes !== undefined ? { storyboardNotes: options.patch.storyboardNotes } : {}),
     ...(options.patch.evidenceRefs !== undefined ? { evidenceRefs: options.patch.evidenceRefs } : {}),
     ...(options.patch.caveats !== undefined ? { caveats: options.patch.caveats } : {}),
+    ...(options.patch.uncertainBlocks !== undefined ? { uncertainBlocks: options.patch.uncertainBlocks } : {}),
+    ...(options.patch.publicAllowed !== undefined ? { publicAllowed: Boolean(options.patch.publicAllowed) } : {}),
     updatedAt: now,
   };
 
@@ -839,6 +907,16 @@ export function validateChannelEdition(
       blocking: true,
     },
     {
+      key: 'uncertain_blocks_resolved',
+      label: '待归类段落已由作者确认',
+      ok: (edition.uncertainBlocks || []).length === 0,
+      detail:
+        (edition.uncertainBlocks || []).length === 0
+          ? '无待归类的模糊内部片段'
+          : `仍有 ${(edition.uncertainBlocks || []).length} 段内容含内部标识或来源标记，需作者归类后方可交付`,
+      blocking: true,
+    },
+    {
       key: 'byline_present',
       label: '署名 / 发布身份',
       ok: Boolean(edition.byline.trim()),
@@ -887,9 +965,11 @@ export function validateChannelEdition(
     },
     {
       key: 'privacy_scope',
-      label: '隐私与模拟范围',
-      ok: true,
-      detail: '本机模拟沙箱，不连接真实账号、不外发数据',
+      label: '模拟与公开授权边界',
+      ok: Boolean(edition.publicAllowed),
+      detail: edition.publicAllowed
+        ? '已明确标记允许公开（仍仅在本机模拟环境预览）'
+        : '受限（publicAllowed: false）· 仅可本机模拟，禁止导出公开包或外发（external_service 不等于允许公开）',
       blocking: false,
     },
     {
@@ -1208,6 +1288,16 @@ export async function deliverChannelEdition(options: {
   }
 
   const intent = options.intent || 'draft';
+  if (intent === 'publish' && !edition.publicAllowed) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'PUBLIC_NOT_ALLOWED',
+      message: '当前稿件未获公开授权（publicAllowed: false），外部处理权限不等于允许公开，已阻止公开导出或发布。',
+      idempotentReplay: false,
+      idempotencyKey: '',
+    };
+  }
   const idempotencyKey = computeReceiptId([
     edition.accountId,
     edition.channel,
@@ -1217,6 +1307,21 @@ export async function deliverChannelEdition(options: {
     options.mode,
   ]);
 
+  // Concurrent double-click deduplication within the same process (checked & set synchronously before any await)
+  const pending = inFlightDeliveries.get(idempotencyKey);
+  if (pending) {
+    const first = await pending;
+    return {
+      ...first,
+      code: first.ok ? 'IDEMPOTENT_REPLAY' : first.code,
+      message: first.ok
+        ? '并发重复提交已合并，返回首次交付回执（未重复写入）。'
+        : first.message,
+      idempotentReplay: true,
+    };
+  }
+
+  const workPromise = (async (): Promise<ChannelDeliveryResult> => {
   // Check if a persisted receipt already exists (survives process restarts!)
   let existingReceipt: ChannelReceipt | null = null;
   try {
@@ -1248,7 +1353,6 @@ export async function deliverChannelEdition(options: {
       receipt: existingReceipt,
     };
   }
-
   const bundleDir = path.join(deliveriesRoot(absWs), `${edition.editionId}-${edition.editionRev}`);
   const bundleFiles: string[] = [];
   await fs.mkdir(bundleDir, { recursive: true });
@@ -1305,6 +1409,25 @@ export async function deliverChannelEdition(options: {
   );
 
   const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  // Look up original scheduled slot time & timezone so draft/unknown receipts NEVER jump the calendar date to today
+  const existingEvents = await readLedgerEvents(ledgerPath).catch(() => []);
+  let slotScheduledAt: string | undefined;
+  let slotTimezone = 'Asia/Shanghai';
+  for (const ev of existingEvents) {
+    const meta = decodeScheduleNotes(ev.notes);
+    if (meta && meta.slotId === options.slotId) {
+      if (ev.scheduledAt) slotScheduledAt = ev.scheduledAt;
+      if (typeof meta.timezone === 'string' && meta.timezone) slotTimezone = meta.timezone;
+    }
+  }
+  const ledgerStatus: CreatorLedgerEvent['status'] =
+    receipt.state === 'unknown'
+      ? 'failed'
+      : receipt.state === 'draft_saved'
+        ? 'draft'
+        : options.mode === 'local_bundle' && intent === 'draft'
+          ? 'draft'
+          : 'published';
   const ledgerEvent: CreatorLedgerEvent = {
     eventId: `ev_rcpt_${crypto.randomUUID().slice(0, 10)}`,
     type: 'receipt',
@@ -1312,19 +1435,20 @@ export async function deliverChannelEdition(options: {
     workId: edition.sourceWorkId,
     workTitle: edition.title,
     platform: edition.channel as ExtendedPlatformKey,
-    status: receipt.state === 'unknown' ? 'failed' : receipt.state === 'draft_saved' ? 'draft' : 'published',
+    status: ledgerStatus,
     channelType: 'manual',
     account: edition.accountId,
     postId: receipt.externalPostId,
     postUrl: receipt.externalUrl,
-    publishedAt: receipt.state === 'unknown' ? undefined : receipt.updatedAt,
+    scheduledAt: slotScheduledAt,
+    publishedAt: ledgerStatus === 'published' ? receipt.updatedAt : undefined,
     notes: encodeScheduleNotes({
       slotId: options.slotId,
       editionId: edition.editionId,
       editionRev: edition.editionRev,
       sourceWorkId: edition.sourceWorkId,
       sourceBaseRev: edition.sourceBaseRev,
-      timezone: 'Asia/Shanghai',
+      timezone: slotTimezone,
       receiptId: receipt.id,
       simulated: true,
       note: receipt.state === 'unknown' ? 'unknown_outcome_timeout' : options.mode,
@@ -1369,6 +1493,71 @@ export async function deliverChannelEdition(options: {
       receiptId: receipt.id,
       simulatedUrl,
     },
+  };
+  })();
+  inFlightDeliveries.set(idempotencyKey, workPromise);
+  try {
+    return await workPromise;
+  } finally {
+    inFlightDeliveries.delete(idempotencyKey);
+  }
+}
+
+export async function classifyUncertainBlock(options: {
+  workspaceDir: string;
+  editionId: string;
+  blockIndex: number;
+  target: 'reader' | 'author_check' | 'evidence' | 'storyboard' | 'caveat' | 'remove';
+}): Promise<ChannelEditionRecord> {
+  const absWs = path.resolve(options.workspaceDir);
+  const existing = await getChannelEdition(absWs, options.editionId);
+  if (!existing) throw new Error(`未找到渠道版本 ${options.editionId}`);
+  const blocks = [...(existing.uncertainBlocks || [])];
+  if (options.blockIndex < 0 || options.blockIndex >= blocks.length) {
+    throw new Error('无效的待归类段落索引');
+  }
+  const [text] = blocks.splice(options.blockIndex, 1);
+  const patch: Parameters<typeof saveChannelEdition>[0]['patch'] = { uncertainBlocks: blocks };
+  if (options.target === 'reader') {
+    patch.body = existing.body ? `${existing.body}\n\n${text}` : text;
+  } else if (options.target === 'author_check') {
+    patch.authorChecks = [...existing.authorChecks, text];
+  } else if (options.target === 'evidence') {
+    patch.evidenceRefs = [...existing.evidenceRefs, text];
+  } else if (options.target === 'storyboard') {
+    patch.storyboardNotes = [...existing.storyboardNotes, text];
+  } else if (options.target === 'caveat') {
+    patch.caveats = [...existing.caveats, text];
+  }
+  return saveChannelEdition({ workspaceDir: absWs, editionId: options.editionId, patch });
+}
+
+export async function getEditionSourceSnapshot(
+  workspaceDir: string,
+  editionId: string,
+): Promise<{
+  editionId: string;
+  sourceWorkId: string;
+  sourceBaseRev: string;
+  sourceBaseHash: string;
+  paragraphs: ParagraphSnapshot[];
+  currentRev: string;
+  currentMatchesBase: boolean;
+}> {
+  const absWs = path.resolve(workspaceDir);
+  const edition = await getChannelEdition(absWs, editionId);
+  if (!edition) throw new Error(`未找到渠道版本 ${editionId}`);
+  const ed = await loadWorkEditorState({ workspaceDir: absWs, workId: edition.sourceWorkId }).catch(() => null);
+  const currentHash = ed?.diskHash || edition.sourceBaseHash;
+  const currentRev = shortRevFromHash(currentHash);
+  return {
+    editionId: edition.editionId,
+    sourceWorkId: edition.sourceWorkId,
+    sourceBaseRev: edition.sourceBaseRev,
+    sourceBaseHash: edition.sourceBaseHash,
+    paragraphs: edition.sourceParagraphs || [],
+    currentRev,
+    currentMatchesBase: currentHash === edition.sourceBaseHash,
   };
 }
 
@@ -1428,8 +1617,9 @@ export async function getUnifiedChannelWorkspace(options: {
   editions: ChannelEditionRecord[];
   capabilities: ChannelCapabilityEntry[];
   availableEJobs: Array<{ jobId: string; workId: string; baseRev: string; channels: string[]; state: string }>;
-  calendarSlots: Array<CalendarSlot & { editionMeta: Record<string, unknown> | null }>;
+  calendarSlots: Array<CalendarSlot & { editionMeta: Record<string, unknown> | null; timezone?: string; displayLocalTime?: string }>;
   timeline: Array<TimelineEntry & { editionMeta: Record<string, unknown> | null }>;
+  sandboxReceipts: Array<TimelineEntry & { editionMeta: Record<string, unknown> | null; persistedState?: string }>;
 }> {
   const absWs = path.resolve(options.workspaceDir);
   const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
@@ -1460,13 +1650,45 @@ export async function getUnifiedChannelWorkspace(options: {
         channels: j.outputs.map((o) => o.channel),
         state: j.state,
       })),
-    calendarSlots: calendar.slots.map((s) => ({
-      ...s,
-      editionMeta: decodeScheduleNotes(s.notes),
-    })),
-    timeline: timeline.chronological.map((t) => ({
-      ...t,
-      editionMeta: decodeScheduleNotes(t.notes),
-    })),
+    calendarSlots: calendar.slots.map((s) => {
+      const meta = decodeScheduleNotes(s.notes);
+      const tz = typeof meta?.timezone === 'string' && meta.timezone ? meta.timezone : 'Asia/Shanghai';
+      const local = s.scheduledAt ? formatLocalDateTime(s.scheduledAt, tz) : undefined;
+      return {
+        ...s,
+        editionMeta: meta,
+        timezone: tz,
+        displayLocalTime: local?.display,
+      };
+    }),
+    timeline: timeline.chronological
+      .filter((t) => {
+        const meta = decodeScheduleNotes(t.notes);
+        return t.status === 'published' && !meta?.simulated;
+      })
+      .map((t) => ({
+        ...t,
+        editionMeta: decodeScheduleNotes(t.notes),
+      })),
+    sandboxReceipts: await Promise.all(
+      timeline.chronological
+        .filter((t) => {
+          const meta = decodeScheduleNotes(t.notes);
+          return Boolean(meta?.simulated) || t.status !== 'published';
+        })
+        .map(async (t) => {
+          const meta = decodeScheduleNotes(t.notes);
+          let persistedState: string | undefined;
+          if (typeof meta?.receiptId === 'string' && meta.receiptId) {
+            try {
+              const r = await readChannelReceipt(absWs, meta.receiptId);
+              persistedState = r.state;
+            } catch {
+              persistedState = undefined;
+            }
+          }
+          return { ...t, editionMeta: meta, persistedState };
+        }),
+    ),
   };
 }

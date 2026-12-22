@@ -386,6 +386,47 @@ function toIsoDateKey(isoOrDate?: string): string {
   return m ? m[1] : new Date().toISOString().slice(0, 10);
 }
 
+function extractSlotMetaKey(ev: CreatorLedgerEvent): { slotKey: string; slotTimezone?: string } {
+  if (ev.notes && ev.notes.startsWith('BYOA_F:')) {
+    try {
+      const parsed = JSON.parse(ev.notes.slice('BYOA_F:'.length)) as Record<string, unknown>;
+      if (parsed && typeof parsed.slotId === 'string' && parsed.slotId.trim()) {
+        return {
+          slotKey: `${ev.workId}::${ev.platform}::${parsed.slotId.trim()}`,
+          slotTimezone: typeof parsed.timezone === 'string' ? parsed.timezone : undefined,
+        };
+      }
+    } catch {
+      // malformed BYOA_F notes: fall back to legacy work+platform key
+    }
+  }
+  return { slotKey: `${ev.workId}::${ev.platform}` };
+}
+
+function toLocalDateKey(isoOrDate?: string, timeZone?: string): string {
+  if (!isoOrDate) return new Date().toISOString().slice(0, 10);
+  if (timeZone) {
+    const ms = Date.parse(isoOrDate);
+    if (!Number.isNaN(ms)) {
+      try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).formatToParts(new Date(ms));
+        const y = parts.find((p) => p.type === 'year')?.value;
+        const m = parts.find((p) => p.type === 'month')?.value;
+        const d = parts.find((p) => p.type === 'day')?.value;
+        if (y && m && d) return `${y}-${m}-${d}`;
+      } catch {
+        // invalid timezone fallback
+      }
+    }
+  }
+  return toIsoDateKey(isoOrDate);
+}
+
 export function buildCalendarPlan(
   ledgerPath: string,
   events: CreatorLedgerEvent[],
@@ -400,12 +441,21 @@ export function buildCalendarPlan(
   for (const ev of events) {
     if (ev.type !== 'schedule' && ev.type !== 'receipt') continue;
     const meta = getPlatformMeta(ev.platform);
-    const date = toIsoDateKey(ev.scheduledAt || ev.publishedAt || ev.ts);
-    const key = `${ev.workId}::${ev.platform}`;
+    const { slotKey, slotTimezone } = extractSlotMetaKey(ev);
+    const prev = slotByKey.get(slotKey);
+    const effectiveScheduledAt = ev.scheduledAt || prev?.scheduledAt;
+    const effectiveDateSource = effectiveScheduledAt || ev.publishedAt || ev.ts;
+    const date = slotTimezone ? toLocalDateKey(effectiveDateSource, slotTimezone) : toIsoDateKey(effectiveDateSource);
     scheduledWorkIds.add(ev.workId);
 
-    const prev = slotByKey.get(key);
-    slotByKey.set(key, {
+    const nextStatus =
+      ev.type === 'receipt'
+        ? (ev.status || 'published')
+        : ev.status === 'archived'
+          ? 'archived'
+          : (ev.status || prev?.status || 'scheduled');
+
+    slotByKey.set(slotKey, {
       id: ev.eventId,
       date,
       workId: ev.workId,
@@ -415,10 +465,10 @@ export function buildCalendarPlan(
       channelType: ev.channelType || meta.channelType,
       channelBadge: meta.channelBadge,
       singleSessionLock: Boolean(meta.singleSessionLock),
-      status: ev.type === 'receipt' ? (ev.status || 'published') : (prev?.status || 'scheduled'),
+      status: nextStatus,
       wave: ev.wave || prev?.wave,
-      scheduledAt: ev.scheduledAt || prev?.scheduledAt,
-      publishedAt: ev.publishedAt || prev?.publishedAt,
+      scheduledAt: effectiveScheduledAt,
+      publishedAt: ev.type === 'receipt' && ev.status === 'published' ? (ev.publishedAt || prev?.publishedAt) : prev?.publishedAt,
       postUrl: ev.postUrl || prev?.postUrl,
       notes: ev.notes || prev?.notes,
     });
