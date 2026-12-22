@@ -361,6 +361,8 @@ const state = {
   kbQuery: "",
   kbRequiredTier: "local_agent",
   kbBrandId: "",
+  kbProjectId: "",
+  kbScopeWorkId: "",
   kbResult: null,
   handbooksExport: null,
   lastFocusEl: null,
@@ -2707,6 +2709,20 @@ function renderSafeChannelPreview(content) {
 }
 
 function renderEditorKbPanel() {
+  const activeSrcs = (state.mountedSources || []).filter((s) => s.status !== "detached");
+  const ed = state.workEditorState || {};
+  const projectSet = new Set();
+  const brandSet = new Set();
+  if (ed.projectId) projectSet.add(ed.projectId);
+  if (state.kbProjectId) projectSet.add(state.kbProjectId);
+  if (ed.brandId) brandSet.add(ed.brandId);
+  if (state.kbBrandId) brandSet.add(state.kbBrandId);
+  activeSrcs.forEach((s) => {
+    if (s.projectId) projectSet.add(s.projectId);
+    if (s.brandId) brandSet.add(s.brandId);
+  });
+  const projectOpts = Array.from(projectSet);
+  const brandOpts = Array.from(brandSet);
   const res = state.kbResult;
   const hitsHtml = !res
     ? '<div style="font-size:12px;opacity:0.7;margin-top:8px;">仅按后端授权范围检索已挂载资料；支持按 accessTier、品牌与版本追溯。</div>'
@@ -2735,7 +2751,14 @@ function renderEditorKbPanel() {
       '</select>' +
     '</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-      '<input id="ed-kb-brand" class="v3-input" style="flex:1;min-width:100px;" placeholder="品牌隔离 brandId（可选）" value="' + esc(state.kbBrandId) + '" />' +
+      '<select id="ed-kb-project" class="v3-select" aria-label="项目范围" style="flex:1;min-width:110px;">' +
+        '<option value="" ' + (!state.kbProjectId ? "selected" : "") + '>全部项目（不限）</option>' +
+        projectOpts.map((p) => '<option value="' + esc(p) + '" ' + (state.kbProjectId === p ? "selected" : "") + '>项目：' + esc(p) + '</option>').join("") +
+      '</select>' +
+      '<select id="ed-kb-brand" class="v3-select" aria-label="品牌范围" style="flex:1;min-width:110px;">' +
+        '<option value="" ' + (!state.kbBrandId ? "selected" : "") + '>全部品牌（不限）</option>' +
+        brandOpts.map((b) => '<option value="' + esc(b) + '" ' + (state.kbBrandId === b ? "selected" : "") + '>品牌：' + esc(b) + '</option>').join("") +
+      '</select>' +
       '<button class="v3-btn" id="btn-ed-kb-rebuild" style="padding:4px 8px;font-size:12px;">重建索引</button>' +
       '<button class="v3-btn v3-btn-primary" id="btn-ed-kb-search" style="padding:4px 10px;font-size:12px;">检索证据</button>' +
     '</div>' +
@@ -2788,6 +2811,12 @@ function renderWorkUnifiedEditor(work, list) {
     return;
   }
 
+  if (state.kbScopeWorkId !== ed.workId) {
+    state.kbScopeWorkId = ed.workId;
+    state.kbBrandId = ed.brandId || work.brandId || "";
+    state.kbProjectId = ed.projectId || work.projectId || "";
+    state.kbResult = null;
+  }
   const pendingSugs = (ed.suggestions || []).filter((s) => s.status === "pending");
   const conflict = state.workEditorConflict;
 
@@ -2996,10 +3025,21 @@ function renderWorkUnifiedEditor(work, list) {
     await fetch("/api/v3/kb/rebuild", { method: "POST" }).catch(() => null);
     toast("知识库派生索引已重建（未修改任何外部原件）");
   };
+  if ($("#ed-kb-project")) $("#ed-kb-project").onchange = (e) => {
+    state.kbProjectId = e.target.value || "";
+    state.kbResult = null;
+    renderWorkUnifiedEditor(work, list);
+  };
+  if ($("#ed-kb-brand")) $("#ed-kb-brand").onchange = (e) => {
+    state.kbBrandId = e.target.value || "";
+    state.kbResult = null;
+    renderWorkUnifiedEditor(work, list);
+  };
   if ($("#btn-ed-kb-search")) $("#btn-ed-kb-search").onclick = async () => {
     state.kbQuery = ($("#ed-kb-query") && $("#ed-kb-query").value) || "";
     state.kbRequiredTier = ($("#ed-kb-tier") && $("#ed-kb-tier").value) || "local_agent";
     state.kbBrandId = ($("#ed-kb-brand") && $("#ed-kb-brand").value) || "";
+    state.kbProjectId = ($("#ed-kb-project") && $("#ed-kb-project").value) || "";
     state.kbResult = await fetch("/api/v3/kb/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3007,6 +3047,7 @@ function renderWorkUnifiedEditor(work, list) {
         query: state.kbQuery,
         requiredTier: state.kbRequiredTier,
         brandId: state.kbBrandId || undefined,
+        projectId: state.kbProjectId || undefined,
       }),
     }).then((x) => x.json()).catch(() => null);
     renderWorkUnifiedEditor(work, list);
@@ -3147,18 +3188,6 @@ function renderWorkUnifiedEditor(work, list) {
     };
   });
 }
-
-document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") {
-    if (state.workEditorOutlineOpen) {
-      state.workEditorOutlineOpen = false;
-      render();
-      if (state.lastFocusEl && typeof state.lastFocusEl.focus === "function") {
-        try { state.lastFocusEl.focus(); } catch {}
-      }
-    }
-  }
-});
 
 function render() {
   renderRail();

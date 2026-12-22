@@ -151,6 +151,7 @@ export interface WorkEditorState {
   needsReviewParagraphs: string[];
   attributionMode?: 'personal' | 'product';
   brandId?: string;
+  projectId?: string;
   productId?: string;
   releaseTag?: string;
 }
@@ -810,6 +811,7 @@ export async function loadWorkEditorState(options: {
     needsReviewParagraphs: resolved.relation?.needsReviewParagraphs || [],
     attributionMode: resolved.relation?.attributionMode,
     brandId: resolved.relation?.brandId,
+    projectId: resolved.relation?.projectId,
     productId: resolved.relation?.productId,
     releaseTag: resolved.relation?.releaseTag,
   };

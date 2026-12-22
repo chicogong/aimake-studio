@@ -25,7 +25,7 @@ import {
   saveHandbook,
   validateAttribution,
 } from '../src/studio/creator-handbooks.js';
-import { deriveWorkFromSource } from '../src/studio/work-editor.js';
+import { deriveWorkFromSource, loadWorkEditorState } from '../src/studio/work-editor.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
 const tmpDirs: string[] = [];
@@ -415,7 +415,7 @@ describe('BYOA D · Traceable Knowledge Base, Revocation & Four Creator Handbook
     expect(() => new Function(match![1])).not.toThrow();
   });
 
-  it('blocks index_only handoff bypass, blocks omitted omitted brand or project mixing, prevents revocation resurrection after rescan, and includes C editor focus/dirty/back-nav controls', async () => {
+  it('blocks index_only handoff bypass, blocks omitted brand or project mixing, prevents revocation resurrection after rescan, and includes C editor focus/dirty/back-nav controls', async () => {
     const ws = await makeTmpDir('byoa-d-sec-ws-');
     const dirA = await makeTmpDir('byoa-d-sec-a-');
     const dirB = await makeTmpDir('byoa-d-sec-b-');
@@ -529,6 +529,53 @@ describe('BYOA D · Traceable Knowledge Base, Revocation & Four Creator Handbook
       }),
     ).rejects.toThrow(/projectId/i);
 
+    // 4b. Dual-project explicit isolation: proj-one vs proj-two never cross-leak, and derived work editor state inherits projectId + brandId
+    const p1Mounted = (await loadWorkspaceIdentityManifest(wsProj)).sources.find((s) => s.projectId === 'proj-one');
+    expect(p1Mounted).toBeTruthy();
+
+    const projOneRes = await searchKnowledgeBase({
+      workspaceDir: wsProj,
+      query: 'Project Keyword',
+      requiredTier: 'local_agent',
+      brandId: 'brand-single',
+      projectId: 'proj-one',
+    });
+    expect(projOneRes.hits.length).toBeGreaterThan(0);
+    expect(projOneRes.hits.every((h) => h.chunk.projectId === 'proj-one')).toBe(true);
+    expect(projOneRes.hits.some((h) => h.chunk.text.includes('proj-two'))).toBe(false);
+
+    const projTwoRes = await searchKnowledgeBase({
+      workspaceDir: wsProj,
+      query: 'Project Keyword',
+      requiredTier: 'local_agent',
+      brandId: 'brand-single',
+      projectId: 'proj-two',
+    });
+    expect(projTwoRes.hits.length).toBeGreaterThan(0);
+    expect(projTwoRes.hits.every((h) => h.chunk.projectId === 'proj-two')).toBe(true);
+    expect(projTwoRes.hits.some((h) => h.chunk.text.includes('proj-one'))).toBe(false);
+
+    const p1Pack = await buildHandoffPack({
+      workspaceDir: wsProj,
+      query: 'Project Keyword',
+      requiredTier: 'local_agent',
+      brandId: 'brand-single',
+      projectId: 'proj-one',
+      targetRecipient: 'local-agent',
+      allowedPurpose: 'draft',
+    });
+    expect(p1Pack.snippets.length).toBeGreaterThan(0);
+    expect(p1Pack.snippets.every((s) => s.sourceRef.sourceId === p1Mounted!.sourceId && !s.excerpt.includes('proj-two'))).toBe(true);
+    expect(p1Pack.snippets.some((s) => s.excerpt.includes('proj-one'))).toBe(true);
+
+    const derivedP1 = await deriveWorkFromSource({
+      workspaceDir: wsProj,
+      sourceWorkId: projOneRes.hits[0].chunk.sourceWorkId,
+    });
+    const edP1 = await loadWorkEditorState({ workspaceDir: wsProj, workId: derivedP1.workId });
+    expect(edP1.projectId).toBe('proj-one');
+    expect(edP1.brandId).toBe('brand-single');
+
     // 5. Track C UI regression assertions (back nav, work switcher, unsaved dirty guard, focus restore by ID, effective dark toggle)
     const html = renderV3StudioHtml();
     expect(html).toContain('btn-ed-back-works');
@@ -537,6 +584,13 @@ describe('BYOA D · Traceable Knowledge Base, Revocation & Four Creator Handbook
     expect(html).toContain('beforeunload');
     expect(html).toContain('isEffectiveDarkTheme');
     expect(html).toContain('lastFocusId');
+    expect(html).toContain('ed-kb-project');
+    expect(html).toContain('ed-kb-brand');
+    expect(html).toContain('projectId: state.kbProjectId || undefined');
+    expect(html).toContain('state.kbScopeWorkId !== ed.workId');
+    // Ensure there is ONLY ONE Escape keydown listener touching workEditorOutlineOpen (no competing duplicate!)
+    const escOutlineListeners = html.match(/addEventListener\("keydown"[\s\S]{0,160}workEditorOutlineOpen/g) || [];
+    expect(escOutlineListeners.length).toBe(1);
     const match = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(match).toBeTruthy();
     expect(() => new Function(match![1])).not.toThrow();
