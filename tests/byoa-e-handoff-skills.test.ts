@@ -699,4 +699,65 @@ describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
     expect(staleSubmit.httpStatus).toBe(409);
     expect(staleSubmit.error?.code).toBe('BASE_VERSION_CONFLICT');
   });
+  it('maps scanCreatorWorks through identifyScannedWorks to WorkRelationRecord UUID and scope for derived works without guessing by name', async () => {
+    const { scanCreatorWorks } = await import('../src/studio/works-hub.js');
+    const { identifyScannedWorks, listWorkRelations } = await import('../src/studio/work-identity.js');
+
+    const root = await makeTempDir('byoa-e-scan-rel-');
+    const ws = path.join(root, 'ws');
+    const srcDirA = path.join(root, 'src-a');
+    const srcDirB = path.join(root, 'src-b');
+    await fs.mkdir(ws, { recursive: true });
+    await fs.mkdir(path.join(srcDirA, 'same-chapter'), { recursive: true });
+    await fs.mkdir(path.join(srcDirB, 'same-chapter'), { recursive: true });
+    await fs.writeFile(
+      path.join(srcDirA, 'same-chapter', 'article.md'),
+      '# 旅行创作库 第二章\n\n海拔 3200 米实测记录。\n',
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(srcDirB, 'same-chapter', 'article.md'),
+      '# 同名来源 B\n\n另一条线记录。\n',
+      'utf8',
+    );
+
+    const mountedA = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDirA,
+      projectId: 'travel',
+      brandId: 'mountain',
+      accessTier: 'external_service',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mountedA.works[0].workId,
+      title: '旅行创作库-第二章',
+      brandId: 'mountain',
+    });
+    expect(derived.workId).toBeTruthy();
+
+    // Verify historical/current layout: src_workspace root points to ws, file lives under ws/works/<slug>/manuscript.md
+    const scanned = await scanCreatorWorks({ workspaceDir: ws, bypassCache: true });
+    expect(scanned.works.length).toBeGreaterThanOrEqual(1);
+    const identified = await identifyScannedWorks(ws, scanned.works);
+    const relations = await listWorkRelations(ws);
+    const relById = new Map(relations.map((r) => [r.workId, r]));
+
+    const matchedDerived = identified.find((w) => w.workId === derived.workId);
+    expect(matchedDerived).toBeDefined();
+    expect(matchedDerived?.canonicalWorkId).toBe(derived.workId);
+    const matchedRel = relById.get(matchedDerived!.workId);
+    expect(matchedRel?.projectId).toBe('travel');
+    expect(matchedRel?.brandId).toBe('mountain');
+
+    // Same-name unscanned/unmapped sibling directories must never guess the derived work's UUID by folder name
+    const fakeSameName = identified.concat(
+      await identifyScannedWorks(ws, [
+        { workId: 'same-chapter', dirPath: path.join(srcDirB, 'same-chapter') },
+        { workId: '旅行创作库-第二章', dirPath: path.join(root, 'unrelated', '旅行创作库-第二章') },
+      ]),
+    );
+    const unrelatedItem = fakeSameName.find((w) => w.dirPath.endsWith(path.join('unrelated', '旅行创作库-第二章')));
+    expect(unrelatedItem?.workId).not.toBe(derived.workId);
+  });
 });

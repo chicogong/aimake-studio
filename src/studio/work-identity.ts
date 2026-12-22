@@ -1017,17 +1017,69 @@ export async function rollbackWorkIdentityReadModel(
 // Use the source and relative path recorded during migration. A display slug
 // is an alias, never sufficient to identify a work in a multi-root workspace.
 export async function identifyScannedWorks<T extends { dirPath: string; workId: string }>(
-  workspaceDir: string, works: T[]
+  workspaceDir: string,
+  works: T[],
 ) {
-  const [manifest, device] = await Promise.all([
-    loadWorkspaceIdentityManifest(workspaceDir), loadDeviceSourceMap(workspaceDir)
+  const [manifest, device, relations] = await Promise.all([
+    loadWorkspaceIdentityManifest(workspaceDir),
+    loadDeviceSourceMap(workspaceDir),
+    listWorkRelations(workspaceDir),
   ]);
-  const byPath = new Map<string, string>();
+  const realCache = new Map<string, string>();
+  const normPath = async (p: string): Promise<string> => {
+    const resolved = path.resolve(p);
+    const cached = realCache.get(resolved);
+    if (cached) return cached;
+    const real = await fs.realpath(resolved).catch(() => resolved);
+    realCache.set(resolved, real);
+    return real;
+  };
+  const register = (map: Map<string, Set<string>>, key: string, id: string) => {
+    let set = map.get(key);
+    if (!set) {
+      set = new Set<string>();
+      map.set(key, set);
+    }
+    set.add(id);
+  };
+  const getUnique = (map: Map<string, Set<string>>, key: string): string | undefined => {
+    const set = map.get(key);
+    return set && set.size === 1 ? set.values().next().value : undefined;
+  };
+
+  const byExactPath = new Map<string, Set<string>>();
+  const byRelDir = new Map<string, Set<string>>();
   if (manifest.readModelEnabled !== false) {
+    // Resolve explicit WorkRelationRecord entries (handles src_workspace + works/<slug>/manuscript.md
+    // as well as historical derived works without guessing by folder name).
+    for (const rel of relations) {
+      if (!rel.workId || !rel.sourceId || !rel.relativePath) continue;
+      const root = device.roots[rel.sourceId];
+      if (!root) continue;
+      const resolvedRoot = path.resolve(root);
+      const realRoot = await normPath(resolvedRoot);
+      const fullRel = path.resolve(resolvedRoot, rel.relativePath);
+      const realRel = await normPath(fullRel);
+      register(byExactPath, fullRel, rel.workId);
+      register(byExactPath, realRel, rel.workId);
+      const relDir = path.dirname(fullRel);
+      const realRelDir = path.dirname(realRel);
+      if (relDir !== resolvedRoot) {
+        register(byRelDir, relDir, rel.workId);
+      }
+      if (realRelDir !== realRoot) {
+        register(byRelDir, realRelDir, rel.workId);
+      }
+    }
     for (const [key, id] of Object.entries(manifest.slugToWorkId)) {
       const sep = key.indexOf(':');
+      if (sep <= 0) continue;
       const root = device.roots[key.slice(0, sep)];
-      if (root) byPath.set(path.resolve(root, key.slice(sep + 1)), id);
+      if (!root) continue;
+      const fullKey = path.resolve(root, key.slice(sep + 1));
+      const realKey = await normPath(fullKey);
+      register(byExactPath, fullKey, id);
+      register(byExactPath, realKey, id);
     }
   }
   const names = new Map<string, number>();
@@ -1035,13 +1087,21 @@ export async function identifyScannedWorks<T extends { dirPath: string; workId: 
     const name = path.basename(work.dirPath);
     names.set(name, (names.get(name) || 0) + 1);
   }
-  return works.map(work => {
+  const results = [];
+  for (const work of works) {
     const full = path.resolve(work.dirPath);
+    const realFull = await normPath(full);
     const name = path.basename(full);
     const known = manifest.readModelEnabled !== false && manifest.legacySlugIndex[name]?.length;
     const ambiguous = names.get(name)! > 1 || (known && known > 1);
     const alias = ambiguous ? undefined : name;
-    const workId = byPath.get(full) || (ambiguous ? 'source-' + sha256Short(full, 20) : name);
-    return { ...work, legacySlug: alias, workId, canonicalWorkId: workId };
-  });
+    const matchedId =
+      getUnique(byExactPath, full) ||
+      getUnique(byExactPath, realFull) ||
+      getUnique(byRelDir, full) ||
+      getUnique(byRelDir, realFull);
+    const workId = matchedId || (ambiguous ? 'source-' + sha256Short(full, 20) : name);
+    results.push({ ...work, legacySlug: alias, workId, canonicalWorkId: workId });
+  }
+  return results;
 }
