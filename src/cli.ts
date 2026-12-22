@@ -58,6 +58,25 @@ import {
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
 import { openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
 import {
+  defaultSocialWorksDir,
+  buildByoCuaInspectPrompt,
+  buildByoCuaPublishPrompt,
+  scanCreatorWorks,
+  WORK_PLATFORM_META,
+  type WorkPlatformKey,
+} from './studio/works-hub.js';
+import {
+  appendLedgerEvent,
+  buildPublishedTimeline,
+  defaultLedgerPath,
+  importPublishingLedgerFile,
+  normalizeExtendedPlatform,
+  readLedgerEvents,
+  type ReceiptStatus,
+} from './studio/creator-ledger.js';
+import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
+import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/creator-insights.js';
+import {
   processChatMessage,
   rollbackChatSnapshot,
   type ChatBackendId,
@@ -1536,6 +1555,8 @@ workspaceCmd
   )
   .option('--locale <locale>', 'Default locale (zh-CN | en | ja | ko)', 'zh-CN')
   .option('--starter <type>', 'Starter pack: blank | tech-journal | course-notes | lifestyle-guide | brand-launch | reading-notes')
+  .option('--git', 'Initialize a Git repository with creator .gitignore, starter work pack, and initial commit')
+  .option('--starter-work', 'Seed works/00-hello-aimake/ sample creator work pack')
   .option('--no-claude', 'Skip writing .claude/skills/ mirror')
   .option('--json', 'Emit machine-readable JSON')
   .action(
@@ -1544,6 +1565,8 @@ workspaceCmd
       opts: {
         name?: string;
         starter?: 'blank' | 'tech-journal' | 'course-notes' | 'lifestyle-guide' | 'brand-launch' | 'reading-notes';
+        git?: boolean;
+        starterWork?: boolean;
         scenario: WorkspaceScenarioPreset;
         locale: SupportedLocale;
         claude?: boolean;
@@ -1557,6 +1580,8 @@ workspaceCmd
         scenario: opts.scenario,
         locale: opts.locale,
         includeClaude: opts.claude !== false,
+        initGit: Boolean(opts.git),
+        seedStarterWork: Boolean(opts.starterWork || opts.git),
         cliPath: path.join(REPO_ROOT, 'dist', 'cli.js'),
         registerRecent: false,
       });
@@ -2183,6 +2208,381 @@ program
   .option('--debug', 'Emit verbose JSON-RPC protocol trace to stderr')
   .action(async (opts: { workspace?: string; debug?: boolean }) => {
     await startStdioAcpServer(opts);
+  });
+
+const cuaCmd = program
+  .command('cua')
+  .description('BYO-CUA publishing & inspection prompt generator for Gemini / OpenAI / Claude Computer Use');
+
+cuaCmd
+  .command('list')
+  .description('List scanned creator works with parsed platforms and preflight redline status')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
+  .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
+  .option('--json', 'Emit machine-readable JSON')
+  .action(async (opts: { dir?: string; workspace: string; forbidden?: string; json?: boolean }) => {
+    const forbiddenTerms = opts.forbidden
+      ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const scanned = await scanCreatorWorks({
+      workspaceDir: path.resolve(opts.workspace),
+      socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+      forbiddenTerms,
+    });
+    const lines = scanned.works.map((w) => {
+      const plats = Object.keys(w.channels).join(',') || 'none';
+      const qa = w.preflight.ok
+        ? `QA PASS (${w.preflight.warnCount} warn)`
+        : `BLOCKED (${w.preflight.errorCount} err, ${w.preflight.warnCount} warn)`;
+      return `• ${w.workId} [${w.sourceKind}] | ${qa} | platforms: ${plats} — ${w.title}`;
+    });
+    printResult(
+      { ok: true, socialWorksDir: scanned.socialWorksDir, jobsDir: scanned.jobsDir, count: scanned.works.length, works: scanned.works },
+      opts.json,
+      lines.length ? lines.join('\n') : `No creator works found in ${scanned.socialWorksDir}`
+    );
+  });
+
+cuaCmd
+  .command('prompt <workId>')
+  .description('Generate a copy-ready BYO-CUA publish (Draft-First) or metrics inspection prompt')
+  .requiredOption('-p, --platform <platform>', 'Target platform: xhs | jike | wechat | x | zhihu | juejin | devto | bilibili')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
+  .option('--mode <mode>', 'Safety mode: draft-first | direct', 'draft-first')
+  .option('--inspect', 'Generate metrics & comments inspection prompt instead of publish prompt')
+  .option('--url <postUrl>', 'Published post URL (required with --inspect)')
+  .option('--window <window>', 'Inspection window: T+24h | T+7d | T+30d', 'T+24h')
+  .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
+  .option('--json', 'Emit machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        dir?: string;
+        workspace: string;
+        mode: string;
+        inspect?: boolean;
+        url?: string;
+        window: string;
+        forbidden?: string;
+        json?: boolean;
+      }
+    ) => {
+      const rawPlatform = opts.platform.trim().toLowerCase();
+      if (!(rawPlatform in WORK_PLATFORM_META)) {
+        throw new CliError(
+          `Unsupported platform "${opts.platform}". Valid: ${Object.keys(WORK_PLATFORM_META).join(', ')}`,
+          EXIT_CODES.INVALID_ARGUMENTS
+        );
+      }
+      const platform = rawPlatform as WorkPlatformKey;
+      const forbiddenTerms = opts.forbidden
+        ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+        : undefined;
+      const scanned = await scanCreatorWorks({
+        workspaceDir: path.resolve(opts.workspace),
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+        forbiddenTerms,
+      });
+      const work = scanned.works.find((w) => w.workId === workId);
+      if (!work) {
+        throw new CliError(
+          `Work "${workId}" not found in ${scanned.socialWorksDir} or ${scanned.jobsDir}`,
+          EXIT_CODES.NOT_FOUND
+        );
+      }
+      if (opts.inspect && !opts.url?.trim()) {
+        throw new CliError('--url <postUrl> is required when using --inspect', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
+      const mode = opts.mode === 'direct' ? 'direct' : 'draft-first';
+      const prompt = opts.inspect
+        ? buildByoCuaInspectPrompt(work, platform, opts.url!.trim(), win)
+        : buildByoCuaPublishPrompt(work, platform, { mode });
+      printResult(
+        { ok: true, workId: work.workId, platform, mode: opts.inspect ? 'inspect' : mode, preflight: work.preflight, prompt },
+        opts.json,
+        prompt
+      );
+    }
+  );
+
+
+const receiptCmd = program
+  .command('receipt')
+  .description('Record and inspect append-only multi-platform publish receipts (ledger.jsonl)');
+
+receiptCmd
+  .command('record <workId>')
+  .description('Append a publish receipt event to ledger.jsonl')
+  .requiredOption('--platform <platform>', 'Platform key (xhs, jike, wechat, zhihu, juejin, bilibili, x, devto, bluesky, linkedin, youtube, reddit)')
+  .option('--url <postUrl>', 'Live published post URL')
+  .option('--post-id <id>', 'Platform post ID or slug')
+  .option('--status <status>', 'Receipt status: published | draft | scheduled | archived | failed', 'published')
+  .option('--screenshot <path>', 'Local screenshot proof path')
+  .option('--account <account>', 'Account handle or name')
+  .option('--title <title>', 'Work title override')
+  .option('--scheduled-at <iso>', 'Scheduled ISO timestamp or YYYY-MM-DD')
+  .option('--published-at <iso>', 'Published ISO timestamp or YYYY-MM-DD')
+  .option('--notes <text>', 'Optional notes')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        url?: string;
+        postId?: string;
+        status?: string;
+        screenshot?: string;
+        account?: string;
+        title?: string;
+        scheduledAt?: string;
+        publishedAt?: string;
+        notes?: string;
+        dir?: string;
+        json?: boolean;
+      }
+    ) => {
+      const platform = normalizeExtendedPlatform(opts.platform);
+      if (!platform) {
+        throw new CliError(`Unsupported platform "${opts.platform}"`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+      const status = validStatuses.includes(opts.status as ReceiptStatus)
+        ? (opts.status as ReceiptStatus)
+        : 'published';
+      const ledgerPath = defaultLedgerPath(opts.dir);
+      const event = await appendLedgerEvent(ledgerPath, {
+        type: 'receipt',
+        workId,
+        workTitle: opts.title,
+        platform,
+        status,
+        postUrl: opts.url,
+        postId: opts.postId,
+        account: opts.account,
+        scheduledAt: opts.scheduledAt,
+        publishedAt: opts.publishedAt || (status === 'published' ? new Date().toISOString() : undefined),
+        screenshotPath: opts.screenshot ? path.resolve(opts.screenshot) : undefined,
+        notes: opts.notes,
+      });
+      printResult(
+        { ok: true, ledgerPath, event },
+        opts.json,
+        `Recorded receipt ${event.eventId}: ${workId} [${platform}] -> ${status}${event.postUrl ? ` (${event.postUrl})` : ''}`
+      );
+    }
+  );
+
+receiptCmd
+  .command('list')
+  .description('List published timeline entries from ledger.jsonl')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--work <workId>', 'Filter by workId')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; work?: string; json?: boolean }) => {
+    const ledgerPath = defaultLedgerPath(opts.dir);
+    const events = await readLedgerEvents(ledgerPath);
+    const timeline = buildPublishedTimeline(events);
+    const filtered = opts.work
+      ? timeline.chronological.filter((e) => e.workId === opts.work)
+      : timeline.chronological;
+    const lines = filtered.map(
+      (e) =>
+        `• ${e.publishedAt.slice(0, 10)} | [${e.platformLabel}/${e.channelBadge}] ${e.workId} (${e.status})${e.postUrl ? ` -> ${e.postUrl}` : ''}`
+    );
+    printResult(
+      { ok: true, ledgerPath, count: filtered.length, entries: filtered, workStories: timeline.workStories },
+      opts.json,
+      lines.length ? lines.join('\n') : `No receipts found in ${ledgerPath}`
+    );
+  });
+
+receiptCmd
+  .command('import-md <markdownPath>')
+  .description('Import historical publishing table rows from PUBLISHING-LEDGER.md into ledger.jsonl')
+  .option('--work <workId>', 'Default workId for imported rows', 'hello-world-intro-card')
+  .option('--title <title>', 'Default work title')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (markdownPath: string, opts: { work?: string; title?: string; dir?: string; json?: boolean }) => {
+    const absMd = path.resolve(markdownPath);
+    const ledgerPath = defaultLedgerPath(opts.dir || path.dirname(absMd));
+    const res = await importPublishingLedgerFile(absMd, ledgerPath, {
+      defaultWorkId: opts.work,
+      defaultWorkTitle: opts.title,
+    });
+    printResult(
+      { ok: true, ledgerPath, ...res },
+      opts.json,
+      `Imported ${res.imported} receipts (${res.skippedDuplicates} duplicates skipped) into ${ledgerPath}`
+    );
+  });
+
+const postizCmd = program
+  .command('postiz')
+  .description('Overseas multi-platform draft & schedule adapter via Postiz CLI/API');
+
+postizCmd
+  .command('plan <workId>')
+  .description('Generate a Postiz draft or schedule payload for an overseas platform')
+  .requiredOption('--platform <platform>', 'Overseas platform (x, devto, bluesky, linkedin, youtube, reddit, etc.)')
+  .option('--mode <mode>', 'draft | schedule | now', 'draft')
+  .option('--date <iso>', 'Scheduled ISO datetime')
+  .option('--dir <dir>', 'Social works directory')
+  .option('--workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: { platform: string; mode?: string; date?: string; dir?: string; workspace: string; json?: boolean }
+    ) => {
+      if (!isPostizSupportedPlatform(opts.platform)) {
+        throw new CliError(`Platform "${opts.platform}" is not routed via Postiz overseas adapter`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const scanned = await scanCreatorWorks({
+        workspaceDir: path.resolve(opts.workspace),
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+      });
+      const work = scanned.works.find((w) => w.workId === workId);
+      if (!work) {
+        throw new CliError(`Work "${workId}" not found`, EXIT_CODES.NOT_FOUND);
+      }
+      const chKey = opts.platform === 'devto' || opts.platform === 'x' ? opts.platform : 'x';
+      const ch = work.channels[chKey] || Object.values(work.channels)[0];
+      const content = ch ? [ch.title, ch.body].filter(Boolean).join('\n\n') : work.title;
+      const mode = opts.mode === 'schedule' || opts.mode === 'now' ? opts.mode : 'draft';
+      const plan = buildPostizCliPlan({
+        platform: opts.platform,
+        content,
+        mediaFiles: ch?.assets || [],
+        tags: ch?.tags || [],
+        mode,
+        scheduledAt: opts.date,
+      });
+      printResult(
+        { ok: true, workId, plan },
+        opts.json,
+        `${plan.command} ${plan.args.map((a) => (a.includes(' ') || a.includes('\n') ? JSON.stringify(a) : a)).join(' ')}`
+      );
+    }
+  );
+
+
+const metricsCmd = program
+  .command('metrics')
+  .description('Record T+24h/7d/30d performance snapshots and audience comments into ledger.jsonl');
+
+metricsCmd
+  .command('record <workId>')
+  .description('Append a metrics & audience comment snapshot to ledger.jsonl')
+  .requiredOption('--platform <platform>', 'Platform key')
+  .option('--window <window>', 'Observation window: T+24h | T+7d | T+30d', 'T+24h')
+  .option('--views <n>', 'Views / reads count')
+  .option('--likes <n>', 'Likes count')
+  .option('--saves <n>', 'Saves / bookmarks count')
+  .option('--comments <n>', 'Comments count')
+  .option('--shares <n>', 'Shares / retweets count')
+  .option('--clicks <n>', 'UTM / link clicks count')
+  .option('--comment <text>', 'High-value audience comment quote (repeatable)', (v, prev: string[]) => [...prev, v], [])
+  .option('--notes <text>', 'Optional notes')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        platform: string;
+        window?: string;
+        views?: string;
+        likes?: string;
+        saves?: string;
+        comments?: string;
+        shares?: string;
+        clicks?: string;
+        comment?: string[];
+        notes?: string;
+        dir?: string;
+        json?: boolean;
+      }
+    ) => {
+      const platform = normalizeExtendedPlatform(opts.platform);
+      if (!platform) {
+        throw new CliError(`Unsupported platform "${opts.platform}"`, EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
+      const num = (v?: string) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+      const ledgerPath = defaultLedgerPath(opts.dir);
+      const event = await appendLedgerEvent(ledgerPath, {
+        type: 'metrics',
+        workId,
+        platform,
+        window: win,
+        metrics: {
+          views: num(opts.views),
+          likes: num(opts.likes),
+          saves: num(opts.saves),
+          comments: num(opts.comments),
+          shares: num(opts.shares),
+          clicks: num(opts.clicks),
+        },
+        topComments: opts.comment && opts.comment.length > 0 ? opts.comment : undefined,
+        notes: opts.notes,
+      });
+      printResult(
+        { ok: true, ledgerPath, event },
+        opts.json,
+        `Recorded ${win} metrics ${event.eventId} for ${workId} [${platform}]`
+      );
+    }
+  );
+
+const insightsCmd = program
+  .command('insights')
+  .description('Decision-First Heat Score, Platform ROI Advisor & WorkDeck idea feedback loop');
+
+insightsCmd
+  .command('report')
+  .description('Generate Decision-First Insights report from ledger.jsonl')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; workspace: string; json?: boolean }) => {
+    const scanned = await scanCreatorWorks({
+      workspaceDir: path.resolve(opts.workspace),
+      socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+    });
+    const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+    const events = await readLedgerEvents(ledgerPath);
+    const report = buildCreatorInsightsReport(events, scanned.works);
+    const lines = [
+      `Heat Index: ${report.kpis.weightedHeatIndex}/100 | High-Intent: ${report.kpis.highIntentRatePct}% | Top ROI: ${report.kpis.topRoiPlatform} (${report.kpis.topRoiPlatformScore}) | Samples: ${report.sampleCount}${report.lowConfidence ? ' [Low Confidence]' : ''}`,
+      ...report.recommendations.map((r) => `• [${r.categoryLabel}] ${r.title} -> ${r.action}`),
+    ];
+    printResult({ ok: true, ledgerPath, report }, opts.json, lines.join('\n'));
+  });
+
+insightsCmd
+  .command('feedback')
+  .description('Push a high-value comment or insight directly into WorkDeck Inbox')
+  .requiredOption('--body <text>', 'Idea or audience pain point text')
+  .option('--actor <name>', 'Reporter actor name', 'aimake')
+  .option('--workdeck-dir <dir>', 'WorkDeck directory')
+  .option('--dir <dir>', 'Social works directory for local fallback')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { body: string; actor?: string; workdeckDir?: string; dir?: string; json?: boolean }) => {
+    const res = await pushIdeaToWorkDeck({
+      body: opts.body,
+      actor: opts.actor || 'aimake',
+      workdeckDir: opts.workdeckDir,
+      fallbackFile: path.join(path.resolve(opts.dir || defaultSocialWorksDir()), 'insights-ideas.md'),
+    });
+    printResult(res, opts.json, `Feedback recorded via ${res.via}: ${res.detail}`);
   });
 
 function isDirectCliInvocation(): boolean {

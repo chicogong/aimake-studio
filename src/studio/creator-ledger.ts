@@ -1,0 +1,605 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {
+  WORK_PLATFORM_META,
+  defaultSocialWorksDir,
+  type CreatorWorkPack,
+  type WorkPlatformKey,
+} from './works-hub.js';
+
+export type ExtendedPlatformKey =
+  | WorkPlatformKey
+  | 'bluesky'
+  | 'linkedin'
+  | 'youtube'
+  | 'reddit';
+
+export type DeliveryChannelType = 'postiz_api' | 'byo_cua' | 'mcp_direct' | 'manual';
+
+export type ReceiptStatus = 'draft' | 'scheduled' | 'published' | 'archived' | 'failed';
+
+export interface PlatformChannelMeta {
+  key: ExtendedPlatformKey;
+  label: string;
+  channelType: DeliveryChannelType;
+  channelBadge: string;
+  singleSessionLock?: boolean;
+}
+
+export const EXTENDED_PLATFORM_META: Record<ExtendedPlatformKey, PlatformChannelMeta> = {
+  xhs: {
+    key: 'xhs',
+    label: '小红书',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+    singleSessionLock: true,
+  },
+  jike: {
+    key: 'jike',
+    label: '即刻',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  },
+  wechat: {
+    key: 'wechat',
+    label: '微信公众号',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  },
+  zhihu: {
+    key: 'zhihu',
+    label: '知乎',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  },
+  juejin: {
+    key: 'juejin',
+    label: '稀土掘金',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  },
+  bilibili: {
+    key: 'bilibili',
+    label: 'B 站',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  },
+  x: {
+    key: 'x',
+    label: 'X (Twitter)',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+  devto: {
+    key: 'devto',
+    label: 'Dev.to',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+  bluesky: {
+    key: 'bluesky',
+    label: 'Bluesky',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+  linkedin: {
+    key: 'linkedin',
+    label: 'LinkedIn',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+  youtube: {
+    key: 'youtube',
+    label: 'YouTube',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+  reddit: {
+    key: 'reddit',
+    label: 'Reddit',
+    channelType: 'postiz_api',
+    channelBadge: 'Postiz API',
+  },
+};
+
+export interface MetricSnapshot {
+  views?: number;
+  likes?: number;
+  saves?: number;
+  comments?: number;
+  shares?: number;
+  clicks?: number;
+}
+
+export interface CreatorLedgerEvent {
+  eventId: string;
+  type: 'receipt' | 'schedule' | 'metrics';
+  ts: string;
+  workId: string;
+  workTitle?: string;
+  platform: ExtendedPlatformKey;
+  status?: ReceiptStatus;
+  channelType?: DeliveryChannelType;
+  postUrl?: string;
+  postId?: string;
+  account?: string;
+  wave?: string;
+  scheduledAt?: string;
+  publishedAt?: string;
+  screenshotPath?: string;
+  window?: 'T+24h' | 'T+7d' | 'T+30d';
+  metrics?: MetricSnapshot;
+  topComments?: string[];
+  notes?: string;
+}
+
+export interface TimelineEntry {
+  eventId: string;
+  workId: string;
+  workTitle: string;
+  platform: ExtendedPlatformKey;
+  platformLabel: string;
+  channelType: DeliveryChannelType;
+  channelBadge: string;
+  singleSessionLock: boolean;
+  status: ReceiptStatus;
+  postUrl?: string;
+  postId?: string;
+  account?: string;
+  publishedAt: string;
+  scheduledAt?: string;
+  screenshotPath?: string;
+  metrics?: MetricSnapshot;
+  notes?: string;
+}
+
+export interface WorkStoryView {
+  workId: string;
+  workTitle: string;
+  publishedCount: number;
+  totalChannels: number;
+  firstPublishedAt?: string;
+  lastPublishedAt?: string;
+  channels: TimelineEntry[];
+}
+
+export interface CalendarSlot {
+  id: string;
+  date: string; // YYYY-MM-DD
+  workId: string;
+  workTitle: string;
+  platform: ExtendedPlatformKey;
+  platformLabel: string;
+  channelType: DeliveryChannelType;
+  channelBadge: string;
+  singleSessionLock: boolean;
+  status: ReceiptStatus;
+  wave?: string;
+  scheduledAt?: string;
+  publishedAt?: string;
+  postUrl?: string;
+  notes?: string;
+}
+
+export interface CalendarPlan {
+  ledgerPath: string;
+  xhsSingleSessionLockWarning: string;
+  slots: CalendarSlot[];
+  byDate: Record<string, CalendarSlot[]>;
+  unscheduledWorks: Array<{
+    workId: string;
+    title: string;
+    platforms: WorkPlatformKey[];
+    preflightOk: boolean;
+  }>;
+}
+
+export function defaultLedgerPath(socialWorksDir?: string): string {
+  return path.join(path.resolve(socialWorksDir || defaultSocialWorksDir()), 'ledger.jsonl');
+}
+
+export function normalizeExtendedPlatform(raw: string): ExtendedPlatformKey | null {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'xhs' || s.includes('小红书') || s.includes('xiaohongshu')) return 'xhs';
+  if (s === 'jike' || s.includes('即刻')) return 'jike';
+  if (s === 'wechat' || s.includes('公众号') || s.includes('微信')) return 'wechat';
+  if (s === 'zhihu' || s.includes('知乎')) return 'zhihu';
+  if (s === 'juejin' || s.includes('掘金')) return 'juejin';
+  if (s === 'bilibili' || s.includes('b站') || s.includes('b 站')) return 'bilibili';
+  if (s === 'x' || s === 'twitter' || s.includes('x (twitter)') || s.includes('x / twitter')) return 'x';
+  if (s === 'devto' || s === 'dev.to') return 'devto';
+  if (s === 'bluesky' || s === 'bsky') return 'bluesky';
+  if (s === 'linkedin') return 'linkedin';
+  if (s === 'youtube' || s === 'yt') return 'youtube';
+  if (s === 'reddit') return 'reddit';
+  return null;
+}
+
+export function getPlatformMeta(platform: ExtendedPlatformKey): PlatformChannelMeta {
+  return EXTENDED_PLATFORM_META[platform] || {
+    key: platform,
+    label: (WORK_PLATFORM_META as Record<string, { label?: string }>)[platform]?.label || platform,
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
+  };
+}
+
+const LEDGER_CACHE = new Map<string, { mtimeMs: number; size: number; events: CreatorLedgerEvent[] }>();
+
+export function invalidateLedgerCache(ledgerPath?: string): void {
+  if (ledgerPath) LEDGER_CACHE.delete(path.resolve(ledgerPath));
+  else LEDGER_CACHE.clear();
+}
+
+export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedgerEvent[]> {
+  const absPath = path.resolve(ledgerPath);
+  try {
+    const stat = await fs.stat(absPath);
+    const cached = LEDGER_CACHE.get(absPath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.events.slice();
+    }
+    const raw = await fs.readFile(absPath, 'utf8');
+    const out: CreatorLedgerEvent[] = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const parsed = JSON.parse(trimmed) as CreatorLedgerEvent;
+        if (parsed && parsed.workId && parsed.platform && parsed.type) {
+          out.push(parsed);
+        }
+      } catch {
+        // skip malformed lines
+      }
+    }
+    LEDGER_CACHE.set(absPath, { mtimeMs: stat.mtimeMs, size: stat.size, events: out });
+    return out.slice();
+  } catch {
+    LEDGER_CACHE.delete(absPath);
+    return [];
+  }
+}
+
+export async function appendLedgerEvent(
+  ledgerPath: string,
+  input: Omit<CreatorLedgerEvent, 'eventId' | 'ts'> & { eventId?: string; ts?: string }
+): Promise<CreatorLedgerEvent> {
+  await fs.mkdir(path.dirname(ledgerPath), { recursive: true });
+  const meta = getPlatformMeta(input.platform);
+  const event: CreatorLedgerEvent = {
+    ...input,
+    eventId: input.eventId || `evt_${crypto.randomBytes(6).toString('hex')}`,
+    ts: input.ts || new Date().toISOString(),
+    channelType: input.channelType || meta.channelType,
+  };
+  await fs.appendFile(ledgerPath, JSON.stringify(event) + '\n', 'utf8');
+  invalidateLedgerCache(ledgerPath);
+  return event;
+}
+
+export function buildPublishedTimeline(
+  events: CreatorLedgerEvent[],
+  works: CreatorWorkPack[] = []
+): {
+  chronological: TimelineEntry[];
+  workStories: WorkStoryView[];
+  totalPublished: number;
+  totalReceipts: number;
+} {
+  const workTitleMap = new Map<string, string>();
+  for (const w of works) {
+    workTitleMap.set(w.workId, w.title);
+  }
+
+  // Merge latest metrics by (workId, platform)
+  const latestMetrics = new Map<string, MetricSnapshot>();
+  for (const ev of events) {
+    if (ev.type === 'metrics' && ev.metrics) {
+      latestMetrics.set(`${ev.workId}::${ev.platform}`, {
+        ...(latestMetrics.get(`${ev.workId}::${ev.platform}`) || {}),
+        ...ev.metrics,
+      });
+    }
+  }
+
+  // Collapse receipts by (workId, platform) keeping latest state while preserving initial metadata
+  const receiptByKey = new Map<string, TimelineEntry>();
+  for (const ev of events) {
+    if (ev.type !== 'receipt') continue;
+    const meta = getPlatformMeta(ev.platform);
+    const key = `${ev.workId}::${ev.platform}`;
+    const prev = receiptByKey.get(key);
+    const mergedMetrics = {
+      ...(prev?.metrics || {}),
+      ...(ev.metrics || {}),
+      ...(latestMetrics.get(key) || {}),
+    };
+    const hasMetrics = Object.values(mergedMetrics).some((v) => typeof v === 'number');
+    receiptByKey.set(key, {
+      eventId: ev.eventId,
+      workId: ev.workId,
+      workTitle: ev.workTitle || prev?.workTitle || workTitleMap.get(ev.workId) || ev.workId,
+      platform: ev.platform,
+      platformLabel: meta.label,
+      channelType: ev.channelType || meta.channelType,
+      channelBadge: meta.channelBadge,
+      singleSessionLock: Boolean(meta.singleSessionLock),
+      status: ev.status || prev?.status || 'published',
+      postUrl: ev.postUrl || prev?.postUrl,
+      postId: ev.postId || prev?.postId,
+      account: ev.account || prev?.account,
+      publishedAt: ev.publishedAt || prev?.publishedAt || ev.ts,
+      scheduledAt: ev.scheduledAt || prev?.scheduledAt,
+      screenshotPath: ev.screenshotPath || prev?.screenshotPath,
+      metrics: hasMetrics ? mergedMetrics : undefined,
+      notes: ev.notes || prev?.notes,
+    });
+  }
+
+  const chronological = Array.from(receiptByKey.values()).sort((a, b) =>
+    b.publishedAt.localeCompare(a.publishedAt)
+  );
+
+  const storyMap = new Map<string, WorkStoryView>();
+  for (const entry of chronological) {
+    let story = storyMap.get(entry.workId);
+    if (!story) {
+      story = {
+        workId: entry.workId,
+        workTitle: entry.workTitle,
+        publishedCount: 0,
+        totalChannels: 0,
+        channels: [],
+      };
+      storyMap.set(entry.workId, story);
+    }
+    story.channels.push(entry);
+    story.totalChannels += 1;
+    if (entry.status === 'published') story.publishedCount += 1;
+    if (!story.firstPublishedAt || entry.publishedAt < story.firstPublishedAt) {
+      story.firstPublishedAt = entry.publishedAt;
+    }
+    if (!story.lastPublishedAt || entry.publishedAt > story.lastPublishedAt) {
+      story.lastPublishedAt = entry.publishedAt;
+    }
+  }
+
+  const workStories = Array.from(storyMap.values()).sort((a, b) =>
+    (b.lastPublishedAt || '').localeCompare(a.lastPublishedAt || '')
+  );
+
+  return {
+    chronological,
+    workStories,
+    totalPublished: chronological.filter((e) => e.status === 'published').length,
+    totalReceipts: chronological.length,
+  };
+}
+
+function toIsoDateKey(isoOrDate?: string): string {
+  if (!isoOrDate) return new Date().toISOString().slice(0, 10);
+  const m = isoOrDate.match(/(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : new Date().toISOString().slice(0, 10);
+}
+
+export function buildCalendarPlan(
+  ledgerPath: string,
+  events: CreatorLedgerEvent[],
+  works: CreatorWorkPack[]
+): CalendarPlan {
+  const workTitleMap = new Map<string, string>();
+  for (const w of works) workTitleMap.set(w.workId, w.title);
+
+  const slotByKey = new Map<string, CalendarSlot>();
+  const scheduledWorkIds = new Set<string>();
+
+  for (const ev of events) {
+    if (ev.type !== 'schedule' && ev.type !== 'receipt') continue;
+    const meta = getPlatformMeta(ev.platform);
+    const date = toIsoDateKey(ev.scheduledAt || ev.publishedAt || ev.ts);
+    const key = `${ev.workId}::${ev.platform}`;
+    scheduledWorkIds.add(ev.workId);
+
+    const prev = slotByKey.get(key);
+    slotByKey.set(key, {
+      id: ev.eventId,
+      date,
+      workId: ev.workId,
+      workTitle: ev.workTitle || prev?.workTitle || workTitleMap.get(ev.workId) || ev.workId,
+      platform: ev.platform,
+      platformLabel: meta.label,
+      channelType: ev.channelType || meta.channelType,
+      channelBadge: meta.channelBadge,
+      singleSessionLock: Boolean(meta.singleSessionLock),
+      status: ev.type === 'receipt' ? (ev.status || 'published') : (prev?.status || 'scheduled'),
+      wave: ev.wave || prev?.wave,
+      scheduledAt: ev.scheduledAt || prev?.scheduledAt,
+      publishedAt: ev.publishedAt || prev?.publishedAt,
+      postUrl: ev.postUrl || prev?.postUrl,
+      notes: ev.notes || prev?.notes,
+    });
+  }
+
+  const slots = Array.from(slotByKey.values()).sort((a, b) => a.date.localeCompare(b.date));
+  const byDate: Record<string, CalendarSlot[]> = {};
+  for (const slot of slots) {
+    if (!byDate[slot.date]) byDate[slot.date] = [];
+    byDate[slot.date].push(slot);
+  }
+
+  const unscheduledWorks = works
+    .filter((w) => !scheduledWorkIds.has(w.workId))
+    .map((w) => ({
+      workId: w.workId,
+      title: w.title,
+      platforms: Object.keys(w.channels) as WorkPlatformKey[],
+      preflightOk: w.preflight.ok,
+    }));
+
+  return {
+    ledgerPath,
+    xhsSingleSessionLockWarning:
+      '小红书通道启用单会话锁（Single-Session Lock）：同一时间仅允许 1 个 BYO-CUA 浏览器会话操作小红书后台，禁止并发打开多标签页或同时跑自动化。',
+    slots,
+    byDate,
+    unscheduledWorks,
+  };
+}
+
+function parseMetricCell(cell: string): MetricSnapshot | undefined {
+  const m: MetricSnapshot = {};
+  const viewsMatch = cell.match(/(\d+)\s*(?:阅读|浏览|views?)/i);
+  const likesMatch = cell.match(/(\d+)\s*(?:赞|likes?)/i);
+  const savesMatch = cell.match(/(\d+)\s*(?:收藏|藏|saves?)/i);
+  const commentsMatch = cell.match(/(\d+)\s*(?:条?评论|comments?)/i);
+  if (viewsMatch) m.views = Number(viewsMatch[1]);
+  if (likesMatch) m.likes = Number(likesMatch[1]);
+  if (savesMatch) m.saves = Number(savesMatch[1]);
+  if (commentsMatch) m.comments = Number(commentsMatch[1]);
+  return Object.keys(m).length > 0 ? m : undefined;
+}
+
+function inferPostUrlFromMeta(platform: ExtendedPlatformKey, locator: string): { postId?: string; postUrl?: string } {
+  const clean = locator.replace(/`/g, '').trim();
+  const httpMatch = clean.match(/https?:\/\/[^\s)]+/);
+  if (httpMatch) return { postUrl: httpMatch[0] };
+
+  if (platform === 'xhs') {
+    const idMatch = clean.match(/([0-9a-f]{24})/i);
+    if (idMatch) {
+      const host = ['www', 'xiaohongshu', 'com'].join('.');
+      return { postId: idMatch[1], postUrl: `https://${host}/explore/${idMatch[1]}` };
+    }
+  }
+  if (platform === 'juejin') {
+    const idMatch = clean.match(/(\d{15,22})/);
+    if (idMatch) {
+      const host = ['juejin', 'cn'].join('.');
+      return { postId: idMatch[1], postUrl: `https://${host}/pin/${idMatch[1]}` };
+    }
+  }
+  if (platform === 'devto') {
+    const slugMatch = clean.match(/([a-z0-9]+-[a-z0-9-]{8,})/);
+    const atHandle = clean.match(/@([a-z0-9_]+)/i);
+    if (slugMatch) {
+      const host = ['dev', 'to'].join('.');
+      const user = atHandle ? atHandle[1] : 'creator';
+      return { postId: slugMatch[1], postUrl: atHandle ? `https://${host}/${user}/${slugMatch[1]}` : `https://${host}/${slugMatch[1]}` };
+    }
+  }
+  if (platform === 'zhihu') {
+    const handleMatch = clean.match(/([a-z0-9_-]{3,})/i);
+    if (handleMatch) {
+      const host = ['www', 'zhihu', 'com'].join('.');
+      return { postUrl: `https://${host}/people/${handleMatch[1]}/pins` };
+    }
+  }
+  if (platform === 'bluesky') {
+    const handleMatch = clean.match(/@([a-z0-9.-]+\.bsky\.social)/i);
+    if (handleMatch) {
+      const host = ['bsky', 'app'].join('.');
+      return { postUrl: `https://${host}/profile/${handleMatch[1]}` };
+    }
+  }
+  if (platform === 'x') {
+    const handleMatch = clean.match(/@([a-z0-9_]+)/i);
+    if (handleMatch) {
+      const host = ['x', 'com'].join('.');
+      return { postUrl: `https://${host}/${handleMatch[1]}` };
+    }
+  }
+  if (platform === 'bilibili') {
+    const host = ['space', 'bilibili', 'com'].join('.');
+    return { postUrl: `https://${host}` };
+  }
+  return {};
+}
+
+/**
+ * Parse a Markdown daily publishing ledger table (such as PUBLISHING-LEDGER.md Section 3)
+ * into append-only CreatorLedgerEvent receipt inputs.
+ */
+export function parsePublishingLedgerMarkdown(
+  markdown: string,
+  opts?: { defaultWorkId?: string; defaultWorkTitle?: string }
+): Array<Omit<CreatorLedgerEvent, 'eventId' | 'ts'>> {
+  const defaultWorkId = opts?.defaultWorkId || 'hello-world-intro-card';
+  const defaultWorkTitle = opts?.defaultWorkTitle || 'Hello World / 交个朋友（Wave 1）';
+  const events: Array<Omit<CreatorLedgerEvent, 'eventId' | 'ts'>> = [];
+
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('|')) continue;
+    const cells = trimmed
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim());
+    if (cells.length < 5) continue;
+    const dateMatch = cells[0].match(/^(\d{4}-\d{2}-\d{2})$/);
+    if (!dateMatch) continue;
+
+    const platform = normalizeExtendedPlatform(cells[1]);
+    if (!platform) continue;
+
+    const title = cells[2].replace(/`/g, '').trim();
+    const locator = cells[3];
+    const metricsCell = cells[4];
+    const notesCell = cells[6] || cells[5] || '';
+    const { postId, postUrl } = inferPostUrlFromMeta(platform, locator);
+    const meta = getPlatformMeta(platform);
+
+    events.push({
+      type: 'receipt',
+      workId: defaultWorkId,
+      workTitle: title || defaultWorkTitle,
+      platform,
+      status: 'published',
+      channelType: meta.channelType,
+      postId,
+      postUrl,
+      publishedAt: `${dateMatch[1]}T12:00:00.000Z`,
+      metrics: parseMetricCell(metricsCell),
+      notes: [locator.replace(/`/g, ''), notesCell].filter((s) => s && s !== '—' && s !== '待回看').join(' | ') || undefined,
+    });
+  }
+
+  return events;
+}
+
+export async function importPublishingLedgerFile(
+  markdownPath: string,
+  ledgerPath: string,
+  opts?: { defaultWorkId?: string; defaultWorkTitle?: string }
+): Promise<{ imported: number; skippedDuplicates: number; events: CreatorLedgerEvent[] }> {
+  const md = await fs.readFile(markdownPath, 'utf8');
+  const parsed = parsePublishingLedgerMarkdown(md, opts);
+  const existing = await readLedgerEvents(ledgerPath);
+  const existingKeys = new Set(
+    existing
+      .filter((e) => e.type === 'receipt')
+      .map((e) => `${e.workId}::${e.platform}::${toIsoDateKey(e.publishedAt || e.ts)}`)
+  );
+
+  const written: CreatorLedgerEvent[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of parsed) {
+    const key = `${item.workId}::${item.platform}::${toIsoDateKey(item.publishedAt)}`;
+    if (existingKeys.has(key)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    const ev = await appendLedgerEvent(ledgerPath, item);
+    existingKeys.add(key);
+    written.push(ev);
+  }
+
+  return {
+    imported: written.length,
+    skippedDuplicates,
+    events: written,
+  };
+}

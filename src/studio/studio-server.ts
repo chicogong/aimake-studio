@@ -12,7 +12,29 @@ import {
   type AssetSourcePlatform,
   type StudioAsset,
   type V3BrandStore,
+  appendLedgerEvent,
+  buildCalendarPlan,
+  buildPublishedTimeline,
+  normalizeExtendedPlatform,
+  readLedgerEvents,
+  type ReceiptStatus,
+  buildCreatorInsightsReport,
+  pushIdeaToWorkDeck,
 } from './v3-media-hub.js';
+import {
+  buildByoCuaInspectPrompt,
+  buildByoCuaPublishPrompt,
+  createCreatorGitSnapshot,
+  getCreatorGitStatus,
+  resolveCreatorContentDirs,
+  resolveCreatorLedgerPath,
+  runWorkPreflight,
+  saveStudioUserConfig,
+  scanCreatorWorks,
+  seedStarterWorkPack,
+  WORK_PLATFORM_META,
+  type WorkPlatformKey,
+} from './works-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
@@ -505,6 +527,8 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
   if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.gif')) return 'image/gif';
   if (lower.endsWith('.mp4')) return 'video/mp4';
   if (lower.endsWith('.mov')) return 'video/quicktime';
   if (lower.endsWith('.webm')) return 'video/webm';
@@ -1395,6 +1419,25 @@ export async function startStudioServer(
       // V3 Multi-Product Brand Kit & Video/Voiceover Media Hub APIs
       // =======================================================================
       if (url.pathname.startsWith('/api/v3/')) {
+        const resolveV3Context = async (explicitDir?: string) => {
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir = explicitDir?.trim()
+            ? resolveWorkspaceInput(explicitDir.trim())
+            : brands.socialWorksDir;
+          const contentDirs = await resolveCreatorContentDirs({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+          });
+          const ledgerPath = await resolveCreatorLedgerPath({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+            ledgerPath: brands.ledgerPath,
+          });
+          const primaryWorksDir = socialWorksDir || contentDirs[0] || path.join(workspaceDir, 'works');
+          return { brands, contentDirs, primaryWorksDir, socialWorksDir, ledgerPath };
+        };
         if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
           const layout = await ensureV3WorkspaceLayout(workspaceDir);
           sendJson(res, 200, { ok: true, ...layout });
@@ -1408,13 +1451,29 @@ export async function startStudioServer(
         if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/v3/brands') {
           const body = await readJsonBody(req);
           const current = await loadV3Brands(workspaceDir);
+          const nextSources = Array.isArray(body.contentSources)
+            ? body.contentSources.map((s) => String(s || '').trim()).filter(Boolean)
+            : typeof body.contentSources === 'string'
+              ? body.contentSources.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+              : current.contentSources;
+          const nextLedgerPath =
+            typeof body.ledgerPath === 'string' ? body.ledgerPath.trim() || undefined : current.ledgerPath;
+          const nextPromoDir =
+            typeof body.promoStudioDir === 'string' ? body.promoStudioDir.trim() || undefined : current.promoStudioDir;
           const next: V3BrandStore = {
             creator: (body.creator as V3BrandStore['creator']) || current.creator,
             products: Array.isArray(body.products) ? (body.products as V3BrandStore['products']) : current.products,
-            promoStudioDir: typeof body.promoStudioDir === 'string' ? body.promoStudioDir : current.promoStudioDir,
+            contentSources: nextSources,
+            ledgerPath: nextLedgerPath,
+            promoStudioDir: nextPromoDir,
+            socialWorksDir: typeof body.socialWorksDir === 'string' ? body.socialWorksDir.trim() || undefined : current.socialWorksDir,
             updatedAt: new Date().toISOString(),
           };
           const saved = await saveV3Brands(workspaceDir, next);
+          await saveStudioUserConfig({
+            contentSources: nextSources || [],
+            ledgerPath: nextLedgerPath,
+          });
           sendJson(res, 200, { ok: true, ...saved });
           return;
         }
@@ -1827,6 +1886,370 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/seed-starter') {
+          const body = await readJsonBody(req);
+          const { primaryWorksDir } = await resolveV3Context(typeof body.dir === 'string' ? body.dir : undefined);
+          const targetRoot = primaryWorksDir || path.join(workspaceDir, 'works');
+          const seeded = await seedStarterWorkPack(targetRoot);
+          sendJson(res, 200, { ok: true, targetRoot, ...seeded });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/works') {
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
+          const forbiddenRaw = url.searchParams.get('forbidden') || '';
+          const forbiddenTerms = forbiddenRaw
+            .split(/[,，\n]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const scanned = await scanCreatorWorks({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+            forbiddenTerms,
+            bypassCache: url.searchParams.get('refresh') === '1',
+          });
+          sendJson(res, 200, {
+            ok: true,
+            socialWorksDir: scanned.socialWorksDir,
+            contentDirs: scanned.contentDirs,
+            jobsDir: scanned.jobsDir,
+            ledgerPath,
+            count: scanned.works.length,
+            works: scanned.works,
+            platforms: WORK_PLATFORM_META,
+          });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {
+          const workId = url.searchParams.get('workId') || '';
+          const fileName = url.searchParams.get('file') || '';
+          if (!workId || !fileName) {
+            sendJson(res, 400, { ok: false, error: 'workId and file are required' });
+            return;
+          }
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const { brands, socialWorksDir } = await resolveV3Context(queryDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const safeFile = await resolveContainedExistingFile(work.dirPath, path.basename(fileName));
+          const stat = await fs.stat(safeFile);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safeFile),
+            'Content-Length': String(stat.size),
+            ETag: etag,
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safeFile).pipe(res);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/preflight') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const { brands, socialWorksDir } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : typeof body.forbiddenTerms === 'string'
+              ? body.forbiddenTerms.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
+              : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const platform = typeof body.platform === 'string' && body.platform in WORK_PLATFORM_META
+            ? (body.platform as WorkPlatformKey)
+            : undefined;
+          if (platform && work.channels[platform]) {
+            const ch = work.channels[platform]!;
+            if (typeof body.title === 'string') ch.title = body.title;
+            if (typeof body.body === 'string') ch.body = body.body;
+            if (typeof body.summary === 'string') ch.summary = body.summary;
+            if (Array.isArray(body.tags)) ch.tags = body.tags.map(String);
+          }
+          const preflight = await runWorkPreflight(work, { forbiddenTerms });
+          sendJson(res, 200, { ok: true, workId: work.workId, preflight });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/cua-prompt') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const rawPlatform = String(body.platform || '').trim();
+          const inspectUrl = typeof body.inspectUrl === 'string' ? body.inspectUrl.trim() : '';
+          const windowLabel =
+            body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          if (!workId || !rawPlatform) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
+          const isKnownPlatform = rawPlatform in WORK_PLATFORM_META;
+          if (!isKnownPlatform && !inspectUrl) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
+          const { brands, socialWorksDir } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
+          const work = scanned.works.find((w) => w.workId === workId);
+          if (!work && !inspectUrl) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const fallbackWork = work || { workId, title: String(body.workTitle || workId) };
+          const mode = body.mode === 'direct' ? 'direct' : 'draft-first';
+          let prompt: string;
+          if (inspectUrl) {
+            if (isKnownPlatform) {
+              prompt = buildByoCuaInspectPrompt(fallbackWork, rawPlatform as WorkPlatformKey, inspectUrl, windowLabel);
+            } else {
+              const pLabel = String(body.platformLabel || rawPlatform);
+              prompt = [
+                `请打开我本机 Chrome 中的已发布链接进行数据巡检（${windowLabel}）：`,
+                `- 作品：${fallbackWork.title} (${fallbackWork.workId})`,
+                `- 平台：${pLabel} (${rawPlatform})`,
+                `- 链接：${inspectUrl}`,
+                '',
+                '请读取当前的阅读/播放量、点赞、收藏、评论数，并摘录最多 3 条高价值读者评论原话，完成后运行或返回以下命令回填台账：',
+                `aimake metrics record ${fallbackWork.workId} --platform ${rawPlatform} --window ${windowLabel} --views <数> --likes <数> --saves <数> --comments <数>`,
+              ].join('\n');
+            }
+          } else {
+            prompt = buildByoCuaPublishPrompt(work!, rawPlatform as WorkPlatformKey, { mode });
+          }
+          sendJson(res, 200, {
+            ok: true,
+            workId: fallbackWork.workId,
+            platform: rawPlatform,
+            mode: inspectUrl ? 'inspect' : mode,
+            prompt,
+            preflight: work?.preflight,
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/calendar') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const plan = buildCalendarPlan(ledgerPath, events, scanned.works);
+          sendJson(res, 200, {
+            ok: true,
+            postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
+            ...plan,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/calendar/schedule') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          const scheduledAt = String(body.scheduledAt || '').trim();
+          if (!workId || !platform || !scheduledAt) {
+            sendJson(res, 400, { ok: false, error: 'workId, platform, and scheduledAt are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'schedule',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status: 'scheduled',
+            wave: typeof body.wave === 'string' ? body.wave.trim() || undefined : undefined,
+            scheduledAt,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/timeline') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const timeline = buildPublishedTimeline(events, scanned.works);
+          sendJson(res, 200, { ok: true, ledgerPath, ...timeline });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/receipts') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+          const status = validStatuses.includes(body.status as ReceiptStatus)
+            ? (body.status as ReceiptStatus)
+            : 'published';
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'receipt',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status,
+            postUrl: typeof body.postUrl === 'string' ? body.postUrl.trim() || undefined : undefined,
+            postId: typeof body.postId === 'string' ? body.postId.trim() || undefined : undefined,
+            account: typeof body.account === 'string' ? body.account.trim() || undefined : undefined,
+            publishedAt:
+              typeof body.publishedAt === 'string' && body.publishedAt.trim()
+                ? body.publishedAt.trim()
+                : new Date().toISOString(),
+            screenshotPath:
+              typeof body.screenshotPath === 'string' && body.screenshotPath.trim()
+                ? path.resolve(body.screenshotPath.trim())
+                : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/receipts/screenshot') {
+          const rawFile = url.searchParams.get('path')?.trim() || '';
+          if (!rawFile) {
+            sendJson(res, 400, { ok: false, error: 'path is required' });
+            return;
+          }
+          const { contentDirs } = await resolveV3Context();
+          const allowedRoots = Array.from(
+            new Set([
+              ...contentDirs.map((d) => path.resolve(d)),
+              path.resolve(workspaceDir),
+            ])
+          );
+          const resolved = path.resolve(rawFile);
+          const isAllowed = allowedRoots.some(
+            (r) => resolved === r || resolved.startsWith(r + path.sep)
+          );
+          if (!isAllowed) {
+            sendJson(res, 403, { ok: false, error: 'Screenshot path outside allowed creator workspace' });
+            return;
+          }
+          const safe = await resolveContainedExistingFile(path.dirname(resolved), path.basename(resolved));
+          if (!safe) {
+            sendJson(res, 404, { ok: false, error: 'Screenshot not found' });
+            return;
+          }
+          const stat = await fs.stat(safe);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safe),
+            'Content-Length': String(stat.size),
+            ETag: etag,
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safe).pipe(res);
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/insights') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const report = buildCreatorInsightsReport(events, scanned.works);
+          sendJson(res, 200, { ok: true, ledgerPath, report });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/metrics') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const win = body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          const num = (v: unknown) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+          const rawComment = typeof body.comment === 'string' ? body.comment.trim() : '';
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'metrics',
+            workId,
+            platform,
+            window: win,
+            metrics: {
+              views: num(body.views),
+              likes: num(body.likes),
+              saves: num(body.saves),
+              comments: num(body.comments),
+              shares: num(body.shares),
+              clicks: num(body.clicks),
+            },
+            topComments: rawComment ? [rawComment] : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/insights/feedback') {
+          const body = await readJsonBody(req);
+          const text = String(body.body || '').trim();
+          if (!text) {
+            sendJson(res, 400, { ok: false, error: 'body is required' });
+            return;
+          }
+          const { primaryWorksDir } = await resolveV3Context();
+          const result = await pushIdeaToWorkDeck({
+            body: text,
+            actor: 'aimake',
+            fallbackFile: path.join(path.resolve(primaryWorksDir), 'insights-ideas.md'),
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/git/status') {
+          const { primaryWorksDir } = await resolveV3Context();
+          let status = await getCreatorGitStatus(primaryWorksDir);
+          if (!status.isGitRepo) {
+            status = await getCreatorGitStatus(workspaceDir);
+          }
+          sendJson(res, 200, { ok: true, ...status });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/git/snapshot') {
+          const body = await readJsonBody(req);
+          const { primaryWorksDir } = await resolveV3Context();
+          const probe = await getCreatorGitStatus(primaryWorksDir);
+          const target = probe.isGitRepo ? primaryWorksDir : workspaceDir;
+          const result = await createCreatorGitSnapshot(
+            target,
+            typeof body.message === 'string' ? body.message : undefined
+          );
+          const nextStatus = await getCreatorGitStatus(target);
+          sendJson(res, result.ok ? 200 : 400, { ...result, status: nextStatus });
           return;
         }
       }

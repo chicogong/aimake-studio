@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { loadStudioUserConfig } from './works-hub.js';
 
 export type SocialChannelKey = 'x' | 'xhs' | 'wechat' | 'youtube' | 'bilibili';
 
@@ -32,6 +32,8 @@ export interface ProductBrand {
     repoDir?: string;
     promoDir?: string;
     jobsDir?: string;
+    socialWorksDir?: string;
+    blogDir?: string;
   };
 }
 
@@ -72,7 +74,11 @@ export interface StudioAsset {
 export interface V3BrandStore {
   creator: CreatorProfile;
   products: ProductBrand[];
+  contentSources?: string[];
+  ledgerPath?: string;
   promoStudioDir?: string;
+  socialWorksDir?: string;
+  blogDir?: string;
   updatedAt: string;
 }
 
@@ -82,75 +88,31 @@ export interface V3AssetStore {
 }
 
 const DEFAULT_PRODUCT_NAMES: Record<string, { name: string; tagline: string; primary: string; accent: string }> = {
-  workdeck: {
-    name: 'WorkDeck',
-    tagline: '超级个体多 Agent 指挥台',
-    primary: '#111827',
-    accent: '#2563EB',
-  },
   'aimake-studio': {
     name: 'Aimake Studio',
-    tagline: '产品艺术宣发与增长引擎',
+    tagline: 'Local-First Creator Studio',
     primary: '#0F172A',
     accent: '#E11D48',
-  },
-  'photo-carry': {
-    name: 'PhotoCarry',
-    tagline: 'Mac & iPhone 极简图库随行',
-    primary: '#18181B',
-    accent: '#0EA5E9',
-  },
-  contextland: {
-    name: 'ContextLand',
-    tagline: '本地优先上下文资料库',
-    primary: '#1C1917',
-    accent: '#D97706',
-  },
-  'qingyan-vault': {
-    name: '青砚 Qingyan Vault',
-    tagline: 'Agent-Native 知识案台',
-    primary: '#1E293B',
-    accent: '#059669',
-  },
-  'llm-wiki-canvas': {
-    name: 'LLM Wiki Canvas',
-    tagline: 'Git 级知识审查台',
-    primary: '#111827',
-    accent: '#7C3AED',
-  },
-  'personal-intro': {
-    name: 'Personal IP',
-    tagline: 'Chico Gong 个人品牌与名片',
-    primary: '#111827',
-    accent: '#DC2626',
-  },
-  'agent-systems': {
-    name: '图解 Agent 系统',
-    tagline: 'AI Agent 系统架构出版系列',
-    primary: '#0F172A',
-    accent: '#2563EB',
-  },
-  'grok-bot-team': {
-    name: 'Grok Bot 实测栏目',
-    tagline: '本地 AI 工程团队实测专栏',
-    primary: '#18181B',
-    accent: '#F59E0B',
   },
 };
 
 function defaultBrands(): V3BrandStore {
   return {
     creator: {
-      name: 'Chico Gong',
-      handle: '@chicogong',
+      name: 'Creator',
+      handle: '@creator',
       defaultLocale: 'zh-CN',
       socialAccounts: {},
     },
-    products: ['workdeck', 'aimake-studio', 'personal-intro'].map((id) => buildDefaultProductBrand(id)),
-    promoStudioDir: path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
+    products: [],
+    contentSources: [],
     updatedAt: new Date().toISOString(),
   };
 }
+
+export * from './works-hub.js';
+export * from './creator-ledger.js';
+export * from '../analytics/creator-insights.js';
 
 export function normalizeProductId(rawSlug: string): string {
   const cleaned = rawSlug.trim().toLowerCase().replace(/-en$/, '');
@@ -234,17 +196,8 @@ export async function scanPromoStudio(promoDir: string): Promise<{
       const base = entry.name.replace(/\.[^.]+$/, '');
       const id = `vo:${base}`;
       const lower = base.toLowerCase();
-      let productId = 'personal-intro';
-      if (lower.includes('workdeck')) productId = 'workdeck';
-      else if (lower.includes('aimake')) productId = 'aimake-studio';
-      else if (lower.includes('photocarry')) productId = 'photo-carry';
-      else if (lower.includes('contextland')) productId = 'contextland';
-      else if (lower.includes('qingyan')) productId = 'qingyan-vault';
-      else if (lower.includes('llm_wiki_canvas')) productId = 'llm-wiki-canvas';
-      else if (lower.includes('agent_systems')) productId = 'agent-systems';
-      else if (lower.includes('explainer_')) productId = 'explainer-series';
-      else if (lower.includes('grok_bot_team')) productId = 'grok-bot-team';
-      else if (lower.includes('personal_intro') || lower.includes('chico')) productId = 'personal-intro';
+      const prefixSlug = lower.split(/[_-]+/)[0] || 'default';
+      const productId = lower.includes('explainer_') ? 'explainer-series' : normalizeProductId(prefixSlug);
 
       productIds.add(productId);
       voFiles.push({ name: entry.name, fullPath, id });
@@ -381,7 +334,7 @@ export async function ensureV3WorkspaceLayout(workspaceDir: string): Promise<{
   const brands = await loadV3Brands(workspaceDir);
   return {
     workspaceDir,
-    promoStudioDir: brands.promoStudioDir || path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
+    promoStudioDir: brands.promoStudioDir || '',
     directories: dirs,
   };
 }
@@ -394,16 +347,28 @@ export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> 
   await fs.mkdir(path.join(workspaceDir, 'publish-bundles'), { recursive: true });
   await fs.mkdir(path.join(workspaceDir, 'knowledge'), { recursive: true });
   const { brandsFile } = storePaths(workspaceDir);
+  const userCfg = await loadStudioUserConfig();
+  let store: V3BrandStore = defaultBrands();
   try {
     const raw = await fs.readFile(brandsFile, 'utf-8');
     const parsed = JSON.parse(raw) as V3BrandStore;
     if (parsed && parsed.creator && Array.isArray(parsed.products)) {
-      return parsed;
+      store = parsed;
     }
   } catch {
     // fall through to defaults
   }
-  return defaultBrands();
+  const mergedSources = Array.from(
+    new Set([
+      ...(Array.isArray(store.contentSources) ? store.contentSources : []),
+      ...(Array.isArray(userCfg.contentSources) ? userCfg.contentSources : []),
+    ].map((s) => String(s || '').trim()).filter(Boolean))
+  );
+  return {
+    ...store,
+    contentSources: mergedSources,
+    ledgerPath: store.ledgerPath || userCfg.ledgerPath,
+  };
 }
 
 export async function saveV3Brands(workspaceDir: string, store: V3BrandStore): Promise<V3BrandStore> {
@@ -440,7 +405,7 @@ export async function scanAndMergePromoStudio(
   explicitPromoDir?: string
 ): Promise<{ brands: V3BrandStore; assets: V3AssetStore; scannedCount: number }> {
   const brands = await loadV3Brands(workspaceDir);
-  const promoDir = explicitPromoDir || brands.promoStudioDir || path.join(os.homedir(), 'Github', 'personal', 'promo-studio');
+  const promoDir = explicitPromoDir || brands.promoStudioDir || '';
   const { assets: scanned, discoveredProductIds } = await scanPromoStudio(promoDir);
 
   const existingBrandIds = new Set(brands.products.map((p) => p.id));
