@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -236,7 +237,7 @@ export function invalidateLedgerCache(ledgerPath?: string): void {
 export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedgerEvent[]> {
   const absPath = path.resolve(ledgerPath);
   try {
-    const stat = await fs.stat(absPath);
+    const stat = fsSync.statSync(absPath);
     const cached = LEDGER_CACHE.get(absPath);
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
       return cached.events.slice();

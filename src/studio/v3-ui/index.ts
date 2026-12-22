@@ -369,6 +369,27 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
+function isEffectiveDarkTheme() {
+  if (state.themePref === "dark") return true;
+  if (state.themePref === "light") return false;
+  return Boolean(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+}
+function isWorkEditorDirty() {
+  return Boolean(
+    state.view === "works" &&
+    state.worksSubMode === "editor" &&
+    state.workEditorState &&
+    !state.workEditorState.error &&
+    state.workEditorDraft !== state.workEditorState.content
+  );
+}
+function confirmDiscardUnsavedDraft() {
+  if (!isWorkEditorDirty()) return true;
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
+    return window.confirm("当前原稿有未保存的修改，确定离开并放弃未保存改动吗？");
+  }
+  return true;
+}
 function applyTheme(pref) {
   state.themePref = pref || "system";
   if (state.themePref === "light" || state.themePref === "dark") {
@@ -575,7 +596,7 @@ function renderTopbar() {
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn ' + (state.worksSubMode === "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
         '<button class="v3-btn ' + (state.worksSubMode !== "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" title="切换深浅色主题">' + (state.themePref === "dark" ? "浅色" : "深色") + '</button>' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<input class="v3-search" id="works-search-input" placeholder="搜索作品或平台..." value="' + esc(state.workSearch) + '" />' +
         '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
       '</div>';
@@ -589,17 +610,19 @@ function renderTopbar() {
     }
     if ($("#btn-works-mode-pack")) {
       $("#btn-works-mode-pack").onclick = () => {
+        if (!confirmDiscardUnsavedDraft()) return;
         state.worksSubMode = "pack";
         render();
       };
     }
     if ($("#btn-theme-toggle")) {
       $("#btn-theme-toggle").onclick = () => {
-        applyTheme(state.themePref === "dark" ? "light" : "dark");
+        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
         renderTopbar();
       };
     }
     $("#btn-rescan-works").onclick = async () => {
+      if (!confirmDiscardUnsavedDraft()) return;
       toast("正在扫描 social-works 与 jobs 目录...");
       await refreshWorks();
       render();
@@ -613,10 +636,17 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + activeSrcs.length + ' 个已挂载来源 · 源目录零写入</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-export-source-registry">导出注册表</button>' +
         '<button class="v3-btn" id="btn-rescan-all-sources">全部重扫</button>' +
         '<button class="v3-btn v3-btn-primary" id="btn-open-source-wizard">+ 接入目录 / Git 仓</button>' +
       '</div>';
+    if ($("#btn-theme-toggle")) {
+      $("#btn-theme-toggle").onclick = () => {
+        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+        renderTopbar();
+      };
+    }
     $("#btn-open-source-wizard").onclick = () => openSourceWizard();
     $("#btn-rescan-all-sources").onclick = async () => {
       toast("正在只读重扫已挂载内容源...");
@@ -2843,9 +2873,15 @@ function renderWorkUnifiedEditor(work, list) {
         '<section class="v3-editor-pane v3-editor-main-pane">' +
           '<div class="v3-editor-pane-head">' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
-              '<button class="v3-btn" id="btn-toggle-outline-drawer" style="padding:4px 8px;font-size:12px;">大纲</button>' +
-              '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>' +
+              '<button class="v3-btn v3-btn-ghost" id="btn-ed-back-works" style="padding:4px 8px;font-size:12px;">← 作品列表</button>' +
+              '<button class="v3-btn" id="btn-toggle-outline-drawer" aria-expanded="' + String(Boolean(state.workEditorOutlineOpen)) + '" style="padding:4px 8px;font-size:12px;">大纲</button>' +
+              ((list && list.length > 1)
+                ? '<select id="ed-work-switcher" class="v3-select" aria-label="切换作品" style="max-width:170px;font-size:12px;padding:3px 6px;">' +
+                    list.map((w) => '<option value="' + esc(w.workId) + '" ' + (w.workId === work.workId ? "selected" : "") + '>' + esc(w.title || w.workId) + '</option>').join("") +
+                  '</select>'
+                : '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>') +
               (ed.derivedFrom ? '<span class="v3-pill">衍生自只读原件 · ' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '</span>' : '<span class="v3-pill">工作区原稿</span>') +
+              '<span class="v3-source-badge warn" id="ed-dirty-badge" style="display:' + (state.workEditorDraft !== ed.content ? "inline-flex" : "none") + ';">未保存修改</span>' +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
               '<button class="v3-btn" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
@@ -2892,20 +2928,52 @@ function renderWorkUnifiedEditor(work, list) {
   if (ta) {
     ta.oninput = (e) => {
       state.workEditorDraft = e.target.value;
+      const dirtyBadge = $("#ed-dirty-badge");
+      if (dirtyBadge) dirtyBadge.style.display = state.workEditorDraft !== ed.content ? "inline-flex" : "none";
       const pf = c.querySelector(".v3-preview-frame");
       if (pf) pf.innerHTML = renderSafeChannelPreview(state.workEditorDraft);
     };
+    ta.onkeydown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        if ($("#btn-ed-save")) $("#btn-ed-save").click();
+      }
+    };
+  }
+  if ($("#btn-ed-back-works")) {
+    $("#btn-ed-back-works").onclick = () => {
+      if (!confirmDiscardUnsavedDraft()) return;
+      state.worksSubMode = "pack";
+      render();
+    };
+  }
+  if ($("#ed-work-switcher")) {
+    $("#ed-work-switcher").onchange = async (e) => {
+      const nextId = e.target.value;
+      if (!nextId || nextId === work.workId) return;
+      if (!confirmDiscardUnsavedDraft()) {
+        e.target.value = work.workId;
+        return;
+      }
+      state.selectedWorkId = nextId;
+      state.workEditorState = null;
+      await loadWorkEditor(nextId);
+      render();
+    };
   }
   const openDrawer = (opener) => {
-    state.lastFocusEl = opener;
+    state.lastFocusId = (opener && opener.id) || "btn-toggle-outline-drawer";
     state.workEditorOutlineOpen = true;
     renderWorkUnifiedEditor(work, list);
+    const closeBtn = $("#btn-close-outline-drawer");
+    if (closeBtn) { try { closeBtn.focus(); } catch {} }
   };
   const closeDrawer = () => {
     state.workEditorOutlineOpen = false;
     renderWorkUnifiedEditor(work, list);
-    if (state.lastFocusEl && typeof state.lastFocusEl.focus === "function") {
-      try { state.lastFocusEl.focus(); } catch {}
+    const restoreEl = document.getElementById(state.lastFocusId || "btn-toggle-outline-drawer");
+    if (restoreEl && typeof restoreEl.focus === "function") {
+      try { restoreEl.focus(); } catch {}
     }
   };
   if ($("#btn-toggle-outline-drawer")) $("#btn-toggle-outline-drawer").onclick = (e) => state.workEditorOutlineOpen ? closeDrawer() : openDrawer(e.currentTarget);
@@ -3191,8 +3259,27 @@ function renderGitBar() {
   }
 }
 
+window.addEventListener("beforeunload", (e) => {
+  if (isWorkEditorDirty()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.workEditorOutlineOpen) {
+    state.workEditorOutlineOpen = false;
+    if (state.view === "works" && state.worksSubMode === "editor") {
+      render();
+      const restoreEl = document.getElementById(state.lastFocusId || "btn-toggle-outline-drawer");
+      if (restoreEl && typeof restoreEl.focus === "function") {
+        try { restoreEl.focus(); } catch {}
+      }
+    }
+  }
+});
 document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
   btn.onclick = () => {
+    if (btn.dataset.view !== state.view && !confirmDiscardUnsavedDraft()) return;
     state.view = btn.dataset.view;
     document.body.classList.remove("v3-rail-open");
     syncWorkUrl(state.selectedWorkId, state.view);

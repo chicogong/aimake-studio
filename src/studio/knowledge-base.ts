@@ -302,6 +302,51 @@ export async function searchKnowledgeBase(options: {
   const manifest = await loadWorkspaceIdentityManifest(absWs);
   const liveSources = new Map(manifest.sources.map((s) => [s.sourceId, s]));
 
+  // Prevent cross-brand or cross-project mixing when workspace has multiple scopes and caller omitted brandId/projectId
+  const eligibleSources = manifest.sources.filter(
+    (s) => s.status !== "detached" && isTierAllowed(s.accessTier || "index_only", requiredTier)
+  );
+  const distinctBrands = new Set(eligibleSources.map((s) => s.brandId || "__unscoped__"));
+  const hasNamedBrand = eligibleSources.some((s) => Boolean(s.brandId));
+  if (!options.brandId && hasNamedBrand && distinctBrands.size > 1) {
+    const names = Array.from(new Set(eligibleSources.map((s) => s.brandId).filter(Boolean))).join(" / ");
+    return {
+      query: options.query,
+      requiredTier,
+      brandId: options.brandId,
+      projectId: options.projectId,
+      totalScanned: index.chunks.length,
+      excludedByTier: 0,
+      excludedByBrand: index.chunks.length,
+      hits: [],
+      contradictions: [],
+      missingEvidence: true,
+      evidenceGaps: [
+        `工作区存在多个品牌范围（${names}），未选择 brandId 时禁止跨品牌混装检索，请先明确指定 brandId。`,
+      ],
+    };
+  }
+  const distinctProjects = new Set(eligibleSources.map((s) => s.projectId || "__unscoped__"));
+  const hasNamedProject = eligibleSources.some((s) => Boolean(s.projectId));
+  if (!options.projectId && hasNamedProject && distinctProjects.size > 1) {
+    const names = Array.from(new Set(eligibleSources.map((s) => s.projectId).filter(Boolean))).join(" / ");
+    return {
+      query: options.query,
+      requiredTier,
+      brandId: options.brandId,
+      projectId: options.projectId,
+      totalScanned: index.chunks.length,
+      excludedByTier: 0,
+      excludedByBrand: index.chunks.length,
+      hits: [],
+      contradictions: [],
+      missingEvidence: true,
+      evidenceGaps: [
+        `工作区存在多个项目范围（${names}），未选择 projectId 时禁止跨项目混装检索，请先明确指定 projectId。`,
+      ],
+    };
+  }
+
   const terms = tokenizeQuery(options.query);
   let excludedByTier = 0;
   let excludedByBrand = 0;
@@ -442,7 +487,23 @@ export async function buildHandoffPack(options: {
   allowedPurpose: string;
   maxSnippets?: number;
 }): Promise<KbHandoffPack> {
+  if (options.requiredTier === "index_only") {
+    throw new Error("Access denied: index_only sources cannot be packaged into a handoff pack; minimum tier is local_agent.");
+  }
   const absWs = path.resolve(options.workspaceDir);
+  const liveManifest = await loadWorkspaceIdentityManifest(absWs);
+  const eligible = liveManifest.sources.filter(
+    (s) => s.status !== "detached" && isTierAllowed(s.accessTier || "index_only", options.requiredTier)
+  );
+  const packBrands = new Set(eligible.map((s) => s.brandId || "__unscoped__"));
+  if (!options.brandId && eligible.some((s) => Boolean(s.brandId)) && packBrands.size > 1) {
+    throw new Error("Scope required: multiple brands exist in workspace; specify brandId to prevent cross-brand mixing in handoff pack.");
+  }
+  const packProjects = new Set(eligible.map((s) => s.projectId || "__unscoped__"));
+  if (!options.projectId && eligible.some((s) => Boolean(s.projectId)) && packProjects.size > 1) {
+    throw new Error("Scope required: multiple projects exist in workspace; specify projectId to prevent cross-project mixing in handoff pack.");
+  }
+
   const searchRes = await searchKnowledgeBase({
     workspaceDir: absWs,
     query: options.query,
@@ -460,7 +521,8 @@ export async function buildHandoffPack(options: {
   let totalWords = 0;
   let redactedSegmentsCount = 0;
 
-  const snippets = searchRes.hits.map((h) => {
+  const safeHits = searchRes.hits.filter((h) => h.chunk.accessTier !== "index_only");
+  const snippets = safeHits.map((h) => {
     sourceGrantEpochs[h.chunk.sourceId] = h.chunk.grantEpoch;
     const san = sanitizeDataSnippet(h.chunk.text);
     if (san.redacted) redactedSegmentsCount += 1;

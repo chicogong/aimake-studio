@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { mountContentSource } from '../src/studio/content-source-scanner.js';
+import { mountContentSource, rescanContentSource } from '../src/studio/content-source-scanner.js';
+import { loadWorkspaceIdentityManifest } from '../src/studio/work-identity.js';
 import {
   analyzeSourceUpdateImpact,
   buildHandoffPack,
@@ -409,6 +410,133 @@ describe('BYOA D · Traceable Knowledge Base, Revocation & Four Creator Handbook
     expect(html).toContain('btn-ed-rtab-kb');
     expect(html).toContain('btn-ed-rtab-handbooks');
     expect(html).toContain('ed-kb-tier');
+    const match = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(match).toBeTruthy();
+    expect(() => new Function(match![1])).not.toThrow();
+  });
+
+  it('blocks index_only handoff bypass, blocks omitted omitted brand or project mixing, prevents revocation resurrection after rescan, and includes C editor focus/dirty/back-nav controls', async () => {
+    const ws = await makeTmpDir('byoa-d-sec-ws-');
+    const dirA = await makeTmpDir('byoa-d-sec-a-');
+    const dirB = await makeTmpDir('byoa-d-sec-b-');
+    const dirP1 = await makeTmpDir('byoa-d-sec-p1-');
+    const dirP2 = await makeTmpDir('byoa-d-sec-p2-');
+
+    await fs.writeFile(path.join(dirA, 'a.md'), '# Shared Keyword Doc\n\nShared Keyword content for Alpha.\n', 'utf-8');
+    await fs.writeFile(path.join(dirB, 'b.md'), '# Shared Keyword Doc\n\nShared Keyword content for Beta.\n', 'utf-8');
+    await fs.writeFile(path.join(dirP1, 'p1.md'), '# Project Keyword\n\nProject Keyword in proj-one.\n', 'utf-8');
+    await fs.writeFile(path.join(dirP2, 'p2.md'), '# Project Keyword\n\nProject Keyword in proj-two.\n', 'utf-8');
+
+    const srcA = await mountContentSource({ workspaceDir: ws, dirPath: dirA, label: 'A', accessTier: 'external_service', brandId: 'brand-a' });
+    await mountContentSource({ workspaceDir: ws, dirPath: dirB, label: 'B', accessTier: 'external_service', brandId: 'brand-b' });
+    await rebuildKnowledgeBaseIndex(ws);
+
+    // 1. Handoff pack MUST reject index_only bypass
+    await expect(
+      buildHandoffPack({
+        workspaceDir: ws,
+        query: 'Shared Keyword',
+        requiredTier: 'index_only',
+        brandId: 'brand-a',
+        targetRecipient: 'external-bot',
+        allowedPurpose: 'bypass_attempt',
+      }),
+    ).rejects.toThrow(/index_only/i);
+
+    // 2. Omitting brandId in multi-brand workspace MUST NOT mix brands
+    const unbrandedSearch = await searchKnowledgeBase({
+      workspaceDir: ws,
+      query: 'Shared Keyword',
+      requiredTier: 'external_service',
+    });
+    expect(unbrandedSearch.hits.length).toBe(0);
+    expect(unbrandedSearch.missingEvidence).toBe(true);
+    expect(unbrandedSearch.evidenceGaps.some((g) => g.includes('brandId'))).toBe(true);
+
+    await expect(
+      buildHandoffPack({
+        workspaceDir: ws,
+        query: 'Shared Keyword',
+        requiredTier: 'external_service',
+        targetRecipient: 'review-agent',
+        allowedPurpose: 'draft',
+      }),
+    ).rejects.toThrow(/brandId/i);
+
+    // 3. Build valid pack for brand-a, revoke to index_only, then rescan & rebuild -> MUST NOT resurrect
+    const validPack = await buildHandoffPack({
+      workspaceDir: ws,
+      query: 'Shared Keyword',
+      requiredTier: 'external_service',
+      brandId: 'brand-a',
+      targetRecipient: 'review-agent',
+      allowedPurpose: 'draft',
+    });
+    expect(validPack.snippets.length).toBeGreaterThan(0);
+
+    await revokeSourceAccess({
+      workspaceDir: ws,
+      sourceId: srcA.sourceId,
+      newAccessTier: 'index_only',
+      reason: 'revoke_before_rescan',
+    });
+
+    await rescanContentSource(ws, srcA.sourceId);
+    await rebuildKnowledgeBaseIndex(ws);
+
+    const manifestAfter = await loadWorkspaceIdentityManifest(ws);
+    const entryAfter = manifestAfter.sources.find((s) => s.sourceId === srcA.sourceId);
+    expect(entryAfter?.accessTier).toBe('index_only');
+    expect(entryAfter?.grantEpoch).toBeGreaterThanOrEqual(2);
+
+    const packAfterRescan = await readHandoffPack(ws, validPack.packId);
+    expect(packAfterRescan.valid).toBe(false);
+    if (!packAfterRescan.valid) {
+      expect(packAfterRescan.status).toBe(410);
+    }
+
+    const searchAfterRescan = await searchKnowledgeBase({
+      workspaceDir: ws,
+      query: 'Shared Keyword',
+      requiredTier: 'external_service',
+      brandId: 'brand-a',
+    });
+    expect(searchAfterRescan.hits.length).toBe(0);
+
+    // 4. Multi-project workspace without projectId MUST NOT mix projects
+    const wsProj = await makeTmpDir('byoa-d-proj-ws-');
+    await mountContentSource({ workspaceDir: wsProj, dirPath: dirP1, label: 'P1', accessTier: 'local_agent', brandId: 'brand-single', projectId: 'proj-one' });
+    await mountContentSource({ workspaceDir: wsProj, dirPath: dirP2, label: 'P2', accessTier: 'local_agent', brandId: 'brand-single', projectId: 'proj-two' });
+    await rebuildKnowledgeBaseIndex(wsProj);
+
+    const noProjSearch = await searchKnowledgeBase({
+      workspaceDir: wsProj,
+      query: 'Project Keyword',
+      requiredTier: 'local_agent',
+      brandId: 'brand-single',
+    });
+    expect(noProjSearch.hits.length).toBe(0);
+    expect(noProjSearch.evidenceGaps.some((g) => g.includes('projectId'))).toBe(true);
+
+    await expect(
+      buildHandoffPack({
+        workspaceDir: wsProj,
+        query: 'Project Keyword',
+        requiredTier: 'local_agent',
+        brandId: 'brand-single',
+        targetRecipient: 'local-agent',
+        allowedPurpose: 'draft',
+      }),
+    ).rejects.toThrow(/projectId/i);
+
+    // 5. Track C UI regression assertions (back nav, work switcher, unsaved dirty guard, focus restore by ID, effective dark toggle)
+    const html = renderV3StudioHtml();
+    expect(html).toContain('btn-ed-back-works');
+    expect(html).toContain('ed-work-switcher');
+    expect(html).toContain('ed-dirty-badge');
+    expect(html).toContain('beforeunload');
+    expect(html).toContain('isEffectiveDarkTheme');
+    expect(html).toContain('lastFocusId');
     const match = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(match).toBeTruthy();
     expect(() => new Function(match![1])).not.toThrow();

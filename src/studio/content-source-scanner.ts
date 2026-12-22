@@ -1536,6 +1536,7 @@ async function rescanSingleSourceLocked(options: {
     readOnly: true,
     addedAt: existingSourceEntry?.addedAt || now,
     accessTier: options.accessTier,
+    grantEpoch: existingSourceEntry?.grantEpoch ?? 1,
     status: 'active',
     projectId: options.projectId,
     brandId: options.brandId,

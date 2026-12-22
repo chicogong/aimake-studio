@@ -2399,17 +2399,27 @@ export async function startStudioServer(
           const requiredTier: SourceAccessTier = validTiers.has(tierRaw)
             ? (tierRaw as SourceAccessTier)
             : 'external_service';
-          const pack = await buildHandoffPack({
-            workspaceDir,
-            query: String(body?.query || ''),
-            requiredTier,
-            brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
-            projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
-            targetRecipient: typeof body?.targetRecipient === 'string' ? body.targetRecipient : 'local-editor',
-            allowedPurpose: typeof body?.allowedPurpose === 'string' ? body.allowedPurpose : 'draft_evidence',
-            maxSnippets: typeof body?.maxSnippets === 'number' ? body.maxSnippets : 10,
-          });
-          sendJson(res, 200, { ok: true, pack });
+          if (requiredTier === 'index_only') {
+            sendJson(res, 403, { ok: false, error: 'index_only sources cannot be exported in a handoff pack' });
+            return;
+          }
+          try {
+            const pack = await buildHandoffPack({
+              workspaceDir,
+              query: String(body?.query || ''),
+              requiredTier,
+              brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
+              projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
+              targetRecipient: typeof body?.targetRecipient === 'string' ? body.targetRecipient : 'local-editor',
+              allowedPurpose: typeof body?.allowedPurpose === 'string' ? body.allowedPurpose : 'draft_evidence',
+              maxSnippets: typeof body?.maxSnippets === 'number' ? body.maxSnippets : 10,
+            });
+            sendJson(res, 200, { ok: true, pack });
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to build handoff pack');
+            const code = msg.includes('Access denied') ? 403 : 422;
+            sendJson(res, code, { ok: false, error: msg });
+          }
           return;
         }
         const kbPackMatch = url.pathname.match(/^\/api\/v3\/kb\/handoff-pack\/([^/]+)$/);
