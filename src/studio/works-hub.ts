@@ -130,7 +130,7 @@ export interface CreatorWorkPack {
   updatedAt: string;
 }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg)$/i;
 const VIDEO_EXT_RE = /\.(mp4|mov|webm)$/i;
 const PACK_MD_PRIORITY = [
   'POST-PACK.md',
@@ -158,10 +158,198 @@ async function pathExists(target: string): Promise<boolean> {
   }
 }
 
+export interface StudioUserConfig {
+  contentSources: string[];
+  ledgerPath?: string;
+  updatedAt: string;
+}
+
+export function expandHomePath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.join(os.homedir(), trimmed.slice(2));
+  }
+  return path.resolve(trimmed);
+}
+
+export function resolveStudioUserConfigPath(): string {
+  const envPath = process.env.AIMAKE_STUDIO_CONFIG_PATH?.trim();
+  if (envPath) return expandHomePath(envPath);
+  return path.join(os.homedir(), '.aimake', 'studio-config.json');
+}
+
+export async function loadStudioUserConfig(): Promise<StudioUserConfig> {
+  const filePath = resolveStudioUserConfigPath();
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<StudioUserConfig>;
+    return {
+      contentSources: Array.isArray(parsed.contentSources)
+        ? parsed.contentSources.map((s) => String(s).trim()).filter(Boolean)
+        : [],
+      ledgerPath: typeof parsed.ledgerPath === 'string' && parsed.ledgerPath.trim() ? parsed.ledgerPath.trim() : undefined,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return { contentSources: [], updatedAt: new Date().toISOString() };
+  }
+}
+
+export async function saveStudioUserConfig(next: Partial<StudioUserConfig>): Promise<StudioUserConfig> {
+  const current = await loadStudioUserConfig();
+  const merged: StudioUserConfig = {
+    contentSources: Array.isArray(next.contentSources)
+      ? Array.from(new Set(next.contentSources.map((s) => String(s).trim()).filter(Boolean)))
+      : current.contentSources,
+    ledgerPath:
+      next.ledgerPath !== undefined
+        ? next.ledgerPath.trim() || undefined
+        : current.ledgerPath,
+    updatedAt: new Date().toISOString(),
+  };
+  const filePath = resolveStudioUserConfigPath();
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  return merged;
+}
+
 export function defaultSocialWorksDir(): string {
-  const fromEnv = process.env.AIMAKE_SOCIAL_WORKS_DIR?.trim();
-  if (fromEnv) return path.resolve(fromEnv);
-  return path.join(os.homedir(), 'Github', 'personal', 'creator-ops', 'social-works');
+  const fromEnv = (process.env.AIMAKE_WORKS_DIR || process.env.AIMAKE_SOCIAL_WORKS_DIR || '').trim();
+  if (fromEnv) {
+    const first = fromEnv.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)[0];
+    if (first) return expandHomePath(first);
+  }
+  return path.join(process.cwd(), 'works');
+}
+
+export async function resolveCreatorContentDirs(opts: {
+  workspaceDir: string;
+  socialWorksDir?: string;
+  contentSources?: string[];
+  jobsDir?: string;
+}): Promise<string[]> {
+  const dirs: string[] = [];
+  const pushDir = (raw?: string) => {
+    if (!raw || !raw.trim()) return;
+    const resolved = expandHomePath(raw);
+    if (!dirs.includes(resolved)) dirs.push(resolved);
+  };
+
+  // 1. Explicit caller / CLI directory
+  pushDir(opts.socialWorksDir);
+
+  // 2. Explicit workspace contentSources[]
+  for (const s of opts.contentSources || []) pushDir(s);
+
+  // 3. Env override (AIMAKE_WORKS_DIR or AIMAKE_SOCIAL_WORKS_DIR, comma-separated)
+  const envRaw = (process.env.AIMAKE_WORKS_DIR || process.env.AIMAKE_SOCIAL_WORKS_DIR || '').trim();
+  if (envRaw) {
+    for (const part of envRaw.split(/[,\n]/)) pushDir(part);
+  }
+
+  // 4. Workspace config (.aimake/workspace.json) contentSources[]
+  try {
+    const wsCfgRaw = await fs.readFile(path.join(opts.workspaceDir, '.aimake', 'workspace.json'), 'utf-8');
+    const wsCfg = JSON.parse(wsCfgRaw) as { contentSources?: string[] };
+    for (const s of wsCfg.contentSources || []) pushDir(s);
+  } catch {
+    // ignore if workspace.json is absent
+  }
+
+  // 5. Convention-over-configuration inside workspaceDir
+  pushDir(path.join(opts.workspaceDir, 'works'));
+  pushDir(path.join(opts.workspaceDir, 'social-works'));
+  pushDir(opts.jobsDir || path.join(opts.workspaceDir, 'jobs'));
+
+  // 6. User-local global config (~/.aimake/studio-config.json)
+  const userCfg = await loadStudioUserConfig();
+  for (const s of userCfg.contentSources) pushDir(s);
+
+  return dirs;
+}
+
+export async function resolveCreatorLedgerPath(opts: {
+  workspaceDir: string;
+  socialWorksDir?: string;
+  contentSources?: string[];
+  ledgerPath?: string;
+}): Promise<string> {
+  if (opts.ledgerPath && opts.ledgerPath.trim()) {
+    return expandHomePath(opts.ledgerPath);
+  }
+  const userCfg = await loadStudioUserConfig();
+  if (userCfg.ledgerPath) {
+    return expandHomePath(userCfg.ledgerPath);
+  }
+  const dirs = await resolveCreatorContentDirs(opts);
+  for (const d of dirs) {
+    const candidate = path.join(d, 'ledger.jsonl');
+    if (await pathExists(candidate)) return candidate;
+  }
+  if (opts.socialWorksDir && opts.socialWorksDir.trim()) {
+    return path.join(expandHomePath(opts.socialWorksDir), 'ledger.jsonl');
+  }
+  return path.join(path.resolve(opts.workspaceDir), '.aimake', 'ledger.jsonl');
+}
+
+export async function seedStarterWorkPack(targetRootDir: string): Promise<{ workId: string; dirPath: string }> {
+  const workId = '00-hello-aimake';
+  const dirPath = path.join(expandHomePath(targetRootDir), workId);
+  await fs.mkdir(dirPath, { recursive: true });
+  const coverSvg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">',
+    '  <rect width="1080" height="1440" fill="#F8F7F4"/>',
+    '  <rect x="72" y="72" width="936" height="1296" rx="32" fill="#FFFFFF" stroke="#E5E4DF" stroke-width="4"/>',
+    '  <rect x="132" y="156" width="140" height="10" rx="5" fill="#2563EB"/>',
+    '  <text x="132" y="340" font-family="Inter, -apple-system, sans-serif" font-size="76" font-weight="800" fill="#111827">Aimake Studio</text>',
+    '  <text x="132" y="450" font-family="Inter, -apple-system, sans-serif" font-size="60" font-weight="700" fill="#1F2937">本地创作者控制面</text>',
+    '  <text x="132" y="560" font-family="Inter, -apple-system, sans-serif" font-size="38" fill="#4B5563">一处写稿 · 多平台预览 · 红线质检 · 热度复盘</text>',
+    '  <rect x="132" y="700" width="816" height="440" rx="24" fill="#EFF6FF"/>',
+    '  <text x="180" y="810" font-family="Inter, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#1D4ED8">01  作品预览与红线质检门</text>',
+    '  <text x="180" y="900" font-family="Inter, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#1D4ED8">02  7 列月历排期 + BYO-CUA 指挥</text>',
+    '  <text x="180" y="990" font-family="Inter, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#1D4ED8">03  上线时间线 + Decision-First 复盘</text>',
+    '  <text x="132" y="1280" font-family="JetBrains Mono, monospace" font-size="28" fill="#6B7280">STARTER PACK · LOCAL-FIRST</text>',
+    '</svg>',
+  ].join('\n');
+  const postPackMd = [
+    '# 示例作品包：用本地创作者工作区跑通多平台发布',
+    '',
+    '**封面图**：`01-cover.svg`',
+    '',
+    '## 一、小红书',
+    '',
+    '**配图**：`01-cover.svg`',
+    '',
+    '**标题（18 字）**：',
+    '`一个本地文件夹，跑通多平台创作与复盘`',
+    '',
+    '**正文**：',
+    '写完一篇内容，最耗精力的往往不是写稿，而是反复切平台改格式、查敏感词、记发布链接和复盘数据。',
+    '',
+    '现在只需要把文稿和封面放进本地 `works/` 文件夹，Aimake Studio 会自动完成多平台预览、字数与红线质检，并生成 BYO-CUA 发布指令。发完一条回执就能沉淀到上线时间线和热度决策台。',
+    '',
+    '**话题标签**：`#效率工具` `#AI工作流` `#自媒体运营` `#开源项目` `#内容创作`',
+    '',
+    '## 二、微信公众号',
+    '',
+    '**标题**：`本地优先的多平台创作者工作流：从写稿到热度复盘`',
+    '',
+    '**摘要**：把作品包、发布排期、上线时间线与热度复盘收敛到同一个本地 Git 工作区，零云端锁定。',
+    '',
+    '**正文**：',
+    '这是一个由 Aimake Studio 自动生成的开源示例作品包。你可以直接修改本文件，或在左下角「品牌与设置」中挂载你已有的本地作品目录。',
+    '',
+    '## 三、X (Twitter)',
+    '',
+    '```text',
+    'Local-first creator control plane: preview multi-platform packs, gate redlines, schedule on a 7-day calendar, and track published receipts in plain ledger.jsonl.',
+    '```',
+  ].join('\n');
+  await fs.writeFile(path.join(dirPath, '01-cover.svg'), coverSvg, 'utf-8');
+  await fs.writeFile(path.join(dirPath, 'POST-PACK.md'), postPackMd, 'utf-8');
+  return { workId, dirPath };
 }
 
 function detectPlatformFromHeading(heading: string): WorkPlatformKey | null {
@@ -723,14 +911,19 @@ async function scanSingleWorkDir(
 export async function scanCreatorWorks(opts: {
   workspaceDir: string;
   socialWorksDir?: string;
+  contentSources?: string[];
   jobsDir?: string;
   forbiddenTerms?: string[];
 }): Promise<{
   socialWorksDir: string;
+  contentDirs: string[];
   jobsDir: string;
   works: CreatorWorkPack[];
 }> {
-  const socialWorksDir = path.resolve(opts.socialWorksDir || defaultSocialWorksDir());
+  const contentDirs = await resolveCreatorContentDirs(opts);
+  const socialWorksDir = opts.socialWorksDir
+    ? expandHomePath(opts.socialWorksDir)
+    : contentDirs[0] || path.join(path.resolve(opts.workspaceDir), 'works');
   const jobsDir = path.resolve(opts.jobsDir || path.join(opts.workspaceDir, 'jobs'));
   const works: CreatorWorkPack[] = [];
   const seenIds = new Set<string>();
@@ -752,11 +945,13 @@ export async function scanCreatorWorks(opts: {
     }
   };
 
-  await scanRoot(socialWorksDir, 'social-works');
-  await scanRoot(jobsDir, 'jobs');
+  for (const dir of contentDirs) {
+    const kind = path.basename(dir) === 'jobs' ? 'jobs' : 'social-works';
+    await scanRoot(dir, kind);
+  }
 
   works.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return { socialWorksDir, jobsDir, works };
+  return { socialWorksDir, contentDirs, jobsDir, works };
 }
 
 export function buildByoCuaPublishPrompt(

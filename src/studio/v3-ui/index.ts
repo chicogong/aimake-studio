@@ -195,6 +195,14 @@ export function renderV3StudioHtml(): string {
         <div id="brand-products-preview" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div class="v3-field" style="margin-top:6px;">
+        <label>本地作品目录（contentSources，每行一个目录，支持 ~/ 路径）</label>
+        <textarea class="v3-input" id="brand-content-sources" rows="3" style="height:auto;padding:8px 10px;font-family:var(--font-mono);font-size:12px;" placeholder="~/my-content-repo/social-works"></textarea>
+      </div>
+      <div class="v3-field">
+        <label>发布台账路径（ledger.jsonl，留空则自动发现）</label>
+        <input class="v3-input" id="brand-ledger-path" style="font-family:var(--font-mono);font-size:12px;" placeholder="留空自动在作品目录中查找 ledger.jsonl" />
+      </div>
+      <div class="v3-field" style="margin-top:6px;">
         <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>本地工作区与资产目录</span>
           <button type="button" class="v3-btn" id="btn-open-workspace-dir" style="height:24px;padding:0 8px;font-size:11px;">在 Finder 中打开</button>
@@ -263,7 +271,7 @@ const state = {
   kindFilter: "all",
   localeFilter: "all",
   search: "",
-  brands: { umbrella: { author: "Chico Gong", handle: "@chicogong", website: "chico.aimake.cc" }, products: [] },
+  brands: { umbrella: { author: "Creator", handle: "@creator", website: "" }, products: [], contentSources: [], ledgerPath: "" },
   assets: [],
   works: [],
   worksMeta: { socialWorksDir: "", jobsDir: "" },
@@ -1098,6 +1106,11 @@ function openBrandModal() {
   $("#brand-author").value = umb.name || umb.author || "";
   $("#brand-handle").value = umb.handle || "";
   $("#brand-website").value = umb.site || umb.website || "";
+  const sources = Array.isArray(state.brands.contentSources) && state.brands.contentSources.length
+    ? state.brands.contentSources
+    : (state.brands.socialWorksDir ? [state.brands.socialWorksDir] : []);
+  if ($("#brand-content-sources")) $("#brand-content-sources").value = sources.join("\\n");
+  if ($("#brand-ledger-path")) $("#brand-ledger-path").value = state.brands.ledgerPath || "";
   applyTheme(state.themePref);
   $("#brand-products-preview").innerHTML = state.brands.products.map((p) => \`
     <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);font-size:11.5px;color:var(--ink-secondary)">
@@ -1109,7 +1122,7 @@ function openBrandModal() {
     $("#workspace-dirs-box").innerHTML =
       '<div style="color:var(--text);font-weight:600;margin-bottom:4px;">根目录：' + esc(state.workspace.workspaceDir) + '</div>' +
       dirs.map((d) => '<div>• ' + esc(d.label) + '</div>').join('') +
-      '<div style="margin-top:4px;color:var(--text-3);">视频源：' + esc(state.workspace.promoStudioDir) + '</div>';
+      '<div style="margin-top:4px;color:var(--text-3);">视频源：' + esc(state.workspace.promoStudioDir || '未配置') + '</div>';
     if ($("#btn-open-workspace-dir")) {
       $("#btn-open-workspace-dir").onclick = () => revealPathInFinder(state.workspace.workspaceDir);
     }
@@ -1145,7 +1158,32 @@ function renderWorks() {
   });
   if (!list.length) {
     c.classList.remove("flush");
-    c.innerHTML = '<div class="v3-empty">未扫描到作品包（已检查 social-works/ 与 jobs/）。点右上角「重新扫描」重试。</div>';
+    c.innerHTML = q
+      ? '<div class="v3-empty">没有匹配「' + esc(q) + '」的作品包。</div>'
+      : '<div class="v3-empty" style="max-width:520px;margin:48px auto;text-align:left;padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);">' +
+          '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">还没有发现本地作品包</div>' +
+          '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">Aimake Studio 采用「引擎与内容仓库解耦」设计：你可以先一键生成示例作品包体验全流程，或者绑定你自己的本地作品仓库目录（支持多目录）。</div>' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+            '<button class="v3-btn v3-btn-primary" id="btn-seed-starter">一键生成示例作品包</button>' +
+            '<button class="v3-btn" id="btn-bind-sources">绑定本地作品目录</button>' +
+          '</div>' +
+        '</div>';
+    if ($("#btn-seed-starter")) {
+      $("#btn-seed-starter").onclick = async () => {
+        try {
+          const seeded = await api("/api/v3/works/seed-starter", { method: "POST", body: "{}" });
+          state.selectedWorkId = seeded.workId || "";
+          await refreshAll();
+          toast("已生成示例作品包：" + (seeded.workId || "00-hello-aimake"));
+        } catch (e) { toast("生成失败：" + e.message); }
+      };
+    }
+    if ($("#btn-bind-sources")) {
+      $("#btn-bind-sources").onclick = () => {
+        openBrandModal();
+        setTimeout(() => { if ($("#brand-content-sources")) $("#brand-content-sources").focus(); }, 60);
+      };
+    }
     return;
   }
   const work = list.find((w) => w.workId === state.selectedWorkId) || list[0];
@@ -1892,6 +1930,8 @@ $("#btn-save-brand").onclick = async () => {
           site: $("#brand-website").value.trim(),
         },
         products: state.brands.products,
+        contentSources: ($("#brand-content-sources")?.value || "").split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean),
+        ledgerPath: ($("#brand-ledger-path")?.value || "").trim(),
       }),
     });
     $("#brand-modal").classList.remove("open");

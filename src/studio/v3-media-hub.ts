@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { loadStudioUserConfig } from './works-hub.js';
 
 export type SocialChannelKey = 'x' | 'xhs' | 'wechat' | 'youtube' | 'bilibili';
 
@@ -74,6 +74,8 @@ export interface StudioAsset {
 export interface V3BrandStore {
   creator: CreatorProfile;
   products: ProductBrand[];
+  contentSources?: string[];
+  ledgerPath?: string;
   promoStudioDir?: string;
   socialWorksDir?: string;
   blogDir?: string;
@@ -124,7 +126,7 @@ const DEFAULT_PRODUCT_NAMES: Record<string, { name: string; tagline: string; pri
   },
   'personal-intro': {
     name: 'Personal IP',
-    tagline: 'Chico Gong 个人品牌与名片',
+    tagline: '个人品牌与创作者名片',
     primary: '#111827',
     accent: '#DC2626',
   },
@@ -145,15 +147,13 @@ const DEFAULT_PRODUCT_NAMES: Record<string, { name: string; tagline: string; pri
 function defaultBrands(): V3BrandStore {
   return {
     creator: {
-      name: 'Chico Gong',
-      handle: '@chicogong',
+      name: 'Creator',
+      handle: '@creator',
       defaultLocale: 'zh-CN',
       socialAccounts: {},
     },
-    products: ['workdeck', 'aimake-studio', 'personal-intro'].map((id) => buildDefaultProductBrand(id)),
-    promoStudioDir: path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
-    socialWorksDir: path.join(os.homedir(), 'Github', 'personal', 'creator-ops', 'social-works'),
-    blogDir: path.join(os.homedir(), 'Github', 'personal', 'blog'),
+    products: [],
+    contentSources: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -391,7 +391,7 @@ export async function ensureV3WorkspaceLayout(workspaceDir: string): Promise<{
   const brands = await loadV3Brands(workspaceDir);
   return {
     workspaceDir,
-    promoStudioDir: brands.promoStudioDir || path.join(os.homedir(), 'Github', 'personal', 'promo-studio'),
+    promoStudioDir: brands.promoStudioDir || '',
     directories: dirs,
   };
 }
@@ -404,16 +404,28 @@ export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> 
   await fs.mkdir(path.join(workspaceDir, 'publish-bundles'), { recursive: true });
   await fs.mkdir(path.join(workspaceDir, 'knowledge'), { recursive: true });
   const { brandsFile } = storePaths(workspaceDir);
+  const userCfg = await loadStudioUserConfig();
+  let store: V3BrandStore = defaultBrands();
   try {
     const raw = await fs.readFile(brandsFile, 'utf-8');
     const parsed = JSON.parse(raw) as V3BrandStore;
     if (parsed && parsed.creator && Array.isArray(parsed.products)) {
-      return parsed;
+      store = parsed;
     }
   } catch {
     // fall through to defaults
   }
-  return defaultBrands();
+  const mergedSources = Array.from(
+    new Set([
+      ...(Array.isArray(store.contentSources) ? store.contentSources : []),
+      ...(Array.isArray(userCfg.contentSources) ? userCfg.contentSources : []),
+    ].map((s) => String(s || '').trim()).filter(Boolean))
+  );
+  return {
+    ...store,
+    contentSources: mergedSources,
+    ledgerPath: store.ledgerPath || userCfg.ledgerPath,
+  };
 }
 
 export async function saveV3Brands(workspaceDir: string, store: V3BrandStore): Promise<V3BrandStore> {
@@ -450,7 +462,7 @@ export async function scanAndMergePromoStudio(
   explicitPromoDir?: string
 ): Promise<{ brands: V3BrandStore; assets: V3AssetStore; scannedCount: number }> {
   const brands = await loadV3Brands(workspaceDir);
-  const promoDir = explicitPromoDir || brands.promoStudioDir || path.join(os.homedir(), 'Github', 'personal', 'promo-studio');
+  const promoDir = explicitPromoDir || brands.promoStudioDir || '';
   const { assets: scanned, discoveredProductIds } = await scanPromoStudio(promoDir);
 
   const existingBrandIds = new Set(brands.products.map((p) => p.id));

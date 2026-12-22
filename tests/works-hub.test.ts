@@ -8,7 +8,13 @@ import {
   scanCreatorWorks,
   buildByoCuaPublishPrompt,
   buildByoCuaInspectPrompt,
+  defaultSocialWorksDir,
+  resolveCreatorContentDirs,
+  resolveCreatorLedgerPath,
+  saveStudioUserConfig,
+  seedStarterWorkPack,
 } from '../src/studio/works-hub.js';
+import { loadV3Brands } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
 describe('works-hub (Creator Control Plane Phase 1)', () => {
@@ -150,5 +156,68 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
     const match = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(match).not.toBeNull();
     expect(() => new Function(match![1])).not.toThrow();
+  });
+
+  it('stays open-source clean with zero personal paths, supports multi-root contentSources, and seeds QA-passing starter pack', async () => {
+    const ossRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-oss-ws-'));
+    const cfgPath = path.join(ossRoot, 'studio-config.json');
+    const prevCfgEnv = process.env.AIMAKE_STUDIO_CONFIG_PATH;
+    const prevWorksEnv = process.env.AIMAKE_SOCIAL_WORKS_DIR;
+    process.env.AIMAKE_STUDIO_CONFIG_PATH = cfgPath;
+    delete process.env.AIMAKE_SOCIAL_WORKS_DIR;
+    try {
+      const defDir = defaultSocialWorksDir();
+      expect(defDir).not.toContain('creator-ops');
+      expect(defDir).not.toContain('Chico');
+
+      const wsDir = path.join(ossRoot, 'ws');
+      const brands = await loadV3Brands(wsDir);
+      expect(brands.creator.name).toBe('Creator');
+      expect(brands.creator.handle).toBe('@creator');
+      expect(brands.products).toEqual([]);
+      expect(brands.socialWorksDir).toBeUndefined();
+
+      const repoA = path.join(ossRoot, 'repo-a');
+      const repoB = path.join(ossRoot, 'repo-b');
+      await fs.mkdir(repoA, { recursive: true });
+      await fs.mkdir(path.join(repoB, 'second-work'), { recursive: true });
+      await fs.writeFile(
+        path.join(repoB, 'second-work', 'POST-PACK.md'),
+        '# Repo B Demo\n\n## 小红书\n**标题**：多目录扫描验证\n**正文**：验证来自第二个内容仓库的作品包。\n',
+        'utf8'
+      );
+      await fs.writeFile(path.join(repoB, 'second-work', 'cover.png'), Buffer.from('png'));
+      const repoBLedger = path.join(repoB, 'ledger.jsonl');
+      await fs.writeFile(repoBLedger, '', 'utf8');
+
+      const seeded = await seedStarterWorkPack(repoA);
+      expect(seeded.workId).toBe('00-hello-aimake');
+
+      await saveStudioUserConfig({ contentSources: [repoA, repoB] });
+      const resolvedDirs = await resolveCreatorContentDirs({ workspaceDir: wsDir });
+      expect(resolvedDirs).toContain(path.resolve(repoA));
+      expect(resolvedDirs).toContain(path.resolve(repoB));
+
+      const ledger = await resolveCreatorLedgerPath({
+        workspaceDir: wsDir,
+      });
+      expect(ledger).toBe(path.resolve(repoBLedger));
+
+      const scanned = await scanCreatorWorks({
+        workspaceDir: wsDir,
+      });
+      const ids = scanned.works.map((w) => w.workId);
+      expect(ids).toContain('00-hello-aimake');
+      expect(ids).toContain('second-work');
+
+      const starter = scanned.works.find((w) => w.workId === '00-hello-aimake')!;
+      expect(starter.preflight.ok).toBe(true);
+    } finally {
+      if (prevCfgEnv === undefined) delete process.env.AIMAKE_STUDIO_CONFIG_PATH;
+      else process.env.AIMAKE_STUDIO_CONFIG_PATH = prevCfgEnv;
+      if (prevWorksEnv === undefined) delete process.env.AIMAKE_SOCIAL_WORKS_DIR;
+      else process.env.AIMAKE_SOCIAL_WORKS_DIR = prevWorksEnv;
+      await fs.rm(ossRoot, { recursive: true, force: true });
+    }
   });
 });
