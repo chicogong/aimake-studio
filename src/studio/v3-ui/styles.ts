@@ -1211,4 +1211,24 @@ button { cursor: pointer; }
   .v3-kpi-val { font-size: 24px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
   .v3-heat-bar { height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; width: 100%; }
   .v3-heat-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #8b5cf6); }
+
+.v3-carousel-thumbs { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--surface-2); }
+.v3-carousel-thumb { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; border: 2px solid transparent; padding: 0; cursor: pointer; flex: 0 0 auto; background: var(--surface); }
+.v3-carousel-thumb.active { border-color: var(--accent); }
+.v3-carousel-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.v3-btn-warn { background: #dc2626; color: #fff; border: 1px solid #b91c1c; }
+.v3-btn-warn:hover { background: #b91c1c; }
+.v3-month-wrap { display: flex; flex-direction: column; gap: 8px; }
+.v3-month-hd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); text-align: center; }
+.v3-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.v3-month-cell { min-height: 96px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 8px; display: flex; flex-direction: column; gap: 5px; cursor: pointer; transition: border-color 0.12s ease; }
+.v3-month-cell:hover { border-color: var(--accent); }
+.v3-month-cell.muted { opacity: 0.42; background: var(--surface-2); }
+.v3-month-cell.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.v3-month-num { font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; color: var(--text-1); }
+.v3-month-pill { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
+.v3-month-pill.postiz { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.v3-month-pill.cua { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; }
+.v3-unsched-chip { cursor: pointer; transition: transform 0.1s ease, opacity 0.12s ease; }
+.v3-unsched-chip:hover { opacity: 0.85; transform: translateY(-1px); }
 `;

@@ -240,12 +240,25 @@ function extractBodyFromSection(section: string): string {
     return (stopIdx >= 0 ? raw.slice(0, stopIdx) : raw).trim();
   }
 
-  // 3. Fallback: strip heading line and metadata lines
-  const lines = section
-    .split(/\r?\n/)
-    .slice(1)
-    .filter((l) => !/^\*\*(?:配图|封面图?|标题|摘要|发布设置|⚠️|必绑)/.test(l.trim()));
-  return lines.join('\n').trim();
+  // 3. Fallback: strip heading line, metadata lines, horizontal rules, and stray backtick-only title lines
+  const rawLines = section.split(/\r?\n/).slice(1);
+  const cleaned: string[] = [];
+  let skipNextValueLine = false;
+  for (const line of rawLines) {
+    const t = line.trim();
+    if (/^---+$/.test(t)) continue;
+    if (/^\*\*(?:配图|封面图?|标题|摘要|发布设置|⚠️|必绑|发后[^*]*置顶评论|置顶评论)/.test(t)) {
+      // If the metadata line ends with colon and has no inline value, skip the immediate value line too
+      skipNextValueLine = /[：:]\s*$/.test(t);
+      continue;
+    }
+    if (skipNextValueLine) {
+      skipNextValueLine = false;
+      if (t) continue;
+    }
+    cleaned.push(line);
+  }
+  return cleaned.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function parseMarkdownWorkPack(

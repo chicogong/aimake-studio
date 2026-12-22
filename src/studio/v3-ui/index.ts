@@ -1205,7 +1205,10 @@ function renderWorks() {
   const mediaHtml = activeImg
     ? '<div class="v3-carousel ' + carouselCls + '"><img src="' + workMediaUrl(work.workId, activeImg) + '" alt="" />' +
       (imgs.length > 1 ? '<div class="v3-carousel-nav"><button id="btn-work-img-prev">←</button><span>' + (imgIdx + 1) + ' / ' + imgs.length + '</span><button id="btn-work-img-next">→</button></div>' : '') +
-      '</div>'
+      '</div>' +
+      (imgs.length > 1 ? '<div class="v3-carousel-thumbs">' + imgs.map((im, i) =>
+        '<button class="v3-carousel-thumb ' + (i === imgIdx ? "active" : "") + '" data-work-img-idx="' + i + '" title="图 ' + (i + 1) + '"><img src="' + workMediaUrl(work.workId, im) + '" alt="" /></button>'
+      ).join("") + '</div>' : '')
     : '';
 
   const tagsHtml = ch.tags && ch.tags.length
@@ -1250,7 +1253,7 @@ function renderWorks() {
         '<div class="v3-qa-card">' +
           '<strong style="font-size:13px;">BYO-CUA 指挥台（Gemini / OpenAI CUA）</strong>' +
           '<div style="font-size:12px;color:var(--ink-muted);line-height:1.5;">默认启用 Draft-First 安全边界：CUA 填完标题、正文与配图后停在「发布」按钮前截图确认。</div>' +
-          '<button class="v3-btn v3-btn-primary" id="btn-copy-cua-prompt">一键复制 BYO-CUA 发布指令</button>' +
+          '<button class="v3-btn ' + (work.preflight?.ok ? "v3-btn-primary" : "v3-btn-warn") + '" id="btn-copy-cua-prompt">' + (work.preflight?.ok ? "一键复制 BYO-CUA 发布指令" : "存在 " + (work.preflight?.errorCount || 1) + " 项红线阻断 · 仍要复制指令") + '</button>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
             '<button class="v3-btn v3-btn-sm" id="btn-copy-work-body">复制纯正文</button>' +
             '<button class="v3-btn v3-btn-sm" id="btn-open-work-dir">打开目录</button>' +
@@ -1278,6 +1281,9 @@ function renderWorks() {
   });
   if ($("#btn-work-img-prev")) $("#btn-work-img-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
   if ($("#btn-work-img-next")) $("#btn-work-img-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
+  c.querySelectorAll("[data-work-img-idx]").forEach((el) => {
+    el.onclick = () => { state.workImageIndex = Number(el.dataset.workImgIdx || 0); renderWorks(); };
+  });
   $("#btn-recheck-work").onclick = async () => {
     state.workForbidden = $("#input-work-forbidden").value.trim();
     try { localStorage.setItem("aimake_v3_forbidden_terms", state.workForbidden); } catch {}
@@ -1291,6 +1297,10 @@ function renderWorks() {
   };
   $("#btn-open-work-dir").onclick = () => revealPathInFinder(work.dirPath);
   $("#btn-copy-cua-prompt").onclick = async () => {
+    if (work.preflight && !work.preflight.ok) {
+      const ok = window.confirm("当前作品存在 " + (work.preflight.errorCount || 1) + " 项红线阻断，确认忽略红线继续复制 BYO-CUA 发布指令吗？");
+      if (!ok) return;
+    }
     try {
       const res = await api("/api/v3/works/cua-prompt", {
         method: "POST",
@@ -1383,10 +1393,38 @@ function renderCalendar() {
     '<button class="v3-btn v3-btn-primary" id="btn-add-schedule">排入日历</button>' +
   '</div>';
 
-  if (dates.length === 0) {
+  if (state.calendarMode === "month") {
+    const anchor = dates[0] || todayStr;
+    const yr = Number(anchor.slice(0, 4)) || new Date().getFullYear();
+    const mo = (Number(anchor.slice(5, 7)) || (new Date().getMonth() + 1)) - 1;
+    const firstDay = new Date(Date.UTC(yr, mo, 1));
+    const startOffset = (firstDay.getUTCDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(Date.UTC(yr, mo + 1, 0)).getUTCDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    const monthLabel = yr + ' 年 ' + String(mo + 1).padStart(2, '0') + ' 月（点击任意日期可直接填入排期）';
+    html += '<div class="v3-month-wrap">' +
+      '<div style="font-size:13px;font-weight:700;color:var(--text-1);">' + esc(monthLabel) + '</div>' +
+      '<div class="v3-month-hd"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+      '<div class="v3-month-grid">';
+    for (let i = 0; i < totalCells; i++) {
+      const dayNum = i - startOffset + 1;
+      const inMonth = dayNum >= 1 && dayNum <= daysInMonth;
+      const cellDate = inMonth ? (yr + '-' + String(mo + 1).padStart(2, '0') + '-' + String(dayNum).padStart(2, '0')) : '';
+      const cellSlots = cellDate ? (plan.byDate[cellDate] || []) : [];
+      const isToday = cellDate === todayStr;
+      html += '<div class="v3-month-cell ' + (inMonth ? '' : 'muted') + (isToday ? ' today' : '') + '"' + (cellDate ? ' data-pick-cal-date="' + esc(cellDate) + '"' : '') + '>' +
+        '<div class="v3-month-num"><span>' + (inMonth ? dayNum : '') + '</span>' + (cellSlots.length ? '<span class="v3-meta-inline tabular">' + cellSlots.length + '条</span>' : '') + '</div>' +
+        cellSlots.slice(0, 3).map((s) =>
+          '<div class="v3-month-pill ' + (s.channelType === 'postiz_api' ? 'postiz' : 'cua') + '" title="' + esc(s.platformLabel + ' · ' + s.workTitle) + '">' + esc(s.platformLabel) + ' · ' + esc(s.workTitle.slice(0, 10)) + '</div>'
+        ).join('') +
+        (cellSlots.length > 3 ? '<div class="v3-meta-inline">+' + (cellSlots.length - 3) + ' 更多</div>' : '') +
+      '</div>';
+    }
+    html += '</div></div>';
+  } else if (dates.length === 0) {
     html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">当前 ledger.jsonl 还没有排期或发布记录。你可以使用上方表单排期，或运行 <code>aimake receipt import-md</code> 导入历史台账。</div></div>';
   } else {
-    html += '<div class="v3-cal-grid" style="' + (state.calendarMode === "month" ? "grid-template-columns:repeat(auto-fill,minmax(220px,1fr));" : "") + '">';
+    html += '<div class="v3-cal-grid">';
     for (const d of dates) {
       const slots = plan.byDate[d] || [];
       html += '<div class="v3-cal-day">';
@@ -1411,12 +1449,12 @@ function renderCalendar() {
 
   if (plan.unscheduledWorks && plan.unscheduledWorks.length > 0) {
     html += '<div class="v3-tl-card">' +
-      '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">待排期作品包（' + plan.unscheduledWorks.length + '）</div>' +
+      '<div style="font-weight:700;font-size:13px;margin-bottom:6px;">待排期作品包（' + plan.unscheduledWorks.length + ' · 点击任意卡片快速填入上方排期栏）</div>' +
       '<div class="v3-story-chips">' +
         plan.unscheduledWorks.map((w) =>
-          '<span class="v3-ch-badge ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '">' +
+          '<button type="button" class="v3-ch-badge v3-unsched-chip ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '" data-pick-unsched="' + esc(w.workId) + '">' +
             esc(w.workId) + ' (' + (w.preflightOk ? "QA PASS" : "待修红线") + ')' +
-          '</span>'
+          '</button>'
         ).join("") +
       '</div>' +
     '</div>';
@@ -1443,6 +1481,18 @@ function renderCalendar() {
       } catch (e) { toast("排期失败：" + e.message); }
     };
   }
+  c.querySelectorAll("[data-pick-cal-date]").forEach((el) => {
+    el.onclick = () => {
+      const inp = $("#cal-date-input");
+      if (inp) { inp.value = el.dataset.pickCalDate; toast("已选中排期日期：" + el.dataset.pickCalDate); }
+    };
+  });
+  c.querySelectorAll("[data-pick-unsched]").forEach((el) => {
+    el.onclick = () => {
+      const sel = $("#cal-work-select");
+      if (sel) { sel.value = el.dataset.pickUnsched; toast("已选中待排期作品：" + el.dataset.pickUnsched); }
+    };
+  });
 }
 
 function renderTimeline() {
@@ -1703,6 +1753,12 @@ async function refreshAll() {
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
   await Promise.all([refreshWorks(), refreshCalendarAndTimeline()]);
+  if (!state.initialViewPicked) {
+    state.initialViewPicked = true;
+    if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
+      state.view = "works";
+    }
+  }
   render();
 }
 
