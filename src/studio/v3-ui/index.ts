@@ -40,6 +40,25 @@ export function renderV3StudioHtml(): string {
 @media (max-width: 680px){
   .v3-ch-mobile-hide{display:none;}
 }
+.g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;}
+.g-post-item{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0;}
+.g-post-item.active{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb;}
+.g-post-item-title{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.g-post-item-meta{font-size:11px;color:var(--text-2,#64748b);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.g-mobile-cards{display:none;flex-direction:column;gap:8px;}
+.g-win-card{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12px;}
+.g-win-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.g-win-card-kv{display:flex;flex-direction:column;gap:2px;background:var(--surface-2,#f8fafc);border-radius:6px;padding:6px 8px;}
+.g-win-card-kv small{font-size:10.5px;color:var(--text-2,#64748b);}
+.g-win-card-kv b{font-size:12.5px;font-variant-numeric:tabular-nums;}
+.g-learn-form{border:1px solid #2563eb;border-radius:8px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;}
+.g-learn-form label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--text-2,#64748b);}
+.g-learn-form-full{grid-column:1 / -1;}
+@media (max-width: 720px){
+  .g-desktop-table{display:none;}
+  .g-mobile-cards{display:flex;}
+  .g-post-list{grid-template-columns:1fr;}
+}
 
 </style>
 </head>
@@ -409,6 +428,8 @@ const state = {
   byoaInsightsFilters: { platform: "all", source: "all", window: "all" },
   byoaInsightsSelectedPostKey: "",
   byoaInsightsFeedbackPreview: null,
+  byoaInsightsLearningFormOpen: false,
+  byoaInsightsCounterCardId: "",
   calendarMode: "week",
   timelineMode: "feed",
   selectedWorkId: null,
@@ -589,7 +610,11 @@ function renderRail() {
   const tlEl = $("#nav-count-timeline");
   if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
   const insEl = $("#nav-count-insights");
-  if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0));
+  if (insEl) {
+    const gIns = state.byoaInsights;
+    const gCnt = gIns && typeof gIns.validPostCount === "number" ? gIns.validPostCount : (gIns && Array.isArray(gIns.posts) ? gIns.posts.length : null);
+    insEl.textContent = String(gCnt !== null ? gCnt : (state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0));
+  }
   const srcNavEl = $("#nav-count-sources");
   if (srcNavEl) srcNavEl.textContent = String((state.mountedSources || []).filter((s) => s.status !== "detached").length);
   const hoNavEl = $("#nav-count-handoff");
@@ -829,10 +854,16 @@ function renderTopbar() {
     $("#btn-tl-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("时间线已刷新"); };
   } else if (state.view === "insights") {
     const r = state.insightsReport;
+    const g = state.byoaInsights;
+    const postCnt = g && typeof g.validPostCount === "number" ? g.validPostCount : (g && Array.isArray(g.posts) ? g.posts.length : 0);
+    const sampCnt = g && typeof g.sampleCount === "number" ? g.sampleCount : (r ? r.sampleCount : 0);
+    const metaText = g
+      ? (postCnt + ' 篇有效帖 · ' + sampCnt + ' 个样本 · ' + (g.best7dSummary || '暂无 7 天完整样本'))
+      : (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · 样本不足，暂不比较' : '')) : '加载中');
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
         '<h1 class="v3-page-title">作品复盘</h1>' +
-        '<span class="v3-meta-inline tabular">' + (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · 样本不足，暂不比较' : '')) : '加载中') + '</span>' +
+        '<span class="v3-meta-inline tabular" id="g-topbar-summary">' + esc(metaText) + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
@@ -2295,6 +2326,11 @@ function renderByoaInsightsSection() {
     timersEnabled: false,
     timerNotice: "默认不开启任何后台定时抓取或提醒任务",
     totalSnapshots: 0,
+    validPostCount: 0,
+    sampleCount: 0,
+    legacyLedgerCount: 0,
+    importedCount: 0,
+    best7dSummary: "暂无 7 天完整样本",
     revisionCount: 0,
     posts: [],
     learnings: [],
@@ -2306,6 +2342,7 @@ function renderByoaInsightsSection() {
   const posts = Array.isArray(g.posts) ? g.posts : [];
   const selectedPost = posts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || posts[0] || null;
   const learnings = Array.isArray(g.learnings) ? g.learnings : [];
+  const confirmedLearnings = Array.isArray(g.confirmedNextRoundLearnings) ? g.confirmedNextRoundLearnings : [];
   const fbPrev = state.byoaInsightsFeedbackPreview;
 
   let h = '<div class="v3-tl-card" id="byoa-g-panel" style="display:flex;flex-direction:column;gap:12px;">';
@@ -2315,7 +2352,7 @@ function renderByoaInsightsSection() {
       '<span class="v3-ch-badge v3-ch-lock">定时任务：已关闭</span>' +
       '<span class="v3-ch-badge v3-ch-cua">模拟草稿已隔离</span>' +
     '</div>' +
-    '<span class="v3-meta-inline tabular">快照 ' + g.totalSnapshots + ' 条 · 修订 ' + (g.revisionCount || 0) + ' 次 · 刷新：' + esc((g.generatedAtUtc || "").slice(0, 19).replace("T", " ")) + ' UTC</span>' +
+    '<span class="v3-meta-inline tabular">有效帖 ' + (g.validPostCount || posts.length) + ' · 样本 ' + (g.sampleCount || g.totalSnapshots) + '（导入 ' + (g.importedCount || 0) + ' / 旧台账 ' + (g.legacyLedgerCount || 0) + '）· 修订 ' + (g.revisionCount || 0) + ' 次</span>' +
   '</div>';
 
   // Filters
@@ -2343,7 +2380,7 @@ function renderByoaInsightsSection() {
   '</div>';
 
   // Import panel
-  h += '<details style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;">' +
+  h += '<details id="g-import-details" style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;">' +
     '<summary style="cursor:pointer;font-size:12.5px;font-weight:600;">导入流量快照（JSON / CSV，严禁模拟草稿）</summary>' +
     '<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">' +
       '<textarea id="g-import-payload" rows="4" class="v3-p2-input" style="width:100%;font-family:monospace;font-size:11.5px;" placeholder="粘贴 JSON 数组或 CSV（需包含 platform,account,externalPostId,capturedAt,window 等字段）"></textarea>' +
@@ -2355,14 +2392,26 @@ function renderByoaInsightsSection() {
     '</div>' +
   '</details>';
 
-  // Empty state or Posts + Curves + Drill-down
+  // Empty state or Compact selectable post list + SINGLE selected post detail
   if (!posts.length) {
     h += '<div style="padding:12px;border:1px dashed var(--border,#cbd5e1);border-radius:8px;font-size:12.5px;color:var(--text-2);">' + esc(g.emptyNotice || "尚未导入任何非模拟流量快照。") + '</div>';
   } else {
-    h += '<div style="display:flex;flex-direction:column;gap:10px;">';
+    h += '<div class="g-post-list" id="g-post-list">';
     for (const post of posts) {
       const isSel = selectedPost && selectedPost.postKey === post.postKey;
-      h += '<div style="border:1px solid ' + (isSel ? '#2563eb' : 'var(--border,#e2e8f0)') + ';border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">' +
+      const latestPt = (post.orderedPoints || [])[post.orderedPoints.length - 1] || null;
+      const latestViews = latestPt && latestPt.snapshot && latestPt.snapshot.views !== null ? latestPt.snapshot.views : "缺测";
+      const latestRate = latestPt ? latestPt.saveRateDisplay : "不可算";
+      h += '<button type="button" class="g-post-item' + (isSel ? ' active' : '') + '" data-g-select-post="' + esc(post.postKey) + '">' +
+        '<span class="g-post-item-title">' + esc(post.title) + '</span>' +
+        '<span class="g-post-item-meta"><span>' + esc(post.platform) + ' · ' + esc(post.account) + '</span><span class="tabular">阅 ' + esc(String(latestViews)) + ' · 藏率 ' + esc(latestRate) + '</span></span>' +
+      '</button>';
+    }
+    h += '</div>';
+
+    if (selectedPost) {
+      const post = selectedPost;
+      h += '<div id="g-selected-detail" style="border:1px solid #2563eb;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
           '<div><strong>' + esc(post.title) + '</strong> <span class="v3-meta-inline">' + esc(post.platform) + ' · ' + esc(post.account) + ' · ' + esc(post.format) + '</span></div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -2373,7 +2422,7 @@ function renderByoaInsightsSection() {
           '</div>' +
         '</div>' +
         renderByoaInsightsSvg(post) +
-        '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+        '<div class="g-desktop-table" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
           '<thead><tr style="text-align:left;border-bottom:1px solid var(--border,#e2e8f0);"><th>窗口</th><th>阅读</th><th>收藏</th><th>收藏率</th><th>增量</th><th>来源/时区</th><th>状态/缺测</th><th>同类基线</th></tr></thead>' +
           '<tbody>' +
             (post.orderedPoints || []).map((pt) => {
@@ -2393,27 +2442,86 @@ function renderByoaInsightsSection() {
                 '<td class="tabular">' + esc(pt.saveRateDisplay) + '</td>' +
                 '<td class="tabular">' + esc(deltaTxt) + '</td>' +
                 '<td>' + esc(s.source) + ' · ' + esc(s.displayLocalTime || s.capturedAtUtc) + '</td>' +
-                '<td>' + esc(flags.length ? flags.join(" / ") : "完整") + ' · ' + esc(pt.roiDisplay) + '</td>' +
+                '<td><details><summary style="cursor:pointer;">' + esc(flags.length ? ("共 " + flags.length + " 项提醒") : "完整") + '</summary><div style="padding-top:4px;font-size:11px;color:var(--text-2);">' + esc(flags.length ? flags.join(" / ") : "无缺测") + ' · ' + esc(pt.roiDisplay) + '</div></details></td>' +
                 '<td>' + (bl ? esc(bl.diffDisplay + "（样本 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）")) : "-") + '</td>' +
               '</tr>';
             }).join("") +
           '</tbody></table></div>' +
+        '<div class="g-mobile-cards">' +
+          (post.orderedPoints || []).map((pt) => {
+            const s = pt.snapshot;
+            const bl = post.baselines && post.baselines[pt.window];
+            const flags = [];
+            if (pt.missingFields && pt.missingFields.length) flags.push("缺测：" + pt.missingFields.join("、"));
+            if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见：" + pt.unavailableFields.join("、"));
+            if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零：" + pt.zeroFields.join("、"));
+            if (s.authExpired) flags.push("授权过期");
+            return '<div class="g-win-card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>窗口 ' + esc(pt.window) + '</strong><span class="v3-meta-inline">' + esc(s.source) + '</span></div>' +
+              '<div class="g-win-card-grid">' +
+                '<div class="g-win-card-kv"><small>阅读</small><b>' + (s.views === null ? "缺测" : esc(String(s.views))) + '</b></div>' +
+                '<div class="g-win-card-kv"><small>收藏</small><b>' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</b></div>' +
+                '<div class="g-win-card-kv"><small>收藏率</small><b>' + esc(pt.saveRateDisplay) + '</b></div>' +
+                '<div class="g-win-card-kv"><small>同类基线</small><b>' + (bl ? esc(bl.diffDisplay) : "—") + '</b></div>' +
+              '</div>' +
+              '<details><summary style="cursor:pointer;font-size:11.5px;color:var(--text-2);">缺测与口径明细</summary><div style="margin-top:4px;font-size:11px;color:var(--text-2);">' +
+                '时区：' + esc(s.displayLocalTime || s.capturedAtUtc) + '<br>' +
+                (bl ? ('样本 n=' + bl.sampleSize + (bl.canRecommendAllocation ? '' : '（仅描述）') + '<br>') : '') +
+                esc(flags.length ? flags.join("；") : "字段完整") + ' · ' + esc(pt.roiDisplay) +
+              '</div></details>' +
+            '</div>';
+          }).join("") +
+        '</div>' +
       '</div>';
     }
-    h += '</div>';
   }
 
-  // Learning Cards + Counter-Evidence + Confirm / Revoke + Isolated Topic Feedback
+  // Learning Cards + Inline Editable Form + Counter-Evidence + Confirm / Revoke + Isolated Topic Feedback
+  const defaultBl = selectedPost && selectedPost.baselines ? (selectedPost.baselines["7d"] || selectedPost.baselines["24h"] || Object.values(selectedPost.baselines)[0] || null) : null;
   h += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px;">' +
-    '<strong style="font-size:13px;">复盘经验卡（已确认可载入下轮：' + (g.confirmedNextRoundLearnings || []).length + ' 条）</strong>' +
-    '<button class="v3-btn" id="btn-g-new-learning" style="height:26px;padding:0 10px;font-size:11.5px;">+ 新建经验卡</button>' +
+    '<strong style="font-size:13px;">复盘经验卡（已确认可载入下轮：' + confirmedLearnings.length + ' 条）</strong>' +
+    '<button class="v3-btn" id="btn-g-new-learning" style="height:26px;padding:0 10px;font-size:11.5px;">' + (state.byoaInsightsLearningFormOpen ? '收起表单' : '+ 新建经验卡') + '</button>' +
   '</div>';
+
+  if (state.byoaInsightsLearningFormOpen) {
+    h += '<div class="g-learn-form" id="g-learning-form">' +
+      '<label class="g-learn-form-full">经验结论 *<input id="g-learn-conclusion" class="v3-p2-input" placeholder="例如：把实操步骤提前到首屏，7 天收藏率提升" /></label>' +
+      '<label class="g-learn-form-full">可验证假设 *<input id="g-learn-hypothesis" class="v3-p2-input" placeholder="例如：仅改变首屏结构可提升收藏率" /></label>' +
+      '<label>适用范围<input id="g-learn-scope" class="v3-p2-input" value="' + esc(selectedPost ? (selectedPost.platform + ' · ' + selectedPost.format) : '默认栏目') + '" /></label>' +
+      '<label>品牌 ID（隔离）<input id="g-learn-brand" class="v3-p2-input" placeholder="例如 brand-a" /></label>' +
+      '<label>项目 ID<input id="g-learn-project" class="v3-p2-input" placeholder="可选" /></label>' +
+      '<label>到期日期<input id="g-learn-expires" type="date" class="v3-p2-input" /></label>' +
+      '<label class="g-learn-form-full">下轮单变量测试<input id="g-learn-next-test" class="v3-p2-input" value="固定其余条件只改单一变量" /></label>' +
+      '<div class="g-learn-form-full" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+        '<span class="v3-meta-inline">绑定证据：' + esc(selectedPost ? (selectedPost.title + ' / 样本 n=' + (defaultBl ? defaultBl.sampleSize : 1)) : '未选择帖子') + '</span>' +
+        '<div style="display:flex;gap:8px;">' +
+          '<button type="button" class="v3-btn" id="btn-g-cancel-learning">取消</button>' +
+          '<button type="button" class="v3-btn v3-btn-primary" id="btn-g-save-learning">保存为待确认经验</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  if (confirmedLearnings.length) {
+    h += '<div id="g-confirmed-next-round" style="border:1px solid #16a34a;border-radius:8px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:4px;">' +
+      '<strong>已确认可带入 E 下一轮简报（' + confirmedLearnings.length + ' 条）</strong>' +
+      confirmedLearnings.map((cl) =>
+        '<div>· ' + esc(cl.conclusion) + ' <span class="v3-meta-inline">' +
+          esc(cl.brandId ? ('品牌:' + cl.brandId + ' · ') : '') +
+          esc(cl.scope) +
+          (cl.sampleSize ? (' · 样本 n=' + cl.sampleSize) : '') +
+          (cl.expiresAt ? (' · 至 ' + esc(cl.expiresAt)) : '') +
+        '</span></div>'
+      ).join("") +
+    '</div>';
+  }
 
   if (learnings.length) {
     h += '<div style="display:flex;flex-direction:column;gap:8px;">';
     for (const lc of learnings) {
       const stLabel = lc.status === "confirmed" ? "已确认（已载入下轮）" : lc.status === "downgraded" ? "已降级（有反例）" : lc.status === "revoked" ? "已撤销" : lc.status === "archived" ? "已归档" : "待确认";
       const badgeCls = lc.status === "confirmed" ? "v3-ch-postiz" : lc.status === "downgraded" || lc.status === "revoked" ? "v3-ch-lock" : "v3-ch-cua";
+      const showCounter = state.byoaInsightsCounterCardId === lc.id;
       h += '<div style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;font-size:12px;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
           '<div><span class="v3-ch-badge ' + badgeCls + '">' + esc(stLabel) + '</span> <strong>' + esc(lc.conclusion) + '</strong></div>' +
@@ -2424,8 +2532,19 @@ function renderByoaInsightsSection() {
             '<button class="v3-btn" data-g-feedback="' + esc(lc.id) + '" style="height:24px;padding:0 8px;font-size:11px;">预览选题回流</button>' +
           '</div>' +
         '</div>' +
-        '<div style="color:var(--text-2);margin-top:4px;">假设：' + esc(lc.hypothesis) + ' · 范围：' + esc(lc.scope) + ' · 下轮单变量：' + esc(lc.nextVariableTest) + '</div>' +
+        '<div style="color:var(--text-2);margin-top:4px;">假设：' + esc(lc.hypothesis) + ' · 范围：' + esc(lc.scope) +
+          (lc.brandId ? (' · 品牌：' + esc(lc.brandId)) : '') +
+          (lc.sampleSize ? (' · 样本 n=' + lc.sampleSize) : '') +
+          (lc.expiresAt ? (' · 到期：' + esc(lc.expiresAt)) : '') +
+          ' · 下轮单变量：' + esc(lc.nextVariableTest) + '</div>' +
         (lc.counterEvidence && lc.counterEvidence.length ? '<div style="color:#b45309;margin-top:4px;">反例（' + lc.counterEvidence.length + '）：' + esc(lc.counterEvidence.map((ce) => ce.summary).join("；")) + '</div>' : '') +
+        (showCounter ? (
+          '<div data-g-counter-form="' + esc(lc.id) + '" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' +
+            '<input data-g-counter-input="' + esc(lc.id) + '" class="v3-p2-input" style="flex:1;min-width:180px;" placeholder="输入新增反例说明" />' +
+            '<button type="button" class="v3-btn v3-btn-primary" data-g-counter-submit="' + esc(lc.id) + '" style="height:28px;padding:0 10px;font-size:11.5px;">提交反例</button>' +
+            '<button type="button" class="v3-btn" data-g-counter-cancel="' + esc(lc.id) + '" style="height:28px;padding:0 10px;font-size:11.5px;">取消</button>' +
+          '</div>'
+        ) : '') +
       '</div>';
     }
     h += '</div>';
@@ -2588,6 +2707,13 @@ function renderInsights() {
     };
   });
 
+  c.querySelectorAll("[data-g-select-post]").forEach((btn) => {
+    btn.onclick = () => {
+      state.byoaInsightsSelectedPostKey = btn.dataset.gSelectPost || "";
+      renderInsights();
+    };
+  });
+
   const btnGImport = $("#btn-g-import");
   if (btnGImport) {
     btnGImport.onclick = async () => {
@@ -2601,6 +2727,8 @@ function renderInsights() {
           : { format: "json", items: JSON.parse(payload), defaultTimezone };
         const res = await api("/api/v3/byoa/insights/import", { method: "POST", body: JSON.stringify(body) });
         await refreshCalendarAndTimeline();
+        renderRail();
+        renderTopbar();
         renderInsights();
         toast("导入完成：新增 " + (res.imported || 0) + "，去重 " + (res.deduped || 0) + "，修订 " + (res.revised || 0) + (res.blockedSimulated ? "，拦截模拟 " + res.blockedSimulated : ""));
       } catch (e) { toast("导入失败：" + (e.message || e)); }
@@ -2609,16 +2737,54 @@ function renderInsights() {
 
   const btnNewLearn = $("#btn-g-new-learning");
   if (btnNewLearn) {
-    btnNewLearn.onclick = async () => {
-      const conclusion = window.prompt("输入复盘结论：");
-      if (!conclusion) return;
-      const hypothesis = window.prompt("输入可验证假设：", conclusion);
-      if (!hypothesis) return;
+    btnNewLearn.onclick = () => {
+      state.byoaInsightsLearningFormOpen = !state.byoaInsightsLearningFormOpen;
+      renderInsights();
+    };
+  }
+  const btnCancelLearn = $("#btn-g-cancel-learning");
+  if (btnCancelLearn) {
+    btnCancelLearn.onclick = () => {
+      state.byoaInsightsLearningFormOpen = false;
+      renderInsights();
+    };
+  }
+  const btnSaveLearn = $("#btn-g-save-learning");
+  if (btnSaveLearn) {
+    btnSaveLearn.onclick = async () => {
+      const conclusion = ($("#g-learn-conclusion") ? $("#g-learn-conclusion").value : "").trim();
+      const hypothesis = ($("#g-learn-hypothesis") ? $("#g-learn-hypothesis").value : "").trim();
+      const scope = ($("#g-learn-scope") ? $("#g-learn-scope").value : "").trim() || "默认栏目";
+      const brandId = ($("#g-learn-brand") ? $("#g-learn-brand").value : "").trim() || undefined;
+      const projectId = ($("#g-learn-project") ? $("#g-learn-project").value : "").trim() || undefined;
+      const expiresAt = ($("#g-learn-expires") ? $("#g-learn-expires").value : "").trim() || undefined;
+      const nextVariableTest = ($("#g-learn-next-test") ? $("#g-learn-next-test").value : "").trim() || "固定其余条件只改单一变量";
+      if (!conclusion || !hypothesis) { toast("请填写经验结论与可验证假设"); return; }
+      const gPosts = (state.byoaInsights && state.byoaInsights.posts) || [];
+      const sel = gPosts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || gPosts[0] || null;
+      const bl = sel && sel.baselines ? (sel.baselines["7d"] || sel.baselines["24h"] || Object.values(sel.baselines)[0] || null) : null;
       await api("/api/v3/byoa/insights/learnings", {
         method: "POST",
-        body: JSON.stringify({ conclusion, hypothesis, scope: "当前栏目", nextVariableTest: "固定其余条件只改单一变量" }),
+        body: JSON.stringify({
+          conclusion,
+          hypothesis,
+          scope,
+          brandId,
+          projectId,
+          expiresAt,
+          nextVariableTest,
+          platform: sel ? sel.platform : undefined,
+          sourceWorkId: sel ? sel.sourceWorkId : undefined,
+          sourcePostKey: sel ? sel.postKey : undefined,
+          sampleSize: bl ? bl.sampleSize : undefined,
+          baselineSaveRateDisplay: bl ? bl.medianSaveRateDisplay : undefined,
+          supportingEvidence: sel ? [{ summary: sel.title + " (" + sel.postKey + ")", postKey: sel.postKey, sourceWorkId: sel.sourceWorkId, sourceBaseRev: sel.sourceBaseRev }] : [],
+        }),
       });
+      state.byoaInsightsLearningFormOpen = false;
       await refreshCalendarAndTimeline();
+      renderRail();
+      renderTopbar();
       renderInsights();
       toast("已新建待确认经验卡");
     };
@@ -2631,19 +2797,39 @@ function renderInsights() {
         body: JSON.stringify({ cardId: btn.dataset.gConfirm, actor: "author" }),
       });
       await refreshCalendarAndTimeline();
+      renderRail();
+      renderTopbar();
       renderInsights();
       toast("已确认并载入下轮复盘");
     };
   });
   c.querySelectorAll("[data-g-counter]").forEach((btn) => {
+    btn.onclick = () => {
+      const cid = btn.dataset.gCounter || "";
+      state.byoaInsightsCounterCardId = state.byoaInsightsCounterCardId === cid ? "" : cid;
+      renderInsights();
+    };
+  });
+  c.querySelectorAll("[data-g-counter-cancel]").forEach((btn) => {
+    btn.onclick = () => {
+      state.byoaInsightsCounterCardId = "";
+      renderInsights();
+    };
+  });
+  c.querySelectorAll("[data-g-counter-submit]").forEach((btn) => {
     btn.onclick = async () => {
-      const summary = window.prompt("输入新增反例说明：");
-      if (!summary) return;
+      const cid = btn.dataset.gCounterSubmit || "";
+      const inp = c.querySelector('[data-g-counter-input="' + cid + '"]');
+      const summary = inp ? String(inp.value || "").trim() : "";
+      if (!summary) { toast("请输入反例说明"); return; }
       await api("/api/v3/byoa/insights/learnings/counter", {
         method: "POST",
-        body: JSON.stringify({ cardId: btn.dataset.gCounter, summary }),
+        body: JSON.stringify({ cardId: cid, summary }),
       });
+      state.byoaInsightsCounterCardId = "";
       await refreshCalendarAndTimeline();
+      renderRail();
+      renderTopbar();
       renderInsights();
       toast("已添加反例并降级经验卡");
     };
@@ -2655,6 +2841,8 @@ function renderInsights() {
         body: JSON.stringify({ cardId: btn.dataset.gRevoke, actor: "author", reason: "作者撤销" }),
       });
       await refreshCalendarAndTimeline();
+      renderRail();
+      renderTopbar();
       renderInsights();
       toast("已撤销经验卡");
     };
