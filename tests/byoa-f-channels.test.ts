@@ -475,7 +475,16 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
       '# 1份Markdown原稿，派2套待审稿｜v2.3实测',
       '',
       '### 封面（具体结果）',
-      'v2.3 双平台实测。',
+      '- 主标题：**1份原稿 → 2套待审稿**',
+      '- 副标题：本地优先多格式创作工作台 v2.3 实测记录',
+      '- 角标：原稿只读｜不含自动发布',
+      '',
+      '### 第 2 页：本次测了什么',
+      '- 输入是 **1 份 Markdown 原稿**',
+      '',
+      '### 第 3 页：授权门禁怎么生效',
+      '- 外部交接门槛：`external_service`',
+      '- 放行 `release.md`（第 1 行、第 4–6 行）进入简报',
       '',
       '### 第 5 页：发布前人工核对清单',
       '- [ ] 核对 `publicAllowed: false` 不得公开导出',
@@ -483,11 +492,23 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
       '### 正文与标签',
       '本机整理主稿再分发。',
       '出处：`release.md`（`src_7b46edefa3`）。',
+      '',
+      '#本地优先 #内容工作流 #Markdown',
     ].join('\n');
     const xhsParsed = separateBodyAndAuthorNotes(xhsSample, 'xhs');
+    const xhsCardText = xhsParsed.cards.map((c) => `${c.title || ''} ${c.body || ''}`).join('\n');
+    const xhsAllReader = `${xhsParsed.opening}\n${xhsParsed.body}\n${xhsCardText}`;
     expect(xhsParsed.publicAllowed).toBe(false);
-    expect(`${xhsParsed.opening}\n${xhsParsed.body}`).not.toContain('人工核对清单');
-    expect(`${xhsParsed.opening}\n${xhsParsed.body}`).not.toContain('出处：');
+    expect(xhsAllReader).not.toContain('人工核对清单');
+    expect(xhsAllReader).not.toContain('出处：');
+    expect(xhsAllReader).not.toContain('放行');
+    expect(xhsAllReader).not.toContain('第 1 行');
+    expect(xhsAllReader).not.toContain('授权门禁');
+    expect(xhsAllReader).not.toContain('主标题：');
+    expect(xhsAllReader).not.toContain('角标：');
+    expect(xhsParsed.cards.length).toBeGreaterThanOrEqual(2);
+    expect(xhsParsed.cards[0].title).toBe('1份原稿 → 2套待审稿');
+    expect(xhsParsed.tags).toEqual(['本地优先', '内容工作流', 'Markdown']);
     expect(xhsParsed.authorChecks.some((c) => c.includes('publicAllowed'))).toBe(true);
     expect(xhsParsed.evidenceRefs.some((c) => c.includes('release.md'))).toBe(true);
   });
@@ -557,6 +578,8 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
     const prevBlocked = await previewChannelEdition(ws, imported.editionId);
     expect(prevBlocked.validation.ok).toBe(false);
     expect(prevBlocked.validation.checks.some((c) => c.key === 'uncertain_blocks_resolved' && !c.ok)).toBe(true);
+    expect(prevBlocked.readerHtml).not.toContain('###');
+    expect(prevBlocked.readerHtml).not.toContain('**');
 
     // Classify uncertain block to author_check
     imported = await classifyUncertainBlock({

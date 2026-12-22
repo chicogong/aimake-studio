@@ -62,7 +62,8 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
       '**读者问题**：这份原稿能不能安全改成双平台待审稿？',
       '**下一步行动**：发布前核对 `publicAllowed: false` 与版本 `rev-fe01667f9c5d`。',
       '',
-      '共测试 12 项功能，v2.1.0，耗电 18%。',
+      '### 二、实测结论',
+      '**关键结论**：共测试 12 项功能，v2.1.0，耗电 18%。',
       '',
       '### 四、插图建议与图注',
       '**图 1 建议**：路线对比图',
@@ -82,7 +83,12 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
       '# 小红书：耗电 18% 清单',
       '',
       '### 封面（具体结果）',
-      '实测 12 项功能，v2.1.0。',
+      '- 主标题：**1份原稿 → 2套待审稿**',
+      '- 副标题：实测 12 项功能，v2.1.0。',
+      '- 角标：原稿只读｜不含自动发布',
+      '',
+      '### 第 3 页：授权门禁怎么生效',
+      '- 放行 `release.md`（第 1 行、第 4–6 行）进入简报',
       '',
       '### 第 5 页：发布前人工核对清单',
       '- [ ] 确认 `publicAllowed: false` 不外发',
@@ -90,6 +96,8 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
       '### 正文与标签',
       '营地海拔 3200 米，共测试 12 项功能。',
       '出处：`release.md`（`src_7b46edefa3`）。',
+      '',
+      '#旅行实测 #本地优先',
     ].join('\n'),
   });
 
@@ -112,6 +120,23 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
     await expect(page.locator('.v3-ch-preview-box')).not.toContainText('publicAllowed');
     await expect(page.locator('.v3-ch-preview-box')).not.toContainText('rev-fe01667f9c5d');
     await expect(page.locator('#content')).toContainText('受限 · 禁公开导出');
+    // WeChat safe Markdown rendering: no raw ### or ** in reader preview
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('###');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('**');
+    await expect(page.locator('.v3-ch-preview-box h3')).toContainText('二、实测结论');
+
+    // Import XHS and assert no storyboard control tokens, role codes, or source/line numbers leak
+    await page.locator('#btn-ch-import-xhs').click();
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('放行');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('第 1 行');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('授权门禁');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('主标题');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('角标');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('[cover]');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('[process]');
+    await expect(page.locator('.v3-ch-preview-box')).toContainText('#旅行实测');
+    // Switch back to wechat tab for schedule/deliver flow
+    await page.locator('[data-ch-select]').first().click();
 
     await page.locator('#ch-byline').fill('林舟（模拟）');
     await page.locator('#btn-ch-save').click();
@@ -132,6 +157,18 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
     await page.locator('[data-ch-snapshot]').first().click();
     await expect(page.locator('#content')).toContainText('当时原稿快照');
     await page.locator('#btn-ch-close-snapshot').click();
+
+    // Cancel slot and verify old Calendar view separates active vs archived, removes BYO-CUA & fake localhost 查看原文, and jumps back to edition
+    await page.locator('[data-ch-cancel-slot]').first().click();
+    await page.locator('[data-view="calendar"]').click();
+    await expect(page.locator('#content')).not.toContainText('BYO-CUA');
+    await expect(page.locator('#content')).not.toContainText('查看原文');
+    await expect(page.locator('#content')).toContainText('历史与已撤销排期');
+    await page.locator('#content details summary').first().click();
+    await expect(page.locator('#content')).toContainText('已撤销');
+    await expect(page.locator('#content')).toContainText('模拟回执（非线上）');
+    await page.locator('[data-jump-channel-edition]').first().click();
+    await expect(page.locator('.v3-ch-banner')).toBeVisible();
 
     // Check 4 widths no horizontal overflow + mobile tab switching at 390px
     for (const width of [1440, 1024, 680, 390]) {
