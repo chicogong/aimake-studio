@@ -4263,6 +4263,7 @@ function renderChannels() {
             '</select>' +
           '</div>' +
         '</div>' +
+        '<div style="font-size:11px;color:var(--muted,#64748b);margin:-2px 0 8px;">无偏移时间按所选时区本地时间解析；带 Z 或 ±HH:MM 保留绝对时刻。</div>' +
         '<div class="v3-ch-row" style="flex-wrap:wrap;">' +
           '<button class="v3-btn" id="btn-ch-schedule">排入日历</button>' +
           '<button class="v3-btn" id="btn-ch-deliver-bundle">生成本地交付包</button>' +
@@ -4283,10 +4284,10 @@ function renderChannels() {
         '<strong>' + esc(s.platformLabel || s.platform) + ' · ' + esc(localDisp) + '</strong>' +
         '<span class="v3-ch-pill ' + (s.status === "failed" ? "err" : s.status === "archived" ? "warn" : "ok") + '">' + esc(chSlotStatusLabel(s.status)) + '</span>' +
       '</div>' +
-      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">时区：' + esc(s.timezone || "Asia/Shanghai") + ' · 版本：' + esc(meta.editionRev || "-") + ' · 源稿：' + esc(meta.sourceBaseRev || "-") + '</div>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">时区：' + esc(s.timezone || "Asia/Shanghai") + (s.scheduledAt ? (' · UTC：' + esc(s.scheduledAt)) : '') + ' · 版本：' + esc(meta.editionRev || "-") + ' · 源稿：' + esc(meta.sourceBaseRev || "-") + '</div>' +
       (canEdit
         ? '<div class="v3-ch-row" style="margin-top:6px;flex-wrap:wrap;">' +
-            '<button class="v3-btn" data-ch-reschedule-slot="' + esc(slotId) + '" data-ch-reschedule-ed="' + esc(editionId) + '" data-ch-reschedule-tz="' + esc(s.timezone || "Asia/Shanghai") + '">改期</button>' +
+            '<button class="v3-btn" data-ch-reschedule-slot="' + esc(slotId) + '" data-ch-reschedule-ed="' + esc(editionId) + '" data-ch-reschedule-tz="' + esc(s.timezone || "Asia/Shanghai") + '" data-ch-reschedule-iso="' + esc(s.localIso || s.scheduledAt || "") + '">改期</button>' +
             '<button class="v3-btn" data-ch-cancel-slot="' + esc(slotId) + '" data-ch-cancel-ed="' + esc(editionId) + '">撤销排期</button>' +
           '</div>'
         : '') +
@@ -4549,17 +4550,21 @@ function renderChannels() {
 
   el.querySelectorAll("[data-ch-reschedule-slot]").forEach((btn) => {
     btn.onclick = async () => {
-      const nextTime = window.prompt("输入新的排期时间（ISO 格式）：", "2027-02-15T10:30:00+08:00");
+      const tz = btn.dataset.chRescheduleTz || "Asia/Shanghai";
+      const defaultIso = btn.dataset.chRescheduleIso || "";
+      const nextTime = window.prompt("输入新的排期时间（无偏移按 " + tz + " 本地时间；带 Z/±HH:MM 保留绝对时刻）：", defaultIso);
       if (!nextTime) return;
-      const confirmed = window.confirm("改期不会同步外部定时任务，确定将此排期槽改期到 " + nextTime + " 吗？");
+      const hasOffset = /(Z|[+-]\\d{2}:?\\d{2})$/i.test(nextTime.trim());
+      const modeDesc = hasOffset ? "按显式偏移保留绝对时刻" : ("按 " + tz + " 本地时间解析");
+      const confirmed = window.confirm("改期不会同步外部定时任务，将" + modeDesc + "改为 " + nextTime.trim() + "，确定继续吗？");
       if (!confirmed) return;
       const res = await api("/api/v3/byoa/channels/reschedule", {
         method: "POST",
         body: JSON.stringify({
           editionId: btn.dataset.chRescheduleEd,
           slotId: btn.dataset.chRescheduleSlot,
-          newScheduledAt: nextTime,
-          timezone: btn.dataset.chRescheduleTz || "Asia/Shanghai",
+          newScheduledAt: nextTime.trim(),
+          timezone: tz,
           confirmed: true,
         }),
       });

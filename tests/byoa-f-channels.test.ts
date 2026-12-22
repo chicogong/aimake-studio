@@ -24,6 +24,8 @@ import {
   reconcileSourceChangesForWork,
   rescheduleChannelSlot,
   saveChannelEdition,
+  formatLocalDateTime,
+  parseScheduledDateTime,
   scheduleChannelEdition,
   separateBodyAndAuthorNotes,
   validateExternalLinks,
@@ -707,4 +709,195 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
     expect(revoked.reviewState).toBe('pending_review');
     expect(revoked.approvalRevoked).toBe(true);
   });
+
+  it('parses cross-timezone winter/summer/cross-day datetimes accurately and rejects invalid/DST gap/ambiguous naive times (F10)', async () => {
+    // 1. Winter PST (-08:00): naive LA time must NOT shift to previous day on Asia/Shanghai server
+    const winter = parseScheduledDateTime('2027-02-09T10:30:00', 'America/Los_Angeles');
+    expect(winter.ok).toBe(true);
+    if (winter.ok) {
+      expect(winter.mode).toBe('target_local');
+      expect(winter.utcIso).toBe('2027-02-09T18:30:00.000Z');
+      expect(winter.local.dateYmd).toBe('2027-02-09');
+      expect(winter.local.display).toBe('2027-02-09 10:30 (America/Los_Angeles)');
+      expect(winter.local.localIso).toBe('2027-02-09T10:30:00-08:00');
+      expect(winter.confirmationNotice).toContain('本地时间');
+    }
+
+    // 2. Summer PDT (-07:00)
+    const summer = parseScheduledDateTime('2027-07-15T10:30:00', 'America/Los_Angeles');
+    expect(summer.ok).toBe(true);
+    if (summer.ok) {
+      expect(summer.mode).toBe('target_local');
+      expect(summer.utcIso).toBe('2027-07-15T17:30:00.000Z');
+      expect(summer.local.dateYmd).toBe('2027-07-15');
+      expect(summer.local.display).toBe('2027-07-15 10:30 (America/Los_Angeles)');
+      expect(summer.local.localIso).toBe('2027-07-15T10:30:00-07:00');
+    }
+
+    // 3. Explicit offset preserves absolute instant across date boundary
+    const explicit = parseScheduledDateTime('2027-02-09T10:30:00+08:00', 'America/Los_Angeles');
+    expect(explicit.ok).toBe(true);
+    if (explicit.ok) {
+      expect(explicit.mode).toBe('explicit_offset');
+      expect(explicit.utcIso).toBe('2027-02-09T02:30:00.000Z');
+      expect(explicit.local.dateYmd).toBe('2027-02-08');
+      expect(explicit.local.display).toBe('2027-02-08 18:30 (America/Los_Angeles)');
+      expect(explicit.confirmationNotice).toContain('显式偏移');
+    }
+
+    // 4. Explicit Z preserves absolute instant
+    const explicitZ = parseScheduledDateTime('2027-02-09T02:30:00Z', 'Asia/Shanghai');
+    expect(explicitZ.ok).toBe(true);
+    if (explicitZ.ok) {
+      expect(explicitZ.utcIso).toBe('2027-02-09T02:30:00.000Z');
+      expect(explicitZ.local.display).toBe('2027-02-09 10:30 (Asia/Shanghai)');
+      expect(explicitZ.local.dateYmd).toBe('2027-02-09');
+    }
+
+    // 5. DST nonexistent (spring-forward gap) & ambiguous (fall-back overlap) rejected without guessing
+    const dstGap = parseScheduledDateTime('2027-03-14T02:30:00', 'America/Los_Angeles');
+    expect(dstGap.ok).toBe(false);
+    if (!dstGap.ok) expect(dstGap.code).toBe('DST_NONEXISTENT_TIME');
+
+    const dstOverlap = parseScheduledDateTime('2027-11-07T01:30:00', 'America/Los_Angeles');
+    expect(dstOverlap.ok).toBe(false);
+    if (!dstOverlap.ok) {
+      expect(dstOverlap.code).toBe('DST_AMBIGUOUS_TIME');
+      expect(dstOverlap.message).toContain('显式偏移');
+    }
+
+    // Disambiguated overlap with explicit offsets succeeds cleanly
+    const overlapPdt = parseScheduledDateTime('2027-11-07T01:30:00-07:00', 'America/Los_Angeles');
+    const overlapPst = parseScheduledDateTime('2027-11-07T01:30:00-08:00', 'America/Los_Angeles');
+    expect(overlapPdt.ok && overlapPdt.utcIso).toBe('2027-11-07T08:30:00.000Z');
+    expect(overlapPst.ok && overlapPst.utcIso).toBe('2027-11-07T09:30:00.000Z');
+
+    // 6. Invalid timezone / date / format rejected
+    const badTz = parseScheduledDateTime('2027-02-09T10:30:00', 'Mars/Olympus_Mons');
+    expect(badTz.ok).toBe(false);
+    if (!badTz.ok) expect(badTz.code).toBe('INVALID_TIMEZONE');
+
+    const badDate = parseScheduledDateTime('2027-02-30T10:30:00', 'America/Los_Angeles');
+    expect(badDate.ok).toBe(false);
+    if (!badDate.ok) expect(badDate.code).toBe('INVALID_DATETIME');
+
+    // 7. End-to-end schedule -> reschedule -> cancel preserves exact LA date & UTC instant
+    const midnight = formatLocalDateTime('2027-02-09T08:00:00.000Z', 'America/Los_Angeles');
+    expect(midnight.display).toBe('2027-02-09 00:00 (America/Los_Angeles)');
+    expect(midnight.dateYmd).toBe('2027-02-09');
+
+    const root = await makeTempDir('byoa-f-tz-');
+    const ws = path.join(root, 'ws');
+    const srcDir = path.join(root, 'src');
+    const ledgerPath = path.join(ws, 'ledger.jsonl');
+    await fs.mkdir(srcDir, { recursive: true });
+    await fs.mkdir(ws, { recursive: true });
+    await fs.writeFile(path.join(srcDir, 'note.md'), '# 跨时区排期测试\n\n冬夏与跨日转换验证，共 3 组。\n', 'utf8');
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      projectId: 'p1',
+      brandId: 'b1',
+      accessTier: 'external_service',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mounted.works[0].workId,
+      title: '跨时区测试',
+      brandId: 'b1',
+    });
+    const ed0 = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const job = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev: shortRevFromHash(ed0.diskHash),
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'p1',
+      brandId: 'b1',
+    });
+    await submitExternalProposal({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      actor: 'test',
+      content: '# 跨时区排期测试\n\n冬夏与跨日转换验证，共 3 组。\n',
+    });
+    const imported = await importChannelEditionFromE({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      byline: '林舟（模拟）',
+    });
+    const accepted = await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      ifMatchRev: imported.editionRev,
+    });
+    expect(accepted.ok).toBe(true);
+
+    const sched = await scheduleChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      scheduledAt: '2027-02-09T10:30:00',
+      timezone: 'America/Los_Angeles',
+      ledgerPath,
+    });
+    expect(sched.ok).toBe(true);
+    expect(sched.schedule?.scheduledAtUtc).toBe('2027-02-09T18:30:00.000Z');
+    expect(sched.schedule?.displayLocalTime).toBe('2027-02-09 10:30 (America/Los_Angeles)');
+    expect(sched.schedule?.localIso).toBe('2027-02-09T10:30:00-08:00');
+    expect(sched.schedule?.intentWeek).toBe('2027-02-09');
+
+    const slotId = sched.schedule!.slotId;
+    const wsState1 = await getUnifiedChannelWorkspace({ workspaceDir: ws, ledgerPath });
+    const activeSlot = wsState1.calendarSlots.find((s) => s.editionMeta?.slotId === slotId);
+    expect(activeSlot?.date).toBe('2027-02-09');
+    expect(activeSlot?.displayLocalTime).toBe('2027-02-09 10:30 (America/Los_Angeles)');
+    expect(activeSlot?.localIso).toBe('2027-02-09T10:30:00-08:00');
+
+    // Reschedule into DST gap fails with 400
+    const badResched = await rescheduleChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId,
+      newScheduledAt: '2027-03-14T02:30:00',
+      timezone: 'America/Los_Angeles',
+      confirmed: true,
+      ledgerPath,
+    });
+    expect(badResched.ok).toBe(false);
+    expect(badResched.httpStatus).toBe(400);
+    expect(badResched.code).toBe('DST_NONEXISTENT_TIME');
+
+    // Reschedule to summer PDT naive time
+    const resched = await rescheduleChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId,
+      newScheduledAt: '2027-07-15T10:30:00',
+      timezone: 'America/Los_Angeles',
+      confirmed: true,
+      ledgerPath,
+    });
+    expect(resched.ok).toBe(true);
+    expect(resched.schedule?.scheduledAtUtc).toBe('2027-07-15T17:30:00.000Z');
+    expect(resched.schedule?.displayLocalTime).toBe('2027-07-15 10:30 (America/Los_Angeles)');
+    expect(resched.schedule?.localIso).toBe('2027-07-15T10:30:00-07:00');
+
+    // Cancel and verify archived calendar slot preserves target-timezone date & display
+    await cancelChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId,
+      reason: 'tz_test_done',
+      ledgerPath,
+    });
+    const wsState2 = await getUnifiedChannelWorkspace({ workspaceDir: ws, ledgerPath });
+    const archivedSlot = wsState2.calendarSlots.find((s) => s.editionMeta?.slotId === slotId);
+    expect(archivedSlot?.status).toBe('archived');
+    expect(archivedSlot?.date).toBe('2027-07-15');
+    expect(archivedSlot?.displayLocalTime).toBe('2027-07-15 10:30 (America/Los_Angeles)');
+  });
+
 });

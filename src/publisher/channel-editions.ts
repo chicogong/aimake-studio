@@ -151,6 +151,9 @@ export interface ChannelScheduleRecord {
   scheduledAtUtc: string;
   timezone: string;
   displayLocalTime: string;
+  localIso?: string;
+  parseMode?: 'target_local' | 'explicit_offset';
+  confirmationNotice?: string;
   intentWeek: string;
   status: 'scheduled' | 'canceled' | 'published' | 'unknown';
   receiptId?: string;
@@ -1227,20 +1230,250 @@ export async function previewChannelEdition(
   };
 }
 
-function formatLocalDateTime(utcIso: string, timezone: string): { display: string; dateYmd: string } {
-  const dt = new Date(utcIso);
-  const fmt = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: timezone,
+interface WallParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+function pad2(n: number): string {
+  return String(Math.trunc(n)).padStart(2, '0');
+}
+
+function formatOffsetLabel(offsetMs: number): string {
+  if (offsetMs === 0) return 'Z';
+  const sign = offsetMs < 0 ? '-' : '+';
+  const totalMin = Math.round(Math.abs(offsetMs) / 60_000);
+  const hh = Math.floor(totalMin / 60);
+  const mm = totalMin % 60;
+  return `${sign}${pad2(hh)}:${pad2(mm)}`;
+}
+
+function isValidIanaTimeZone(tz: string): boolean {
+  if (!tz || typeof tz !== 'string' || !tz.trim()) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getWallPartsInZone(utcMs: number, timeZone: string): WallParts {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    second: '2-digit',
+    hourCycle: 'h23',
   });
-  const parts = Object.fromEntries(fmt.formatToParts(dt).map((p) => [p.type, p.value]));
-  const dateYmd = `${parts.year}-${parts.month}-${parts.day}`;
-  return { display: `${dateYmd} ${parts.hour}:${parts.minute} (${timezone})`, dateYmd };
+  const map: Record<string, string> = {};
+  for (const part of fmt.formatToParts(new Date(utcMs))) {
+    if (part.type !== 'literal') map[part.type] = part.value;
+  }
+  const hourRaw = Number(map.hour);
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    hour: hourRaw === 24 ? 0 : hourRaw,
+    minute: Number(map.minute),
+    second: Number(map.second),
+  };
+}
+
+function getZoneOffsetMsAt(utcMs: number, timeZone: string): number {
+  const p = getWallPartsInZone(utcMs, timeZone);
+  const wallAsUtcMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const flooredUtcMs = Math.floor(utcMs / 1000) * 1000;
+  return wallAsUtcMs - flooredUtcMs;
+}
+
+function sameWallParts(a: WallParts, b: WallParts): boolean {
+  return (
+    a.year === b.year &&
+    a.month === b.month &&
+    a.day === b.day &&
+    a.hour === b.hour &&
+    a.minute === b.minute &&
+    a.second === b.second
+  );
+}
+
+export function formatLocalDateTime(
+  utcIso: string,
+  timezone: string,
+): { display: string; dateYmd: string; localIso: string; offset: string } {
+  const dt = new Date(utcIso);
+  const utcMs = dt.getTime();
+  const tz = isValidIanaTimeZone(timezone) ? timezone : 'UTC';
+  const p = getWallPartsInZone(utcMs, tz);
+  const offsetMs = getZoneOffsetMsAt(utcMs, tz);
+  const offset = formatOffsetLabel(offsetMs);
+  const dateYmd = `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+  const timeHm = `${pad2(p.hour)}:${pad2(p.minute)}`;
+  const localIso = `${dateYmd}T${timeHm}:${pad2(p.second)}${offset}`;
+  return { display: `${dateYmd} ${timeHm} (${tz})`, dateYmd, localIso, offset };
+}
+
+export type ParsedScheduledDateTimeResult =
+  | {
+      ok: true;
+      utcIso: string;
+      timezone: string;
+      mode: 'target_local' | 'explicit_offset';
+      inputOffset?: string;
+      local: { display: string; dateYmd: string; localIso: string; offset: string };
+      confirmationNotice: string;
+    }
+  | {
+      ok: false;
+      code:
+        | 'INVALID_TIMEZONE'
+        | 'INVALID_DATETIME'
+        | 'INVALID_OFFSET'
+        | 'DST_NONEXISTENT_TIME'
+        | 'DST_AMBIGUOUS_TIME';
+      message: string;
+    };
+
+export function parseScheduledDateTime(
+  rawInput: string,
+  rawTimezone?: string,
+): ParsedScheduledDateTimeResult {
+  const timezone = (rawTimezone || 'Asia/Shanghai').trim();
+  if (!isValidIanaTimeZone(timezone)) {
+    return {
+      ok: false,
+      code: 'INVALID_TIMEZONE',
+      message: `无效的目标时区「${timezone}」，请使用有效的 IANA 时区（如 Asia/Shanghai、America/Los_Angeles、UTC）。`,
+    };
+  }
+  const input = String(rawInput || '').trim();
+  const m = input.match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})?$/i,
+  );
+  if (!m) {
+    return {
+      ok: false,
+      code: 'INVALID_DATETIME',
+      message: `排期时间格式无效「${input}」。请使用 YYYY-MM-DDTHH:mm[:ss][Z|±HH:mm] 格式。`,
+    };
+  }
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = m[6] ? Number(m[6]) : 0;
+  const ms = m[7] ? Number(m[7].padEnd(3, '0')) : 0;
+  const offsetStr = m[8] ? m[8].toUpperCase() : '';
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return {
+      ok: false,
+      code: 'INVALID_DATETIME',
+      message: `排期日期或时间超出合法范围：「${input}」。`,
+    };
+  }
+  const calCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calCheck.getUTCFullYear() !== year ||
+    calCheck.getUTCMonth() + 1 !== month ||
+    calCheck.getUTCDate() !== day
+  ) {
+    return {
+      ok: false,
+      code: 'INVALID_DATETIME',
+      message: `排期日期不存在：「${m[1]}-${m[2]}-${m[3]}」。`,
+    };
+  }
+
+  if (offsetStr) {
+    let offsetMs = 0;
+    let normalizedOffset = 'Z';
+    if (offsetStr !== 'Z') {
+      const sign = offsetStr[0] === '-' ? -1 : 1;
+      const digits = offsetStr.slice(1).replace(':', '');
+      const offH = Number(digits.slice(0, 2));
+      const offM = Number(digits.slice(2, 4));
+      if (offH > 14 || offM > 59 || (offH === 14 && offM > 0)) {
+        return {
+          ok: false,
+          code: 'INVALID_OFFSET',
+          message: `无效的时区偏移「${offsetStr}」，请使用 Z 或 -12:00 至 +14:00 之间的 ±HH:mm。`,
+        };
+      }
+      offsetMs = sign * (offH * 60 + offM) * 60_000;
+      normalizedOffset = `${sign < 0 ? '-' : '+'}${pad2(offH)}:${pad2(offM)}`;
+    }
+    const utcMs = Date.UTC(year, month - 1, day, hour, minute, second, ms) - offsetMs;
+    const utcIso = new Date(utcMs).toISOString();
+    const local = formatLocalDateTime(utcIso, timezone);
+    return {
+      ok: true,
+      utcIso,
+      timezone,
+      mode: 'explicit_offset',
+      inputOffset: normalizedOffset,
+      local,
+      confirmationNotice: `已按显式偏移 (${normalizedOffset}) 保留绝对时刻：${local.display}（UTC：${utcIso}）`,
+    };
+  }
+
+  const targetWall: WallParts = { year, month, day, hour, minute, second };
+  const naiveUtcMs = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  const probeHours = [-36, -24, -12, -6, -2, 0, 2, 6, 12, 24, 36];
+  const candidateOffsets = new Set<number>();
+  for (const h of probeHours) {
+    candidateOffsets.add(getZoneOffsetMsAt(naiveUtcMs + h * 3_600_000, timezone));
+  }
+  const matches: number[] = [];
+  for (const offMs of candidateOffsets) {
+    const candUtcMs = naiveUtcMs - offMs;
+    if (sameWallParts(getWallPartsInZone(candUtcMs, timezone), targetWall)) {
+      if (!matches.includes(candUtcMs)) matches.push(candUtcMs);
+    }
+  }
+  matches.sort((a, b) => a - b);
+  const naiveLabel = `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${pad2(second)}`;
+
+  if (matches.length === 0) {
+    return {
+      ok: false,
+      code: 'DST_NONEXISTENT_TIME',
+      message: `目标时区 ${timezone} 在 ${naiveLabel} 处于夏令时跳变空洞（本地时间不存在）。请改用其他时间，或显式补充偏移（Z / ±HH:mm）。`,
+    };
+  }
+  if (matches.length > 1) {
+    const candidates = matches
+      .map((cand) => {
+        const f = formatLocalDateTime(new Date(cand).toISOString(), timezone);
+        return `${f.localIso}（UTC ${new Date(cand).toISOString()}）`;
+      })
+      .join(' 或 ');
+    return {
+      ok: false,
+      code: 'DST_AMBIGUOUS_TIME',
+      message: `目标时区 ${timezone} 在 ${naiveLabel} 处于夏令时回拨重叠时段，存在 ${matches.length} 个可能时刻：${candidates}。请补充显式偏移（如 Z / ±HH:mm）以消歧。`,
+    };
+  }
+  const utcIso = new Date(matches[0]).toISOString();
+  const local = formatLocalDateTime(utcIso, timezone);
+  return {
+    ok: true,
+    utcIso,
+    timezone,
+    mode: 'target_local',
+    local,
+    confirmationNotice: `已按 ${timezone} 本地时间解析（无偏移）：${local.display}（UTC：${utcIso}）`,
+  };
 }
 
 function encodeScheduleNotes(meta: {
@@ -1287,13 +1520,13 @@ export async function scheduleChannelEdition(options: {
       message: '待审或待复核稿件需先明确采纳，才能排期与交付。',
     };
   }
-  const ts = Date.parse(options.scheduledAt);
-  if (Number.isNaN(ts)) {
-    return { ok: false, httpStatus: 400, code: 'INVALID_DATETIME', message: '排期时间格式无效' };
+  const parsedTime = parseScheduledDateTime(options.scheduledAt, options.timezone);
+  if (!parsedTime.ok) {
+    return { ok: false, httpStatus: 400, code: parsedTime.code, message: parsedTime.message };
   }
-  const timezone = options.timezone || 'Asia/Shanghai';
-  const utcIso = new Date(ts).toISOString();
-  const local = formatLocalDateTime(utcIso, timezone);
+  const timezone = parsedTime.timezone;
+  const utcIso = parsedTime.utcIso;
+  const local = parsedTime.local;
   const slotId = options.slotId || `slot_${edition.channel}_${sha256Hex(`${edition.editionId}:${utcIso}`).slice(0, 10)}`;
   const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
   const now = new Date().toISOString();
@@ -1326,7 +1559,7 @@ export async function scheduleChannelEdition(options: {
   return {
     ok: true,
     httpStatus: 200,
-    message: `已排入本机模拟日历：${local.display}`,
+    message: `已排入本机模拟日历：${parsedTime.confirmationNotice}`,
     schedule: {
       slotId,
       editionId: edition.editionId,
@@ -1338,6 +1571,9 @@ export async function scheduleChannelEdition(options: {
       scheduledAtUtc: utcIso,
       timezone,
       displayLocalTime: local.display,
+      localIso: local.localIso,
+      parseMode: parsedTime.mode,
+      confirmationNotice: parsedTime.confirmationNotice,
       intentWeek: options.intentWeek || local.dateYmd,
       status: 'scheduled',
       simulated: true,
@@ -1387,6 +1623,21 @@ export async function cancelChannelSlot(options: {
   const edition = await getChannelEdition(absWs, options.editionId);
   if (!edition) return { ok: false, httpStatus: 404, message: '未找到渠道版本' };
   const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  const priorEvents = await readLedgerEvents(ledgerPath).catch(() => []);
+  let preservedTimezone = 'Asia/Shanghai';
+  for (let i = priorEvents.length - 1; i >= 0; i -= 1) {
+    const ev = priorEvents[i];
+    const meta = decodeScheduleNotes(ev.notes);
+    if (
+      meta &&
+      meta.slotId === options.slotId &&
+      typeof meta.timezone === 'string' &&
+      meta.timezone.trim()
+    ) {
+      preservedTimezone = meta.timezone.trim();
+      break;
+    }
+  }
   const event: CreatorLedgerEvent = {
     eventId: `ev_cancel_${crypto.randomUUID().slice(0, 10)}`,
     type: 'schedule',
@@ -1403,7 +1654,7 @@ export async function cancelChannelSlot(options: {
       editionRev: edition.editionRev,
       sourceWorkId: edition.sourceWorkId,
       sourceBaseRev: edition.sourceBaseRev,
-      timezone: 'Asia/Shanghai',
+      timezone: preservedTimezone,
       simulated: true,
       note: options.reason || 'slot_canceled',
     }),
@@ -1801,7 +2052,7 @@ export async function getUnifiedChannelWorkspace(options: {
   editions: ChannelEditionRecord[];
   capabilities: ChannelCapabilityEntry[];
   availableEJobs: Array<{ jobId: string; workId: string; baseRev: string; channels: string[]; state: string }>;
-  calendarSlots: Array<CalendarSlot & { editionMeta: Record<string, unknown> | null; timezone?: string; displayLocalTime?: string }>;
+  calendarSlots: Array<CalendarSlot & { editionMeta: Record<string, unknown> | null; timezone?: string; displayLocalTime?: string; localIso?: string }>;
   timeline: Array<TimelineEntry & { editionMeta: Record<string, unknown> | null }>;
   sandboxReceipts: Array<TimelineEntry & { editionMeta: Record<string, unknown> | null; persistedState?: string }>;
 }> {
@@ -1843,6 +2094,7 @@ export async function getUnifiedChannelWorkspace(options: {
         editionMeta: meta,
         timezone: tz,
         displayLocalTime: local?.display,
+        localIso: local?.localIso,
       };
     }),
     timeline: timeline.chronological
