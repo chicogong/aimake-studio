@@ -7,7 +7,41 @@ export function renderV3StudioHtml(): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aimake Studio · 爱创工坊</title>
-  <style>${V3_STUDIO_STYLES}</style>
+  <style>${V3_STUDIO_STYLES}
+/* BYOA F: Channels, Preview, Schedule & Receipts */
+.v3-ch-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.35);color:var(--ink,#1e293b);font-size:13px;margin-bottom:14px;flex-wrap:wrap;}
+[data-theme="dark"] .v3-ch-banner{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fde68a;}
+.v3-ch-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.v3-ch-tab{padding:7px 14px;border-radius:999px;border:1px solid var(--border,#cbd5e1);background:var(--surface,#fff);color:var(--ink,#0f172a);font-size:13px;cursor:pointer;}
+.v3-ch-tab.active{background:var(--accent,#0f172a);color:#fff;border-color:var(--accent,#0f172a);}
+[data-theme="dark"] .v3-ch-tab.active{background:#38bdf8;color:#0f172a;border-color:#38bdf8;}
+.v3-ch-grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start;}
+.v3-ch-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:14px;min-width:0;}
+.v3-ch-cap-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px;}
+.v3-ch-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;min-width:0;}
+.v3-ch-field label{font-size:12px;color:var(--muted,#64748b);}
+.v3-ch-input,.v3-ch-textarea,.v3-ch-select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;background:var(--bg,#fff);color:var(--ink,#0f172a);font-size:13px;font-family:inherit;}
+.v3-ch-textarea{min-height:110px;resize:vertical;line-height:1.5;}
+.v3-ch-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border,#cbd5e1);white-space:nowrap;}
+.v3-ch-pill.ok{background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.4);color:#047857;}
+.v3-ch-pill.warn{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.45);color:#b45309;}
+.v3-ch-pill.err{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.4);color:#b91c1c;}
+[data-theme="dark"] .v3-ch-pill.ok{color:#6ee7b7;}
+[data-theme="dark"] .v3-ch-pill.warn{color:#fcd34d;}
+[data-theme="dark"] .v3-ch-pill.err{color:#fca5a5;}
+.v3-ch-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.v3-ch-preview-box{border:1px dashed var(--border,#94a3b8);border-radius:10px;padding:12px;font-size:13px;line-height:1.6;overflow-wrap:anywhere;}
+.v3-ch-affected{padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.14);border-left:3px solid #d97706;margin-bottom:8px;font-size:12px;overflow-wrap:anywhere;}
+.v3-ch-list-item{border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px;margin-bottom:8px;min-width:0;overflow-wrap:anywhere;}
+@media (max-width: 900px){
+  .v3-ch-grid{grid-template-columns:1fr;}
+  .v3-ch-cap-grid{grid-template-columns:1fr;}
+}
+@media (max-width: 680px){
+  .v3-ch-mobile-hide{display:none;}
+}
+
+</style>
 </head>
 <body>
   <div class="v3-app">
@@ -60,6 +94,13 @@ export function renderV3StudioHtml(): string {
             <span>交接与能力</span>
           </span>
           <span class="v3-count tabular" id="nav-count-handoff">0</span>
+        </button>
+        <button class="v3-nav-btn" data-view="channels">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
+            <span>渠道与排期</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-channels">0</span>
         </button>
         <button class="v3-nav-btn" data-view="calendar">
           <span class="v3-nav-btn-left">
@@ -326,6 +367,16 @@ const state = {
   byoaManualScopeOverride: false,
   byoaLastSyncedWorkId: "",
   byoaHandoffChannels: "wechat,xhs",
+  channelEditions: [],
+  channelCapabilities: [],
+  channelAvailableEJobs: [],
+  channelCalendarSlots: [],
+  channelTimeline: [],
+  channelSelectedEditionId: "",
+  channelMobileTab: "edit",
+  channelEditorSection: "body",
+  channelPreviewData: null,
+  channelFilter: "all",
   byoaLastBrief: null,
   byoaLastEvalPacket: null,
   byoaBusy: false,
@@ -535,6 +586,8 @@ function renderRail() {
   if (srcNavEl) srcNavEl.textContent = String((state.mountedSources || []).filter((s) => s.status !== "detached").length);
   const hoNavEl = $("#nav-count-handoff");
   if (hoNavEl) hoNavEl.textContent = String((state.byoaJobs || []).length);
+  const chNavEl = $("#nav-count-channels");
+  if (chNavEl) chNavEl.textContent = String((state.channelEditions || []).length);
     const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
@@ -654,6 +707,31 @@ function renderTopbar() {
       render();
       toast("已扫描 " + state.works.length + " 个作品包");
     };
+  } else if (state.view === "channels") {
+    const edCount = (state.channelEditions || []).length;
+    const slotCount = (state.channelCalendarSlots || []).length;
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">渠道与排期</h1>' +
+        '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + slotCount + ' 条排期</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
+        '<button class="v3-btn" id="btn-refresh-channels">刷新渠道</button>' +
+      '</div>';
+    if ($("#btn-theme-toggle")) {
+      $("#btn-theme-toggle").onclick = () => {
+        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+        renderTopbar();
+      };
+    }
+    if ($("#btn-refresh-channels")) {
+      $("#btn-refresh-channels").onclick = async () => {
+        await refreshByoaChannels();
+        render();
+        toast("已刷新渠道稿件、排期与回执");
+      };
+    }
   } else if (state.view === "handoff") {
     const activeCount = (state.byoaJobs || []).filter((j) => j.state !== "completed" && j.state !== "aborted").length;
     tb.innerHTML =
@@ -3860,6 +3938,371 @@ function renderHandoff() {
   });
 }
 
+
+async function refreshByoaChannels() {
+  try {
+    const res = await api("/api/v3/byoa/channels");
+    if (res && res.ok) {
+      state.channelEditions = Array.isArray(res.editions) ? res.editions : [];
+      state.channelCapabilities = Array.isArray(res.capabilities) ? res.capabilities : [];
+      state.channelAvailableEJobs = Array.isArray(res.availableEJobs) ? res.availableEJobs : [];
+      state.channelCalendarSlots = Array.isArray(res.calendarSlots) ? res.calendarSlots : [];
+      state.channelTimeline = Array.isArray(res.timeline) ? res.timeline : [];
+      if (!state.channelSelectedEditionId && state.channelEditions.length > 0) {
+        state.channelSelectedEditionId = state.channelEditions[0].editionId;
+      }
+      if (state.channelSelectedEditionId) {
+        const prev = await api("/api/v3/byoa/channels/preview", {
+          method: "POST",
+          body: JSON.stringify({ editionId: state.channelSelectedEditionId }),
+        }).catch(() => null);
+        state.channelPreviewData = prev && prev.ok ? prev.preview : null;
+      } else {
+        state.channelPreviewData = null;
+      }
+    }
+  } catch (e) {
+    toast("刷新渠道状态失败：" + (e.message || e));
+  }
+}
+
+function chReviewLabel(st) {
+  if (st === "accepted") return "已采纳（可交付）";
+  if (st === "needs_recheck") return "原稿有变更 · 待复核";
+  return "待审（仅预览/比对）";
+}
+
+function chReviewPillClass(st) {
+  if (st === "accepted") return "ok";
+  if (st === "needs_recheck") return "warn";
+  return "warn";
+}
+
+function renderChannels() {
+  const el = $("#content");
+  if (!el) return;
+  const editions = state.channelEditions || [];
+  const caps = state.channelCapabilities || [];
+  const eJobs = state.channelAvailableEJobs || [];
+  const slots = state.channelCalendarSlots || [];
+  const timeline = state.channelTimeline || [];
+  const selected = editions.find((x) => x.editionId === state.channelSelectedEditionId) || editions[0] || null;
+  if (selected && state.channelSelectedEditionId !== selected.editionId) {
+    state.channelSelectedEditionId = selected.editionId;
+  }
+  const preview = state.channelPreviewData && selected && state.channelPreviewData.editionId === selected.editionId
+    ? state.channelPreviewData
+    : null;
+  const mTab = state.channelMobileTab || "edit";
+  const sec = state.channelEditorSection || "body";
+
+  const capHtml = caps.map((c) =>
+    '<div class="v3-ch-card">' +
+      '<div class="v3-ch-row" style="justify-content:space-between;">' +
+        '<strong>' + esc(c.label) + '</strong>' +
+        '<span class="v3-ch-pill ' + (c.simulated ? "warn" : "ok") + '">' + esc(c.statusLabel) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">' + esc(c.accountLabel) + ' · 本机模拟</div>' +
+      '<div style="font-size:12px;margin-top:6px;">' + esc(c.reason) + '</div>' +
+    '</div>'
+  ).join("");
+
+  const eImportOpts = eJobs.map((j) =>
+    '<option value="' + esc(j.jobId) + '">' + esc(j.jobId) + '（' + esc((j.channels || []).join('/')) + '）</option>'
+  ).join("");
+
+  const editionTabs = editions.map((ed) => {
+    const chName = ed.channel === "wechat" ? "公众号" : "小红书";
+    const active = selected && selected.editionId === ed.editionId ? "active" : "";
+    return '<button class="v3-ch-tab ' + active + '" data-ch-select="' + esc(ed.editionId) + '">' +
+      esc(chName) + ' · ' + esc(chReviewLabel(ed.reviewState)) +
+    '</button>';
+  }).join("");
+
+  let editorHtml = '<div class="v3-ch-card">还没有导入的渠道稿件。请先从 E 交接任务导入公众号或小红书稿件。</div>';
+  if (selected) {
+    const affectedHtml = (selected.affectedParagraphs || []).length > 0
+      ? selected.affectedParagraphs.map((ap) =>
+          '<div class="v3-ch-affected"><strong>原稿第 ' + (ap.paragraphIndex + 1) + ' 段已变更</strong>：' +
+          esc(ap.previousText.slice(0, 80)) + '</div>'
+        ).join("")
+      : "";
+
+    const bodyPane =
+      '<div class="v3-ch-field"><label>标题</label><input class="v3-ch-input" id="ch-title" value="' + esc(selected.title || "") + '"></div>' +
+      '<div class="v3-ch-field"><label>作者署名 / 发布身份（缺省禁止交付）</label><input class="v3-ch-input" id="ch-byline" value="' + esc(selected.byline || "") + '" placeholder="例如：林舟（本机模拟）"></div>' +
+      '<div class="v3-ch-field"><label>开头导语</label><textarea class="v3-ch-textarea" id="ch-opening" style="min-height:68px;">' + esc(selected.opening || "") + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>读者可见正文（不会混入内部检查与分镜）</label><textarea class="v3-ch-textarea" id="ch-body">' + esc(selected.body || "") + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>外链（每行一条，仅 http/https）</label><textarea class="v3-ch-textarea" id="ch-links" style="min-height:60px;">' +
+        esc((selected.externalLinks || []).map((l) => l.url).join("\n")) +
+      '</textarea></div>';
+
+    const authorPane =
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">以下内容仅供作者核验，预览与导出时会自动排除，不会发给读者。</div>' +
+      '<div class="v3-ch-field"><label>作者检查清单（每行一条）</label><textarea class="v3-ch-textarea" id="ch-author-checks">' + esc((selected.authorChecks || []).join("\n")) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>分镜 / 封面结构说明（每行一条）</label><textarea class="v3-ch-textarea" id="ch-storyboard">' + esc((selected.storyboardNotes || []).join("\n")) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>证据引用与待核实限制（每行一条）</label><textarea class="v3-ch-textarea" id="ch-caveats">' + esc((selected.caveats || []).join("\n")) + '</textarea></div>';
+
+    editorHtml =
+      '<div class="v3-ch-card ' + (mTab !== "edit" ? "v3-ch-mobile-hide" : "") + '">' +
+        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:10px;">' +
+          '<div><strong>' + (selected.channel === "wechat" ? "微信公众号" : "小红书") + ' 独立编辑</strong> ' +
+            '<span class="v3-ch-pill ' + chReviewPillClass(selected.reviewState) + '">' + esc(chReviewLabel(selected.reviewState)) + '</span></div>' +
+          '<div style="font-size:12px;color:var(--muted,#64748b);">账号：' + esc(selected.accountLabel) + '</div>' +
+        '</div>' +
+        affectedHtml +
+        '<div class="v3-ch-tabs" style="margin-bottom:10px;">' +
+          '<button class="v3-ch-tab ' + (sec === "body" ? "active" : "") + '" id="ch-sec-body">正文区（读者可见）</button>' +
+          '<button class="v3-ch-tab ' + (sec === "author" ? "active" : "") + '" id="ch-sec-author">作者说明 / 分镜（内部）</button>' +
+        '</div>' +
+        (sec === "body" ? bodyPane : authorPane) +
+        '<div class="v3-ch-row" style="margin-top:10px;">' +
+          '<button class="v3-btn" id="btn-ch-save">保存此渠道版本</button>' +
+          '<button class="v3-btn" id="btn-ch-reconcile-src">检查原稿变更</button>' +
+          (selected.reviewState !== "accepted"
+            ? '<button class="v3-btn v3-btn-primary" id="btn-ch-accept">明确采纳（允许交付）</button>'
+            : '') +
+        '</div>' +
+        '<details style="margin-top:10px;font-size:12px;"><summary>技术详情（版本 / 源稿）</summary>' +
+          '<div style="margin-top:6px;overflow-wrap:anywhere;">版本：<code>' + esc(selected.editionRev) + '</code> · 源作品：<code>' + esc(selected.sourceWorkId) + '</code> @ <code>' + esc(selected.sourceBaseRev) + '</code> · 账号 ID：<code>' + esc(selected.accountId) + '</code></div>' +
+        '</details>' +
+      '</div>';
+  }
+
+  let previewHtml = '<div class="v3-ch-card ' + (mTab !== "preview" ? "v3-ch-mobile-hide" : "") + '">请选择渠道稿件查看读者预览与检查项。</div>';
+  if (selected && preview) {
+    const checksHtml = (preview.validation.checks || []).map((ck) =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border,#e2e8f0);">' +
+        '<span>' + esc(ck.label) + (ck.blocking ? "（必过）" : "") + '</span>' +
+        '<span class="v3-ch-pill ' + (ck.ok ? "ok" : ck.blocking ? "err" : "warn") + '">' + (ck.ok ? "通过" : "待处理") + '</span>' +
+      '</div>'
+    ).join("");
+
+    previewHtml =
+      '<div class="v3-ch-card ' + (mTab !== "preview" ? "v3-ch-mobile-hide" : "") + '">' +
+        '<div class="v3-ch-row" style="justify-content:space-between;margin-bottom:8px;">' +
+          '<strong>读者预览（已隔离作者说明）</strong>' +
+          '<span class="v3-ch-pill warn">本机模拟</span>' +
+        '</div>' +
+        '<div class="v3-ch-preview-box">' + preview.readerHtml + '</div>' +
+        '<div style="margin-top:10px;"><strong style="font-size:12px;">送出前检查项</strong>' + checksHtml + '</div>' +
+        '<div class="v3-ch-field" style="margin-top:10px;">' +
+          '<label>排期时间（ISO 或本地时间）与时区</label>' +
+          '<div class="v3-ch-row">' +
+            '<input class="v3-ch-input" id="ch-sched-at" style="flex:1;min-width:160px;" value="2027-01-06T18:00:00+08:00">' +
+            '<select class="v3-ch-select" id="ch-sched-tz" style="width:150px;">' +
+              '<option value="Asia/Shanghai">Asia/Shanghai</option>' +
+              '<option value="America/Los_Angeles">America/Los_Angeles</option>' +
+              '<option value="UTC">UTC</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="v3-ch-row">' +
+          '<button class="v3-btn" id="btn-ch-schedule">排入日历</button>' +
+          '<button class="v3-btn" id="btn-ch-deliver-bundle">生成本地交付包</button>' +
+          '<button class="v3-btn v3-btn-primary" id="btn-ch-deliver-sandbox">模拟草稿交付</button>' +
+          '<button class="v3-btn" id="btn-ch-deliver-timeout">模拟超时（结果未知）</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  const ledgerRows = timeline.concat([]).slice(0, 12).map((t) => {
+    const meta = t.editionMeta || {};
+    const rcptId = meta.receiptId || "";
+    const isUnknown = meta.note === "unknown_outcome_timeout" || t.status === "failed";
+    return '<div class="v3-ch-list-item">' +
+      '<div class="v3-ch-row" style="justify-content:space-between;">' +
+        '<strong>' + esc(t.platformLabel || t.platform) + ' · ' + esc(t.workTitle || t.workId) + '</strong>' +
+        '<span class="v3-ch-pill ' + (isUnknown ? "err" : "ok") + '">' + esc(isUnknown ? "结果未知（禁重发）" : t.status) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">账号：' + esc(t.account || "-") + ' · 本机模拟 · ' + esc(t.postUrl || "") + '</div>' +
+      '<div class="v3-ch-row" style="margin-top:6px;">' +
+        '<button class="v3-btn" data-ch-jump-work="' + esc(t.workId) + '">回到当时原稿</button>' +
+        (isUnknown && rcptId
+          ? '<button class="v3-btn" data-ch-reconcile="' + esc(rcptId) + '">核对确认已落盘</button>'
+          : '') +
+      '</div>' +
+    '</div>';
+  }).join("");
+
+  const slotRows = slots.slice(0, 12).map((s) => {
+    const meta = s.editionMeta || {};
+    return '<div class="v3-ch-list-item">' +
+      '<div class="v3-ch-row" style="justify-content:space-between;">' +
+        '<strong>' + esc(s.platformLabel || s.platform) + ' · ' + esc(s.date) + '</strong>' +
+        '<span class="v3-ch-pill warn">' + esc(s.status) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin-top:4px;">版本：' + esc(meta.editionRev || "-") + ' · 源稿：' + esc(meta.sourceBaseRev || "-") + '</div>' +
+    '</div>';
+  }).join("");
+
+  el.innerHTML =
+    '<div style="padding:16px;max-width:1280px;">' +
+      '<div class="v3-ch-banner">' +
+        '<span><strong>本机模拟环境</strong> · 所有草稿、排期与回执仅写入本地沙箱，不会登录真实平台或对外发送内容。</span>' +
+        '<div class="v3-ch-row">' +
+          '<select class="v3-ch-select" id="ch-import-job" style="width:auto;max-width:240px;">' +
+            (eImportOpts || '<option value="">暂无含公众号/小红书的 E 任务</option>') +
+          '</select>' +
+          '<button class="v3-btn" id="btn-ch-import-wechat">导入公众号</button>' +
+          '<button class="v3-btn" id="btn-ch-import-xhs">导入小红书</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="v3-ch-cap-grid">' + capHtml + '</div>' +
+      '<div class="v3-ch-tabs">' + editionTabs + '</div>' +
+      '<div class="v3-ch-tabs">' +
+        '<button class="v3-ch-tab ' + (mTab === "edit" ? "active" : "") + '" data-ch-mtab="edit">1. 编辑</button>' +
+        '<button class="v3-ch-tab ' + (mTab === "preview" ? "active" : "") + '" data-ch-mtab="preview">2. 预览与交付</button>' +
+        '<button class="v3-ch-tab ' + (mTab === "ledger" ? "active" : "") + '" data-ch-mtab="ledger">3. 排期与回执</button>' +
+      '</div>' +
+      '<div class="v3-ch-grid">' + editorHtml + previewHtml + '</div>' +
+      '<div class="v3-ch-card ' + (mTab !== "ledger" ? "v3-ch-mobile-hide" : "") + '" style="margin-top:16px;">' +
+        '<h3 style="margin:0 0 10px 0;font-size:15px;">统一排期与上线回执（同源账本 · 可点回当时原稿）</h3>' +
+        (slotRows || '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">暂无排期槽</div>') +
+        (ledgerRows || '<div style="font-size:12px;color:var(--muted,#64748b);">暂无回执记录</div>') +
+      '</div>' +
+    '</div>';
+
+  // Bind events
+  el.querySelectorAll("[data-ch-select]").forEach((btn) => {
+    btn.onclick = async () => {
+      state.channelSelectedEditionId = btn.dataset.chSelect;
+      const prev = await api("/api/v3/byoa/channels/preview", {
+        method: "POST",
+        body: JSON.stringify({ editionId: state.channelSelectedEditionId }),
+      }).catch(() => null);
+      state.channelPreviewData = prev && prev.ok ? prev.preview : null;
+      renderChannels();
+    };
+  });
+  el.querySelectorAll("[data-ch-mtab]").forEach((btn) => {
+    btn.onclick = () => {
+      state.channelMobileTab = btn.dataset.chMtab;
+      renderChannels();
+    };
+  });
+  const secBodyBtn = $("#ch-sec-body");
+  if (secBodyBtn) secBodyBtn.onclick = () => { state.channelEditorSection = "body"; renderChannels(); };
+  const secAuthorBtn = $("#ch-sec-author");
+  if (secAuthorBtn) secAuthorBtn.onclick = () => { state.channelEditorSection = "author"; renderChannels(); };
+
+  const importFn = async (ch) => {
+    const jobId = $("#ch-import-job") ? $("#ch-import-job").value : "";
+    if (!jobId) { toast("请先选择 E 交接任务"); return; }
+    const res = await api("/api/v3/byoa/channels/import-from-e", {
+      method: "POST",
+      body: JSON.stringify({ jobId, channel: ch }),
+    });
+    if (!res.ok) { toast(res.error || "导入失败"); return; }
+    state.channelSelectedEditionId = res.edition.editionId;
+    await refreshByoaChannels();
+    renderChannels();
+    toast("已导入 " + (ch === "wechat" ? "公众号" : "小红书") + " 版本");
+  };
+  if ($("#btn-ch-import-wechat")) $("#btn-ch-import-wechat").onclick = () => importFn("wechat");
+  if ($("#btn-ch-import-xhs")) $("#btn-ch-import-xhs").onclick = () => importFn("xhs");
+
+  if ($("#btn-ch-save") && selected) {
+    $("#btn-ch-save").onclick = async () => {
+      const patch = {};
+      if ($("#ch-title")) patch.title = $("#ch-title").value;
+      if ($("#ch-byline")) patch.byline = $("#ch-byline").value;
+      if ($("#ch-opening")) patch.opening = $("#ch-opening").value;
+      if ($("#ch-body")) patch.body = $("#ch-body").value;
+      if ($("#ch-links")) {
+        patch.externalLinks = $("#ch-links").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
+      }
+      if ($("#ch-author-checks")) {
+        patch.authorChecks = $("#ch-author-checks").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      }
+      if ($("#ch-storyboard")) {
+        patch.storyboardNotes = $("#ch-storyboard").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      }
+      if ($("#ch-caveats")) {
+        patch.caveats = $("#ch-caveats").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      }
+      const res = await api("/api/v3/byoa/channels/save", {
+        method: "POST",
+        body: JSON.stringify({ editionId: selected.editionId, patch }),
+      });
+      if (!res.ok) { toast(res.error || "保存失败"); return; }
+      await refreshByoaChannels();
+      renderChannels();
+      toast("已保存渠道版本 " + res.edition.editionRev);
+    };
+  }
+  if ($("#btn-ch-reconcile-src") && selected) {
+    $("#btn-ch-reconcile-src").onclick = async () => {
+      const res = await api("/api/v3/byoa/channels/reconcile-source", {
+        method: "POST",
+        body: JSON.stringify({ workId: selected.sourceWorkId }),
+      });
+      await refreshByoaChannels();
+      renderChannels();
+      toast(res.ok ? "已检查原稿变更" : (res.error || "检查失败"));
+    };
+  }
+  if ($("#btn-ch-accept") && selected) {
+    $("#btn-ch-accept").onclick = async () => {
+      const res = await api("/api/v3/byoa/channels/accept", {
+        method: "POST",
+        body: JSON.stringify({ editionId: selected.editionId, ifMatchRev: selected.editionRev }),
+      });
+      if (!res.ok) { toast(res.message || res.error || "采纳失败"); return; }
+      await refreshByoaChannels();
+      renderChannels();
+      toast("已明确采纳，可排期与模拟交付");
+    };
+  }
+  if ($("#btn-ch-schedule") && selected) {
+    $("#btn-ch-schedule").onclick = async () => {
+      const scheduledAt = $("#ch-sched-at") ? $("#ch-sched-at").value : "";
+      const timezone = $("#ch-sched-tz") ? $("#ch-sched-tz").value : "Asia/Shanghai";
+      const res = await api("/api/v3/byoa/channels/schedule", {
+        method: "POST",
+        body: JSON.stringify({ editionId: selected.editionId, scheduledAt, timezone }),
+      });
+      if (!res.ok) { toast(res.message || res.error || "排期失败"); return; }
+      await refreshByoaChannels();
+      renderChannels();
+      toast(res.message || "已排期");
+    };
+  }
+  const deliverFn = async (mode, simulateTimeout) => {
+    if (!selected) return;
+    const slotId = (slots.find((s) => s.editionMeta && s.editionMeta.editionId === selected.editionId) || {}).editionMeta?.slotId || ("slot_" + selected.channel + "_manual");
+    const res = await api("/api/v3/byoa/channels/deliver", {
+      method: "POST",
+      body: JSON.stringify({ editionId: selected.editionId, slotId, mode, simulateTimeout: Boolean(simulateTimeout) }),
+    });
+    await refreshByoaChannels();
+    renderChannels();
+    toast(res.message || (res.ok ? "交付完成" : "已拦截"));
+  };
+  if ($("#btn-ch-deliver-bundle")) $("#btn-ch-deliver-bundle").onclick = () => deliverFn("local_bundle", false);
+  if ($("#btn-ch-deliver-sandbox")) $("#btn-ch-deliver-sandbox").onclick = () => deliverFn("local_sandbox_draft", false);
+  if ($("#btn-ch-deliver-timeout")) $("#btn-ch-deliver-timeout").onclick = () => deliverFn("local_sandbox_draft", true);
+
+  el.querySelectorAll("[data-ch-jump-work]").forEach((btn) => {
+    btn.onclick = () => {
+      state.selectedWorkId = btn.dataset.chJumpWork;
+      state.view = "works";
+      render();
+    };
+  });
+  el.querySelectorAll("[data-ch-reconcile]").forEach((btn) => {
+    btn.onclick = async () => {
+      const res = await api("/api/v3/byoa/channels/reconcile-receipt", {
+        method: "POST",
+        body: JSON.stringify({ idempotencyKey: btn.dataset.chReconcile, resolution: "mark_draft_saved" }),
+      });
+      await refreshByoaChannels();
+      renderChannels();
+      toast(res.message || "已核对");
+    };
+  });
+}
+
 function render() {
   renderRail();
   renderTopbar();
@@ -3869,6 +4312,7 @@ function render() {
   else if (state.view === "works") renderWorks();
   else if (state.view === "sources") renderSources();
   else if (state.view === "handoff") renderHandoff();
+  else if (state.view === "channels") renderChannels();
   else if (state.view === "calendar") renderCalendar();
   else if (state.view === "timeline") renderTimeline();
   else if (state.view === "insights") renderInsights();

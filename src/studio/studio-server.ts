@@ -120,6 +120,20 @@ import {
   type HandoffTargetMode,
 } from '../jobs/byoa-handoff.js';
 import {
+  acceptChannelEdition,
+  cancelChannelSlot,
+  deliverChannelEdition,
+  getUnifiedChannelWorkspace,
+  importChannelEditionFromE,
+  previewChannelEdition,
+  reconcileChannelReceipt,
+  reconcileSourceChangesForWork,
+  rescheduleChannelSlot,
+  saveChannelEdition,
+  scheduleChannelEdition,
+  type ChannelKey,
+} from '../publisher/channel-editions.js';
+import {
   createIsolatedSkillEvalPacket,
   installWorkspaceSkill,
   listWorkspaceSkillsCatalog,
@@ -2797,6 +2811,175 @@ export async function startStudioServer(
           } catch (err) {
             sendJson(res, 403, { ok: false, error: err instanceof Error ? err.message : String(err) });
           }
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/channels') {
+          const { ledgerPath } = await resolveV3Context(url.searchParams.get('socialWorksDir') || '');
+          const data = await getUnifiedChannelWorkspace({ workspaceDir, ledgerPath });
+          sendJson(res, 200, { ok: true, ...data });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/import-from-e') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const jobId = typeof body.jobId === 'string' ? body.jobId.trim() : '';
+            const channel = body.channel === 'xhs' ? 'xhs' : body.channel === 'wechat' ? 'wechat' : null;
+            if (!jobId || !channel) {
+              sendJson(res, 400, { ok: false, error: '请提供有效的 jobId 与 channel（wechat 或 xhs）。' });
+              return;
+            }
+            const edition = await importChannelEditionFromE({
+              workspaceDir,
+              jobId,
+              channel: channel as ChannelKey,
+              byline: typeof body.byline === 'string' ? body.byline : undefined,
+              accountId: typeof body.accountId === 'string' ? body.accountId : undefined,
+              accountLabel: typeof body.accountLabel === 'string' ? body.accountLabel : undefined,
+              voiceMode:
+                body.voiceMode === 'product_announcement' || body.voiceMode === 'neutral'
+                  ? body.voiceMode
+                  : 'personal',
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/save') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+            if (!editionId) {
+              sendJson(res, 400, { ok: false, error: '请指定 editionId。' });
+              return;
+            }
+            const patch = (body.patch && typeof body.patch === 'object' ? body.patch : body) as Record<string, unknown>;
+            const edition = await saveChannelEdition({
+              workspaceDir,
+              editionId,
+              patch: patch as Parameters<typeof saveChannelEdition>[0]['patch'],
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/accept') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+          const ifMatchRev = typeof body.ifMatchRev === 'string' ? body.ifMatchRev.trim() : '';
+          const result = await acceptChannelEdition({
+            workspaceDir,
+            editionId,
+            ifMatchRev,
+            actor: typeof body.actor === 'string' ? body.actor : 'creator',
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/preview') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+            const preview = await previewChannelEdition(workspaceDir, editionId);
+            sendJson(res, 200, { ok: true, preview });
+          } catch (err) {
+            sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reconcile-source') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+            if (!workId) {
+              sendJson(res, 400, { ok: false, error: '请指定 workId。' });
+              return;
+            }
+            const result = await reconcileSourceChangesForWork(workspaceDir, workId);
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/schedule') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await scheduleChannelEdition({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : undefined,
+            scheduledAt: typeof body.scheduledAt === 'string' ? body.scheduledAt : '',
+            timezone: typeof body.timezone === 'string' ? body.timezone : 'Asia/Shanghai',
+            intentWeek: typeof body.intentWeek === 'string' ? body.intentWeek : undefined,
+            ledgerPath,
+            note: typeof body.note === 'string' ? body.note : undefined,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reschedule') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await rescheduleChannelSlot({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : '',
+            newScheduledAt: typeof body.newScheduledAt === 'string' ? body.newScheduledAt : '',
+            timezone: typeof body.timezone === 'string' ? body.timezone : 'Asia/Shanghai',
+            confirmed: body.confirmed === true,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/cancel') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await cancelChannelSlot({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : '',
+            reason: typeof body.reason === 'string' ? body.reason : undefined,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/deliver') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const mode =
+            body.mode === 'real_platform'
+              ? 'real_platform'
+              : body.mode === 'local_sandbox_draft'
+                ? 'local_sandbox_draft'
+                : 'local_bundle';
+          const result = await deliverChannelEdition({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : 'slot_manual',
+            mode,
+            intent: body.intent === 'publish' ? 'publish' : 'draft',
+            simulateTimeout: body.simulateTimeout === true,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reconcile-receipt') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await reconcileChannelReceipt({
+            workspaceDir,
+            idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '',
+            resolution: body.resolution === 'mark_rejected' ? 'mark_rejected' : 'mark_draft_saved',
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/install') {
