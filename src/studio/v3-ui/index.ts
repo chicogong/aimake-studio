@@ -1856,7 +1856,7 @@ function renderCalendar() {
     if (active.length > 0) activeByDate[dk] = active;
   }
   const dates = Object.keys(activeByDate).sort((a, b) => b.localeCompare(a));
-  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + ' — ' + esc(w.title.slice(0, 28)) + '</option>').join("");
+  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc((w.title || w.workId).slice(0, 36)) + '</option>').join("");
   const todayStr = new Date().toISOString().slice(0, 10);
 
   let html = '<div class="v3-p2-wrap">';
@@ -1944,7 +1944,11 @@ function renderCalendar() {
     }
     html += '</div></div>';
   } else if (dates.length === 0) {
-    html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">当前 ledger.jsonl 还没有排期或发布记录。你可以使用上方表单排期，或运行 <code>aimake receipt import-md</code> 导入历史台账。</div></div>';
+    html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">' +
+      (archivedSlots.length > 0
+        ? '当前没有待发布的排期，可在下方展开查看历史与已撤销记录。'
+        : '当前没有待发布的排期。你可以使用上方表单快速排期，或先在「渠道与排期」中安排稿件。') +
+      '</div></div>';
   } else {
     html += '<div class="v3-cal-grid">';
     for (const d of dates) {

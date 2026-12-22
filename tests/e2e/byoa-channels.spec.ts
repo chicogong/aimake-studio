@@ -158,19 +158,7 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
     await expect(page.locator('#content')).toContainText('当时原稿快照');
     await page.locator('#btn-ch-close-snapshot').click();
 
-    // Cancel slot and verify old Calendar view separates active vs archived, removes BYO-CUA & fake localhost 查看原文, and jumps back to edition
-    await page.locator('[data-ch-cancel-slot]').first().click();
-    await page.locator('[data-view="calendar"]').click();
-    await expect(page.locator('#content')).not.toContainText('BYO-CUA');
-    await expect(page.locator('#content')).not.toContainText('查看原文');
-    await expect(page.locator('#content')).toContainText('历史与已撤销排期');
-    await page.locator('#content details summary').first().click();
-    await expect(page.locator('#content')).toContainText('已撤销');
-    await expect(page.locator('#content')).toContainText('模拟回执（非线上）');
-    await page.locator('[data-jump-channel-edition]').first().click();
-    await expect(page.locator('.v3-ch-banner')).toBeVisible();
-
-    // Check 4 widths no horizontal overflow + mobile tab switching at 390px
+    // Check 4 widths no horizontal overflow + mobile tab switching & active reschedule/cancel buttons BEFORE cancelling
     for (const width of [1440, 1024, 680, 390]) {
       await page.setViewportSize({ width, height: 844 });
       if (width === 390) {
@@ -184,6 +172,33 @@ test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draf
       );
       expect(overflow, `horizontal overflow at width ${width}`).toBe(false);
     }
+
+    // Cancel active slot and wait for cancel to complete (buttons disappear, active calendar count drops to 0)
+    await page.locator('[data-ch-cancel-slot]').first().click();
+    await expect(page.locator('[data-ch-cancel-slot]')).toHaveCount(0);
+    await expect(page.locator('#nav-count-calendar')).toHaveText('0');
+
+    // Switch to old Calendar view: no UUID prefix in quick-schedule selector, clear Chinese empty state for active slots
+    await page.locator('[data-view="calendar"]').click();
+    await expect(page.locator('#cal-work-select option').first()).not.toContainText(derived.workId);
+    await expect(page.locator('#content')).toContainText('当前没有待发布的排期');
+    await expect(page.locator('#content')).not.toContainText('ledger.jsonl 还没有排期');
+
+    // Expand history and scope assertions strictly to the archived simulated slot item
+    await expect(page.locator('#content details summary')).toContainText('历史与已撤销排期');
+    await page.locator('#content details summary').first().click();
+    const archivedSlot = page.locator('#content details .v3-cal-slot').first();
+    await expect(archivedSlot).toBeVisible();
+    await expect(archivedSlot).toContainText('本机模拟');
+    await expect(archivedSlot).toContainText('已撤销');
+    await expect(archivedSlot).toContainText('模拟回执（非线上）');
+    await expect(archivedSlot).not.toContainText('BYO-CUA');
+    await expect(archivedSlot).not.toContainText('查看原文');
+    await expect(archivedSlot).not.toContainText('localhost');
+
+    // Clicking jump button returns directly to the corresponding channel edition
+    await archivedSlot.locator('[data-jump-channel-edition]').click();
+    await expect(page.locator('.v3-ch-banner')).toBeVisible();
   } finally {
     await server.close();
     await fs.rm(root, { recursive: true, force: true }).catch(() => {});
