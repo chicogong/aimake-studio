@@ -6,9 +6,17 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 [Try the web playground](https://aimake.cc/playground/) · [macOS Preview](https://github.com/chicogong/aimake-studio/releases/latest) · [Documentation](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
-![The space station cargo story in the macOS technology journal workspace](./docs/assets/desktop-tech-journal.jpg)
+![Open Bench editorial deck on the Aimake Studio macOS stage](./docs/assets/desktop-open-bench.jpg)
 
-*One of five starter scenarios: a four-page technology journal illustrated with NASA photographs ([open manuscript & sources](./examples/news-cygnus-xl/)). Explore all [four non-tech starter packs](./examples/workspace-starters/) (course handouts, lifestyle & travel guides, brand launches, reading notes).*
+*Editorial 16:9 stage in the Aimake Studio macOS app. Explore all five starter packs ([course handouts, lifestyle & travel guides, brand launches, reading notes](./examples/workspace-starters/), and the [technology journal](./examples/news-cygnus-xl/)).*
+
+## Showcase
+
+| 3:4 Warm-Paper Editorial Magazine | 16:9 Visual Storytelling |
+| --- | --- |
+| ![3:4 warm-paper editorial card with source radar and export list](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 Bento visual story deck](./docs/assets/desktop-desk-lighting.jpg) |
+| **Multi-Modal Local Delivery** | **BYOA AI Copilot & Inline Diff** |
+| ![Multi-modal export drawer for WeChat HTML, 3x PNG, PDF, PPTX, MP4, and CapCut](./docs/assets/desktop-open-bench-export.jpg) | ![Local AI copilot inline diff and one-click apply](./docs/assets/desktop-portrait-review-ai-result.jpg) |
 
 ## Get started
 
