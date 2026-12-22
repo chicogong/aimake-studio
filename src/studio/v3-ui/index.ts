@@ -4034,14 +4034,14 @@ function renderChannels() {
       '<div class="v3-ch-field"><label>开头导语</label><textarea class="v3-ch-textarea" id="ch-opening" style="min-height:68px;">' + esc(selected.opening || "") + '</textarea></div>' +
       '<div class="v3-ch-field"><label>读者可见正文（不会混入内部检查与分镜）</label><textarea class="v3-ch-textarea" id="ch-body">' + esc(selected.body || "") + '</textarea></div>' +
       '<div class="v3-ch-field"><label>外链（每行一条，仅 http/https）</label><textarea class="v3-ch-textarea" id="ch-links" style="min-height:60px;">' +
-        esc((selected.externalLinks || []).map((l) => l.url).join("\n")) +
+        esc((selected.externalLinks || []).map((l) => l.url).join("\\n")) +
       '</textarea></div>';
 
     const authorPane =
       '<div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;">以下内容仅供作者核验，预览与导出时会自动排除，不会发给读者。</div>' +
-      '<div class="v3-ch-field"><label>作者检查清单（每行一条）</label><textarea class="v3-ch-textarea" id="ch-author-checks">' + esc((selected.authorChecks || []).join("\n")) + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>分镜 / 封面结构说明（每行一条）</label><textarea class="v3-ch-textarea" id="ch-storyboard">' + esc((selected.storyboardNotes || []).join("\n")) + '</textarea></div>' +
-      '<div class="v3-ch-field"><label>证据引用与待核实限制（每行一条）</label><textarea class="v3-ch-textarea" id="ch-caveats">' + esc((selected.caveats || []).join("\n")) + '</textarea></div>';
+      '<div class="v3-ch-field"><label>作者检查清单（每行一条）</label><textarea class="v3-ch-textarea" id="ch-author-checks">' + esc((selected.authorChecks || []).join("\\n")) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>分镜 / 封面结构说明（每行一条）</label><textarea class="v3-ch-textarea" id="ch-storyboard">' + esc((selected.storyboardNotes || []).join("\\n")) + '</textarea></div>' +
+      '<div class="v3-ch-field"><label>证据引用与待核实限制（每行一条）</label><textarea class="v3-ch-textarea" id="ch-caveats">' + esc((selected.caveats || []).join("\\n")) + '</textarea></div>';
 
     editorHtml =
       '<div class="v3-ch-card ' + (mTab !== "edit" ? "v3-ch-mobile-hide" : "") + '">' +
@@ -4210,16 +4210,16 @@ function renderChannels() {
       if ($("#ch-opening")) patch.opening = $("#ch-opening").value;
       if ($("#ch-body")) patch.body = $("#ch-body").value;
       if ($("#ch-links")) {
-        patch.externalLinks = $("#ch-links").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
+        patch.externalLinks = $("#ch-links").value.split(/\\r?\\n/).map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
       }
       if ($("#ch-author-checks")) {
-        patch.authorChecks = $("#ch-author-checks").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        patch.authorChecks = $("#ch-author-checks").value.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
       }
       if ($("#ch-storyboard")) {
-        patch.storyboardNotes = $("#ch-storyboard").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        patch.storyboardNotes = $("#ch-storyboard").value.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
       }
       if ($("#ch-caveats")) {
-        patch.caveats = $("#ch-caveats").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        patch.caveats = $("#ch-caveats").value.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
       }
       const res = await api("/api/v3/byoa/channels/save", {
         method: "POST",

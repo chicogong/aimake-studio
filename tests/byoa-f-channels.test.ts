@@ -1,0 +1,426 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createHandoffJob,
+  deriveWorkFromSource,
+  mountContentSource,
+  shortRevFromHash,
+  submitExternalProposal,
+} from '../src/jobs/byoa-handoff.js';
+import { loadWorkEditorState } from '../src/studio/work-editor.js';
+import {
+  acceptChannelEdition,
+  cancelChannelSlot,
+  deliverChannelEdition,
+  getChannelCapabilityMatrix,
+  getUnifiedChannelWorkspace,
+  importChannelEditionFromE,
+  previewChannelEdition,
+  reconcileChannelReceipt,
+  reconcileSourceChangesForWork,
+  rescheduleChannelSlot,
+  saveChannelEdition,
+  scheduleChannelEdition,
+  separateBodyAndAuthorNotes,
+  validateExternalLinks,
+} from '../src/publisher/channel-editions.js';
+import { defaultLedgerPath } from '../src/studio/creator-ledger.js';
+import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
+
+const tmpDirs: string[] = [];
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  while (tmpDirs.length > 0) {
+    const dir = tmpDirs.pop()!;
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & Persistent Receipts', () => {
+  it('separates reader body from author checks and storyboard notes and validates external links strictly', () => {
+    const md = [
+      '# 一份稿，两份成品',
+      '',
+      '从一次 v2.3.0 改稿开始，我们对比了 3 项指标与 98% 一致率。',
+      '',
+      '详见 [官方文档](https://example.com/docs/v2) 与 [不安全链接](javascript:alert(1))。',
+      '',
+      '## 作者检查',
+      '- [ ] 内部检查：不要把这段发给读者',
+      '- 核对版本号 v2.3.0',
+      '',
+      '## 分镜结构',
+      '- 封面：对比结果图卡',
+      '- 第2张：修改前后差异',
+      '',
+      '<!-- author-notes 仅作者可见内部备注 -->',
+    ].join('\n');
+
+    const parsed = separateBodyAndAuthorNotes(md, 'xhs');
+    expect(parsed.title).toBe('一份稿，两份成品');
+    expect(parsed.body).not.toContain('内部检查');
+    expect(parsed.body).not.toContain('仅作者可见内部备注');
+    expect(parsed.authorChecks.length).toBeGreaterThanOrEqual(2);
+    expect(parsed.storyboardNotes).toHaveLength(2);
+    expect(parsed.cards.length).toBe(2);
+
+    const links = validateExternalLinks([
+      { url: 'https://example.com/a', label: 'A' },
+      { url: 'http://localhost:3000/b', label: 'B' },
+      { url: 'javascript:void(0)', label: 'bad' },
+      { url: 'data:text/html,hi', label: 'bad2' },
+    ]);
+    expect(links.filter((l) => l.valid).map((l) => l.domain)).toEqual(['example.com', 'localhost']);
+    expect(links.filter((l) => !l.valid)).toHaveLength(2);
+  });
+
+  it('imports E proposals for wechat/xhs, edits independently, blocks delivery until accepted & byline set, and selectively flags affected source paragraphs', async () => {
+    const root = await makeTempDir('byoa-f-e2e-');
+    const ws = path.join(root, 'ws');
+    const srcDir = path.join(root, 'src');
+    await fs.mkdir(ws, { recursive: true });
+    await fs.mkdir(path.join(srcDir, 'demo-article'), { recursive: true });
+    await fs.writeFile(
+      path.join(srcDir, 'demo-article', 'article.md'),
+      [
+        '# 实测笔记 v2.3.0',
+        '',
+        '第一段：海拔 3200 米营地记录，仅用于公众号开场。',
+        '',
+        '第二段：本次测试 12 项功能，耗电 18%。',
+        '',
+        '第三段：结语保持不变，欢迎收藏。',
+      ].join('\n\n'),
+      'utf8',
+    );
+
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      projectId: 'travel',
+      brandId: 'mountain',
+      accessTier: 'external_service',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mounted.works[0].workId,
+      title: '实测笔记-衍生',
+      brandId: 'mountain',
+    });
+    const ed0 = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const baseRev = shortRevFromHash(ed0.diskHash);
+
+    const job = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'external_gemini',
+      channels: ['wechat', 'xhs'],
+      projectId: 'travel',
+      brandId: 'mountain',
+    });
+    expect(job.ok).toBe(true);
+    const jobId = job.data!.jobId;
+
+    await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: 'wechat',
+      actor: 'tester',
+      content: [
+        '# 公众号：海拔 3200 米怎么测',
+        '',
+        '第一段：海拔 3200 米营地记录，从真实经历说起。',
+        '',
+        '版本号 v2.3.0，完整过程见 [说明](https://example.org/guide)。',
+        '',
+        '## 作者检查',
+        '- 仅供公众号作者核对，禁止外显',
+      ].join('\n'),
+    });
+    await submitExternalProposal({
+      workspaceDir: ws,
+      jobId,
+      channel: 'xhs',
+      actor: 'tester',
+      content: [
+        '# 小红书：12 项功能耗电 18% 清单',
+        '',
+        '第二段：本次测试 12 项功能，耗电 18%，适合收藏。',
+        '',
+        '## 分镜结构',
+        '- 封面：实测结论',
+        '- 第2张：耗电 18% 清单',
+      ].join('\n'),
+    });
+
+    const wechat = await importChannelEditionFromE({ workspaceDir: ws, jobId, channel: 'wechat' });
+    const xhs = await importChannelEditionFromE({ workspaceDir: ws, jobId, channel: 'xhs' });
+    expect(wechat.reviewState).toBe('pending_review');
+    expect(xhs.reviewState).toBe('pending_review');
+
+    // Pending review cannot be delivered
+    const blockedPending = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      slotId: 'slot_1',
+      mode: 'local_sandbox_draft',
+    });
+    expect(blockedPending.ok).toBe(false);
+    expect(blockedPending.httpStatus).toBe(409);
+    expect(blockedPending.code).toBe('EDITION_NOT_ACCEPTED');
+
+    // Real platform hard-blocked even before acceptance
+    const blockedReal = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      slotId: 'slot_1',
+      mode: 'real_platform',
+    });
+    expect(blockedReal.ok).toBe(false);
+    expect(blockedReal.httpStatus).toBe(403);
+    expect(blockedReal.code).toBe('REAL_CHANNEL_UNAUTHORIZED');
+
+    // Reader preview strictly excludes author checks
+    const prevW = await previewChannelEdition(ws, wechat.editionId);
+    expect(prevW.readerHtml).not.toContain('仅供公众号作者核对');
+    expect(prevW.readerLinks[0]?.domain).toBe('example.org');
+
+    // Accept without byline -> blocked on preflight 422
+    const accW = await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      ifMatchRev: wechat.editionRev,
+    });
+    expect(accW.ok).toBe(true);
+    const blockedByline = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      slotId: 'slot_1',
+      mode: 'local_sandbox_draft',
+    });
+    expect(blockedByline.ok).toBe(false);
+    expect(blockedByline.httpStatus).toBe(422);
+    expect(blockedByline.code).toBe('PREFLIGHT_BLOCKED');
+
+    // Add byline, accept, then changing accountId must revoke approval
+    const withByline = await saveChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      patch: { byline: '林舟（合成作者）' },
+    });
+    const accW2 = await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      ifMatchRev: withByline.editionRev,
+    });
+    expect(accW2.ok).toBe(true);
+
+    const switchedAcct = await saveChannelEdition({
+      workspaceDir: ws,
+      editionId: wechat.editionId,
+      patch: { accountId: 'sandbox_wechat_other' },
+    });
+    expect(switchedAcct.reviewState).toBe('pending_review');
+    expect(switchedAcct.approvalRevoked).toBe(true);
+
+    // Re-accept xhs and modify ONLY paragraph 2 in source work
+    const xhsWithByline = await saveChannelEdition({
+      workspaceDir: ws,
+      editionId: xhs.editionId,
+      patch: { byline: '林舟（合成作者）' },
+    });
+    await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: xhs.editionId,
+      ifMatchRev: xhsWithByline.editionRev,
+    });
+
+    const sourceFile = path.join(ws, ed0.relativePath);
+    const updatedSource = ed0.content.replace('耗电 18%', '耗电 21%');
+    await fs.writeFile(sourceFile, updatedSource, 'utf8');
+
+    const reconciled = await reconcileSourceChangesForWork(ws, derived.workId);
+    const wState = reconciled.updatedEditions.find((e) => e.channel === 'wechat');
+    const xState = reconciled.updatedEditions.find((e) => e.channel === 'xhs');
+    expect(xState?.reviewState).toBe('needs_recheck');
+    expect(xState?.affectedParagraphs.length).toBeGreaterThanOrEqual(1);
+    expect(wState?.reviewState).toBe('pending_review');
+    expect(wState?.affectedParagraphs).toHaveLength(0);
+  });
+
+  it('persists schedule, double-click idempotency, unknown_outcome lock, timezone & unified ledger navigation across restarts', async () => {
+    const root = await makeTempDir('byoa-f-ledger-');
+    const ws = path.join(root, 'ws');
+    const srcDir = path.join(root, 'src');
+    const ledgerPath = defaultLedgerPath(ws);
+    await fs.mkdir(ws, { recursive: true });
+    await fs.mkdir(path.join(srcDir, 'note'), { recursive: true });
+    await fs.writeFile(path.join(srcDir, 'note', 'article.md'), '# 排期测试 v1.0.0\n\n正文 42 条数据。\n', 'utf8');
+
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      projectId: 'travel',
+      brandId: 'mountain',
+      accessTier: 'external_service',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mounted.works[0].workId,
+      title: '排期测试-衍生',
+      brandId: 'mountain',
+    });
+    const ed0 = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const job = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev: shortRevFromHash(ed0.diskHash),
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'travel',
+      brandId: 'mountain',
+    });
+    await submitExternalProposal({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      actor: 'tester',
+      content: '# 排期测试稿 v1.0.0\n\n正文 42 条数据。\n',
+    });
+
+    const imported = await importChannelEditionFromE({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      byline: '测试作者',
+    });
+    await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      ifMatchRev: imported.editionRev,
+    });
+
+    // Schedule across timezone
+    const sched = await scheduleChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      scheduledAt: '2027-01-06T18:00:00+08:00',
+      timezone: 'America/Los_Angeles',
+      ledgerPath,
+    });
+    expect(sched.ok).toBe(true);
+    expect(sched.schedule?.displayLocalTime).toContain('America/Los_Angeles');
+
+    // Reschedule requires explicit confirmed: true
+    const unconfirmed = await rescheduleChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: sched.schedule!.slotId,
+      newScheduledAt: '2027-01-07T18:00:00+08:00',
+      confirmed: false,
+      ledgerPath,
+    });
+    expect(unconfirmed.ok).toBe(false);
+    expect(unconfirmed.code).toBe('CONFIRMATION_REQUIRED');
+
+    const confirmed = await rescheduleChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: sched.schedule!.slotId,
+      newScheduledAt: '2027-01-07T18:00:00+08:00',
+      confirmed: true,
+      ledgerPath,
+    });
+    expect(confirmed.ok).toBe(true);
+
+    // Timeout -> persisted unknown_outcome blocks duplicate auto-retry
+    const timeoutRes = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_timeout_case',
+      mode: 'local_sandbox_draft',
+      simulateTimeout: true,
+      ledgerPath,
+    });
+    expect(timeoutRes.ok).toBe(false);
+    expect(timeoutRes.code).toBe('UNKNOWN_OUTCOME');
+
+    const replayBlocked = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_timeout_case',
+      mode: 'local_sandbox_draft',
+      ledgerPath,
+    });
+    expect(replayBlocked.ok).toBe(false);
+    expect(replayBlocked.code).toBe('UNKNOWN_OUTCOME_NO_AUTO_RETRY');
+    expect(replayBlocked.idempotentReplay).toBe(true);
+
+    // Reconcile unknown receipt explicitly
+    const recRes = await reconcileChannelReceipt({
+      workspaceDir: ws,
+      idempotencyKey: timeoutRes.idempotencyKey,
+      resolution: 'mark_draft_saved',
+      ledgerPath,
+    });
+    expect(recRes.ok).toBe(true);
+    expect(recRes.receipt?.state).toBe('draft_saved');
+
+    // Normal double-click idempotency returns same receipt
+    const d1 = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: sched.schedule!.slotId,
+      mode: 'local_bundle',
+      ledgerPath,
+    });
+    const d2 = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: sched.schedule!.slotId,
+      mode: 'local_bundle',
+      ledgerPath,
+    });
+    expect(d1.ok).toBe(true);
+    expect(d2.ok).toBe(true);
+    expect(d2.idempotentReplay).toBe(true);
+    expect(d2.receipt?.id).toBe(d1.receipt?.id);
+
+    // Cancel slot
+    const canceled = await cancelChannelSlot({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: sched.schedule!.slotId,
+      ledgerPath,
+    });
+    expect(canceled.ok).toBe(true);
+
+    // Unified workspace reads everything from the same ledger source
+    const unified = await getUnifiedChannelWorkspace({ workspaceDir: ws, ledgerPath });
+    expect(unified.simulationMode).toBe('local_sandbox');
+    expect(unified.calendarSlots.length).toBeGreaterThanOrEqual(1);
+    expect(unified.timeline.length).toBeGreaterThanOrEqual(1);
+    expect(unified.timeline.some((t) => t.editionMeta?.sourceWorkId === derived.workId)).toBe(true);
+    expect(getChannelCapabilityMatrix().every((c) => c.simulated)).toBe(true);
+  });
+
+  it('renders channels tab in v3 UI HTML with valid inline JavaScript syntax and local simulation notice', () => {
+    const html = renderV3StudioHtml();
+    expect(html).toContain('data-view="channels"');
+    expect(html).toContain('本机模拟环境');
+    const scriptMatches = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi));
+    expect(scriptMatches.length).toBeGreaterThan(0);
+    for (const m of scriptMatches) {
+      expect(() => new Function(m[1])).not.toThrow();
+    }
+  });
+});
