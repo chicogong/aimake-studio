@@ -37,7 +37,25 @@ import {
 } from './works-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
-import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
+import {
+  BrandSelectionRequiredError,
+  BundlePreflightError,
+  buildV3PublishBundle,
+  createPlainMarkdownWork,
+  generateBrandedDeckFromPrompt,
+  generateMultiPlatformCopies,
+  planFromPrompt,
+  type SmartConfirmPlan,
+} from './v3-conversational.js';
+import {
+  applyWorkspaceMigration,
+  identifyScannedWorks,
+  listWorkRelations,
+  planWorkspaceMigration,
+  rebuildWorkIdentityIndex,
+  resolveWorkIdentity,
+  rollbackWorkIdentityReadModel,
+} from './work-identity.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
@@ -1438,6 +1456,13 @@ export async function startStudioServer(
           const primaryWorksDir = socialWorksDir || contentDirs[0] || path.join(workspaceDir, 'works');
           return { brands, contentDirs, primaryWorksDir, socialWorksDir, ledgerPath };
         };
+        const findWorkByIdOrSlug = async <T extends { workId: string; dirPath: string }>(
+          works: T[],
+          idOrSlug: string
+        ): Promise<T | undefined> => {
+          const identified = await identifyScannedWorks(workspaceDir, works);
+          return identified.find(w => w.workId === idOrSlug || w.legacySlug === idOrSlug);
+        };
         if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
           const layout = await ensureV3WorkspaceLayout(workspaceDir);
           sendJson(res, 200, { ok: true, ...layout });
@@ -1693,7 +1718,22 @@ export async function startStudioServer(
           }
           const brands = await loadV3Brands(workspaceDir);
           const selectedProductId = body.selectedProductId ? String(body.selectedProductId) : undefined;
-          const plan = planFromPrompt(prompt, brands, selectedProductId);
+          let plan: SmartConfirmPlan;
+          try {
+            plan = planFromPrompt(prompt, brands, selectedProductId);
+          } catch (err) {
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           const agents = await detectInstalledAgents()
             .then((list) => list.map((a) => ({ id: a.id, name: a.name, installed: a.installed })))
             .catch(() => []);
@@ -1708,24 +1748,38 @@ export async function startStudioServer(
               : rawBody
           ) as Record<string, unknown>;
           const brands = await loadV3Brands(workspaceDir);
-          const basePlan = planFromPrompt(
-            String(body.prompt || body.title || '新宣发作品'),
-            brands,
-            body.productId ? String(body.productId) : undefined
-          );
-          const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
-          const plan: SmartConfirmPlan = {
-            ...basePlan,
-            productId: String(body.productId || basePlan.productId),
-            productName: String(body.productName || matchedProduct?.name || basePlan.productName),
-            templateId: String(body.templateId || basePlan.templateId),
-            aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
-            locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
-            pageCount: Math.max(1, Math.min(8, Number(body.pageCount || basePlan.pageCount) || basePlan.pageCount)),
-            title: String(body.title || basePlan.title).trim() || basePlan.title,
-          };
-          const created = await generateBrandedDeckFromPrompt(workspaceDir, plan, brands);
-          sendJson(res, 200, { ok: true, asset: created, plan });
+          try {
+            const basePlan = planFromPrompt(
+              String(body.prompt || body.title || '新作品草稿'),
+              brands,
+              body.productId ? String(body.productId) : undefined
+            );
+            const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
+            const plan: SmartConfirmPlan = {
+              ...basePlan,
+              productId: String(body.productId || basePlan.productId),
+              productName: String(body.productName || matchedProduct?.name || basePlan.productName),
+              templateId: String(body.templateId || basePlan.templateId),
+              aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
+              locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
+              pageCount: Math.max(1, Math.min(8, Number(body.pageCount || basePlan.pageCount) || basePlan.pageCount)),
+              title: String(body.title || basePlan.title).trim() || basePlan.title,
+            };
+            const created = await generateBrandedDeckFromPrompt(workspaceDir, plan, brands);
+            sendJson(res, 200, { ok: true, asset: created, plan });
+          } catch (err) {
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/decks/preview') {
@@ -1849,9 +1903,29 @@ export async function startStudioServer(
             return;
           }
           const brands = await loadV3Brands(workspaceDir);
-          const bundle = await buildV3PublishBundle(workspaceDir, asset, brands);
-          const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
-          sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          try {
+            const body = await readJsonBody(req);
+            const terms = Array.isArray(body.forbiddenTerms) ? body.forbiddenTerms.map(String) : [];
+            const bundle = await buildV3PublishBundle(workspaceDir, asset, brands, terms);
+            const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
+            sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          } catch (err) {
+            if (err instanceof BundlePreflightError) {
+              sendJson(res, 422, { ok: false, error: err.message });
+              return;
+            }
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           return;
         }
         if (
@@ -1888,11 +1962,84 @@ export async function startStudioServer(
           sendJson(res, 200, { ok: true, asset: updated });
           return;
         }
+        // BYOA A: Plain Markdown work creation & unified work identity / migration APIs
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/create-markdown') {
+          const body = await readJsonBody(req);
+          let content = typeof body.body === 'string' ? body.body : '';
+          const sourceFilePath = typeof body.sourceFilePath === 'string' ? body.sourceFilePath.trim() : '';
+          let derivedTitle = typeof body.title === 'string' ? body.title.trim() : '';
+          if (sourceFilePath && !content) {
+            const { contentDirs } = await resolveV3Context();
+            const target = path.resolve(workspaceDir, sourceFilePath);
+            let resolvedSource: string | undefined;
+            if (/\.(?:md|markdown|mdx)$/i.test(target)) {
+              for (const dir of [workspaceDir, ...contentDirs]) {
+                resolvedSource = await resolveContainedExistingFile(dir, path.relative(dir, target)).catch(() => undefined);
+                if (resolvedSource) break;
+              }
+            }
+            if (!resolvedSource) {
+              sendJson(res, 400, { ok: false, error: '请选择工作区或已连接目录中的 Markdown 文件。' });
+              return;
+            }
+            content = await fs.readFile(resolvedSource, 'utf-8');
+            if (!derivedTitle) {
+              derivedTitle = path.basename(resolvedSource, path.extname(resolvedSource));
+            }
+          }
+          const created = await createPlainMarkdownWork(workspaceDir, {
+            title: derivedTitle || '未命名文章',
+            body: content,
+            kind: body.kind === 'work-pack' ? 'work-pack' : 'article',
+            locale: body.locale === 'en' ? 'en' : 'zh-CN',
+            sourceFilePath: sourceFilePath || undefined,
+          });
+          sendJson(res, 200, { ok: true, ...created });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/migrate') {
+          const body = await readJsonBody(req);
+          const { contentDirs, ledgerPath } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined
+          );
+          const dryRun = body.dryRun !== false;
+          const result = dryRun
+            ? await planWorkspaceMigration({ workspaceDir, contentSources: contentDirs, ledgerPath })
+            : await applyWorkspaceMigration({ workspaceDir, contentSources: contentDirs, ledgerPath });
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/rebuild') {
+          const body = await readJsonBody(req);
+          const { contentDirs, ledgerPath } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined
+          );
+          const result = await rebuildWorkIdentityIndex({ workspaceDir, contentSources: contentDirs, ledgerPath });
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/rollback') {
+          const result = await rollbackWorkIdentityReadModel(workspaceDir);
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/identity/resolve') {
+          const id = (url.searchParams.get('id') || '').trim();
+          if (!id) {
+            sendJson(res, 400, { ok: false, error: 'id is required' });
+            return;
+          }
+          const record = await resolveWorkIdentity(workspaceDir, id);
+          if (!record) {
+            sendJson(res, 404, { ok: false, error: 'Work identity not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, record });
+          return;
+        }
         // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API
         if (req.method === 'POST' && url.pathname === '/api/v3/works/seed-starter') {
-          const body = await readJsonBody(req);
-          const { primaryWorksDir } = await resolveV3Context(typeof body.dir === 'string' ? body.dir : undefined);
-          const targetRoot = primaryWorksDir || path.join(workspaceDir, 'works');
+          const targetRoot = path.join(workspaceDir, 'works');
           const seeded = await seedStarterWorkPack(targetRoot);
           sendJson(res, 200, { ok: true, targetRoot, ...seeded });
           return;
@@ -1912,14 +2059,28 @@ export async function startStudioServer(
             forbiddenTerms,
             bypassCache: url.searchParams.get('refresh') === '1',
           });
+          const identified = await identifyScannedWorks(workspaceDir, scanned.works);
+          const relations = await listWorkRelations(workspaceDir);
+          const states = new Map(relations.map(rel => [rel.workId, rel.manuscriptState]));
+          const enrichedWorks = identified.map(w => ({
+            ...w, manuscriptState: states.get(w.workId) || 'draft',
+          }));
+          const assetStore = await loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] }));
+          const ledgerEvents = await readLedgerEvents(ledgerPath).catch(() => []);
+          const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
           sendJson(res, 200, {
             ok: true,
             socialWorksDir: scanned.socialWorksDir,
             contentDirs: scanned.contentDirs,
             jobsDir: scanned.jobsDir,
             ledgerPath,
-            count: scanned.works.length,
-            works: scanned.works,
+            count: enrichedWorks.length,
+            counts: {
+              assetCount: assetStore.assets.length,
+              workCount: enrichedWorks.length,
+              channelTaskCount,
+            },
+            works: enrichedWorks,
             platforms: WORK_PLATFORM_META,
           });
           return;
@@ -1934,7 +2095,7 @@ export async function startStudioServer(
           const queryDir = url.searchParams.get('socialWorksDir') || '';
           const { brands, socialWorksDir } = await resolveV3Context(queryDir);
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
-          const work = scanned.works.find((w) => w.workId === workId);
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
           if (!work) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
@@ -1970,7 +2131,7 @@ export async function startStudioServer(
               ? body.forbiddenTerms.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
               : [];
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
-          const work = scanned.works.find((w) => w.workId === workId);
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
           if (!work) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
@@ -2010,7 +2171,7 @@ export async function startStudioServer(
             ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
             : [];
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
-          const work = scanned.works.find((w) => w.workId === workId);
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
           if (!work && !inspectUrl) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
@@ -2034,6 +2195,22 @@ export async function startStudioServer(
               ].join('\n');
             }
           } else {
+            const preflightCheck =
+              forbiddenTerms.length > 0
+                ? await runWorkPreflight(work!, { forbiddenTerms })
+                : work!.preflight;
+            const blockingErrors = (preflightCheck.issues || []).filter((c) => c.severity === 'error');
+            if (blockingErrors.length > 0 || preflightCheck.errorCount > 0 || !preflightCheck.ok) {
+              sendJson(res, 422, {
+                ok: false,
+                blocked: true,
+                code: 'PREFLIGHT_HARD_BLOCK',
+                error: '该作品存在预检硬阻断错误，无法生成或导出可执行发布指令，请先修正错误项。',
+                errors: blockingErrors,
+                preflight: preflightCheck,
+              });
+              return;
+            }
             prompt = buildByoCuaPublishPrompt(work!, rawPlatform as WorkPlatformKey, { mode });
           }
           sendJson(res, 200, {
@@ -2052,7 +2229,7 @@ export async function startStudioServer(
           const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
           const events = await readLedgerEvents(ledgerPath);
-          const plan = buildCalendarPlan(ledgerPath, events, scanned.works);
+          const plan = buildCalendarPlan(ledgerPath, events, await identifyScannedWorks(workspaceDir, scanned.works));
           sendJson(res, 200, {
             ok: true,
             postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
@@ -2088,7 +2265,7 @@ export async function startStudioServer(
           const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
           const events = await readLedgerEvents(ledgerPath);
-          const timeline = buildPublishedTimeline(events, scanned.works);
+          const timeline = buildPublishedTimeline(events, await identifyScannedWorks(workspaceDir, scanned.works));
           sendJson(res, 200, { ok: true, ledgerPath, ...timeline });
           return;
         }
@@ -2105,6 +2282,14 @@ export async function startStudioServer(
           const status = validStatuses.includes(body.status as ReceiptStatus)
             ? (body.status as ReceiptStatus)
             : 'published';
+          const link = String(body.postUrl || '').trim();
+          if (link || (status === 'published' && !String(body.postId || '').trim())) {
+            const target = URL.canParse(link) ? new URL(link) : null;
+            if (!target || !['https:', 'http:'].includes(target.protocol) || target.username || target.password) {
+              sendJson(res, 400, { ok: false, error: '请提供不含账号凭据的 HTTP(S) 原文链接。' });
+              return;
+            }
+          }
           const event = await appendLedgerEvent(ledgerPath, {
             type: 'receipt',
             workId,
@@ -2179,8 +2364,11 @@ export async function startStudioServer(
           const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
           const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
           const events = await readLedgerEvents(ledgerPath);
-          const report = buildCreatorInsightsReport(events, scanned.works);
-          sendJson(res, 200, { ok: true, ledgerPath, report });
+          const report = buildCreatorInsightsReport(events, await identifyScannedWorks(workspaceDir, scanned.works));
+          const snapshots = events.filter(e => e.type === 'metrics' && e.window && e.metrics)
+            .map(({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}) =>
+              ({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}));
+          sendJson(res, 200, { ok: true, ledgerPath, report, snapshots });
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/metrics') {
@@ -3166,7 +3354,7 @@ export async function startStudioServer(
           sourceUrl,
         });
         broadcastSse({ type: 'workspace-changed', message: `已收入素材：${title}`, ts: Date.now() });
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 
@@ -4010,7 +4198,7 @@ export async function startStudioServer(
           throw new HttpError(400, 'itemId is required');
         }
         const result = await installMarketplaceItem(itemId, workspaceDir);
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 
@@ -4040,7 +4228,7 @@ export async function startStudioServer(
         });
         syncLastWriteHashFromDisk();
 
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 

@@ -1,3 +1,5 @@
+import { getEnvForbiddenTerms } from './works-hub.js';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -8,6 +10,87 @@ import {
   type V3BrandStore,
 } from './v3-media-hub.js';
 import { V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
+import { registerWorkInManifest, type WorkRelationRecord } from './work-identity.js';
+
+export const NEUTRAL_BRAND_ID = 'neutral';
+
+export const NEUTRAL_DEFAULT_BRAND: ProductBrand = {
+  id: NEUTRAL_BRAND_ID,
+  name: '默认中性品牌',
+  tagline: '无预设品牌 · 中性排版样式',
+  tokens: {
+    primary: '#18181b',
+    accent: '#2563eb',
+    surface: '#fafafa',
+    fontZh: 'PingFang SC, Noto Sans SC, sans-serif',
+    fontEn: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+    fontMono: 'JetBrains Mono, ui-monospace, monospace',
+  },
+  watermarkText: '',
+  projects: [],
+  linkedDirs: {},
+};
+
+const NEUTRAL_DEFAULT_CREATOR: CreatorProfile = {
+  name: '未命名创作者',
+  handle: '',
+  defaultLocale: 'zh-CN',
+  socialAccounts: {},
+};
+
+export class BrandSelectionRequiredError extends Error {
+  readonly code = 'BRAND_MISMATCH' as const;
+  readonly requestedProductId: string;
+  readonly availableProductIds: string[];
+
+  constructor(requestedProductId: string, availableProductIds: string[]) {
+    super(
+      availableProductIds.length > 0
+        ? `指定的品牌 "${requestedProductId}" 不在当前工作区品牌列表中（可选：${availableProductIds.join(', ')}），请显式选择品牌或使用默认中性品牌。`
+        : `指定的品牌 "${requestedProductId}" 不存在，当前工作区未配置品牌；请改用默认中性品牌或先配置品牌。`
+    );
+    this.name = 'BrandSelectionRequiredError';
+    this.requestedProductId = requestedProductId;
+    this.availableProductIds = availableProductIds;
+  }
+}
+
+export function resolveBrandForCreation(
+  brands: V3BrandStore,
+  requestedProductId?: string
+): ProductBrand {
+  const products = Array.isArray(brands?.products) ? brands.products : [];
+  const reqId = (requestedProductId || '').trim();
+  if (reqId && reqId !== 'all' && reqId !== NEUTRAL_BRAND_ID) {
+    const matched = products.find((p) => p.id === reqId);
+    if (!matched) {
+      throw new BrandSelectionRequiredError(
+        reqId,
+        products.map((p) => p.id)
+      );
+    }
+    return {
+      ...NEUTRAL_DEFAULT_BRAND,
+      ...matched,
+      tokens: {
+        ...NEUTRAL_DEFAULT_BRAND.tokens,
+        ...(matched.tokens || {}),
+      },
+    };
+  }
+  // Never silently pick products[0] when no brand is explicitly selected
+  return NEUTRAL_DEFAULT_BRAND;
+}
+
+function safeCreator(creator?: CreatorProfile): CreatorProfile {
+  return {
+    ...NEUTRAL_DEFAULT_CREATOR,
+    ...(creator || {}),
+    name: creator?.name?.trim() || NEUTRAL_DEFAULT_CREATOR.name,
+    handle: creator?.handle?.trim() || '',
+    socialAccounts: creator?.socialAccounts || {},
+  };
+}
 
 export interface SmartConfirmPlan {
   prompt: string;
@@ -20,6 +103,7 @@ export interface SmartConfirmPlan {
   locale: 'zh-CN' | 'en';
   pageCount: number;
   title: string;
+  draftKind?: 'template-scaffold';
 }
 
 export function planFromPrompt(
@@ -29,19 +113,24 @@ export function planFromPrompt(
 ): SmartConfirmPlan {
   const cleanPrompt = prompt.trim();
   const lower = cleanPrompt.toLowerCase();
+  const products = Array.isArray(brands?.products) ? brands.products : [];
 
+  const explicitSelected = (selectedProductId || '').trim();
   let matchedBrand: ProductBrand | undefined;
-  for (const p of brands.products) {
-    if (lower.includes(p.id.toLowerCase()) || lower.includes(p.name.toLowerCase())) {
-      matchedBrand = p;
-      break;
+
+  if (explicitSelected && explicitSelected !== 'all') {
+    // Explicit selection must validate strictly — never silently fall back to products[0]
+    matchedBrand = resolveBrandForCreation(brands, explicitSelected);
+  } else {
+    for (const p of products) {
+      if (lower.includes(p.id.toLowerCase()) || lower.includes(p.name.toLowerCase())) {
+        matchedBrand = resolveBrandForCreation(brands, p.id);
+        break;
+      }
     }
-  }
-  if (!matchedBrand && selectedProductId && selectedProductId !== 'all') {
-    matchedBrand = brands.products.find((p) => p.id === selectedProductId);
-  }
-  if (!matchedBrand) {
-    matchedBrand = brands.products[0];
+    if (!matchedBrand) {
+      matchedBrand = resolveBrandForCreation(brands, undefined);
+    }
   }
 
   const isEn =
@@ -82,14 +171,15 @@ export function planFromPrompt(
       ? Math.max(2, Math.min(8, Number(pageMatch[1])))
       : 4;
 
-  const title = cleanPrompt
-    .replace(/^(帮我|请|给|为|make|create)\s*/i, '')
-    .slice(0, 44) || `${matchedBrand?.name || 'Aimake'} 宣发作品`;
+  const title =
+    cleanPrompt
+      .replace(/^(帮我|请|给|为|make|create)\s*/i, '')
+      .slice(0, 44) || `${matchedBrand.name} 草稿`;
 
   return {
     prompt: cleanPrompt,
-    productId: matchedBrand?.id || 'aimake-studio',
-    productName: matchedBrand?.name || 'Aimake Studio',
+    productId: matchedBrand.id,
+    productName: matchedBrand.name,
     kind: isVideoCover ? 'video-cover' : 'deck',
     templateId: tpl.id,
     templateNameZh: tpl.nameZh,
@@ -97,73 +187,81 @@ export function planFromPrompt(
     locale,
     pageCount,
     title,
+    draftKind: 'template-scaffold',
   };
 }
 
 export function generateMultiPlatformCopies(
   asset: Pick<StudioAsset, 'title' | 'kind' | 'locale' | 'aspectRatio' | 'durationSec' | 'projectId'>,
-  brand: ProductBrand,
-  creator: CreatorProfile
+  brandInput: ProductBrand | undefined,
+  creatorInput: CreatorProfile | undefined
 ): NonNullable<StudioAsset['publishCopies']> {
-  const tag = brand.name.replace(/\s+/g, '');
+  const brand = brandInput || NEUTRAL_DEFAULT_BRAND;
+  const creator = safeCreator(creatorInput);
+  const tag = (brand.name || 'Work').replace(/\s+/g, '');
   const durationHint = asset.durationSec ? ` (${asset.durationSec}s)` : '';
   const projectHint = asset.projectId ? ` · ${asset.projectId}` : '';
+  const creatorLine = creator.handle ? `${creator.name} (${creator.handle})` : creator.name;
 
   const xBody =
     asset.locale === 'en'
-      ? `Just shipped: ${asset.title}${durationHint}\n\nBuilt for ${brand.name} — ${brand.tagline}.\n\nTry it & let me know what you think.\n\n#${tag} #BuildInPublic #AI`
-      : `刚做好一条 ${brand.name}${projectHint} 新宣发：${asset.title}${durationHint}\n\n${brand.tagline}。\n\n欢迎看效果提建议 👇\n#${tag} #IndieHacker #AI`;
+      ? `[Draft Scaffold] ${asset.title}${durationHint}\n\n[Add key takeaway for ${brand.name} here]\n\n#${tag}`
+      : `[模板草稿] ${asset.title}${durationHint}${projectHint}\n\n[待补充：核心观点与事实细节]\n\n#${tag}`;
 
   const xhsBody = [
     `${asset.title}`,
     '',
-    `这次围绕 ${brand.name}（${brand.tagline}）做了一套可直接发布的视觉资产${durationHint}：`,
-    `1. 视觉风格统一注入 ${brand.name} 品牌色与字阶规范`,
-    `2. 信息密度克制，首屏 3 秒讲清核心价值`,
-    `3. 支持同步复用为 X / 公众号 / B站多端素材`,
+    `[模板草稿 · 请补充正文] 围绕 ${brand.name} 整理的图文草稿${durationHint}：`,
+    `1. [待补充：核心痛点或背景]`,
+    `2. [待补充：关键做法或实测数据]`,
+    `3. [待补充：总结与行动建议]`,
     '',
-    `作者：${creator.name} (${creator.handle})`,
-    `#${tag} #独立开发 #AI工作流 #产品设计`,
+    `作者：${creatorLine}`,
+    `#${tag}`,
   ].join('\n');
 
   const wechatBody = [
     `【${brand.name}】${asset.title}`,
     '',
-    `定位：${brand.tagline}`,
-    `摘要：本篇/本片聚焦 ${asset.title}，完整呈现从核心痛点、架构方案到实测效果的一手拆解。`,
+    `[模板草稿 · 待补充摘要]`,
   ].join('\n');
 
   const youtubeBody = [
     `${asset.title} | ${brand.name}`,
     '',
-    `${brand.tagline}`,
-    `Creator: ${creator.name} (${creator.handle})`,
-    `Watermark: ${brand.watermarkText}`,
-  ].join('\n');
+    `[Draft Scaffold · Add description and timestamps]`,
+    `Creator: ${creatorLine}`,
+    brand.watermarkText ? `Watermark: ${brand.watermarkText}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return {
-    x: { title: asset.title, body: xBody, tags: [tag, 'BuildInPublic', 'AI'] },
-    xhs: { title: asset.title, body: xhsBody, tags: [tag, '独立开发', 'AI工作流'] },
+    x: { title: asset.title, body: xBody, tags: [tag] },
+    xhs: { title: asset.title, body: xhsBody, tags: [tag] },
     wechat: { title: asset.title, body: wechatBody, tags: [tag] },
-    youtube: { title: `${asset.title} | ${brand.name}`, body: youtubeBody, tags: [tag, 'AI'] },
+    youtube: { title: `${asset.title} | ${brand.name}`, body: youtubeBody, tags: [tag] },
   };
 }
 
 function buildBrandedDeckMarkdown(
   plan: SmartConfirmPlan,
   brand: ProductBrand,
-  creator: CreatorProfile
+  creatorInput: CreatorProfile
 ): string {
+  const creator = safeCreator(creatorInput);
+  const tokens = { ...NEUTRAL_DEFAULT_BRAND.tokens, ...(brand.tokens || {}) };
   const fm = [
     '---',
     `title: ${JSON.stringify(plan.title)}`,
     `template: ${plan.templateId}`,
     `aspect: ${plan.aspectRatio}`,
     `locale: ${plan.locale}`,
-    `accentColor: ${JSON.stringify(brand.tokens.accent)}`,
+    `accentColor: ${JSON.stringify(tokens.accent)}`,
     `author: ${JSON.stringify(creator.name)}`,
-    `handle: ${JSON.stringify(brand.watermarkText || creator.handle)}`,
+    `handle: ${JSON.stringify(brand.watermarkText || creator.handle || '')}`,
     `brand: ${JSON.stringify(brand.name)}`,
+    `draftKind: "template-scaffold"`,
     '---',
   ].join('\n');
 
@@ -171,13 +269,13 @@ function buildBrandedDeckMarkdown(
     return [
       fm,
       '',
-      `<!-- eyebrow: ${brand.name.toUpperCase()} · OFFICIAL VIDEO -->`,
+      `<!-- eyebrow: ${brand.name.toUpperCase()} · DRAFT -->`,
       `# ${plan.title}`,
-      `> ${brand.tagline}`,
+      `> ${plan.locale === 'en' ? '[Template scaffold — edit subtitle]' : '[模板骨架 · 请补充副标题]'}`,
       '',
-            '```metric',
-      `- ${plan.locale === 'en' ? 'Product' : '归属产品'}: ${brand.name} (${plan.aspectRatio})`,
-      `- ${plan.locale === 'en' ? 'Creator' : '创作者'}: ${creator.name} (${creator.handle})`,
+      '```metric',
+      `- ${plan.locale === 'en' ? 'Brand' : '归属品牌'}: ${brand.name} (${plan.aspectRatio})`,
+      `- ${plan.locale === 'en' ? 'Creator' : '创作者'}: ${creator.name}`,
       '```',
       '',
     ].join('\n');
@@ -186,47 +284,45 @@ function buildBrandedDeckMarkdown(
   const isEn = plan.locale === 'en';
   const slides: string[] = [
     [
-      `<!-- eyebrow: ${brand.name.toUpperCase()} · LAUNCH -->`,
+      `<!-- eyebrow: ${brand.name.toUpperCase()} · TEMPLATE SCAFFOLD -->`,
       `# ${plan.title}`,
-      isEn ? `${brand.tagline} — distilled into a clear visual narrative.` : `${brand.tagline}——用清晰克制的艺术排版讲清产品价值。`,
+      isEn
+        ? '[Template scaffold — replace with your verified thesis and facts.]'
+        : '[模板骨架 · 请替换为你的真实观点与事实内容]',
       '',
       '```metric',
-      `- ${isEn ? 'Brand System' : '品牌体系'}: ${brand.name} (${plan.aspectRatio})`,
-      `- ${isEn ? 'Visual Gate' : '排版门禁'}: 100% (${isEn ? 'Zero overflow' : '零溢出校验'})`,
-      `- ${isEn ? 'Channels' : '多端分发'}: 4 (X / XHS / WeChat / YT)`,
-      `- ${isEn ? 'Workflow' : '创作流'}: 1-Click (BYOA Ready)`,
+      `- ${isEn ? 'Brand' : '品牌体系'}: ${brand.name} (${plan.aspectRatio})`,
+      `- ${isEn ? 'Status' : '文稿状态'}: ${isEn ? 'Draft Scaffold' : '待补充草稿'}`,
       '```',
     ].join('\n'),
     [
-      `<!-- eyebrow: ${isEn ? 'WHY IT MATTERS' : '核心痛点与破局'} -->`,
-      `# ${isEn ? 'What changes when the workflow clicks' : '为什么传统宣发方式不再够用'}`,
+      `<!-- eyebrow: ${isEn ? 'SECTION 01' : '章节 01 · 核心问题'} -->`,
+      `# ${isEn ? '[Replace with key problem]' : '[待补充：核心问题或背景]'}`,
       '',
-      `- ${isEn ? 'Scattered tools break visual consistency across decks and videos' : '图文、视频、配音分散在多个工具，品牌视觉难以统一'}`,
-      `- ${isEn ? 'Generic templates bury product taste under noisy chrome' : '泛化模板缺少呼吸感与字阶约束，硬核产品看起来不够高级'}`,
-      `- ${isEn ? `${brand.name} unifies brand tokens, media assets, and multi-platform copy` : `${brand.name} 将品牌色标、视频配音与多端文案收拢在同一条流水线`}`,
+      `- ${isEn ? '[Point 1 — add real observation]' : '[要点 1 · 补充真实观察]'}`,
+      `- ${isEn ? '[Point 2 — add real evidence]' : '[要点 2 · 补充关键证据]'}`,
+      `- ${isEn ? '[Point 3 — add concrete impact]' : '[要点 3 · 补充实际影响]'}`,
     ].join('\n'),
     [
-      `<!-- eyebrow: ${isEn ? 'BEFORE VS AFTER' : '方案对比'} -->`,
-      `# ${isEn ? `How ${brand.name} elevates every release` : `${brand.name} 如何重构发布体验`}`,
+      `<!-- eyebrow: ${isEn ? 'SECTION 02' : '章节 02 · 方案对比'} -->`,
+      `# ${isEn ? '[Replace with comparison]' : '[待补充：方案与取舍对比]'}`,
       '',
       `:::compare`,
-      `leftTitle: ${isEn ? 'Fragmented Stack' : '传统拼凑流'}`,
-      `- ${isEn ? 'Manual resizing per channel' : '每个平台重复调排版与封面'}`,
-      `- ${isEn ? 'Videos & voiceovers lost in folders' : '视频与配音散落目录难以复用'}`,
+      `leftTitle: ${isEn ? 'Before' : '现状 / 旧做法'}`,
+      `- ${isEn ? '[Old limitation 1]' : '[旧做法痛点 1]'}`,
+      `- ${isEn ? '[Old limitation 2]' : '[旧做法痛点 2]'}`,
       `rightTitle: ${brand.name}`,
-      `- ${isEn ? 'Single source of truth with brand tokens' : '品牌套件自动注入，8 套旗舰模板统一质感'}`,
-      `- ${isEn ? 'Video, voiceover, cover & copy bundled' : '视频、配音、封面与四端文案同源打包'}`,
+      `- ${isEn ? '[New approach 1]' : '[新方案要点 1]'}`,
+      `- ${isEn ? '[New approach 2]' : '[新方案要点 2]'}`,
       `:::`,
     ].join('\n'),
     [
-      `<!-- eyebrow: ${isEn ? 'NEXT STEP' : '立即体验'} -->`,
-      `# ${isEn ? `Ship your next story with ${brand.name}` : `用 ${brand.name} 发布你的下一件作品`}`,
+      `<!-- eyebrow: ${isEn ? 'NEXT STEP' : '章节 03 · 行动项'} -->`,
+      `# ${isEn ? '[Replace with call to action]' : '[待补充：总结与下一步]'}`,
       '',
-      `> "${plan.prompt}"`,
+      plan.prompt ? `> "${plan.prompt}"` : `> ${isEn ? '[Add key quote]' : '[待补充核心引用]'}`,
       '',
-      `- ${isEn ? 'Double-click any text on stage to refine wording inline' : '在舞台双击任意文字即可就地精修文案'}`,
-      `- ${isEn ? 'Switch between 8 flagship templates & aspect ratios in one click' : '顶栏一键切换 8 套旗舰模板与 3:4 / 4:5 / 16:9 画幅'}`,
-      `- ${isEn ? 'Open Publish view to copy X, XHS, WeChat & YouTube packages' : '切到发布台即可一键复制 X / 小红书 / 公众号 / YouTube 全套文案'}`,
+      `- ${isEn ? 'Double-click any text on stage to edit inline' : '在预览区双击文字或切到编辑器继续撰写正文'}`,
     ].join('\n'),
   ];
 
@@ -238,10 +334,9 @@ export async function generateBrandedDeckFromPrompt(
   plan: SmartConfirmPlan,
   brands: V3BrandStore
 ): Promise<StudioAsset> {
-  const brand =
-    brands.products.find((p) => p.id === plan.productId) ||
-    brands.products[0];
-  const markdown = buildBrandedDeckMarkdown(plan, brand, brands.creator);
+  const brand = resolveBrandForCreation(brands, plan.productId);
+  const creator = safeCreator(brands?.creator);
+  const markdown = buildBrandedDeckMarkdown(plan, brand, creator);
 
   const decksDir = path.join(workspaceDir, 'decks');
   await fs.mkdir(decksDir, { recursive: true });
@@ -266,25 +361,135 @@ export async function generateBrandedDeckFromPrompt(
     filePath,
   });
 
-  // Pre-populate multi-platform copies right away so the user gets immediate value
-  const copies = generateMultiPlatformCopies(asset, brand, brands.creator);
+  const copies = generateMultiPlatformCopies(asset, brand, creator);
   const { patchV3Asset } = await import('./v3-media-hub.js');
   const enriched = await patchV3Asset(workspaceDir, asset.id, { publishCopies: copies });
+
+  // Register unified work identity inside management root .aimake/
+  await registerWorkInManifest(workspaceDir, {
+    title: plan.title,
+    kind: 'deck',
+    sourceDir: decksDir,
+    sourceKind: 'workspace',
+    relativePath: fileName,
+    legacySlug: path.basename(fileName, '.deck.md'),
+    contentHash: crypto.createHash('sha256').update(markdown).digest('hex'),
+    linkedAssetId: asset.id,
+    projectId: plan.templateId,
+    author: creator.name,
+  }).catch(() => undefined);
+
   return enriched || asset;
 }
 
+export interface CreatePlainMarkdownWorkOptions {
+  title: string;
+  body?: string;
+  kind?: 'article' | 'work-pack';
+  locale?: 'zh-CN' | 'en';
+  sourceFilePath?: string;
+}
+
+export interface CreatePlainMarkdownWorkResult {
+  workId: string;
+  legacySlug: string;
+  title: string;
+  dirPath: string;
+  filePath: string;
+  manuscriptState: 'draft';
+  identity: WorkRelationRecord;
+}
+
+/**
+ * Create a plain Markdown long-form work directly inside `<workspaceDir>/works/<slug>/POST-PACK.md`.
+ * Works with zero brand, zero account, and zero AI configuration.
+ * Never fabricates body prose when `body` is empty.
+ */
+export async function createPlainMarkdownWork(
+  workspaceDir: string,
+  options: CreatePlainMarkdownWorkOptions
+): Promise<CreatePlainMarkdownWorkResult> {
+  const cleanTitle = (options.title || '').trim() || '未命名文章';
+  const rawBody = typeof options.body === 'string' ? options.body : '';
+  const worksRoot = path.join(workspaceDir, 'works');
+  await fs.mkdir(worksRoot, { recursive: true });
+
+  const baseSlug =
+    cleanTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fff]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36) || 'article';
+  const legacySlug = `${baseSlug}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+  const dirPath = path.join(worksRoot, legacySlug);
+  await fs.mkdir(dirPath, { recursive: true });
+
+  const locale = options.locale === 'en' ? 'en' : 'zh-CN';
+  const filePath = path.join(dirPath, 'POST-PACK.md');
+
+  // Preserve user body verbatim; if empty, leave body section empty instead of fabricating prose.
+  const sections = [
+    '---',
+    `title: ${JSON.stringify(cleanTitle)}`,
+    `kind: ${JSON.stringify(options.kind || 'article')}`,
+    `locale: ${JSON.stringify(locale)}`,
+    `manuscriptState: "draft"`,
+    options.sourceFilePath ? `importedFrom: ${JSON.stringify(path.basename(options.sourceFilePath))}` : '',
+    '---',
+    '',
+    `# ${cleanTitle}`,
+    '',
+    '## 微信公众号',
+    '',
+    rawBody.trim() ? rawBody.trim() : '',
+    '',
+  ].filter((line, idx, arr) => !(line === '' && idx > 0 && arr[idx - 1] === ''));
+
+  await fs.writeFile(filePath, sections.join('\n') + '\n', 'utf-8');
+
+  const bodyText = sections.join('\n') + '\n';
+  const identity = await registerWorkInManifest(workspaceDir, {
+    title: cleanTitle,
+    kind: options.kind || 'article',
+    sourceDir: worksRoot,
+    sourceKind: 'workspace',
+    relativePath: legacySlug,
+    legacySlug,
+    contentHash: crypto.createHash('sha256').update(bodyText).digest('hex'),
+  });
+
+  return {
+    workId: identity.workId,
+    legacySlug,
+    title: cleanTitle,
+    dirPath,
+    filePath,
+    manuscriptState: 'draft',
+    identity,
+  };
+}
+
+export class BundlePreflightError extends Error {}
 
 export async function buildV3PublishBundle(
   workspaceDir: string,
   asset: StudioAsset,
-  brands: V3BrandStore
+  brands: V3BrandStore,
+  forbiddenTerms: string[] = []
 ): Promise<{ bundleDir: string; files: string[]; publishCopies: NonNullable<StudioAsset['publishCopies']> }> {
-  const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
+  const brand = resolveBrandForCreation(brands, asset.productId);
+  const creator = safeCreator(brands?.creator);
   const copies =
     asset.publishCopies && (asset.publishCopies.x?.body || asset.publishCopies.xhs?.body)
       ? asset.publishCopies
-      : generateMultiPlatformCopies(asset, brand, brands.creator);
+      : generateMultiPlatformCopies(asset, brand, creator);
 
+  const terms = [...getEnvForbiddenTerms(), ...forbiddenTerms].map(t => t.trim().toLowerCase()).filter(Boolean);
+  if (terms.length) {
+    const draft = asset.kind === 'deck' ? await fs.readFile(asset.filePath, 'utf8') : '';
+    const payload = [asset.title, JSON.stringify(copies), JSON.stringify(creator), draft].join('\n').toLowerCase();
+    if (terms.some(t => payload.includes(t))) throw new BundlePreflightError('作品含隐私词，已停止生成发布包。');
+  }
   const safeId = asset.id.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || 'asset';
   const bundleDir = path.join(workspaceDir, 'publish-bundles', safeId);
   await fs.mkdir(bundleDir, { recursive: true });
@@ -308,9 +513,9 @@ export async function buildV3PublishBundle(
         title: asset.title,
         kind: asset.kind,
         productId: asset.productId,
-        productName: brand?.name || asset.productId,
+        productName: brand.name,
         projectId: asset.projectId || '',
-        creator: brands.creator,
+        creator,
         sourceFile: asset.filePath,
         coverPath: asset.coverPath || '',
         generatedAt: new Date().toISOString(),
@@ -324,7 +529,7 @@ export async function buildV3PublishBundle(
     [
       `# ${asset.title} · 多平台发布包`,
       '',
-      `- 归属产品：${brand?.name || asset.productId} (${asset.productId})`,
+      `- 归属产品：${brand.name} (${brand.id})`,
       `- 资产类型：${asset.kind}`,
       `- 源文件：\`${asset.filePath}\``,
       asset.coverPath ? `- 封面图：\`${asset.coverPath}\`` : '',

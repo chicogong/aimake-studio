@@ -480,6 +480,16 @@ export function parseMarkdownWorkPack(
   }
 
   const channels: Partial<Record<WorkPlatformKey, WorkChannelPack>> = {};
+  // A plain manuscript may contain headings that resemble channel names.
+  // Only the wrapper emitted by createPlainMarkdownWork is structural.
+  if (/^---\r?\n[^]*?^kind: "article"\r?\n[^]*?^---\r?\n/m.test(markdown) &&
+      markdown.startsWith('---') && markdown.includes('## 微信公众号')) {
+    const body = markdown.slice(markdown.indexOf('## 微信公众号') + '## 微信公众号'.length).trim();
+    channels.wechat = { platform: 'wechat', label: WORK_PLATFORM_META.wechat.label,
+      title: workTitle, body, tags: [], assets: allImages, status: 'draft',
+      method: WORK_PLATFORM_META.wechat.defaultMethod, sourceFile };
+    return { title: workTitle, coverImage, channels };
+  }
   const sectionParts = markdown.split(/\r?\n(?=##\s+)/);
 
   for (const part of sectionParts) {
@@ -1105,6 +1115,8 @@ export const CREATOR_WORKSPACE_GITIGNORE = [
   'imports/*.wav',
   'imports/*.m4a',
   '.aimake/v3-assets.json',
+  '.aimake/device-source-map.json',
+  '.aimake/imported-events.jsonl',
   '.aimake/run-history.json',
   '',
 ].join('\n');

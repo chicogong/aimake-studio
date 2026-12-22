@@ -1,3 +1,4 @@
+import { buildDefaultProductBrand, saveV3Brands } from '../../src/studio/v3-media-hub.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -300,6 +301,13 @@ test('Native macOS Aimake.app binary E2E: codesign verification, system-synced a
 
 studioTest('v3 preserves nested deck choices and labels all eight layouts', async ({ page, studio }) => {
   const base = studio.url + '/api/v3';
+  // New workspaces start without sample products. Register the requested brand explicitly.
+  await saveV3Brands(studio.workspace, {
+    creator: {name: 'Test', handle: '@creator', defaultLocale: 'zh-CN', socialAccounts: {}},
+    products: [buildDefaultProductBrand('aimake-studio')],
+    contentSources: [],
+    updatedAt: new Date().toISOString(),
+  });
   const response = await page.request.post(base + '/create', {
     data: { plan: { title: 'Inspector QA', productId: 'aimake-studio', templateId: 'video-brand-cover', pageCount: 2 } },
   });
@@ -348,4 +356,32 @@ studioTest('v3 captures the selected playback time instead of the default poster
   // The response precedes the workspace refresh. Keep the fixture alive until it finishes.
   await expect(page.locator('#toast')).toHaveText('已保存当前帧作为封面');
   await page.close();
+});
+
+studioTest('creator keeps article sections, follows canonical links and compares independent windows', async ({ page, studio }) => {
+  const api = studio.url + '/api/v3';
+  const response = await page.request.post(api + '/works/create-markdown', {
+    data: { title: 'A local draft', body: 'Introduction\n\n## Part two\nLast paragraph' },
+  });
+  expect(response.ok()).toBeTruthy();
+  const {workId} = await response.json();
+  const platform = 'wechat';
+  for (const [window,views,saves] of [['T+24h',800,32],['T+7d',1200,72],['T+30d',1500,80]]) {
+    expect((await page.request.post(api + '/metrics', {data:{workId,platform,window,views,saves}})).ok()).toBeTruthy();
+  }
+  await page.goto(studio.url + '/v3?view=insights');
+  await expect(page.locator('.v3-windows')).toContainText('6.0%');
+  await page.locator('[data-analyze-work]').click();
+  await expect(page).toHaveURL(new RegExp(workId));
+  await page.reload();
+  await expect(page.locator('.v3-works-stage')).toContainText('Last paragraph');
+  for (const width of [1440,1024,680,390]) {
+    await page.setViewportSize({width,height:880});
+    const field = page.locator('#input-work-forbidden');
+    await field.scrollIntoViewIfNeeded();
+    await expect(field).toBeInViewport({ratio:0.96});
+  }
+  await page.locator('#input-work-forbidden').fill('paragraph');
+  await page.locator('#btn-recheck-work').click();
+  await expect(page.locator('#btn-copy-cua-prompt')).toBeDisabled();
 });

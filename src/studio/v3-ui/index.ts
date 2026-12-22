@@ -92,6 +92,7 @@ export function renderV3StudioHtml(): string {
         </button>
       </div>
     </aside>
+    <div class="v3-rail-backdrop" id="rail-backdrop"></div>
 
     <main class="v3-main">
       <header class="v3-topbar" id="topbar"></header>
@@ -106,11 +107,30 @@ export function renderV3StudioHtml(): string {
         <h3>导入素材 / 新建宣发图文</h3>
         <button class="v3-btn v3-btn-ghost" data-close-modal="import-modal">关闭</button>
       </div>
-      <div class="v3-seg v3-seg-3" style="grid-template-columns:1fr 1fr">
-        <button class="v3-seg-btn active" data-import-tab="external">导入外部视频 / 配音</button>
-        <button class="v3-seg-btn" data-import-tab="ai-deck">一句需求生成图文</button>
+      <div class="v3-seg v3-seg-3" style="grid-template-columns:1fr 1fr 1fr">
+        <button class="v3-seg-btn active" data-import-tab="plain-md">新建纯 Markdown</button>
+        <button class="v3-seg-btn" data-import-tab="ai-deck">模板图文草稿</button>
+        <button class="v3-seg-btn" data-import-tab="external">导入视频 / 配音</button>
       </div>
-      <div id="import-pane-external" style="display:flex;flex-direction:column;gap:12px">
+      <div id="import-pane-plain-md" style="display:flex;flex-direction:column;gap:12px">
+        <div class="v3-field">
+          <label>文章 / 作品标题（无品牌、无账号即可直接创建）</label>
+          <input class="v3-input" id="md-title" placeholder="例如：本周架构复盘笔记" />
+        </div>
+        <div class="v3-field">
+          <label>Markdown 正文（可留空或直接粘贴已有文稿，不会填充假正文）</label>
+          <textarea class="v3-textarea" id="md-body" rows="5" placeholder="直接撰写或粘贴 Markdown 内容..."></textarea>
+        </div>
+        <div class="v3-field">
+          <label>可选：从本地 Markdown 文件复制导入（仅只读读取源文件）</label>
+          <input class="v3-input" id="md-source-path" placeholder="/path/to/existing.md（留空则直接用上方内容创建）" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="v3-btn" data-close-modal="import-modal">取消</button>
+          <button class="v3-btn v3-btn-primary" id="btn-create-markdown">创建作品</button>
+        </div>
+      </div>
+      <div id="import-pane-external" style="display:none;flex-direction:column;gap:12px">
         <div class="v3-field">
           <label>素材类型</label>
           <select class="v3-select" id="imp-kind">
@@ -378,17 +398,51 @@ function filteredAssets() {
   });
 }
 
+function findWorkEntry(idOrSlug) {
+  if (!idOrSlug) return null;
+  return (
+    state.works.find((w) => w.workId === idOrSlug || w.canonicalWorkId === idOrSlug || w.legacySlug === idOrSlug) ||
+    null
+  );
+}
+function syncWorkUrl(workId, viewName) {
+  try {
+    const u = new URL(window.location.href);
+    if (viewName) u.searchParams.set("view", viewName);
+    if (workId) u.searchParams.set("work", workId);
+    window.history.replaceState(null, "", u.pathname + u.search);
+  } catch {}
+}
+function openWork(idOrSlug, targetView = "works") {
+  const matched = findWorkEntry(idOrSlug);
+  if (!matched && idOrSlug) return toast("作品未连接或名称有冲突，请检查来源后重新选择");
+  const resolvedId = matched ? matched.workId : idOrSlug;
+  if (resolvedId) {
+    state.selectedWorkId = resolvedId;
+    state.workImageIndex = 0;
+    state.lastCuaPrompt = "";
+    try { localStorage.setItem("aimake_v3_last_work_id", resolvedId); } catch {}
+  }
+  state.view = targetView;
+  document.body.classList.remove("v3-rail-open");
+  syncWorkUrl(resolvedId, targetView);
+  render();
+}
+function getLastWorkId() {
+  try { return localStorage.getItem("aimake_v3_last_work_id") || ""; } catch { return ""; }
+}
+
 function renderRail() {
   $("#nav-count-all").textContent = String(state.assets.length);
   const worksCountEl = $("#nav-count-works");
   if (worksCountEl) worksCountEl.textContent = String(state.works.length);
   const calEl = $("#nav-count-calendar");
-  if (calEl) calEl.textContent = String((state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.length : 0));
+  if (calEl) calEl.textContent = String((state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0));
   const tlEl = $("#nav-count-timeline");
   if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
   const insEl = $("#nav-count-insights");
   if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis ? state.insightsReport.kpis.pendingDecisionsCount : 0));
-  const pubCount = state.assets.filter((a) => a.kind !== "voiceover").length;
+  const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
   $("#nav-studio-tag").textContent = cur ? kindLabel(cur.kind) : "";
@@ -469,7 +523,7 @@ function renderTopbar() {
   } else if (state.view === "works") {
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">本地作品预览与红线质检台</h1>' +
+        '<h1 class="v3-page-title">作品与预览</h1>' +
         '<span class="v3-meta-inline tabular">' + state.works.length + ' 个作品包 · 仅限 127.0.0.1 本地预览</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -484,11 +538,11 @@ function renderTopbar() {
       toast("已扫描 " + state.works.length + " 个作品包");
     };
   } else if (state.view === "calendar") {
-    const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.length : 0;
+    const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
         '<h1 class="v3-page-title">波次发布排期（Calendar）</h1>' +
-        '<span class="v3-meta-inline tabular">' + slotCount + ' 条排期/已发记录 · Postiz API + BYO-CUA 协同</span>' +
+        '<span class="v3-meta-inline tabular">' + slotCount + ' 条待发计划 · 已发布内容见时间线</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
@@ -517,8 +571,8 @@ function renderTopbar() {
     const r = state.insightsReport;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">热度分析与投入建议（Decision-First Insights）</h1>' +
-        '<span class="v3-meta-inline tabular">' + (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · ⚠️ Low Confidence (n<5)' : '')) : '加载中') + '</span>' +
+        '<h1 class="v3-page-title">作品复盘</h1>' +
+        '<span class="v3-meta-inline tabular">' + (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · 样本不足，暂不比较' : '')) : '加载中') + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
@@ -908,7 +962,7 @@ function renderStudio() {
   const runExportBundle = async () => {
     toast("正在打包四端发布包...");
     try {
-      const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/publish-bundle", { method: "POST", body: JSON.stringify({}) });
+      const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/publish-bundle", { method: "POST", body: JSON.stringify({ forbiddenTerms: (state.workForbidden || "").split(/[,，]/) }) });
       await refreshAll();
       toast("已导出到：" + (res.bundleDir || "publish-bundles/"));
       if (res.bundleDir) revealPathInFinder(res.bundleDir);
@@ -1004,15 +1058,46 @@ function renderPublish() {
   const videoCount = an.byKind?.video ?? an.videos ?? state.assets.filter((a) => a.kind === "video").length;
   const deckCount = an.byKind?.deck ?? an.decks ?? state.assets.filter((a) => a.kind === "deck").length;
   const copyReadyCount = an.copyReadyCount ?? state.assets.filter((a) => Boolean(readCopyVal(a, "xhs") || readCopyVal(a, "x"))).length;
-  const pubCount = an.publishedCount ?? an.published ?? state.assets.filter((a) => a.status === "published").length;
+  const pubCount = state.timelineData?.totalPublished || 0;
+  const schedCount = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0);
+  const worksPubHtml = state.works.length > 0 ? \`
+    <div style="margin-bottom:16px;">
+      <div style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px;">作品包（\${state.works.length} · 点击查看或排期）</div>
+      <div class="v3-pub-list">
+        \${state.works.map((w) => {
+          const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
+          const plats = Object.keys(w.channels || {});
+          const isFocus = state.selectedWorkId === w.workId;
+          return \`
+            <div class="v3-pub-row v3-pub-work" style="\${isFocus ? "border-color:var(--accent);" : ""}">
+              <div class="v3-pub-info" data-jump-work="\${esc(w.workId)}" style="cursor:pointer;">
+                <div class="v3-pub-title">\${esc(w.title)}</div>
+                <div class="v3-pub-sub">
+                  <span class="v3-pill \${pf.ok ? "pass" : "err"}">\${pf.ok ? "QA PASS" : (pf.errorCount || 1) + " 项红线阻断"}</span>
+                  <span>\${esc(w.manuscriptState === "draft" ? "草稿" : w.manuscriptState)}</span>
+                  <span>· \${plats.length} 渠道</span>
+                </div>
+              </div>
+              <div class="v3-pub-actions">
+                <button class="v3-btn v3-btn-sm" data-jump-work="\${esc(w.workId)}">查看作品</button>
+                <button class="v3-btn v3-btn-ghost v3-btn-sm" data-jump-cal="\${esc(w.workId)}">去排期</button>
+              </div>
+            </div>
+          \`;
+        }).join("")}
+      </div>
+    </div>
+  \` : "";
   c.innerHTML = \`
     <div class="v3-summary-strip">
-      <div class="v3-stat-inline"><strong class="tabular">\${totalCount}</strong><span>总资产</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${videoCount}</strong><span>视频</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${deckCount}</strong><span>图文</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${copyReadyCount}</strong><span>文案就绪</span></div>
-      <div class="v3-stat-inline"><strong class="tabular">\${pubCount}</strong><span>已发布</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${state.works.length}</strong><span>作品包</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${totalCount}</strong><span>素材资产</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${schedCount}</strong><span>渠道排期</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${copyReadyCount}</strong><span>素材文案就绪</span></div>
+      <div class="v3-stat-inline"><strong class="tabular">\${pubCount}</strong><span>上线回执</span></div>
     </div>
+    \${worksPubHtml}
+    \${list.length > 0 ? '<div style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px;">媒体素材（' + list.length + '）</div>' : ''}
     <div class="v3-pub-list">
       \${list.slice(0, 40).map((a) => {
         const prod = getProduct(a.productId);
@@ -1060,6 +1145,12 @@ function renderPublish() {
   c.querySelectorAll("[data-open-asset]").forEach((el) => {
     el.onclick = () => openAssetInStudio(el.dataset.openAsset);
   });
+  c.querySelectorAll("[data-jump-work]").forEach((el) => {
+    el.onclick = () => openWork(el.dataset.jumpWork, "works");
+  });
+  c.querySelectorAll("[data-jump-cal]").forEach((el) => {
+    el.onclick = () => openWork(el.dataset.jumpCal, "calendar");
+  });
   c.querySelectorAll("[data-quick-copy]").forEach((btn) => {
     btn.onclick = async () => {
       toast("正在生成四端文案...");
@@ -1081,7 +1172,7 @@ function renderPublish() {
     btn.onclick = async () => {
       toast("正在打包四端发布包...");
       try {
-        const res = await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickBundle) + "/publish-bundle", { method: "POST", body: JSON.stringify({}) });
+        const res = await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickBundle) + "/publish-bundle", { method: "POST", body: JSON.stringify({ forbiddenTerms: (state.workForbidden || "").split(/[,，]/) }) });
         await refreshAll();
         toast("已导出到 publish-bundles/");
         if (res.bundleDir) revealPathInFinder(res.bundleDir);
@@ -1101,8 +1192,15 @@ function renderPublish() {
   });
 }
 
-function openImportModal() {
-  $("#imp-product").innerHTML = state.brands.products.map((p) => \`<option value="\${esc(p.id)}">\${esc(p.name)}</option>\`).join("");
+function openImportModal(defaultTab = "plain-md") {
+  const prods = state.brands.products.length > 0
+    ? state.brands.products
+    : [{ id: "neutral", name: "默认中性品牌" }];
+  $("#imp-product").innerHTML = prods.map((p) => \`<option value="\${esc(p.id)}">\${esc(p.name)}</option>\`).join("");
+  document.querySelectorAll("[data-import-tab]").forEach((x) => x.classList.toggle("active", x.dataset.importTab === defaultTab));
+  if ($("#import-pane-plain-md")) $("#import-pane-plain-md").style.display = defaultTab === "plain-md" ? "flex" : "none";
+  if ($("#import-pane-external")) $("#import-pane-external").style.display = defaultTab === "external" ? "flex" : "none";
+  if ($("#import-pane-ai-deck")) $("#import-pane-ai-deck").style.display = defaultTab === "ai-deck" ? "flex" : "none";
   $("#import-modal").classList.add("open");
 }
 
@@ -1171,10 +1269,14 @@ function renderWorks() {
           '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">还没有发现本地作品包</div>' +
           '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">Aimake Studio 采用「引擎与内容仓库解耦」设计：你可以先一键生成示例作品包体验全流程，或者绑定你自己的本地作品仓库目录（支持多目录）。</div>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-            '<button class="v3-btn v3-btn-primary" id="btn-seed-starter">一键生成示例作品包</button>' +
-            '<button class="v3-btn" id="btn-bind-sources">绑定本地作品目录</button>' +
+            '<button class="v3-btn v3-btn-primary" id="btn-empty-new-md">新建作品</button>' +
+            '<button class="v3-btn" id="btn-bind-sources">打开已有目录</button>' +
+            '<button class="v3-btn v3-btn-ghost" id="btn-seed-starter">试用示例</button>' +
           '</div>' +
         '</div>';
+    if ($("#btn-empty-new-md")) {
+      $("#btn-empty-new-md").onclick = () => openImportModal("plain-md");
+    }
     if ($("#btn-seed-starter")) {
       $("#btn-seed-starter").onclick = async () => {
         try {
@@ -1191,6 +1293,11 @@ function renderWorks() {
         setTimeout(() => { if ($("#brand-content-sources")) $("#brand-content-sources").focus(); }, 60);
       };
     }
+    return;
+  }
+  if (!q && state.selectedWorkId && !findWorkEntry(state.selectedWorkId)) {
+    c.innerHTML = '<div class="v3-empty">作品未连接或名称有冲突。<button class="v3-btn" id="btn-reset-work">返回全部作品</button></div>';
+    $("#btn-reset-work").onclick = () => openWork(list[0].workId, "works");
     return;
   }
   const work = list.find((w) => w.workId === state.selectedWorkId) || list[0];
@@ -1264,7 +1371,13 @@ function renderWorks() {
     '<div class="v3-works-layout">' +
       '<aside class="v3-works-list">' + listHtml + '</aside>' +
       '<section class="v3-works-stage">' +
-        '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button class="v3-btn v3-btn-sm" id="btn-work-to-cal">去排期</button>' +
+            '<button class="v3-btn v3-btn-sm" id="btn-work-to-pub">去发布台</button>' +
+          '</div>' +
+        '</div>' +
         '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
           '<div class="v3-device-head">' +
             '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "Postiz API" : "BYO-CUA") + '</span>' +
@@ -1283,7 +1396,7 @@ function renderWorks() {
       '<aside class="v3-works-qa">' +
         '<div class="v3-qa-card">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-            '<strong style="font-size:13px;">红线质检门（Preflight）</strong>' +
+            '<strong style="font-size:13px;">发布前检查</strong>' +
             '<span class="v3-pill ' + (work.preflight?.ok ? "pass" : "err") + '">' + (work.preflight?.ok ? "PASS" : (work.preflight?.errorCount || 0) + " 阻断") + '</span>' +
           '</div>' +
           qaHtml +
@@ -1296,25 +1409,29 @@ function renderWorks() {
           '</div>' +
         '</div>' +
         '<div class="v3-qa-card">' +
-          '<strong style="font-size:13px;">BYO-CUA 指挥台（Gemini / OpenAI CUA）</strong>' +
-          '<div style="font-size:12px;color:var(--ink-muted);line-height:1.5;">默认启用 Draft-First 安全边界：CUA 填完标题、正文与配图后停在「发布」按钮前截图确认。</div>' +
-          '<button class="v3-btn ' + (work.preflight?.ok ? "v3-btn-primary" : "v3-btn-warn") + '" id="btn-copy-cua-prompt">' + (work.preflight?.ok ? "一键复制 BYO-CUA 发布指令" : "存在 " + (work.preflight?.errorCount || 1) + " 项红线阻断 · 仍要复制指令") + '</button>' +
+          '<strong style="font-size:13px;">交给 AI 处理</strong>' +
+          '<div style="font-size:12px;color:var(--ink-muted);line-height:1.5;">助手将准备草稿，发布前停下等你确认。</div>' +
+          (work.preflight && (!work.preflight.ok || (work.preflight.errorCount || 0) > 0)
+            ? '<div class="v3-hard-block-banner">已触发硬阻断（' + (work.preflight.errorCount || 1) + ' 项红线错误）：禁止导出或复制可执行发布指令。请先修正红线项后复检。</div>' +
+              '<button class="v3-btn v3-btn-disabled" id="btn-copy-cua-prompt" disabled aria-disabled="true">存在 ' + (work.preflight.errorCount || 1) + ' 项红线阻断 · 不可导出发布指令</button>'
+            : ((work.preflight && (work.preflight.warnCount || 0) > 0)
+                ? '<input class="v3-input" id="input-warn-override" placeholder="可选：记录软警告放行原因" style="font-size:12px;" />'
+                : '') +
+              '<button class="v3-btn v3-btn-primary" id="btn-copy-cua-prompt">复制草稿制作指令</button>') +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
-            '<button class="v3-btn v3-btn-sm" id="btn-copy-work-body">复制纯正文</button>' +
+            '<button class="v3-btn v3-btn-sm" id="btn-copy-work-body">复制原稿正文</button>' +
             '<button class="v3-btn v3-btn-sm" id="btn-open-work-dir">打开目录</button>' +
           '</div>' +
+          (state.workForbidden && work.preflight && !work.preflight.ok
+            ? '<button class="v3-btn v3-btn-sm" id="btn-copy-redacted-body">按红线词复制脱敏草稿（不改原文件）</button>'
+            : '') +
           (state.lastCuaPrompt ? '<pre class="v3-cua-preview">' + esc(state.lastCuaPrompt) + '</pre>' : '') +
         '</div>' +
       '</aside>' +
     '</div>';
 
   c.querySelectorAll("[data-select-work]").forEach((el) => {
-    el.onclick = () => {
-      state.selectedWorkId = el.dataset.selectWork;
-      state.workImageIndex = 0;
-      state.lastCuaPrompt = "";
-      renderWorks();
-    };
+    el.onclick = () => openWork(el.dataset.selectWork, "works");
   });
   c.querySelectorAll("[data-work-plat]").forEach((el) => {
     el.onclick = () => {
@@ -1341,10 +1458,21 @@ function renderWorks() {
     toast("已复制 " + (ch.label || state.workPlatform) + " 正文");
   };
   $("#btn-open-work-dir").onclick = () => revealPathInFinder(work.dirPath);
+  if ($("#btn-work-to-cal")) $("#btn-work-to-cal").onclick = () => openWork(work.workId, "calendar");
+  if ($("#btn-work-to-pub")) $("#btn-work-to-pub").onclick = () => openWork(work.workId, "publish");
+  if ($("#btn-copy-redacted-body")) {
+    $("#btn-copy-redacted-body").onclick = async () => {
+      const terms = state.workForbidden.split(/[,，\\n]/).map((t) => t.trim()).filter(Boolean);
+      let text = ch.body || "";
+      for (const term of terms) text = text.split(term).join("[已脱敏]");
+      await navigator.clipboard?.writeText(text).catch(() => {});
+      toast("已复制脱敏草稿（原文件未修改）");
+    };
+  }
   $("#btn-copy-cua-prompt").onclick = async () => {
-    if (work.preflight && !work.preflight.ok) {
-      const ok = window.confirm("当前作品存在 " + (work.preflight.errorCount || 1) + " 项红线阻断，确认忽略红线继续复制 BYO-CUA 发布指令吗？");
-      if (!ok) return;
+    if (work.preflight && (!work.preflight.ok || (work.preflight.errorCount || 0) > 0)) {
+      toast("存在红线硬阻断，无法导出或复制可执行发布指令");
+      return;
     }
     try {
       const res = await api("/api/v3/works/cua-prompt", {
@@ -1373,7 +1501,7 @@ async function refreshCalendarAndTimeline() {
   ]);
   if (calRes && calRes.ok) state.calendarPlan = calRes;
   if (tlRes && tlRes.ok) state.timelineData = tlRes;
-  if (insRes && insRes.ok) state.insightsReport = insRes.report;
+  state.insightsReport = insRes?.report || null; state.snapshots = insRes?.snapshots || [];
 }
 
 function openScreenshotModal(absPath, title) {
@@ -1486,7 +1614,10 @@ function renderCalendar() {
             '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
               '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
-              (s.postUrl ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+              '<span style="display:inline-flex;gap:6px;align-items:center;">' +
+                '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(s.workId) + '" style="height:22px;padding:0 6px;font-size:11px;">查看作品</button>' +
+                (safePost(s.postUrl) ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+              '</span>' +
             '</div>' +
           '</div>'
         ).join('') +
@@ -1510,7 +1641,7 @@ function renderCalendar() {
           '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
             '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
-            (s.postUrl ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+            (safePost(s.postUrl) ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
           '</div>' +
         '</div>';
       }
@@ -1545,7 +1676,7 @@ function renderCalendar() {
       try {
         await api("/api/v3/calendar/schedule", {
           method: "POST",
-          body: JSON.stringify({ workId, platform, scheduledAt, wave }),
+          body: JSON.stringify({ workId, workTitle: findWorkEntry(workId)?.title, platform, scheduledAt, wave }),
         });
         await refreshCalendarAndTimeline();
         render();
@@ -1572,12 +1703,21 @@ function renderCalendar() {
         "安全边界：小红书通道严格单会话锁（禁止并发多开），所有中文平台默认 Draft-First 发布前截图确认。",
         "",
         ...slots.map((s, idx) =>
-          (idx + 1) + ". [" + (s.channelBadge || "BYO-CUA") + "] " + s.platformLabel + " — " + s.workTitle + " (" + s.workId + ") | 状态: " + s.status + (s.postUrl ? " | 原文: " + s.postUrl : "")
+          (idx + 1) + ". [" + (s.channelBadge || "BYO-CUA") + "] " + s.platformLabel + " — " + s.workTitle + " (" + s.workId + ") | 状态: " + s.status + (safePost(s.postUrl) ? " | 原文: " + s.postUrl : "")
         ),
       ];
       await navigator.clipboard?.writeText(lines.join("\\n")).catch(() => {});
       toast("已复制 " + d + " 当日 CUA 任务清单（" + slots.length + " 项）");
     };
+  }
+  c.querySelectorAll("[data-jump-work]").forEach((btn) => {
+    btn.onclick = () => openWork(btn.dataset.jumpWork, "works");
+  });
+  if (state.selectedWorkId && $("#cal-work-select")) {
+    const sel = $("#cal-work-select");
+    if (Array.from(sel.options).some((o) => o.value === state.selectedWorkId)) {
+      sel.value = state.selectedWorkId;
+    }
   }
   c.querySelectorAll("[data-pick-unsched]").forEach((el) => {
     el.onclick = () => {
@@ -1590,12 +1730,12 @@ function renderCalendar() {
 function renderTimeline() {
   const c = $("#content");
   const tl = state.timelineData || { chronological: [], workStories: [], totalPublished: 0, totalReceipts: 0 };
-  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + '</option>').join("");
+  const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(w.title) + '</option>').join("");
 
   let html = '<div class="v3-p2-wrap">';
   html += '<div class="v3-p2-bar">' +
     '<strong style="font-size:12.5px;">录入发布回执：</strong>' +
-    '<select class="v3-p2-select" id="rcpt-work-select">' + (workOptions || '<option value="hello-world-intro-card">hello-world-intro-card</option>') + '</select>' +
+    '<select class="v3-p2-select" id="rcpt-work-select">' + (workOptions || '<option value="">请选择作品</option>') + '</select>' +
     '<select class="v3-p2-select" id="rcpt-platform-select">' +
       '<option value="xhs">小红书</option><option value="wechat">微信公众号</option><option value="zhihu">知乎</option>' +
       '<option value="juejin">稀土掘金</option><option value="jike">即刻</option><option value="bilibili">B 站</option>' +
@@ -1616,13 +1756,16 @@ function renderTimeline() {
         html += '<div class="v3-story-card">' +
           '<div class="v3-tl-head">' +
             '<strong style="font-size:14px;">' + esc(st.workTitle) + '</strong>' +
-            '<span class="v3-meta-inline tabular">' + st.publishedCount + '/' + st.totalChannels + ' 已上线</span>' +
+            '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+              '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(st.workId) + '" style="height:22px;padding:0 6px;font-size:11px;">查看作品</button>' +
+              '<span class="v3-meta-inline tabular">' + st.publishedCount + '/' + st.totalChannels + ' 已上线</span>' +
+            '</span>' +
           '</div>' +
           '<div style="font-size:11.5px;color:var(--text-3);font-family:var(--font-mono);">' + esc(st.workId) + ' · 首发 ' + esc((st.firstPublishedAt || "").slice(0, 10)) + '</div>' +
           '<div class="v3-story-chips">' +
             st.channels.map((ch) => {
               const mTxt = formatMetricsText(ch.metrics);
-              const badge = ch.postUrl
+              const badge = safePost(ch.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(ch.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + (mTxt ? ' · ' + esc(mTxt) : '') + ' ↗</a>'
                 : '<span class="v3-ch-badge v3-ch-cua">' + esc(ch.platformLabel) + ' (' + esc(ch.status) + ')' + (mTxt ? ' · ' + esc(mTxt) : '') + '</span>';
               const shotBtn = ch.screenshotPath
@@ -1650,8 +1793,9 @@ function renderTimeline() {
               '<strong>' + esc(e.workTitle) + '</strong>' +
               renderChannelBadgeHtml(e) +
             '</div>' +
-            '<div style="display:flex;align-items:center;gap:8px;">' +
-              (e.postUrl
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(e.workId) + '" style="height:24px;padding:0 8px;font-size:11px;">查看作品</button>' +
+              (safePost(e.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
                 : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel) + ' · ' + esc(e.status) + '</span>') +
@@ -1673,6 +1817,9 @@ function renderTimeline() {
   html += '</div>';
   c.innerHTML = html;
 
+  c.querySelectorAll("[data-jump-work]").forEach((btn) => {
+    btn.onclick = () => openWork(btn.dataset.jumpWork, "works");
+  });
   c.querySelectorAll("[data-shot-path]").forEach((btn) => {
     btn.onclick = () => openScreenshotModal(btn.dataset.shotPath, btn.dataset.shotTitle);
   });
@@ -1707,17 +1854,48 @@ function renderTimeline() {
       try {
         await api("/api/v3/receipts", {
           method: "POST",
-          body: JSON.stringify({ workId, platform, status: "published", postUrl: postUrl || undefined, screenshotPath: screenshotPath || undefined }),
+          body: JSON.stringify({ workId, workTitle: findWorkEntry(workId)?.title, platform, status: "published", postUrl: postUrl || undefined, screenshotPath: screenshotPath || undefined }),
         });
         await refreshCalendarAndTimeline();
         render();
-        toast("已写入 ledger.jsonl 发布回执");
+        toast("已保存发布回执");
       } catch (e) { toast("写入失败：" + e.message); }
     };
   }
 }
 
 
+function safePost(value) {
+  try {
+    const u = new URL(value);
+    return ["https:", "http:"].includes(u.protocol) && !u.username && !u.password;
+  } catch { return false; }
+}
+function renderWindowComparison() {
+  const rows = new Map();
+  const windows = ["T+24h", "T+7d", "T+30d"];
+  for (const e of (state.snapshots || [])) {
+    if (!windows.includes(e.window)) continue;
+    const k = JSON.stringify([e.workId,e.platform,e.account||"",e.postId||e.postUrl||""]);
+    if (!rows.has(k)) rows.set(k, {});
+    const row = rows.get(k);
+    if (!row[e.window] || Date.parse(e.ts) >= Date.parse(row[e.window].ts)) row[e.window] = e;
+  }
+  let out = '<div class="v3-tl-card"><div class="v3-tl-head"><strong>单篇表现</strong><span class="v3-meta-inline">各窗口取最后一条累计快照 · — 表示缺测</span></div>';
+  if (!rows.size) return out + '<p>在下方录入阅读和收藏数据，比较发布后 24 小时、7 天与 30 天的表现。</p></div>';
+  for (const row of rows.values()) {
+    const e = Object.values(row)[0], work = findWorkEntry(e.workId);
+    const title = work?.title || e.workTitle || e.workId;
+    const peak = Math.max(1,...Object.values(row).map(s=>s.metrics.views || 0));
+    out += '<div class="v3-tl-head"><button class="v3-btn" data-analyze-work="'+esc(e.workId)+'">'+esc(title)+'</button><span>'+esc(e.platform)+' · '+esc(e.account || "账号未标注")+'</span></div>';
+    out += '<div class="v3-windows">'+windows.map((w,i)=>{
+      const snap = row[w], views = snap?.metrics.views, saves = snap?.metrics.saves;
+      const rate = views > 0 && Number.isFinite(saves) ? (saves*100/views).toFixed(1)+"%" : "—";
+      return '<div><small>'+["24 小时","7 天","30 天"][i]+'</small><div class="v3-heat-bar"><div class="v3-heat-fill" style="width:'+Math.min(100,Math.max(0,Number(views)||0)/peak*100)+'%"></div></div><b>阅读 '+esc(String(views??"—"))+'</b><div>收藏 '+esc(String(saves??"—"))+' · 收藏率 '+rate+'</div><small>'+ (snap ? esc(new Date(snap.ts).toLocaleString()) : '待补录')+'</small></div>';
+    }).join("")+'</div>';
+  }
+  return out+'</div>';
+}
 function renderInsights() {
   const c = $("#content");
   const r = state.insightsReport || {
@@ -1728,19 +1906,20 @@ function renderInsights() {
     recommendations: [],
     radarSources: [],
   };
-  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + '</option>').join("");
+  const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(w.title) + '</option>').join("");
 
   let html = '<div class="v3-p2-wrap">';
   html += '<div class="v3-kpi-grid">' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">7 日加权热度指数</span><span class="v3-kpi-val tabular">' + r.kpis.weightedHeatIndex + ' / 100</span><span class="v3-meta-inline">' + (r.lowConfidence ? '⚠️ Low Confidence (样本 < 5)' : '样本充足') + '</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">高意向转化率（藏/评/UTM）</span><span class="v3-kpi-val tabular">' + r.kpis.highIntentRatePct + '%</span><span class="v3-meta-inline">按真实 ledger.jsonl 计算</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">当前最高 ROI 平台</span><span class="v3-kpi-val">' + esc(r.kpis.topRoiPlatform) + '</span><span class="v3-meta-inline tabular">Heat ' + r.kpis.topRoiPlatformScore + ' / 100</span></div>' +
-    '<div class="v3-kpi-card"><span class="v3-kpi-label">待执行投入决策</span><span class="v3-kpi-val tabular">' + r.kpis.pendingDecisionsCount + ' 条</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">综合互动热度</span><span class="v3-kpi-val tabular">' + r.kpis.weightedHeatIndex + ' / 100</span><span class="v3-meta-inline">' + (r.lowConfidence ? '不足 5 篇，仅供观察' : '样本充足') + '</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">每百次阅读的收藏、评论及点击</span><span class="v3-kpi-val tabular">' + r.kpis.highIntentRatePct + ' 次</span><span class="v3-meta-inline">按真实 ledger.jsonl 计算</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">互动热度较高的平台</span><span class="v3-kpi-val">' + (r.lowConfidence ? "样本不足" : esc(r.kpis.topRoiPlatform)) + '</span><span class="v3-meta-inline tabular">Heat ' + r.kpis.topRoiPlatformScore + ' / 100</span></div>' +
+    '<div class="v3-kpi-card"><span class="v3-kpi-label">待复核建议</span><span class="v3-kpi-val tabular">' + (r.lowConfidence ? 0 : r.kpis.pendingDecisionsCount) + ' 条</span><span class="v3-meta-inline">支持一键回流 WorkDeck 选题</span></div>' +
   '</div>';
 
+  html += renderWindowComparison();
   html += '<div class="v3-p2-bar">' +
     '<strong style="font-size:12.5px;">录入巡检快照：</strong>' +
-    '<select class="v3-p2-select" id="met-work">' + (workOptions || '<option value="hello-world-intro-card">hello-world-intro-card</option>') + '</select>' +
+    '<select class="v3-p2-select" id="met-work">' + (workOptions || '<option value="">请选择作品</option>') + '</select>' +
     '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
     '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
@@ -1751,7 +1930,7 @@ function renderInsights() {
     '<button class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
   '</div>';
 
-  if (r.recommendations && r.recommendations.length > 0) {
+  if (!r.lowConfidence && r.recommendations && r.recommendations.length > 0) {
     html += '<div style="font-weight:700;font-size:13.5px;">可执行投入建议（Decision Queue）</div>';
     html += '<div class="v3-tl-list">';
     for (let i = 0; i < r.recommendations.length; i++) {
@@ -1772,27 +1951,27 @@ function renderInsights() {
   }
 
   if (r.platformSummaries && r.platformSummaries.length > 0) {
-    html += '<div style="font-weight:700;font-size:13.5px;">分平台热度曲线与精力配比</div>';
+    html += '<div style="font-weight:700;font-size:13.5px;">各平台表现</div>';
     html += '<div class="v3-story-grid">';
     for (const p of r.platformSummaries) {
       html += '<div class="v3-story-card">' +
         '<div class="v3-tl-head">' +
           '<strong>' + esc(p.platformLabel) + '</strong>' +
-          '<span class="v3-ch-badge ' + (p.tier === "core_60" ? "v3-ch-postiz" : p.tier === "optimize_format" ? "v3-ch-lock" : "v3-ch-cua") + '">' + esc(p.tierLabel) + '</span>' +
+          '<span class="v3-ch-badge ' + (p.tier === "core_60" ? "v3-ch-postiz" : p.tier === "optimize_format" ? "v3-ch-lock" : "v3-ch-cua") + '">' + (p.lowConfidence ? "仅供观察" : esc(p.tierLabel)) + '</span>' +
         '</div>' +
         '<div class="v3-heat-bar"><div class="v3-heat-fill" style="width:' + Math.min(100, p.avgHeatScore) + '%;"></div></div>' +
         '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-2);">' +
           '<span>Heat ' + p.avgHeatScore + '/100 · 阅读 ' + p.totalViews + '</span>' +
           '<span>' + (p.curveType === "burst_48h" ? "48h 爆发型" : "长尾搜索型") + (p.lowConfidence ? " · n=" + p.sampleCount + " (低置信)" : "") + '</span>' +
         '</div>' +
-        '<div style="font-size:12px;color:var(--text-2);">' + esc(p.recommendation) + '</div>' +
+        '<div style="font-size:12px;color:var(--text-2);">' + (p.lowConfidence ? "先积累同类样本，再比较投入" : esc(p.recommendation)) + '</div>' +
       '</div>';
     }
     html += '</div>';
   }
 
   if (r.radarSources && r.radarSources.length > 0) {
-    html += '<div class="v3-tl-card"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">选题雷达与数据巡检通道</div>' +
+    html += '<div class="v3-tl-card"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">可选的调研与巡检工具 · 未检测连接状态</div>' +
       '<div class="v3-story-chips">' +
       r.radarSources.map((rs) => '<span class="v3-ch-badge v3-ch-cua">' + esc(rs.name) + '</span>').join("") +
       '</div></div>';
@@ -1800,6 +1979,7 @@ function renderInsights() {
   html += '</div>';
   c.innerHTML = html;
 
+  c.querySelectorAll("[data-analyze-work]").forEach(b => b.onclick = () => openWork(b.dataset.analyzeWork));
   const btnSave = $("#btn-save-metrics");
   if (btnSave) {
     btnSave.onclick = async () => {
@@ -1819,7 +1999,7 @@ function renderInsights() {
         });
         await refreshCalendarAndTimeline();
         render();
-        toast("巡检数据已写入 ledger.jsonl");
+        toast("已保存表现数据");
       } catch (e) { toast("写入失败：" + e.message); }
     };
   }
@@ -1839,9 +2019,35 @@ function renderInsights() {
   });
 }
 
+function injectResponsiveTopbarControls() {
+  const left = $("#topbar .v3-topbar-left");
+  if (left && !$("#btn-toggle-rail")) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btn-toggle-rail";
+    btn.className = "v3-mobile-nav-btn";
+    btn.setAttribute("aria-label", "打开导航菜单");
+    btn.textContent = "☰";
+    btn.onclick = () => document.body.classList.toggle("v3-rail-open");
+    left.prepend(btn);
+  }
+  const right = $("#topbar .v3-topbar-right");
+  const lastId = getLastWorkId();
+  if (right && lastId && findWorkEntry(lastId) && !(state.view === "works" && state.selectedWorkId === lastId) && !$("#btn-resume-last-work")) {
+    const resumeBtn = document.createElement("button");
+    resumeBtn.type = "button";
+    resumeBtn.id = "btn-resume-last-work";
+    resumeBtn.className = "v3-btn v3-btn-ghost v3-btn-sm";
+    resumeBtn.textContent = "继续上次编辑";
+    resumeBtn.onclick = () => openWork(lastId, "works");
+    right.prepend(resumeBtn);
+  }
+}
+
 function render() {
   renderRail();
   renderTopbar();
+  injectResponsiveTopbarControls();
   if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
@@ -1877,8 +2083,25 @@ async function refreshAll() {
   renderGitBar();
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
-    if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
-      state.view = "works";
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const qView = qs.get("view");
+      const qWork = qs.get("work") || (window.location.hash.startsWith("#work=") ? decodeURIComponent(window.location.hash.slice(6)) : "");
+      if (qWork) {
+        const found = findWorkEntry(qWork);
+        state.selectedWorkId = found ? found.workId : qWork;
+      }
+      if (qView && ["library", "studio", "works", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+        state.view = qView;
+      } else if (qWork) {
+        state.view = "works";
+      } else if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
+        state.view = "works";
+      }
+    } catch {
+      if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
+        state.view = "works";
+      }
     }
   }
   render();
@@ -1920,8 +2143,16 @@ function renderGitBar() {
 }
 
 document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
-  btn.onclick = () => { state.view = btn.dataset.view; render(); };
+  btn.onclick = () => {
+    state.view = btn.dataset.view;
+    document.body.classList.remove("v3-rail-open");
+    syncWorkUrl(state.selectedWorkId, state.view);
+    render();
+  };
 });
+if ($("#rail-backdrop")) {
+  $("#rail-backdrop").onclick = () => document.body.classList.remove("v3-rail-open");
+}
 $("#btn-open-brands").onclick = openBrandModal;
 document.querySelectorAll("[data-close-modal]").forEach((b) => {
   b.onclick = () => $("#" + b.dataset.closeModal).classList.remove("open");
@@ -1932,10 +2163,32 @@ document.querySelectorAll("[data-theme-pref]").forEach((b) => {
 document.querySelectorAll("[data-import-tab]").forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll("[data-import-tab]").forEach((x) => x.classList.toggle("active", x === b));
+    if ($("#import-pane-plain-md")) $("#import-pane-plain-md").style.display = b.dataset.importTab === "plain-md" ? "flex" : "none";
     $("#import-pane-external").style.display = b.dataset.importTab === "external" ? "flex" : "none";
     $("#import-pane-ai-deck").style.display = b.dataset.importTab === "ai-deck" ? "flex" : "none";
   };
 });
+if ($("#btn-create-markdown")) {
+  $("#btn-create-markdown").onclick = async () => {
+    const title = ($("#md-title")?.value || "").trim();
+    const body = $("#md-body")?.value || "";
+    const sourceFilePath = ($("#md-source-path")?.value || "").trim();
+    if (!title && !sourceFilePath) return toast("请输入作品标题或选择本地 Markdown 文件");
+    try {
+      const res = await api("/api/v3/works/create-markdown", {
+        method: "POST",
+        body: JSON.stringify({ title, body, sourceFilePath: sourceFilePath || undefined }),
+      });
+      $("#import-modal").classList.remove("open");
+      if ($("#md-title")) $("#md-title").value = "";
+      if ($("#md-body")) $("#md-body").value = "";
+      if ($("#md-source-path")) $("#md-source-path").value = "";
+      await refreshAll();
+      openWork(res.workId || res.legacySlug, "works");
+      toast("已创建作品：" + res.title);
+    } catch (e) { toast("创建失败：" + e.message); }
+  };
+}
 $("#btn-submit-import").onclick = async () => {
   const title = $("#imp-title").value.trim();
   const filePath = $("#imp-path").value.trim();
@@ -1962,7 +2215,7 @@ $("#btn-create-deck").onclick = async () => {
   if (!prompt) return toast("请输入一句宣发主题");
   toast("正在按品牌套件生成图文...");
   try {
-    const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt, selectedProductId: state.product !== "all" ? state.product : undefined }) });
+    const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt, selectedProductId: state.productFilter && state.productFilter !== "all" ? state.productFilter : undefined }) });
     const created = await api("/api/v3/create", { method: "POST", body: JSON.stringify({ plan: planned.plan }) });
     $("#import-modal").classList.remove("open");
     await refreshAll();

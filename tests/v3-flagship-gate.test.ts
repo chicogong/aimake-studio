@@ -15,8 +15,21 @@ import {
   V3_BASE_TYPOGRAPHY_CSS,
   V3_FLAGSHIP_TEMPLATES,
 } from '../src/studio/v3-flagship.js';
-import { computeV3Analytics, loadV3Assets, loadV3Brands, recordV3Receipt } from '../src/studio/v3-media-hub.js';
+import { buildDefaultProductBrand, computeV3Analytics, loadV3Assets, loadV3Brands, recordV3Receipt } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
+
+// Branded campaigns need explicit fixture products; clean workspaces have none.
+async function campaignBrands(workspace: string) {
+  const store = await loadV3Brands(workspace);
+  return {
+    ...store,
+    products: [
+      { ...buildDefaultProductBrand('workdeck'), name: 'WorkDeck' },
+      buildDefaultProductBrand('aimake-studio'),
+      { ...buildDefaultProductBrand('personal-intro'), name: 'Personal IP' },
+    ],
+  };
+}
 
 const tmpDirs: string[] = [];
 
@@ -34,7 +47,7 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
   it('verifies all 8 flagship templates load and compile cleanly with brand CSS + base typography', async () => {
     expect(V3_FLAGSHIP_TEMPLATES.length).toBe(8);
     const workspace = await makeTmpDir();
-    const brands = await loadV3Brands(workspace);
+    const brands = await campaignBrands(workspace);
     const brand = brands.products.find((p) => p.id === 'workdeck') || brands.products[0];
     const brandCss = buildBrandInjectionCss(brand, brands.creator);
 
@@ -86,7 +99,7 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
 
   it('infers product, template, aspect, locale, and pageCount accurately via planFromPrompt', async () => {
     const workspace = await makeTmpDir();
-    const brands = await loadV3Brands(workspace);
+    const brands = await campaignBrands(workspace);
 
     const p1 = planFromPrompt('给 WorkDeck 画一张 16:9 系统架构白板图 5 页', brands);
     expect(p1.productId).toBe('workdeck');
@@ -109,7 +122,7 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
 
   it('creates a real branded .deck.md, registers it in v3-assets.json, and generates 4-channel copy', async () => {
     const workspace = await makeTmpDir();
-    const brands = await loadV3Brands(workspace);
+    const brands = await campaignBrands(workspace);
     const plan = planFromPrompt('给 WorkDeck 做一套 4 页小红书杂志卡', brands);
     const created = await generateBrandedDeckFromPrompt(workspace, plan, brands);
 
@@ -149,7 +162,7 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
 
   it('builds 4-channel publish bundle, records channel receipt, and computes portfolio analytics (M4)', async () => {
     const workspace = await makeTmpDir();
-    const brands = await loadV3Brands(workspace);
+    const brands = await campaignBrands(workspace);
     const plan = planFromPrompt('给 WorkDeck 做一套 4 页小红书杂志卡', brands);
     const created = await generateBrandedDeckFromPrompt(workspace, plan, brands);
 
