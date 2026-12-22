@@ -34,7 +34,7 @@ function resolveJobDir(jobDirArg?: string): string {
   return candidate;
 }
 
-export function registerJobCommands(program: Command, helpers: JobCliHelpers): void {
+export function registerJobCommands(program: Command, helpers: JobCliHelpers): Command {
   const { printResult, CliError, EXIT_CODES } = helpers;
 
   const jobCmd = program
@@ -317,4 +317,5 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): v
         `Updated PublishHandoff v2 at ${res.handoffPath} (videos=${res.mountedVideos.length}, cover=${res.mountedCover || 'none'})`
       );
     });
+  return jobCmd;
 }

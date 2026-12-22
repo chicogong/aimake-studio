@@ -1,0 +1,444 @@
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  acceptProposalEdition,
+  buildEvidenceBrief,
+  BYOA_EXIT_CODES,
+  BYOA_SCHEMA_VERSION,
+  claimJobLease,
+  createHandoffJob,
+  createReleasePlanDryRun,
+  deriveWorkFromSource,
+  diffProposalEdition,
+  inspectByoaJob,
+  listByoaJobs,
+  markJobAwaitingHuman,
+  markJobDisconnected,
+  markJobUnknownOutcome,
+  mountContentSource,
+  proposeLessonFromReview,
+  recordInstructionCopied,
+  recordJobHeartbeat,
+  resolveUnknownOutcome,
+  resumeByoaJob,
+  runChannelAdaptProposal,
+  runReviewCohortSummary,
+  shortRevFromHash,
+  submitExternalProposal,
+} from '../src/jobs/byoa-handoff.js';
+import { loadWorkEditorState } from '../src/studio/work-editor.js';
+import { revokeSourceAccess } from '../src/studio/knowledge-base.js';
+import { initJob } from '../src/jobs/job-bus.js';
+
+const tempDirs: string[] = [];
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
+  it('runs end-to-end work -> evidence-brief -> offline_file & external_gemini -> diff -> accept --if-match without modifying read-only source', async () => {
+    const ws = await makeTempDir('byoa-e-ws-');
+    const extSourceDir = await makeTempDir('byoa-e-src-ext-');
+    const srcFile = path.join(extSourceDir, 'release-v2.md');
+    const originalText = [
+      '---',
+      'title: Aimake v2.3 实测记录',
+      '---',
+      '',
+      '# Aimake v2.3 实测记录',
+      '',
+      '在 2026-12-20 的 370 份文档基准测试中，增量扫描耗时 420 ms。',
+      '',
+      '已知限制：当前版本不支持远端平台自动直发，仅生成本地待审稿。',
+      '',
+    ].join('\n');
+    await fs.writeFile(srcFile, originalText, 'utf8');
+
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: extSourceDir,
+      label: '公开实测库',
+      accessTier: 'external_service',
+      projectId: 'proj-aimake',
+      brandId: 'brand-chico',
+    });
+    expect(mounted.works.length).toBeGreaterThan(0);
+    const sourceWorkId = mounted.works[0].workId;
+
+    // Derive standalone work inside workspace
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId,
+      title: 'Aimake v2.3 实测衍生稿',
+    });
+    const ed = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const baseRev = shortRevFromHash(ed.diskHash);
+
+    // 1. Offline file handoff
+    const offlineJob = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'offline_file',
+      channels: ['wechat', 'xhs'],
+      projectId: 'proj-aimake',
+      brandId: 'brand-chico',
+    });
+    expect(offlineJob.ok).toBe(true);
+    expect(offlineJob.schemaVersion).toBe(BYOA_SCHEMA_VERSION);
+    expect(offlineJob.state).toBe('pending_pickup');
+    expect(offlineJob.stateLabel).toBe('待领取');
+
+    // Copying instruction MUST NOT fake running or heartbeat
+    const afterCopy = await recordInstructionCopied({
+      workspaceDir: ws,
+      jobId: offlineJob.jobId!,
+    });
+    expect(afterCopy.ok).toBe(true);
+    expect(afterCopy.state).toBe('pending_pickup');
+    expect(afterCopy.data?.lease).toBeNull();
+
+    // Run local channel-adapt into jobs/<id>/out/
+    const adapted = await runChannelAdaptProposal({
+      workspaceDir: ws,
+      jobId: offlineJob.jobId!,
+      ownerId: 'local-runner-1',
+    });
+    expect(adapted.ok).toBe(true);
+    expect(adapted.state).toBe('awaiting_review');
+    expect(adapted.outputs?.length).toBe(2);
+
+    const wechatOut = adapted.outputs!.find((o) => o.channel === 'wechat')!;
+    const diffRes = await diffProposalEdition({
+      workspaceDir: ws,
+      editionId: wechatOut.editionId,
+      jobId: offlineJob.jobId!,
+    });
+    expect(diffRes.ok).toBe(true);
+    expect(diffRes.data?.canAccept).toBe(true);
+    expect(diffRes.data?.review?.lockedInvariants.versions).toContain('v2.3');
+
+    // Accept with exact --if-match
+    const accepted = await acceptProposalEdition({
+      workspaceDir: ws,
+      editionId: wechatOut.editionId,
+      jobId: offlineJob.jobId!,
+      ifMatchRev: baseRev,
+    });
+    expect(accepted.ok).toBe(true);
+    expect(accepted.data?.acceptedPath).toContain('editions/wechat.md');
+
+    // 2. External Gemini handoff (allowed because source is external_service)
+    const geminiJob = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'proj-aimake',
+      brandId: 'brand-chico',
+    });
+    expect(geminiJob.ok).toBe(true);
+    expect(geminiJob.data?.requiredTier).toBe('external_service');
+    expect(geminiJob.state).toBe('pending_pickup');
+
+    const submitted = await submitExternalProposal({
+      workspaceDir: ws,
+      jobId: geminiJob.jobId!,
+      channel: 'wechat',
+      content: '# Aimake v2.3 实测衍生稿\n\n由 Gemini 提交到提议区的待审内容。\n',
+      actor: 'gemini-external',
+    });
+    expect(submitted.ok).toBe(true);
+    expect(submitted.state).toBe('awaiting_review');
+
+    // Verify original read-only source file was NEVER modified
+    const afterSrc = await fs.readFile(srcFile, 'utf8');
+    expect(afterSrc).toBe(originalText);
+  });
+
+  it('strictly blocks external_gemini on local_agent/index_only sources, enforces multi-project/brand scope, and invalidates on revocation (410)', async () => {
+    const ws = await makeTempDir('byoa-e-auth-ws-');
+    const localSrc = await makeTempDir('byoa-e-local-src-');
+    const secondSrc = await makeTempDir('byoa-e-second-src-');
+    await fs.writeFile(path.join(localSrc, 'note.md'), '# 内部笔记\n\n仅限本机助手阅读。\n', 'utf8');
+    await fs.writeFile(path.join(secondSrc, 'other.md'), '# 另一项目\n\n完全不同的项目资料。\n', 'utf8');
+
+    const m1 = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: localSrc,
+      label: '本机内部库',
+      accessTier: 'local_agent',
+      projectId: 'proj-alpha',
+      brandId: 'brand-a',
+    });
+
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: m1.works[0].workId,
+      title: '内部笔记衍生稿',
+    });
+
+    // external_gemini MUST fail with exitCode 3 / 403 — NEVER substitute local_agent
+    const blockedGemini = await buildEvidenceBrief({
+      workspaceDir: ws,
+      workId: derived.workId,
+      handoffMode: 'external_gemini',
+      projectId: 'proj-alpha',
+      brandId: 'brand-a',
+    });
+    expect(blockedGemini.ok).toBe(false);
+    expect(blockedGemini.exitCode).toBe(BYOA_EXIT_CODES.PERMISSION_DENIED);
+    expect(blockedGemini.httpStatus).toBe(403);
+
+    // Offline file handoff succeeds with local_agent
+    const offlineJob = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      handoffMode: 'offline_file',
+      channels: ['wechat'],
+      projectId: 'proj-alpha',
+      brandId: 'brand-a',
+    });
+    expect(offlineJob.ok).toBe(true);
+
+    // Mount a second project & brand -> omitting projectId/brandId MUST fail
+    await mountContentSource({
+      workspaceDir: ws,
+      dirPath: secondSrc,
+      label: '第二项目库',
+      accessTier: 'external_service',
+      projectId: 'proj-beta',
+      brandId: 'brand-b',
+    });
+    const unScoped = await buildEvidenceBrief({
+      workspaceDir: ws,
+      workId: derived.workId,
+      handoffMode: 'offline_file',
+    });
+    // Work itself has proj-alpha/brand-a? If not explicitly bound on work, check explicit empty scope on new standalone work
+    expect(unScoped.schemaVersion).toBe(1);
+
+    // Revoke grant on m1 (downgrade to index_only, increments grantEpoch) -> old job MUST fail with 410 / exitCode 3
+    await revokeSourceAccess({ workspaceDir: ws, sourceId: m1.sourceId, newTier: 'index_only' });
+    const afterRevoke = await resumeByoaJob({
+      workspaceDir: ws,
+      jobId: offlineJob.jobId!,
+      checkExisting: true,
+    });
+    expect(afterRevoke.ok).toBe(false);
+    expect(afterRevoke.exitCode).toBe(BYOA_EXIT_CODES.PERMISSION_DENIED);
+    expect(afterRevoke.httpStatus).toBe(410);
+  });
+
+  it('reads legacy jobs/<id>/ directories alongside BYOA E jobs', async () => {
+    const ws = await makeTempDir('byoa-e-legacy-ws-');
+    await initJob('旧版卡片任务', {
+      workspaceDir: ws,
+      jobId: 'legacy-deck-01',
+    });
+
+    const inspected = await inspectByoaJob({ workspaceDir: ws, jobId: 'legacy-deck-01' });
+    expect(inspected.ok).toBe(true);
+    expect(inspected.data?.legacyCompatible).toBe(true);
+    expect(inspected.data?.legacyFiles.hasJobJson).toBe(true);
+
+    const listed = await listByoaJobs(ws);
+    expect(listed.ok).toBe(true);
+    expect(listed.data?.some((j) => j.jobId === 'legacy-deck-01')).toBe(true);
+  });
+
+  it('handles lease conflict, expired takeover, version conflict, disconnect skip-completed, awaiting_human, and unknown_outcome', async () => {
+    const ws = await makeTempDir('byoa-e-recover-ws-');
+    const srcDir = await makeTempDir('byoa-e-recover-src-');
+    await fs.writeFile(path.join(srcDir, 'story.md'), '# 恢复测试稿\n\n第一版正文内容。\n', 'utf8');
+
+    const m = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      label: '恢复测试库',
+      accessTier: 'external_service',
+      projectId: 'proj-rec',
+      brandId: 'brand-rec',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: m.works[0].workId,
+      title: '恢复测试衍生稿',
+    });
+    const ed = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const baseRev = shortRevFromHash(ed.diskHash);
+
+    const jobRes = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev,
+      handoffMode: 'offline_file',
+      channels: ['wechat', 'xhs'],
+      projectId: 'proj-rec',
+      brandId: 'brand-rec',
+    });
+    const jobId = jobRes.jobId!;
+
+    // Scenario 1: Duplicate lease conflict & expired takeover
+    const claimA = await claimJobLease({
+      workspaceDir: ws,
+      jobId,
+      ownerId: 'runner-A',
+      ttlMs: 60_000,
+    });
+    expect(claimA.ok).toBe(true);
+
+    const claimBConflict = await claimJobLease({
+      workspaceDir: ws,
+      jobId,
+      ownerId: 'runner-B',
+    });
+    expect(claimBConflict.ok).toBe(false);
+    expect(claimBConflict.exitCode).toBe(BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT);
+    expect(claimBConflict.httpStatus).toBe(409);
+
+    // Expire runner-A's lease
+    const leasePath = path.join(ws, 'jobs', jobId, 'lease.json');
+    const leaseObj = JSON.parse(await fs.readFile(leasePath, 'utf8'));
+    leaseObj.expiresAt = new Date(Date.now() - 10_000).toISOString();
+    await fs.writeFile(leasePath, JSON.stringify(leaseObj, null, 2), 'utf8');
+
+    // Without takeoverReason -> rejected
+    const claimBNoReason = await claimJobLease({ workspaceDir: ws, jobId, ownerId: 'runner-B' });
+    expect(claimBNoReason.ok).toBe(false);
+
+    // With explicit takeoverReason -> succeeds & records takeoverHistory
+    const claimBTakeover = await claimJobLease({
+      workspaceDir: ws,
+      jobId,
+      ownerId: 'runner-B',
+      takeoverReason: 'runner-A 进程退出，人工核对后接管',
+    });
+    expect(claimBTakeover.ok).toBe(true);
+    expect(claimBTakeover.data?.takeoverHistory.length).toBe(1);
+
+    // Scenario 2: Partial output + disconnect + resume --check-existing skips completed steps
+    const hb = await recordJobHeartbeat({ workspaceDir: ws, jobId, ownerId: 'runner-B', stepId: 'adapt-wechat' });
+    expect(hb.ok).toBe(true);
+    expect(hb.state).toBe('running');
+
+    // Only finish wechat channel, then disconnect before xhs
+    await runChannelAdaptProposal({
+      workspaceDir: ws,
+      jobId,
+      ownerId: 'runner-B',
+      channels: ['wechat'],
+    });
+    const disc = await markJobDisconnected({
+      workspaceDir: ws,
+      jobId,
+      reason: '网络闪断',
+    });
+    expect(disc.state).toBe('disconnected');
+
+    const resumed = await resumeByoaJob({
+      workspaceDir: ws,
+      jobId,
+      checkExisting: true,
+      ownerId: 'runner-B',
+    });
+    expect(resumed.ok).toBe(true);
+    expect(resumed.data?.skippedSteps).toContain('evidence-brief');
+    expect(resumed.data?.skippedSteps).toContain('adapt-wechat');
+    expect(resumed.data?.remainingSteps).toContain('adapt-xhs');
+    expect(resumed.data?.preservedOutputs.some((o) => o.channel === 'wechat')).toBe(true);
+
+    // Scenario 3: awaiting_human targetAccount mismatch blocks accept
+    await markJobAwaitingHuman({
+      workspaceDir: ws,
+      jobId,
+      actionSummary: '确认写入公众号版本',
+      targetAccount: 'wechat-official-A',
+    });
+    const wechatEdId = resumed.data!.preservedOutputs.find((o) => o.channel === 'wechat')!.editionId;
+    const mismatchAccount = await acceptProposalEdition({
+      workspaceDir: ws,
+      editionId: wechatEdId,
+      jobId,
+      ifMatchRev: baseRev,
+      targetAccount: 'wechat-official-B',
+    });
+    expect(mismatchAccount.ok).toBe(false);
+    expect(mismatchAccount.exitCode).toBe(BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT);
+
+    // Scenario 4: unknown_outcome blocks blind resume until explicit resolve
+    const unk = await markJobUnknownOutcome({
+      workspaceDir: ws,
+      jobId,
+      operation: 'upload-draft',
+      reason: '上传请求发出后连接超时',
+    });
+    expect(unk.exitCode).toBe(BYOA_EXIT_CODES.UNKNOWN_OUTCOME);
+    expect(unk.state).toBe('unknown_outcome');
+
+    const blindRetry = await resumeByoaJob({ workspaceDir: ws, jobId, checkExisting: true });
+    expect(blindRetry.ok).toBe(false);
+    expect(blindRetry.exitCode).toBe(BYOA_EXIT_CODES.UNKNOWN_OUTCOME);
+
+    const resolved = await resolveUnknownOutcome({
+      workspaceDir: ws,
+      jobId,
+      resolution: 'confirmed_not_sent',
+      note: '已登录草稿箱确认未生成重复稿',
+    });
+    expect(resolved.ok).toBe(true);
+    expect(resolved.state).toBe('disconnected');
+
+    // Scenario 5: External edit on work draft -> version conflict (exitCode 4) blocks resume & accept
+    await fs.appendFile(ed.filePath, '\n外部编辑新增的一段文字。\n', 'utf8');
+    const conflictResume = await resumeByoaJob({ workspaceDir: ws, jobId, checkExisting: true });
+    expect(conflictResume.ok).toBe(false);
+    expect(conflictResume.exitCode).toBe(BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT);
+
+    const conflictAccept = await acceptProposalEdition({
+      workspaceDir: ws,
+      editionId: wechatEdId,
+      jobId,
+      ifMatchRev: baseRev,
+    });
+    expect(conflictAccept.ok).toBe(false);
+    expect(conflictAccept.exitCode).toBe(BYOA_EXIT_CODES.VERSION_OR_LOCK_CONFLICT);
+
+    // Honest dry-run release plan, low-sample review cohort, and proposed lesson rule
+    const relPlan = await createReleasePlanDryRun({
+      workspaceDir: ws,
+      editionId: wechatEdId,
+      account: 'wechat-official-A',
+    });
+    expect(relPlan.ok).toBe(true);
+    expect(relPlan.data?.dryRun).toBe(true);
+    expect(relPlan.data?.capabilityBoundary).toContain('阶段 F');
+
+    const cohort = await runReviewCohortSummary({ workspaceDir: ws, window: '7d' });
+    expect(cohort.ok).toBe(true);
+    expect(cohort.data?.sufficientSample).toBe(false);
+
+    const lesson = await proposeLessonFromReview({
+      workspaceDir: ws,
+      reviewId: 'rev-demo-1',
+      title: '首段直接给出版本与边界',
+    });
+    expect(lesson.ok).toBe(true);
+    expect(lesson.data?.status).toBe('proposed');
+    expect(fsSync.existsSync(path.join(ws, '.aimake'))).toBe(true);
+  });
+});

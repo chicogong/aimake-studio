@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { registerChannelCommands } from './publisher/channel-cli.js';
 import { registerJobCommands } from './jobs/job-cli.js';
+import { registerByoaCommands } from './jobs/byoa-cli.js';
 import { registerAnalyticsCommands } from './analytics/analytics-cli.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
@@ -126,6 +127,9 @@ export const EXIT_CODES = {
   INVALID_ARGUMENTS: 2,
   ENV_OR_AUTH_ERROR: 3,
   NOT_FOUND: 4,
+  VERSION_OR_LOCK_CONFLICT: 4,
+  RETRYABLE_ERROR: 5,
+  UNKNOWN_OUTCOME: 6,
 } as const;
 
 export type ExitCode = (typeof EXIT_CODES)[keyof typeof EXIT_CODES];
@@ -224,7 +228,8 @@ program
   .option('--json', 'Emit machine-readable JSON');
 
 registerFeedWorkerCommand(program);
-registerJobCommands(program, { printResult, CliError, EXIT_CODES });
+const jobCmd = registerJobCommands(program, { printResult, CliError, EXIT_CODES });
+registerByoaCommands(program, jobCmd, { printResult, CliError });
 registerAnalyticsCommands(program, { printResult, CliError, EXIT_CODES });
 
 program.configureOutput({
