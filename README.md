@@ -8,13 +8,13 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 ![The space station cargo story in the macOS technology journal workspace](./docs/assets/desktop-tech-journal.jpg)
 
-*A four-page story illustrated with NASA photographs. [Open the manuscript, images and source notes](./examples/news-cygnus-xl/).*
+*One of five starter scenarios: a four-page technology journal illustrated with NASA photographs ([open manuscript & sources](./examples/news-cygnus-xl/)). Explore all [four non-tech starter packs](./examples/workspace-starters/) (course handouts, lifestyle & travel guides, brand launches, reading notes).*
 
 ## Get started
 
 **Try it in the browser.** Open a sample in the [web playground](https://aimake.cc/playground/), edit one page, and export the finished work.
 
-**macOS app.** Download the DMG or ZIP from [Releases](https://github.com/chicogong/aimake-studio/releases/latest), then open Aimake. The v2.1 Apple Silicon installer includes Node.js and supports macOS 14 or later. Files marked Preview use an ad-hoc signature and may be blocked on first launch by Gatekeeper. The CLI below also opens a local workspace. Create a workspace in a folder you can write to, or open one with a `.deck.md` file. See [desktop export dependencies](#export-formats) and the [packaging issue](https://github.com/chicogong/aimake-studio/issues/53) if an export fails.
+**macOS app.** Download the DMG or ZIP from [Releases](https://github.com/chicogong/aimake-studio/releases/latest), then open Aimake. The v2.2 Apple Silicon installer includes Node.js and supports macOS 14 or later. Files marked Preview use an ad-hoc signature and may be blocked on first launch by Gatekeeper. The CLI below also opens a local workspace. Create a workspace in a folder you can write to, or open one with a `.deck.md` file. See [desktop export dependencies](#export-formats) and the [packaging issue](https://github.com/chicogong/aimake-studio/issues/53) if an export fails.
 
 Starting in 2.1.2, Aimake in Applications automatically checks for and downloads signed desktop updates. You can also use Check for Updates in the app menu. Install the new app once when upgrading from 2.1.1 or earlier. Aimake Dev can track the main branch separately. [Developer setup](./docs/guides/DEVELOPMENT_WORKFLOW.md)
 
@@ -35,7 +35,7 @@ aimake studio --demo
 | --- | --- |
 | Collect | Import files or supported URLs into a workspace with `aimake intake`. Run `aimake radar` on demand for results from connectors including Hacker News, GitHub, and RSS. Track the reliability of live results in [#28](https://github.com/chicogong/aimake-studio/issues/28). |
 | Distill | Turn source material into a brief with `aimake distill`. Check the brief against its sources before drafting. |
-| Create | Start from one of 36 templates, edit slides on the stage or in Markdown, and add metrics, tables, code, or Mermaid diagrams. AI-assisted editing is optional and uses the model provider or local agent you configure. |
+| Create | Start from one of 37 templates, edit slides on the stage or in Markdown, and add metrics, tables, code, or Mermaid diagrams. AI-assisted editing is optional and uses the model provider or local agent you configure. |
 | Deliver | Export files from the app, or use `aimake publish` to build local bundles for WeChat, Zhihu, Juejin, and Xiaohongshu. Use `aimake channel` to save a native WeChat draft and optionally notify a Telegram chat. [Channel guide](./docs/guides/CHANNEL_DRAFTS.zh-CN.md). |
 
 [Try the social workflow](./examples/news-ai-shopping/) with post copy, four PNG cards, and an article that exports to rich HTML.

@@ -4,17 +4,17 @@
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md) · [한국어](./README.ko.md)
 
-[在线工坊](https://aimake.cc/playground/) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [科技图刊示例工作区](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
+[在线工坊](https://aimake.cc/playground/) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
 
 ![macOS 科技图刊工作区中的《空间站的货单》](./docs/assets/desktop-tech-journal.jpg)
 
-*《空间站的货单》保留了 NASA 发射现场和空间站实验的原始照片。[查看原稿和图片](./examples/news-cygnus-xl/)。*
+*五套场景起步包之一：《空间站的货单》保留了 NASA 发射现场和空间站实验的原始照片（[查看原稿与来源](./examples/news-cygnus-xl/)）。同时内置[四套非科技起步包](./examples/workspace-starters/)（课程讲义、探店旅行指南、品牌上新、读书笔记）。*
 
 ## 开始使用
 
 **在线试做。** 在[在线工坊](https://aimake.cc/playground/)打开一份样稿，改一页，再导出成品。
 
-**macOS 桌面端。** 从 [Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 DMG 或 ZIP 后打开 Aimake。v2.1 的 Apple Silicon 安装包适用于 macOS 14 及以上，内置 Node.js。文件名带 Preview 的体验包使用本地签名，macOS 默认安全设置可能拦截首次打开。也可以通过下面的 CLI 打开本地工作区。先选择有写入权限的文件夹作为工作区，再创建或打开 `.deck.md` 作品。遇到导出失败，可以查看[导出依赖](#导出格式)和[安装包问题](https://github.com/chicogong/aimake-studio/issues/53)。
+**macOS 桌面端。** 从 [Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 DMG 或 ZIP 后打开 Aimake。v2.2 的 Apple Silicon 安装包适用于 macOS 14 及以上，内置 Node.js。文件名带 Preview 的体验包使用本地签名，macOS 默认安全设置可能拦截首次打开。也可以通过下面的 CLI 打开本地工作区。先选择有写入权限的文件夹作为工作区，再创建或打开 `.deck.md` 作品。遇到导出失败，可以查看[导出依赖](#导出格式)和[安装包问题](https://github.com/chicogong/aimake-studio/issues/53)。
 
 从 2.1.2 起，安装在「应用程序」中的 Aimake 会自动检查并下载已签名的桌面更新，也可以在应用菜单选「检查更新…」。2.1.1 及更早版本需要先安装一次新版。开发版可以单独启用主分支同步。[开发版安装与更新](./docs/guides/DEVELOPMENT_WORKFLOW.zh-CN.md)
 
@@ -35,7 +35,7 @@ aimake studio --demo
 | --- | --- |
 | 采集 | 用 `aimake intake` 把本地文件和受支持的链接收进工作区。用 `aimake radar` 按需查询 Hacker News、GitHub、RSS 等来源，实时数据可靠性见 [#28](https://github.com/chicogong/aimake-studio/issues/28)。 |
 | 萃取 | 用 `aimake distill` 整理资料和简报，写作前可以回查原始来源。 |
-| 创作 | 从 36 套模板选版式，在舞台或 Markdown 中修改内容，加入指标、表格、代码和 Mermaid 图解。AI 改稿可选，接入你配置的模型服务或本机代理。 |
+| 创作 | 从 37 套模板选版式，在舞台或 Markdown 中修改内容，加入指标、表格、代码和 Mermaid 图解。AI 改稿可选，接入你配置的模型服务或本机代理。 |
 | 交付 | 从桌面端导出，或用 `aimake publish` 为微信、知乎、掘金和小红书生成本地交付包。用 `aimake channel` 保存并回读公众号草稿，也可以单独通知 Telegram 审核人。[渠道交付指南](./docs/guides/CHANNEL_DRAFTS.zh-CN.md) |
 
 [从科技新闻做成社交帖](./examples/news-ai-shopping/)包含四张竖版图、可复制的平台文案和可导出 HTML 的正文。
