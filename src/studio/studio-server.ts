@@ -2127,7 +2127,11 @@ export async function startStudioServer(
               return;
             }
             if (req.method === 'POST' && action === 'undo' && !sub) {
-              const undone = await undoWorkEditor({ workspaceDir, workId: targetWorkId });
+              const body = await readJsonBody(req);
+              const undone = await undoWorkEditor({
+                workspaceDir, workId: targetWorkId,
+                expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+              });
               sendJson(res, 200, { ok: true, ...undone });
               return;
             }
@@ -2165,7 +2169,7 @@ export async function startStudioServer(
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            sendJson(res, msg.includes('strictly read-only') ? 403 : 400, { ok: false, error: msg });
+            sendJson(res, msg.includes('strictly read-only') ? 403 : msg.startsWith('原稿已更新') ? 409 : 400, { ok: false, error: msg });
             return;
           }
         }
