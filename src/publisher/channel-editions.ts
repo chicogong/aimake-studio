@@ -1,0 +1,1472 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  appendLedgerEvent,
+  buildCalendarPlan,
+  buildPublishedTimeline,
+  defaultLedgerPath,
+  readLedgerEvents,
+  type CalendarSlot,
+  type CreatorLedgerEvent,
+  type ExtendedPlatformKey,
+  type TimelineEntry,
+} from '../studio/creator-ledger.js';
+import { loadWorkEditorState } from '../studio/work-editor.js';
+import { inspectByoaJob, listByoaJobs, shortRevFromHash } from '../jobs/byoa-handoff.js';
+import {
+  readChannelReceipt,
+  receiptId as computeReceiptId,
+  runChannelOperation,
+  type ChannelReceipt,
+} from './channel-receipt.js';
+
+export type ChannelKey = 'wechat' | 'xhs';
+export type ChannelCapabilityStatus = 'local_only' | 'manual_handoff' | 'api_verified' | 'restricted';
+export type ChannelEditionReviewState = 'pending_review' | 'accepted' | 'needs_recheck';
+
+export interface ExternalLinkItem {
+  url: string;
+  label?: string;
+  domain: string;
+  valid: boolean;
+  reason?: string;
+}
+
+export interface ChannelCardItem {
+  order: number;
+  role: 'cover' | 'process' | 'checklist' | 'cta' | 'image';
+  caption: string;
+  assetRef?: string;
+}
+
+export interface ParagraphSnapshot {
+  index: number;
+  hash: string;
+  text: string;
+}
+
+export interface AffectedParagraph {
+  paragraphIndex: number;
+  reason: 'source_modified' | 'source_removed';
+  previousText: string;
+  currentText?: string;
+}
+
+export interface ChannelEditionRecord {
+  schemaVersion: 1;
+  editionId: string;
+  channel: ChannelKey;
+  sourceWorkId: string;
+  sourceJobId?: string;
+  sourceProposalPath?: string;
+  sourceBaseRev: string;
+  sourceBaseHash: string;
+  projectId: string;
+  brandId: string;
+  accountId: string;
+  accountLabel: string;
+  voiceMode: 'personal' | 'product_announcement' | 'neutral';
+  byline: string;
+  title: string;
+  opening: string;
+  body: string;
+  cards: ChannelCardItem[];
+  externalLinks: ExternalLinkItem[];
+  tags: string[];
+  // Strictly internal author area — NEVER included in reader preview/export
+  authorChecks: string[];
+  storyboardNotes: string[];
+  evidenceRefs: string[];
+  caveats: string[];
+  reviewState: ChannelEditionReviewState;
+  acceptedAt?: string;
+  acceptedBy?: string;
+  approvalRevoked?: boolean;
+  approvalRevokedReason?: string;
+  editionRev: string;
+  contentHash: string;
+  sourceParagraphs: ParagraphSnapshot[];
+  affectedParagraphs: AffectedParagraph[];
+  simulationMode: 'local_sandbox';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChannelCapabilityEntry {
+  channel: ChannelKey | 'blog';
+  label: string;
+  status: ChannelCapabilityStatus;
+  statusLabel: string;
+  accountId: string;
+  accountLabel: string;
+  accountType: 'local_sandbox' | 'real_unauthorized';
+  authTier: 'local_agent' | 'external_service' | 'none';
+  simulated: boolean;
+  lastCheckedAt: string;
+  reason: string;
+}
+
+export interface ChannelCheckItem {
+  key:
+    | 'body_clean'
+    | 'byline_present'
+    | 'account_bound'
+    | 'numbers_preserved'
+    | 'versions_preserved'
+    | 'cards_ready'
+    | 'links_valid'
+    | 'privacy_scope'
+    | 'source_current';
+  label: string;
+  ok: boolean;
+  detail: string;
+  blocking: boolean;
+}
+
+export interface ChannelValidationResult {
+  ok: boolean;
+  checks: ChannelCheckItem[];
+  missingNumbers: string[];
+  missingVersions: string[];
+  invalidLinks: ExternalLinkItem[];
+  internalLeakHits: string[];
+}
+
+export interface ChannelScheduleRecord {
+  slotId: string;
+  editionId: string;
+  editionRev: string;
+  channel: ChannelKey;
+  sourceWorkId: string;
+  sourceBaseRev: string;
+  accountId: string;
+  scheduledAtUtc: string;
+  timezone: string;
+  displayLocalTime: string;
+  intentWeek: string;
+  status: 'scheduled' | 'canceled' | 'published' | 'unknown';
+  receiptId?: string;
+  simulated: true;
+  updatedAt: string;
+  notes?: string;
+}
+
+export interface ChannelEditionPreview {
+  editionId: string;
+  channel: ChannelKey;
+  readerTitle: string;
+  readerByline: string;
+  readerOpening: string;
+  readerBody: string;
+  readerCards: ChannelCardItem[];
+  readerLinks: Array<{ url: string; label?: string; domain: string }>;
+  readerHtml: string;
+  internalSummary: {
+    authorChecksCount: number;
+    storyboardNotesCount: number;
+    evidenceRefsCount: number;
+    caveatsCount: number;
+  };
+  validation: ChannelValidationResult;
+  simulationNotice: string;
+}
+
+export interface ChannelDeliveryResult {
+  ok: boolean;
+  httpStatus: number;
+  code?: string;
+  message: string;
+  idempotentReplay: boolean;
+  idempotencyKey: string;
+  receipt?: ChannelReceipt;
+  bundleDir?: string;
+  bundleFiles?: string[];
+  ledgerEventId?: string;
+  navigation?: {
+    editionId: string;
+    editionRev: string;
+    sourceWorkId: string;
+    sourceBaseRev: string;
+    slotId: string;
+    receiptId: string;
+    simulatedUrl: string;
+  };
+}
+
+const CAPABILITY_STATUS_LABELS: Record<ChannelCapabilityStatus, string> = {
+  local_only: '仅本地',
+  manual_handoff: '可人工交接',
+  api_verified: '接口已验证',
+  restricted: '当前受限',
+};
+
+const INTERNAL_SECTION_RE = /^##\s*(作者检查|作者说明|内部说明|内部备注|分镜结构|分镜脚本|证据引用|待核实|限制与待核实|检查清单|Author\s*Notes|Storyboard|Checklist)/i;
+const INTERNAL_LEAK_PATTERNS = [
+  /<!--\s*internal/i,
+  /<!--\s*author-notes/i,
+  /\[作者检查\]/,
+  /\[内部备注\]/,
+  /\[分镜\]/,
+];
+
+function sha256Hex(input: string): string {
+  return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
+}
+
+function shortRev(hash: string): string {
+  return `R${hash.slice(0, 8)}`;
+}
+
+function normalizeParagraphs(text: string): ParagraphSnapshot[] {
+  return String(text || '')
+    .split(/\r?\n\s*\r?\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p, index) => ({
+      index,
+      hash: sha256Hex(p.replace(/\s+/g, ' ')).slice(0, 12),
+      text: p,
+    }));
+}
+
+function editionsDir(workspaceDir: string): string {
+  return path.join(path.resolve(workspaceDir), '.aimake', 'channel-editions');
+}
+
+function editionFile(workspaceDir: string, editionId: string): string {
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(editionId)) {
+    throw new Error(`非法的渠道版本标识：${editionId}`);
+  }
+  return path.join(editionsDir(workspaceDir), `${editionId}.json`);
+}
+
+function deliveriesRoot(workspaceDir: string): string {
+  return path.join(path.resolve(workspaceDir), '.aimake', 'deliveries');
+}
+
+async function atomicWriteJson(target: string, data: unknown): Promise<void> {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${crypto.randomUUID()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  await fs.rename(tmp, target);
+}
+
+async function readJsonSafe<T>(target: string): Promise<T | null> {
+  try {
+    const raw = await fs.readFile(target, 'utf8');
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function validateExternalLinks(links: Array<{ url: string; label?: string }>): ExternalLinkItem[] {
+  const out: ExternalLinkItem[] = [];
+  for (const item of links || []) {
+    const raw = String(item?.url || '').trim();
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        out.push({
+          url: raw,
+          label: item.label,
+          domain: '',
+          valid: false,
+          reason: `仅允许 http/https 外链，当前协议：${parsed.protocol}`,
+        });
+      } else {
+        out.push({
+          url: parsed.toString(),
+          label: item.label,
+          domain: parsed.hostname.toLowerCase(),
+          valid: true,
+        });
+      }
+    } catch {
+      out.push({
+        url: raw,
+        label: item.label,
+        domain: '',
+        valid: false,
+        reason: '链接格式无效，须为完整 http(s):// 地址',
+      });
+    }
+  }
+  return out;
+}
+
+function extractInlineUrls(text: string): Array<{ url: string; label?: string }> {
+  const found: Array<{ url: string; label?: string }> = [];
+  const seen = new Set<string>();
+  const mdRe = /\[([^\]]+)\]\(([^)]+)\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = mdRe.exec(text)) !== null) {
+    const url = m[2].trim();
+    if (!seen.has(url)) {
+      seen.add(url);
+      found.push({ label: m[1].trim(), url });
+    }
+  }
+  return found;
+}
+
+function extractKeyNumbers(text: string): string[] {
+  const hits = new Set<string>();
+  const re = /\b\d+(?:\.\d+)?(?:\s*(?:%|米|km|天|小时|分钟|条|个|份|项|页|字|元|USD|ms|s))?\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const token = m[0].replace(/\s+/g, '');
+    if (token.length >= 2 || /\d%/.test(token)) {
+      hits.add(token);
+    }
+  }
+  return Array.from(hits).slice(0, 30);
+}
+
+function extractVersionTokens(text: string): string[] {
+  const hits = new Set<string>();
+  const re = /\b(?:v\d+\.\d+(?:\.\d+)?|R[a-f0-9]{6,8})\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    hits.add(m[0]);
+  }
+  return Array.from(hits);
+}
+
+export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey): {
+  title: string;
+  opening: string;
+  body: string;
+  authorChecks: string[];
+  storyboardNotes: string[];
+  evidenceRefs: string[];
+  caveats: string[];
+  cards: ChannelCardItem[];
+  links: ExternalLinkItem[];
+} {
+  const cleaned = String(markdown || '');
+  const authorChecks: string[] = [];
+  const storyboardNotes: string[] = [];
+  const evidenceRefs: string[] = [];
+  const caveats: string[] = [];
+  const cards: ChannelCardItem[] = [];
+
+  // Strip HTML internal comments into authorChecks
+  const withoutComments = cleaned.replace(
+    /<!--\s*(?:author-notes|internal)[\s\S]*?-->/gi,
+    (block) => {
+      const inner = block
+        .replace(/^<!--\s*(?:author-notes|internal)\s*/i, '')
+        .replace(/-->$/, '')
+        .trim();
+      if (inner) authorChecks.push(inner);
+      return '';
+    },
+  );
+
+  const lines = withoutComments.split(/\r?\n/);
+  const readerLines: string[] = [];
+  let currentInternal: 'checks' | 'storyboard' | 'evidence' | 'caveats' | null = null;
+  let title = '';
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^#\s+/.test(trimmed) && !title && !currentInternal) {
+      title = trimmed.replace(/^#\s+/, '').trim();
+      continue;
+    }
+    if (/^##\s+/.test(trimmed)) {
+      if (INTERNAL_SECTION_RE.test(trimmed)) {
+        if (/分镜|storyboard/i.test(trimmed)) currentInternal = 'storyboard';
+        else if (/证据|evidence/i.test(trimmed)) currentInternal = 'evidence';
+        else if (/待核实|限制|caveat/i.test(trimmed)) currentInternal = 'caveats';
+        else currentInternal = 'checks';
+        continue;
+      } else {
+        currentInternal = null;
+      }
+    }
+    if (currentInternal) {
+      if (!trimmed) continue;
+      const item = trimmed.replace(/^[-*]\s*(?:\[[ xX]\]\s*)?/, '').trim();
+      if (!item) continue;
+      if (currentInternal === 'storyboard') {
+        storyboardNotes.push(item);
+        if (channel === 'xhs') {
+          cards.push({
+            order: cards.length + 1,
+            role: cards.length === 0 ? 'cover' : /清单/.test(item) ? 'checklist' : 'process',
+            caption: item,
+          });
+        }
+      } else if (currentInternal === 'evidence') {
+        evidenceRefs.push(item);
+      } else if (currentInternal === 'caveats') {
+        caveats.push(item);
+      } else {
+        authorChecks.push(item);
+      }
+      continue;
+    }
+    if (INTERNAL_LEAK_PATTERNS.some((re) => re.test(trimmed))) {
+      authorChecks.push(trimmed);
+      continue;
+    }
+    readerLines.push(line);
+  }
+
+  const readerText = readerLines.join('\n').trim();
+  const paras = readerText.split(/\r?\n\s*\r?\n+/).map((p) => p.trim()).filter(Boolean);
+  const opening = paras[0] || '';
+  const body = paras.length > 1 ? paras.slice(1).join('\n\n') : readerText;
+
+  if (channel === 'xhs' && cards.length === 0) {
+    cards.push({ order: 1, role: 'cover', caption: title || '封面图卡' });
+    cards.push({ order: 2, role: 'process', caption: opening.slice(0, 60) || '关键步骤与过程图' });
+    cards.push({ order: 3, role: 'checklist', caption: '可收藏要点清单' });
+  }
+
+  const links = validateExternalLinks(extractInlineUrls(readerText));
+  return {
+    title: title || (channel === 'wechat' ? '公众号改编稿' : '小红书改编稿'),
+    opening,
+    body,
+    authorChecks,
+    storyboardNotes,
+    evidenceRefs,
+    caveats,
+    cards,
+    links,
+  };
+}
+
+function computeEditionHash(rec: Pick<ChannelEditionRecord, 'title' | 'opening' | 'body' | 'byline' | 'cards' | 'externalLinks' | 'accountId' | 'channel'>): string {
+  return sha256Hex(
+    JSON.stringify({
+      channel: rec.channel,
+      accountId: rec.accountId,
+      byline: rec.byline,
+      title: rec.title,
+      opening: rec.opening,
+      body: rec.body,
+      cards: rec.cards,
+      links: rec.externalLinks.map((l) => l.url),
+    }),
+  );
+}
+
+export function getChannelCapabilityMatrix(options?: {
+  brandId?: string;
+  projectId?: string;
+  now?: string;
+}): ChannelCapabilityEntry[] {
+  const checkedAt = options?.now || new Date().toISOString();
+  const scopeSuffix = options?.brandId ? `（${options.brandId}）` : '';
+  return [
+    {
+      channel: 'wechat',
+      label: '微信公众号',
+      status: 'manual_handoff',
+      statusLabel: CAPABILITY_STATUS_LABELS.manual_handoff,
+      accountId: `sandbox_wechat_${options?.brandId || 'demo'}`,
+      accountLabel: `本机模拟公众号${scopeSuffix}`,
+      accountType: 'local_sandbox',
+      authTier: 'local_agent',
+      simulated: true,
+      lastCheckedAt: checkedAt,
+      reason: '默认生成本地内联 HTML 与素材清单；真实公众号草稿接口未授权，当前仅本机模拟。',
+    },
+    {
+      channel: 'xhs',
+      label: '小红书',
+      status: 'local_only',
+      statusLabel: CAPABILITY_STATUS_LABELS.local_only,
+      accountId: `sandbox_xhs_${options?.brandId || 'demo'}`,
+      accountLabel: `本机模拟小红书${scopeSuffix}`,
+      accountType: 'local_sandbox',
+      authTier: 'local_agent',
+      simulated: true,
+      lastCheckedAt: checkedAt,
+      reason: '默认生成有序图卡、正文与检查清单；真实平台登录与自动发布未授权，当前仅本机模拟。',
+    },
+    {
+      channel: 'blog',
+      label: '自有博客 / MDX',
+      status: 'local_only',
+      statusLabel: CAPABILITY_STATUS_LABELS.local_only,
+      accountId: `local_blog_${options?.projectId || 'demo'}`,
+      accountLabel: '本地原稿基准',
+      accountType: 'local_sandbox',
+      authTier: 'local_agent',
+      simulated: true,
+      lastCheckedAt: checkedAt,
+      reason: '原稿保持只读基准，仅用于对比、数字/版本核验和改源影响追踪。',
+    },
+  ];
+}
+
+export async function listChannelEditions(workspaceDir: string): Promise<ChannelEditionRecord[]> {
+  const dir = editionsDir(workspaceDir);
+  let files: string[] = [];
+  try {
+    files = (await fs.readdir(dir)).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const records: ChannelEditionRecord[] = [];
+  for (const f of files) {
+    const rec = await readJsonSafe<ChannelEditionRecord>(path.join(dir, f));
+    if (rec && rec.schemaVersion === 1) records.push(rec);
+  }
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getChannelEdition(workspaceDir: string, editionId: string): Promise<ChannelEditionRecord | null> {
+  return readJsonSafe<ChannelEditionRecord>(editionFile(workspaceDir, editionId));
+}
+
+export async function importChannelEditionFromE(options: {
+  workspaceDir: string;
+  jobId: string;
+  channel: ChannelKey;
+  byline?: string;
+  accountId?: string;
+  accountLabel?: string;
+  voiceMode?: 'personal' | 'product_announcement' | 'neutral';
+}): Promise<ChannelEditionRecord> {
+  const workspaceDir = path.resolve(options.workspaceDir);
+  const inspected = await inspectByoaJob({ workspaceDir, jobId: options.jobId });
+  if (!inspected.ok || !inspected.data) {
+    throw new Error(inspected.error?.message || `未找到 E 交接任务 ${options.jobId}`);
+  }
+  const job = inspected.data;
+  if (!job.workId) {
+    throw new Error(`任务 ${options.jobId} 缺少关联作品 ID`);
+  }
+  const output = job.outputs.find((o) => String(o.channel).toLowerCase() === options.channel);
+  if (!output) {
+    throw new Error(`任务 ${options.jobId} 中未找到渠道 ${options.channel} 的待审/已审稿`);
+  }
+
+  const jobDir = path.join(workspaceDir, 'jobs', options.jobId);
+  const jobInputs = await readJsonSafe<{ baseHash?: string; baseRev?: string; projectId?: string; brandId?: string }>(
+    path.join(jobDir, 'inputs.json'),
+  );
+  const jobChecks = await readJsonSafe<{
+    acceptedEditions?: Array<{ editionId?: string; channel?: string }>;
+  }>(path.join(jobDir, 'checks.json'));
+  const jobOutAbs = path.join(jobDir, output.path);
+  const rawMd = await fs.readFile(jobOutAbs, 'utf8');
+  const ed = await loadWorkEditorState({ workspaceDir, workId: job.workId });
+  const parsed = separateBodyAndAuthorNotes(rawMd, options.channel);
+  const now = new Date().toISOString();
+  const isAlreadyAcceptedInE = Array.isArray(jobChecks?.acceptedEditions)
+    ? jobChecks.acceptedEditions.some((a) => a.editionId === output.editionId || a.channel === options.channel)
+    : false;
+  const resolvedBrandId = job.brandId || jobInputs?.brandId || '';
+  const resolvedProjectId = job.projectId || jobInputs?.projectId || '';
+  const resolvedBaseHash = jobInputs?.baseHash || ed.diskHash;
+  const resolvedBaseRev = job.baseRev || jobInputs?.baseRev || shortRevFromHash(resolvedBaseHash);
+
+  const accountId = options.accountId || `sandbox_${options.channel}_${resolvedBrandId || 'demo'}`;
+  const accountLabel =
+    options.accountLabel ||
+    `本机模拟${options.channel === 'wechat' ? '公众号' : '小红书'}（${resolvedBrandId || 'demo'}）`;
+  const byline = options.byline !== undefined ? options.byline : '';
+
+  const editionId = `ce_${options.channel}_${sha256Hex(`${options.jobId}:${output.editionId}:${options.channel}`).slice(0, 12)}`;
+  const existing = await getChannelEdition(workspaceDir, editionId);
+  const record: ChannelEditionRecord = {
+    schemaVersion: 1,
+    editionId,
+    channel: options.channel,
+    sourceWorkId: job.workId,
+    sourceJobId: options.jobId,
+    sourceProposalPath: output.path,
+    sourceBaseRev: resolvedBaseRev,
+    sourceBaseHash: resolvedBaseHash,
+    projectId: resolvedProjectId,
+    brandId: resolvedBrandId,
+    accountId: existing?.accountId || accountId,
+    accountLabel: existing?.accountLabel || accountLabel,
+    voiceMode: existing?.voiceMode || options.voiceMode || 'personal',
+    byline: existing ? existing.byline : byline,
+    title: existing ? existing.title : parsed.title,
+    opening: existing ? existing.opening : parsed.opening,
+    body: existing ? existing.body : parsed.body,
+    cards: existing ? existing.cards : parsed.cards,
+    externalLinks: existing ? existing.externalLinks : parsed.links,
+    tags: existing ? existing.tags : [],
+    authorChecks: existing ? existing.authorChecks : parsed.authorChecks,
+    storyboardNotes: existing ? existing.storyboardNotes : parsed.storyboardNotes,
+    evidenceRefs: existing ? existing.evidenceRefs : parsed.evidenceRefs,
+    caveats: existing ? existing.caveats : parsed.caveats,
+    reviewState: existing
+      ? existing.reviewState
+      : isAlreadyAcceptedInE
+        ? 'accepted'
+        : 'pending_review',
+    acceptedAt: existing?.acceptedAt || (isAlreadyAcceptedInE ? now : undefined),
+    acceptedBy: existing?.acceptedBy || (isAlreadyAcceptedInE ? 'byoa_e' : undefined),
+    editionRev: '',
+    contentHash: '',
+    sourceParagraphs: normalizeParagraphs(ed.content),
+    affectedParagraphs: existing?.affectedParagraphs || [],
+    simulationMode: 'local_sandbox',
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+  record.contentHash = computeEditionHash(record);
+  record.editionRev = shortRev(record.contentHash);
+  await atomicWriteJson(editionFile(workspaceDir, editionId), record);
+  return record;
+}
+
+export async function saveChannelEdition(options: {
+  workspaceDir: string;
+  editionId: string;
+  patch: Partial<
+    Pick<
+      ChannelEditionRecord,
+      | 'title'
+      | 'opening'
+      | 'body'
+      | 'byline'
+      | 'accountId'
+      | 'accountLabel'
+      | 'voiceMode'
+      | 'cards'
+      | 'tags'
+      | 'authorChecks'
+      | 'storyboardNotes'
+      | 'evidenceRefs'
+      | 'caveats'
+    >
+  > & { externalLinks?: Array<{ url: string; label?: string }> };
+}): Promise<ChannelEditionRecord> {
+  const workspaceDir = path.resolve(options.workspaceDir);
+  const existing = await getChannelEdition(workspaceDir, options.editionId);
+  if (!existing) throw new Error(`未找到渠道版本 ${options.editionId}`);
+  const now = new Date().toISOString();
+
+  const accountChanged =
+    typeof options.patch.accountId === 'string' &&
+    options.patch.accountId.trim() &&
+    options.patch.accountId.trim() !== existing.accountId;
+
+  const updated: ChannelEditionRecord = {
+    ...existing,
+    ...(options.patch.title !== undefined ? { title: String(options.patch.title).trim() } : {}),
+    ...(options.patch.opening !== undefined ? { opening: String(options.patch.opening) } : {}),
+    ...(options.patch.body !== undefined ? { body: String(options.patch.body) } : {}),
+    ...(options.patch.byline !== undefined ? { byline: String(options.patch.byline).trim() } : {}),
+    ...(options.patch.accountId !== undefined ? { accountId: String(options.patch.accountId).trim() } : {}),
+    ...(options.patch.accountLabel !== undefined ? { accountLabel: String(options.patch.accountLabel).trim() } : {}),
+    ...(options.patch.voiceMode !== undefined ? { voiceMode: options.patch.voiceMode } : {}),
+    ...(options.patch.cards !== undefined ? { cards: options.patch.cards } : {}),
+    ...(options.patch.tags !== undefined ? { tags: options.patch.tags } : {}),
+    ...(options.patch.externalLinks !== undefined
+      ? { externalLinks: validateExternalLinks(options.patch.externalLinks) }
+      : {}),
+    ...(options.patch.authorChecks !== undefined ? { authorChecks: options.patch.authorChecks } : {}),
+    ...(options.patch.storyboardNotes !== undefined ? { storyboardNotes: options.patch.storyboardNotes } : {}),
+    ...(options.patch.evidenceRefs !== undefined ? { evidenceRefs: options.patch.evidenceRefs } : {}),
+    ...(options.patch.caveats !== undefined ? { caveats: options.patch.caveats } : {}),
+    updatedAt: now,
+  };
+
+  if (accountChanged && existing.reviewState === 'accepted') {
+    updated.reviewState = 'pending_review';
+    updated.approvalRevoked = true;
+    updated.approvalRevokedReason = `目标账号已从 ${existing.accountId} 变更为 ${updated.accountId}，旧批准已失效`;
+    updated.acceptedAt = undefined;
+    updated.acceptedBy = undefined;
+  }
+
+  updated.contentHash = computeEditionHash(updated);
+  updated.editionRev = shortRev(updated.contentHash);
+  await atomicWriteJson(editionFile(workspaceDir, updated.editionId), updated);
+  return updated;
+}
+
+export async function acceptChannelEdition(options: {
+  workspaceDir: string;
+  editionId: string;
+  ifMatchRev: string;
+  actor?: string;
+}): Promise<{ ok: boolean; httpStatus: number; code?: string; message: string; edition?: ChannelEditionRecord }> {
+  const workspaceDir = path.resolve(options.workspaceDir);
+  const existing = await getChannelEdition(workspaceDir, options.editionId);
+  if (!existing) {
+    return { ok: false, httpStatus: 404, code: 'EDITION_NOT_FOUND', message: `未找到渠道版本 ${options.editionId}` };
+  }
+  if (!options.ifMatchRev || (options.ifMatchRev !== existing.editionRev && options.ifMatchRev !== existing.contentHash)) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'EDITION_VERSION_CONFLICT',
+      message: `版本校验失败（传入 ${options.ifMatchRev || '空'}，当前版本 ${existing.editionRev}）`,
+    };
+  }
+  const now = new Date().toISOString();
+  const accepted: ChannelEditionRecord = {
+    ...existing,
+    reviewState: 'accepted',
+    acceptedAt: now,
+    acceptedBy: options.actor || 'creator',
+    approvalRevoked: false,
+    approvalRevokedReason: undefined,
+    updatedAt: now,
+  };
+  await atomicWriteJson(editionFile(workspaceDir, accepted.editionId), accepted);
+  return { ok: true, httpStatus: 200, message: '已采纳渠道稿件，现可进入排期与本机模拟交付。', edition: accepted };
+}
+
+export async function reconcileSourceChangesForWork(
+  workspaceDir: string,
+  workId: string,
+): Promise<{
+  workId: string;
+  currentRev: string;
+  currentHash: string;
+  updatedEditions: Array<{ editionId: string; channel: ChannelKey; reviewState: ChannelEditionReviewState; affectedParagraphs: AffectedParagraph[] }>;
+}> {
+  const absWs = path.resolve(workspaceDir);
+  const ed = await loadWorkEditorState({ workspaceDir: absWs, workId });
+  const currentHash = ed.diskHash;
+  const currentRev = shortRevFromHash(currentHash);
+  const currentParas = normalizeParagraphs(ed.content);
+  const all = (await listChannelEditions(absWs)).filter((r) => r.sourceWorkId === workId);
+  const updatedEditions: Array<{
+    editionId: string;
+    channel: ChannelKey;
+    reviewState: ChannelEditionReviewState;
+    affectedParagraphs: AffectedParagraph[];
+  }> = [];
+
+  for (const rec of all) {
+    if (rec.sourceBaseHash === currentHash) {
+      updatedEditions.push({
+        editionId: rec.editionId,
+        channel: rec.channel,
+        reviewState: rec.reviewState,
+        affectedParagraphs: rec.affectedParagraphs,
+      });
+      continue;
+    }
+
+    const changed: AffectedParagraph[] = [];
+    const prevParas = rec.sourceParagraphs || [];
+    for (const prev of prevParas) {
+      const curr = currentParas[prev.index];
+      if (!curr) {
+        changed.push({ paragraphIndex: prev.index, reason: 'source_removed', previousText: prev.text });
+      } else if (curr.hash !== prev.hash) {
+        changed.push({
+          paragraphIndex: prev.index,
+          reason: 'source_modified',
+          previousText: prev.text,
+          currentText: curr.text,
+        });
+      }
+    }
+
+    // Only flag paragraphs that actually appear/share key tokens in this channel edition
+    const editionCorpus = `${rec.title}\n${rec.opening}\n${rec.body}\n${rec.evidenceRefs.join('\n')}`;
+    const matchedAffected = changed.filter((ch) => {
+      const tokens = extractKeyNumbers(ch.previousText)
+        .concat(extractVersionTokens(ch.previousText))
+        .concat(ch.previousText.slice(0, 12).trim() ? [ch.previousText.slice(0, 12).trim()] : []);
+      return tokens.some((tok) => tok.length >= 2 && editionCorpus.includes(tok));
+    });
+
+    if (matchedAffected.length > 0) {
+      rec.affectedParagraphs = matchedAffected;
+      rec.reviewState = 'needs_recheck';
+    }
+    rec.sourceBaseHash = currentHash;
+    rec.sourceBaseRev = currentRev;
+    rec.sourceParagraphs = currentParas;
+    rec.updatedAt = new Date().toISOString();
+    await atomicWriteJson(editionFile(absWs, rec.editionId), rec);
+    updatedEditions.push({
+      editionId: rec.editionId,
+      channel: rec.channel,
+      reviewState: rec.reviewState,
+      affectedParagraphs: rec.affectedParagraphs,
+    });
+  }
+
+  return { workId, currentRev, currentHash, updatedEditions };
+}
+
+export function validateChannelEdition(
+  edition: ChannelEditionRecord,
+  sourceContent?: string,
+): ChannelValidationResult {
+  const readerCombined = `${edition.title}\n${edition.opening}\n${edition.body}\n${edition.cards.map((c) => c.caption).join('\n')}`;
+  const internalLeakHits: string[] = [];
+  for (const re of INTERNAL_LEAK_PATTERNS) {
+    if (re.test(readerCombined)) internalLeakHits.push(re.source);
+  }
+  if (edition.authorChecks.some((chk) => chk.length > 10 && readerCombined.includes(chk))) {
+    internalLeakHits.push('author_check_copied_to_body');
+  }
+
+  const invalidLinks = edition.externalLinks.filter((l) => !l.valid);
+  const srcNumbers = sourceContent ? extractKeyNumbers(sourceContent) : [];
+  const srcVersions = sourceContent ? extractVersionTokens(sourceContent) : [];
+  const missingNumbers = srcNumbers.filter((n) => !readerCombined.includes(n));
+  const missingVersions = srcVersions.filter((v) => !readerCombined.includes(v));
+
+  const checks: ChannelCheckItem[] = [
+    {
+      key: 'body_clean',
+      label: '正文与作者说明已分离',
+      ok: internalLeakHits.length === 0,
+      detail: internalLeakHits.length === 0 ? '读者可见正文不含内部检查或分镜标记' : `检测到内部内容混入正文：${internalLeakHits.join('、')}`,
+      blocking: true,
+    },
+    {
+      key: 'byline_present',
+      label: '署名 / 发布身份',
+      ok: Boolean(edition.byline.trim()),
+      detail: edition.byline.trim() ? `署名：${edition.byline}` : '缺少作者署名或发布身份，禁止送出',
+      blocking: true,
+    },
+    {
+      key: 'account_bound',
+      label: '目标账号绑定',
+      ok: Boolean(edition.accountId.trim()),
+      detail: edition.accountId.trim() ? `${edition.accountLabel}（${edition.accountId}）` : '未绑定目标账号',
+      blocking: true,
+    },
+    {
+      key: 'links_valid',
+      label: '外链安全（http/https 与域名）',
+      ok: invalidLinks.length === 0,
+      detail:
+        invalidLinks.length === 0
+          ? edition.externalLinks.length > 0
+            ? `已核验域名：${edition.externalLinks.map((l) => l.domain).join('、')}`
+            : '无外链'
+          : `存在非法链接：${invalidLinks.map((l) => l.reason).join('；')}`,
+      blocking: true,
+    },
+    {
+      key: 'numbers_preserved',
+      label: '关键数字保留',
+      ok: missingNumbers.length === 0,
+      detail: missingNumbers.length === 0 ? '未发现关键数字缺失' : `建议核对未出现的数字：${missingNumbers.slice(0, 6).join('、')}`,
+      blocking: false,
+    },
+    {
+      key: 'versions_preserved',
+      label: '版本号一致',
+      ok: missingVersions.length === 0,
+      detail: missingVersions.length === 0 ? '关键版本号已保留' : `缺少原稿版本号：${missingVersions.join('、')}`,
+      blocking: false,
+    },
+    {
+      key: 'cards_ready',
+      label: edition.channel === 'xhs' ? '小红书有序图卡' : '配图与排版结构',
+      ok: edition.channel === 'xhs' ? edition.cards.length >= 1 : Boolean(edition.body.trim()),
+      detail: edition.channel === 'xhs' ? `共 ${edition.cards.length} 张图卡` : '公众号正文可导出 HTML',
+      blocking: false,
+    },
+    {
+      key: 'privacy_scope',
+      label: '隐私与模拟范围',
+      ok: true,
+      detail: '本机模拟沙箱，不连接真实账号、不外发数据',
+      blocking: false,
+    },
+    {
+      key: 'source_current',
+      label: '原稿版本同步状态',
+      ok: edition.reviewState !== 'needs_recheck',
+      detail:
+        edition.reviewState === 'needs_recheck'
+          ? `原稿有 ${edition.affectedParagraphs.length} 个受影响段落待复核`
+          : `基于原稿 ${edition.sourceBaseRev}`,
+      blocking: false,
+    },
+  ];
+
+  const ok = checks.filter((c) => c.blocking).every((c) => c.ok);
+  return { ok, checks, missingNumbers, missingVersions, invalidLinks, internalLeakHits };
+}
+
+export async function previewChannelEdition(
+  workspaceDir: string,
+  editionId: string,
+): Promise<ChannelEditionPreview> {
+  const absWs = path.resolve(workspaceDir);
+  const edition = await getChannelEdition(absWs, editionId);
+  if (!edition) throw new Error(`未找到渠道版本 ${editionId}`);
+  const ed = await loadWorkEditorState({ workspaceDir: absWs, workId: edition.sourceWorkId }).catch(() => null);
+  const validation = validateChannelEdition(edition, ed?.content);
+  const validLinks = edition.externalLinks.filter((l) => l.valid).map((l) => ({
+    url: l.url,
+    label: l.label,
+    domain: l.domain,
+  }));
+
+  const htmlParts: string[] = [
+    `<article data-channel="${escapeHtml(edition.channel)}" data-edition="${escapeHtml(edition.editionRev)}">`,
+    `<h1>${escapeHtml(edition.title)}</h1>`,
+    edition.byline ? `<p class="byline">作者：${escapeHtml(edition.byline)}</p>` : '',
+    edition.opening ? `<p class="opening">${escapeHtml(edition.opening)}</p>` : '',
+    ...edition.body
+      .split(/\r?\n\s*\r?\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p>${escapeHtml(p)}</p>`),
+    edition.channel === 'xhs' && edition.cards.length > 0
+      ? `<ol class="xhs-cards">${edition.cards.map((c) => `<li><strong>[${escapeHtml(c.role)}]</strong> ${escapeHtml(c.caption)}</li>`).join('')}</ol>`
+      : '',
+    validLinks.length > 0
+      ? `<ul class="refs">${validLinks.map((l) => `<li><a href="${escapeHtml(l.url)}" rel="noopener noreferrer">${escapeHtml(l.label || l.domain)}</a> <small>(${escapeHtml(l.domain)})</small></li>`).join('')}</ul>`
+      : '',
+    `</article>`,
+  ];
+
+  return {
+    editionId: edition.editionId,
+    channel: edition.channel,
+    readerTitle: edition.title,
+    readerByline: edition.byline,
+    readerOpening: edition.opening,
+    readerBody: edition.body,
+    readerCards: edition.cards,
+    readerLinks: validLinks,
+    readerHtml: htmlParts.filter(Boolean).join('\n'),
+    internalSummary: {
+      authorChecksCount: edition.authorChecks.length,
+      storyboardNotesCount: edition.storyboardNotes.length,
+      evidenceRefsCount: edition.evidenceRefs.length,
+      caveatsCount: edition.caveats.length,
+    },
+    validation,
+    simulationNotice: '本机模拟预览 · 仅展示读者可见正文，已排除作者检查与分镜说明',
+  };
+}
+
+function formatLocalDateTime(utcIso: string, timezone: string): { display: string; dateYmd: string } {
+  const dt = new Date(utcIso);
+  const fmt = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(dt).map((p) => [p.type, p.value]));
+  const dateYmd = `${parts.year}-${parts.month}-${parts.day}`;
+  return { display: `${dateYmd} ${parts.hour}:${parts.minute} (${timezone})`, dateYmd };
+}
+
+function encodeScheduleNotes(meta: {
+  slotId: string;
+  editionId: string;
+  editionRev: string;
+  sourceWorkId: string;
+  sourceBaseRev: string;
+  timezone: string;
+  receiptId?: string;
+  simulated: true;
+  note?: string;
+}): string {
+  return `BYOA_F:${JSON.stringify(meta)}`;
+}
+
+function decodeScheduleNotes(notes?: string): Record<string, unknown> | null {
+  if (!notes || !notes.startsWith('BYOA_F:')) return null;
+  try {
+    return JSON.parse(notes.slice('BYOA_F:'.length)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export async function scheduleChannelEdition(options: {
+  workspaceDir: string;
+  editionId: string;
+  slotId?: string;
+  scheduledAt: string;
+  timezone?: string;
+  intentWeek?: string;
+  ledgerPath?: string;
+  note?: string;
+}): Promise<{ ok: boolean; httpStatus: number; code?: string; message: string; schedule?: ChannelScheduleRecord; event?: CreatorLedgerEvent }> {
+  const absWs = path.resolve(options.workspaceDir);
+  const edition = await getChannelEdition(absWs, options.editionId);
+  if (!edition) return { ok: false, httpStatus: 404, code: 'EDITION_NOT_FOUND', message: '未找到渠道版本' };
+  if (edition.reviewState !== 'accepted') {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'EDITION_NOT_ACCEPTED',
+      message: '待审或待复核稿件需先明确采纳，才能排期与交付。',
+    };
+  }
+  const ts = Date.parse(options.scheduledAt);
+  if (Number.isNaN(ts)) {
+    return { ok: false, httpStatus: 400, code: 'INVALID_DATETIME', message: '排期时间格式无效' };
+  }
+  const timezone = options.timezone || 'Asia/Shanghai';
+  const utcIso = new Date(ts).toISOString();
+  const local = formatLocalDateTime(utcIso, timezone);
+  const slotId = options.slotId || `slot_${edition.channel}_${sha256Hex(`${edition.editionId}:${utcIso}`).slice(0, 10)}`;
+  const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  const now = new Date().toISOString();
+
+  const event: CreatorLedgerEvent = {
+    eventId: `ev_sched_${crypto.randomUUID().slice(0, 10)}`,
+    type: 'schedule',
+    ts: now,
+    workId: edition.sourceWorkId,
+    workTitle: edition.title,
+    platform: edition.channel as ExtendedPlatformKey,
+    status: 'scheduled',
+    channelType: 'manual',
+    account: edition.accountId,
+    wave: options.intentWeek || local.dateYmd,
+    scheduledAt: utcIso,
+    notes: encodeScheduleNotes({
+      slotId,
+      editionId: edition.editionId,
+      editionRev: edition.editionRev,
+      sourceWorkId: edition.sourceWorkId,
+      sourceBaseRev: edition.sourceBaseRev,
+      timezone,
+      simulated: true,
+      note: options.note,
+    }),
+  };
+  await appendLedgerEvent(ledgerPath, event);
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    message: `已排入本机模拟日历：${local.display}`,
+    schedule: {
+      slotId,
+      editionId: edition.editionId,
+      editionRev: edition.editionRev,
+      channel: edition.channel,
+      sourceWorkId: edition.sourceWorkId,
+      sourceBaseRev: edition.sourceBaseRev,
+      accountId: edition.accountId,
+      scheduledAtUtc: utcIso,
+      timezone,
+      displayLocalTime: local.display,
+      intentWeek: options.intentWeek || local.dateYmd,
+      status: 'scheduled',
+      simulated: true,
+      updatedAt: now,
+      notes: options.note,
+    },
+    event,
+  };
+}
+
+export async function rescheduleChannelSlot(options: {
+  workspaceDir: string;
+  editionId: string;
+  slotId: string;
+  newScheduledAt: string;
+  timezone?: string;
+  confirmed?: boolean;
+  ledgerPath?: string;
+}): Promise<{ ok: boolean; httpStatus: number; code?: string; message: string; schedule?: ChannelScheduleRecord }> {
+  if (!options.confirmed) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'CONFIRMATION_REQUIRED',
+      message: '改期不会自动同步外部定时任务，请明确二次确认后再修改排期。',
+    };
+  }
+  return scheduleChannelEdition({
+    workspaceDir: options.workspaceDir,
+    editionId: options.editionId,
+    slotId: options.slotId,
+    scheduledAt: options.newScheduledAt,
+    timezone: options.timezone,
+    ledgerPath: options.ledgerPath,
+    note: 'rescheduled_confirmed',
+  });
+}
+
+export async function cancelChannelSlot(options: {
+  workspaceDir: string;
+  editionId: string;
+  slotId: string;
+  reason?: string;
+  ledgerPath?: string;
+}): Promise<{ ok: boolean; httpStatus: number; message: string; eventId?: string }> {
+  const absWs = path.resolve(options.workspaceDir);
+  const edition = await getChannelEdition(absWs, options.editionId);
+  if (!edition) return { ok: false, httpStatus: 404, message: '未找到渠道版本' };
+  const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  const event: CreatorLedgerEvent = {
+    eventId: `ev_cancel_${crypto.randomUUID().slice(0, 10)}`,
+    type: 'schedule',
+    ts: new Date().toISOString(),
+    workId: edition.sourceWorkId,
+    workTitle: edition.title,
+    platform: edition.channel as ExtendedPlatformKey,
+    status: 'archived',
+    channelType: 'manual',
+    account: edition.accountId,
+    notes: encodeScheduleNotes({
+      slotId: options.slotId,
+      editionId: edition.editionId,
+      editionRev: edition.editionRev,
+      sourceWorkId: edition.sourceWorkId,
+      sourceBaseRev: edition.sourceBaseRev,
+      timezone: 'Asia/Shanghai',
+      simulated: true,
+      note: options.reason || 'slot_canceled',
+    }),
+  };
+  await appendLedgerEvent(ledgerPath, event);
+  return { ok: true, httpStatus: 200, message: '已撤销排期槽（未触发任何外部操作）。', eventId: event.eventId };
+}
+
+export async function deliverChannelEdition(options: {
+  workspaceDir: string;
+  editionId: string;
+  slotId: string;
+  mode: 'local_bundle' | 'local_sandbox_draft' | 'real_platform';
+  intent?: 'draft' | 'publish';
+  simulateTimeout?: boolean;
+  ledgerPath?: string;
+}): Promise<ChannelDeliveryResult> {
+  const absWs = path.resolve(options.workspaceDir);
+  const edition = await getChannelEdition(absWs, options.editionId);
+  if (!edition) {
+    return {
+      ok: false,
+      httpStatus: 404,
+      code: 'EDITION_NOT_FOUND',
+      message: `未找到渠道版本 ${options.editionId}`,
+      idempotentReplay: false,
+      idempotencyKey: '',
+    };
+  }
+
+  // Hard block real platform delivery without authorization
+  if (options.mode === 'real_platform') {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'REAL_CHANNEL_UNAUTHORIZED',
+      message: '真实渠道尚未授权或未配置凭据，已阻止任何外发写入；当前仅支持本地交付包或本机模拟草稿。',
+      idempotentReplay: false,
+      idempotencyKey: '',
+    };
+  }
+
+  if (edition.reviewState !== 'accepted') {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'EDITION_NOT_ACCEPTED',
+      message: '待审或待复核稿件仅支持预览与比对，请先明确采纳后再交付。',
+      idempotentReplay: false,
+      idempotencyKey: '',
+    };
+  }
+
+  const ed = await loadWorkEditorState({ workspaceDir: absWs, workId: edition.sourceWorkId }).catch(() => null);
+  const preview = await previewChannelEdition(absWs, edition.editionId);
+  if (!preview.validation.ok) {
+    const failed = preview.validation.checks.filter((c) => c.blocking && !c.ok).map((c) => c.label);
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'PREFLIGHT_BLOCKED',
+      message: `送出前检查未通过：${failed.join('、')}`,
+      idempotentReplay: false,
+      idempotencyKey: '',
+    };
+  }
+
+  const intent = options.intent || 'draft';
+  const idempotencyKey = computeReceiptId([
+    edition.accountId,
+    edition.channel,
+    edition.editionRev,
+    options.slotId,
+    intent,
+    options.mode,
+  ]);
+
+  // Check if a persisted receipt already exists (survives process restarts!)
+  let existingReceipt: ChannelReceipt | null = null;
+  try {
+    existingReceipt = await readChannelReceipt(absWs, idempotencyKey);
+  } catch {
+    existingReceipt = null;
+  }
+
+  if (existingReceipt && existingReceipt.state === 'unknown') {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'UNKNOWN_OUTCOME_NO_AUTO_RETRY',
+      message: '上一次交付超时导致结果未知，已持久锁定禁止自动重发；请先核对回执后再决定后续操作。',
+      idempotentReplay: true,
+      idempotencyKey,
+      receipt: existingReceipt,
+    };
+  }
+
+  if (existingReceipt && ['draft_saved', 'published', 'notified'].includes(existingReceipt.state)) {
+    return {
+      ok: true,
+      httpStatus: 200,
+      code: 'IDEMPOTENT_REPLAY',
+      message: '命中持久幂等回执，已返回原交付结果（未重复发送）。',
+      idempotentReplay: true,
+      idempotencyKey,
+      receipt: existingReceipt,
+    };
+  }
+
+  const bundleDir = path.join(deliveriesRoot(absWs), `${edition.editionId}-${edition.editionRev}`);
+  const bundleFiles: string[] = [];
+  await fs.mkdir(bundleDir, { recursive: true });
+  if (edition.channel === 'wechat') {
+    await fs.writeFile(path.join(bundleDir, 'wechat.html'), preview.readerHtml + '\n', 'utf8');
+    await fs.writeFile(
+      path.join(bundleDir, 'assets-manifest.json'),
+      JSON.stringify({ editionId: edition.editionId, channel: 'wechat', simulated: true, cards: edition.cards }, null, 2) + '\n',
+      'utf8',
+    );
+    bundleFiles.push('wechat.html', 'assets-manifest.json');
+  } else {
+    await fs.writeFile(path.join(bundleDir, 'xhs-body.md'), `${preview.readerTitle}\n\n${preview.readerOpening}\n\n${preview.readerBody}\n`, 'utf8');
+    await fs.writeFile(
+      path.join(bundleDir, 'xhs-cards.json'),
+      JSON.stringify({ editionId: edition.editionId, channel: 'xhs', simulated: true, cards: edition.cards }, null, 2) + '\n',
+      'utf8',
+    );
+    bundleFiles.push('xhs-body.md', 'xhs-cards.json');
+  }
+  await fs.writeFile(
+    path.join(bundleDir, 'checklist.json'),
+    JSON.stringify({ editionId: edition.editionId, editionRev: edition.editionRev, sourceBaseRev: edition.sourceBaseRev, validation: preview.validation }, null, 2) + '\n',
+    'utf8',
+  );
+  bundleFiles.push('checklist.json');
+
+  const simulatedUrl = `http://localhost/sandbox/${edition.channel}/${edition.editionId}/${edition.editionRev}`;
+  const receipt = await runChannelOperation(
+    absWs,
+    {
+      id: idempotencyKey,
+      channel: edition.channel,
+      environment: 'local-test',
+      recipient: edition.accountId,
+      title: edition.title,
+      source: ed?.relativePath || edition.sourceWorkId,
+      sourceHash: edition.contentHash,
+    },
+    async (rec, save) => {
+      rec.step = 'draft_add';
+      rec.state = 'preparing';
+      await save();
+      if (options.simulateTimeout) {
+        rec.state = 'unknown';
+        rec.code = 'SANDBOX_TIMEOUT';
+        return;
+      }
+      rec.state = options.mode === 'local_sandbox_draft' ? 'draft_saved' : 'notified';
+      rec.step = 'completed';
+      rec.externalPostId = `sandbox_${idempotencyKey.slice(0, 12)}`;
+      rec.externalUrl = simulatedUrl;
+    },
+  );
+
+  const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  const ledgerEvent: CreatorLedgerEvent = {
+    eventId: `ev_rcpt_${crypto.randomUUID().slice(0, 10)}`,
+    type: 'receipt',
+    ts: new Date().toISOString(),
+    workId: edition.sourceWorkId,
+    workTitle: edition.title,
+    platform: edition.channel as ExtendedPlatformKey,
+    status: receipt.state === 'unknown' ? 'failed' : receipt.state === 'draft_saved' ? 'draft' : 'published',
+    channelType: 'manual',
+    account: edition.accountId,
+    postId: receipt.externalPostId,
+    postUrl: receipt.externalUrl,
+    publishedAt: receipt.state === 'unknown' ? undefined : receipt.updatedAt,
+    notes: encodeScheduleNotes({
+      slotId: options.slotId,
+      editionId: edition.editionId,
+      editionRev: edition.editionRev,
+      sourceWorkId: edition.sourceWorkId,
+      sourceBaseRev: edition.sourceBaseRev,
+      timezone: 'Asia/Shanghai',
+      receiptId: receipt.id,
+      simulated: true,
+      note: receipt.state === 'unknown' ? 'unknown_outcome_timeout' : options.mode,
+    }),
+  };
+  await appendLedgerEvent(ledgerPath, ledgerEvent);
+
+  if (receipt.state === 'unknown') {
+    return {
+      ok: false,
+      httpStatus: 504,
+      code: 'UNKNOWN_OUTCOME',
+      message: '本机模拟交付超时，已记录「结果未知」回执。禁止自动重发，请先核对回执状态。',
+      idempotentReplay: false,
+      idempotencyKey,
+      receipt,
+      bundleDir,
+      bundleFiles,
+      ledgerEventId: ledgerEvent.eventId,
+    };
+  }
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    message:
+      options.mode === 'local_sandbox_draft'
+        ? '已保存本机模拟草稿并写入统一日历/回执账本。'
+        : '已生成本地交付包并写入统一日历/回执账本。',
+    idempotentReplay: false,
+    idempotencyKey,
+    receipt,
+    bundleDir,
+    bundleFiles,
+    ledgerEventId: ledgerEvent.eventId,
+    navigation: {
+      editionId: edition.editionId,
+      editionRev: edition.editionRev,
+      sourceWorkId: edition.sourceWorkId,
+      sourceBaseRev: edition.sourceBaseRev,
+      slotId: options.slotId,
+      receiptId: receipt.id,
+      simulatedUrl,
+    },
+  };
+}
+
+export async function reconcileChannelReceipt(options: {
+  workspaceDir: string;
+  idempotencyKey: string;
+  resolution: 'mark_draft_saved' | 'mark_rejected';
+  ledgerPath?: string;
+}): Promise<{ ok: boolean; httpStatus: number; message: string; receipt?: ChannelReceipt }> {
+  const absWs = path.resolve(options.workspaceDir);
+  let receipt: ChannelReceipt;
+  try {
+    receipt = await readChannelReceipt(absWs, options.idempotencyKey);
+  } catch {
+    return { ok: false, httpStatus: 404, message: '未找到指定回执' };
+  }
+  const updated = await runChannelOperation(
+    absWs,
+    {
+      id: receipt.id,
+      channel: receipt.channel,
+      environment: receipt.environment,
+      recipient: receipt.recipient,
+      title: receipt.title,
+      source: receipt.source,
+      sourceHash: receipt.sourceHash,
+    },
+    async (rec) => {
+      rec.step = 'reconciled';
+      if (options.resolution === 'mark_draft_saved') {
+        rec.state = 'draft_saved';
+        rec.externalPostId = rec.externalPostId || `sandbox_reconciled_${rec.id.slice(0, 10)}`;
+        rec.externalUrl = rec.externalUrl || `http://localhost/sandbox/${rec.channel}/${rec.id.slice(0, 10)}`;
+      } else {
+        rec.state = 'rejected';
+      }
+    },
+    true,
+  );
+  return {
+    ok: true,
+    httpStatus: 200,
+    message:
+      options.resolution === 'mark_draft_saved'
+        ? '已人工核对并确认本机模拟草稿存在。'
+        : '已标记该回执未落盘，可重新发起新排期交付。',
+    receipt: updated,
+  };
+}
+
+export async function getUnifiedChannelWorkspace(options: {
+  workspaceDir: string;
+  ledgerPath?: string;
+}): Promise<{
+  simulationMode: 'local_sandbox';
+  simulationNotice: string;
+  editions: ChannelEditionRecord[];
+  capabilities: ChannelCapabilityEntry[];
+  availableEJobs: Array<{ jobId: string; workId: string; baseRev: string; channels: string[]; state: string }>;
+  calendarSlots: Array<CalendarSlot & { editionMeta: Record<string, unknown> | null }>;
+  timeline: Array<TimelineEntry & { editionMeta: Record<string, unknown> | null }>;
+}> {
+  const absWs = path.resolve(options.workspaceDir);
+  const ledgerPath = options.ledgerPath || defaultLedgerPath(absWs);
+  const [editions, jobsEnvelope, events] = await Promise.all([
+    listChannelEditions(absWs),
+    listByoaJobs(absWs).catch(() => null),
+    readLedgerEvents(ledgerPath).catch(() => []),
+  ]);
+  const jobsList = jobsEnvelope?.ok && Array.isArray(jobsEnvelope.data) ? jobsEnvelope.data : [];
+
+  const calendar = buildCalendarPlan(ledgerPath, events, []);
+  const timeline = buildPublishedTimeline(events, []);
+
+  return {
+    simulationMode: 'local_sandbox',
+    simulationNotice: '本机模拟环境 · 不会登录真实账号或对外发送内容',
+    editions,
+    capabilities: getChannelCapabilityMatrix({
+      brandId: editions[0]?.brandId,
+      projectId: editions[0]?.projectId,
+    }),
+    availableEJobs: jobsList
+      .filter((j) => j.outputs.some((o) => o.channel === 'wechat' || o.channel === 'xhs'))
+      .map((j) => ({
+        jobId: j.jobId,
+        workId: j.workId || '',
+        baseRev: j.baseRev || '',
+        channels: j.outputs.map((o) => o.channel),
+        state: j.state,
+      })),
+    calendarSlots: calendar.slots.map((s) => ({
+      ...s,
+      editionMeta: decodeScheduleNotes(s.notes),
+    })),
+    timeline: timeline.chronological.map((t) => ({
+      ...t,
+      editionMeta: decodeScheduleNotes(t.notes),
+    })),
+  };
+}
