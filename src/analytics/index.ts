@@ -4,3 +4,4 @@ export * from './analytics-cli.js';
 export * from './collectors.js';
 export * from './report.js';
 export * from './workdeck-feedback.js';
+export * from './byoa-insights.js';
