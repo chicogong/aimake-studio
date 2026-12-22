@@ -36,7 +36,9 @@ export interface ExternalLinkItem {
 export interface ChannelCardItem {
   order: number;
   role: 'cover' | 'process' | 'checklist' | 'cta' | 'image';
+  title?: string;
   caption: string;
+  body?: string;
   assetRef?: string;
 }
 
@@ -228,6 +230,12 @@ const INTERNAL_LEAK_PATTERNS = [
   /读者问题\s*[：:]/,
   /下一步行动\s*[：:]/,
   /^出处\s*[：:]/m,
+  /放行\s*`?[^\n`]+`?.*进入简报/,
+  /第\s*\d+(?:\s*[–-]\s*\d+)?\s*行/,
+  /授权门禁/,
+  /^主标题\s*[：:]/m,
+  /^角标\s*[：:]/m,
+  /\[(?:cover|process|checklist|cta|image)\]/i,
 ];
 const UNCERTAIN_INLINE_RE = /(`?(?:external_service|local_agent|src_workspace|publicAllowed|sourceId|rev-[a-f0-9]{6,}|src_[a-z0-9_]{6,})`?)/i;
 const inFlightDeliveries = new Map<string, Promise<ChannelDeliveryResult>>();
@@ -290,6 +298,77 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function renderInlineMarkdownSafe(raw: string): string {
+  let out = escapeHtml(raw);
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return out;
+}
+
+function renderSafeMarkdownHtml(markdown: string): string {
+  const lines = String(markdown || '').split(/\r?\n/);
+  const html: string[] = [];
+  let inList = false;
+  let paraBuf: string[] = [];
+
+  const flushPara = () => {
+    if (paraBuf.length > 0) {
+      html.push(`<p>${paraBuf.map((l) => renderInlineMarkdownSafe(l)).join('<br>')}</p>`);
+      paraBuf = [];
+    }
+  };
+  const closeList = () => {
+    if (inList) {
+      html.push('</ul>');
+      inList = false;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushPara();
+      closeList();
+      continue;
+    }
+    if (/^###\s+/.test(trimmed)) {
+      flushPara();
+      closeList();
+      html.push(`<h3>${renderInlineMarkdownSafe(trimmed.replace(/^###\s+/, ''))}</h3>`);
+      continue;
+    }
+    if (/^##\s+/.test(trimmed)) {
+      flushPara();
+      closeList();
+      html.push(`<h2>${renderInlineMarkdownSafe(trimmed.replace(/^##\s+/, ''))}</h2>`);
+      continue;
+    }
+    if (/^[-*]\s+/.test(trimmed)) {
+      flushPara();
+      if (!inList) {
+        html.push('<ul>');
+        inList = true;
+      }
+      html.push(`<li>${renderInlineMarkdownSafe(trimmed.replace(/^[-*]\s+/, ''))}</li>`);
+      continue;
+    }
+    closeList();
+    paraBuf.push(trimmed);
+  }
+  flushPara();
+  closeList();
+  return html.join('\n');
+}
+
+function cardRoleLabelZh(role: ChannelCardItem['role'], order: number): string {
+  if (role === 'cover') return '封面';
+  if (role === 'checklist') return '核对清单';
+  if (role === 'cta') return '行动引导';
+  if (role === 'image') return `配图 ${order}`;
+  return `第 ${order} 页`;
 }
 
 export function validateExternalLinks(links: Array<{ url: string; label?: string }>): ExternalLinkItem[] {
@@ -370,6 +449,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   title: string;
   opening: string;
   body: string;
+  tags: string[];
   authorChecks: string[];
   storyboardNotes: string[];
   evidenceRefs: string[];
@@ -386,10 +466,11 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   const caveats: string[] = [];
   const uncertainBlocks: string[] = [];
   const cards: ChannelCardItem[] = [];
+  const tags: string[] = [];
+  const tagSet = new Set<string>();
   const explicitlyRestricted = /publicAllowed\s*[:=]\s*false/i.test(cleaned);
   const publicAllowed = !explicitlyRestricted && /publicAllowed\s*[:=]\s*true/i.test(cleaned);
 
-  // Strip HTML internal comments into authorChecks
   const withoutComments = cleaned.replace(
     /<!--\s*(?:author-notes|internal)[\s\S]*?-->/gi,
     (block) => {
@@ -402,50 +483,92 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
     },
   );
 
+  const addTag = (t: string) => {
+    const clean = t.trim().replace(/^#/, '');
+    if (clean && !tagSet.has(clean)) {
+      tagSet.add(clean);
+      tags.push(clean);
+    }
+  };
+
   const lines = withoutComments.split(/\r?\n/);
   const readerLines: string[] = [];
   let currentInternal: 'checks' | 'storyboard' | 'evidence' | 'caveats' | null = null;
+  let currentCard: { order: number; role: ChannelCardItem['role']; title: string; bodyLines: string[] } | null = null;
+  let inXhsBodySection = false;
   let title = '';
-  let currentXhsCardTitle = '';
 
-  const flushXhsCard = (heading?: string) => {
-    if (heading && channel === 'xhs') {
-      const role: ChannelCardItem['role'] = /封面/.test(heading)
-        ? 'cover'
-        : /清单/.test(heading)
-          ? 'checklist'
-          : 'process';
-      cards.push({
-        order: cards.length + 1,
-        role,
-        caption: heading.replace(/^###\s*/, '').trim(),
-      });
-    }
+  const isSourceOrAuthLine = (text: string): boolean => {
+    return (
+      /放行\s*`?[^\n`]+`?.*进入简报/.test(text) ||
+      /第\s*\d+(?:\s*[–-]\s*\d+)?\s*行/.test(text) ||
+      /授权门禁/.test(text) ||
+      /未达门槛来源/.test(text) ||
+      /拿本机授权顶替/.test(text) ||
+      UNCERTAIN_INLINE_RE.test(text)
+    );
+  };
+
+  const flushCard = () => {
+    if (!currentCard) return;
+    const bodyText = currentCard.bodyLines.join('\n').trim();
+    cards.push({
+      order: currentCard.order,
+      role: currentCard.role,
+      title: currentCard.title,
+      caption: currentCard.title,
+      body: bodyText,
+    });
+    currentCard = null;
   };
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (/^#\s+/.test(trimmed) && !title && !currentInternal) {
+    if (/^#\s+/.test(trimmed) && !title && !currentInternal && !currentCard) {
       title = trimmed.replace(/^#\s+/, '').trim();
       continue;
     }
+
     if (/^#{2,3}\s+/.test(trimmed)) {
-      if (INTERNAL_SECTION_RE.test(trimmed)) {
-        if (/分镜|插图建议|图注|storyboard/i.test(trimmed)) currentInternal = 'storyboard';
-        else if (/证据|出处|evidence/i.test(trimmed)) currentInternal = 'evidence';
-        else if (/待核实|限制|待人工判断|caveat/i.test(trimmed)) currentInternal = 'caveats';
+      flushCard();
+      inXhsBodySection = false;
+      const headingText = trimmed.replace(/^#{2,3}\s+/, '').trim();
+
+      if (INTERNAL_SECTION_RE.test(trimmed) || /授权门禁/.test(headingText)) {
+        if (/分镜|插图建议|图注|storyboard/i.test(headingText)) currentInternal = 'storyboard';
+        else if (/证据|出处|evidence/i.test(headingText)) currentInternal = 'evidence';
+        else if (/待核实|限制|待人工判断|caveat/i.test(headingText)) currentInternal = 'caveats';
         else currentInternal = 'checks';
-        if (/插图建议|图注/.test(trimmed)) storyboardNotes.push(trimmed.replace(/^#{2,3}\s*/, '').trim());
+        if (/插图建议|图注|授权门禁/.test(headingText)) storyboardNotes.push(headingText);
         continue;
-      } else {
-        currentInternal = null;
-        if (channel === 'xhs' && /^###\s*(?:封面|第\s*\d+\s*页)/.test(trimmed)) {
-          currentXhsCardTitle = trimmed.replace(/^###\s*/, '').trim();
-          flushXhsCard(currentXhsCardTitle);
+      }
+
+      currentInternal = null;
+      if (channel === 'xhs') {
+        if (/^(?:封面|第\s*\d+\s*页)/.test(headingText)) {
+          const cleanTitle = headingText.replace(/^(?:封面|第\s*\d+\s*页)[：:]?\s*/, '').replace(/[（(][^）)]*[）)]\s*$/, '').trim() || headingText;
+          const role: ChannelCardItem['role'] = /封面/.test(headingText)
+            ? 'cover'
+            : /清单/.test(headingText)
+              ? 'checklist'
+              : 'process';
+          currentCard = {
+            order: cards.length + 1,
+            role,
+            title: cleanTitle,
+            bodyLines: [],
+          };
+          continue;
+        }
+        if (/^正文与标签$/.test(headingText)) {
+          inXhsBodySection = true;
           continue;
         }
       }
+      readerLines.push(line);
+      continue;
     }
+
     if (currentInternal) {
       if (!trimmed) continue;
       const item = trimmed.replace(/^[-*]\s*(?:\[[ xX]\]\s*)?/, '').trim();
@@ -456,6 +579,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
           cards.push({
             order: cards.length + 1,
             role: cards.length === 0 ? 'cover' : /清单/.test(item) ? 'checklist' : 'process',
+            title: item,
             caption: item,
           });
         }
@@ -468,6 +592,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
       }
       continue;
     }
+
     if (INTERNAL_LINE_META_RE.test(trimmed)) {
       if (/^出处\s*[：:]/.test(trimmed)) evidenceRefs.push(trimmed);
       else if (/图\s*\d+\s*建议|图注/.test(trimmed)) storyboardNotes.push(trimmed);
@@ -475,16 +600,59 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
       else authorChecks.push(trimmed);
       continue;
     }
+
     if (/<!--\s*(?:internal|author-notes)/i.test(trimmed) || /\[(?:作者检查|内部备注|分镜)\]/.test(trimmed)) {
       authorChecks.push(trimmed);
       continue;
     }
-    if (trimmed && UNCERTAIN_INLINE_RE.test(trimmed)) {
+
+    if (currentCard) {
+      if (!trimmed) continue;
+      const item = trimmed.replace(/^[-*]\s*/, '').trim();
+      if (!item) continue;
+      const mainTitleMatch = item.match(/^主标题\s*[：:]\s*(.+)$/);
+      if (mainTitleMatch) {
+        storyboardNotes.push(item);
+        currentCard.title = mainTitleMatch[1].replace(/\*\*/g, '').trim();
+        continue;
+      }
+      const subTitleMatch = item.match(/^副标题\s*[：:]\s*(.+)$/);
+      if (subTitleMatch) {
+        storyboardNotes.push(item);
+        currentCard.bodyLines.push(subTitleMatch[1].replace(/\*\*/g, '').trim());
+        continue;
+      }
+      if (/^(?:角标|配图建议|画面建议)\s*[：:]/.test(item)) {
+        storyboardNotes.push(item);
+        continue;
+      }
+      if (isSourceOrAuthLine(item)) {
+        evidenceRefs.push(item);
+        continue;
+      }
+      currentCard.bodyLines.push(item.replace(/\*\*/g, ''));
+      continue;
+    }
+
+    if (channel === 'xhs' && inXhsBodySection && trimmed) {
+      const hashtagMatches = trimmed.match(/#[^\s#]+/g);
+      if (hashtagMatches && trimmed.replace(/#[^\s#]+/g, '').trim() === '') {
+        hashtagMatches.forEach(addTag);
+        continue;
+      }
+    }
+
+    if (trimmed && /^出处\s*[：:]/.test(trimmed)) {
+      evidenceRefs.push(trimmed);
+      continue;
+    }
+    if (trimmed && isSourceOrAuthLine(trimmed)) {
       uncertainBlocks.push(trimmed);
       continue;
     }
     readerLines.push(line);
   }
+  flushCard();
 
   const readerText = readerLines.join('\n').trim();
   const paras = readerText.split(/\r?\n\s*\r?\n+/).map((p) => p.trim()).filter(Boolean);
@@ -492,9 +660,9 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
   const body = paras.length > 1 ? paras.slice(1).join('\n\n') : readerText;
 
   if (channel === 'xhs' && cards.length === 0) {
-    cards.push({ order: 1, role: 'cover', caption: title || '封面图卡' });
-    cards.push({ order: 2, role: 'process', caption: opening.slice(0, 60) || '关键步骤与过程图' });
-    cards.push({ order: 3, role: 'checklist', caption: '可收藏要点清单' });
+    cards.push({ order: 1, role: 'cover', title: title || '封面图卡', caption: title || '封面图卡' });
+    cards.push({ order: 2, role: 'process', title: '关键要点', caption: opening.slice(0, 60) || '关键步骤与过程图', body: opening.slice(0, 120) });
+    cards.push({ order: 3, role: 'checklist', title: '可收藏要点清单', caption: '可收藏要点清单' });
   }
 
   const links = validateExternalLinks(extractInlineUrls(readerText));
@@ -502,6 +670,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
     title: title || (channel === 'wechat' ? '公众号改编稿' : '小红书改编稿'),
     opening,
     body,
+    tags,
     authorChecks,
     storyboardNotes,
     evidenceRefs,
@@ -669,7 +838,7 @@ export async function importChannelEditionFromE(options: {
     body: existing ? existing.body : parsed.body,
     cards: existing ? existing.cards : parsed.cards,
     externalLinks: existing ? existing.externalLinks : parsed.links,
-    tags: existing ? existing.tags : [],
+    tags: existing ? existing.tags : parsed.tags,
     authorChecks: existing ? existing.authorChecks : parsed.authorChecks,
     storyboardNotes: existing ? existing.storyboardNotes : parsed.storyboardNotes,
     evidenceRefs: existing ? existing.evidenceRefs : parsed.evidenceRefs,
@@ -1003,19 +1172,34 @@ export async function previewChannelEdition(
     domain: l.domain,
   }));
 
+  const openingHtml = edition.opening ? renderSafeMarkdownHtml(edition.opening) : '';
+  const bodyHtml = edition.body && edition.body !== edition.opening ? renderSafeMarkdownHtml(edition.body) : '';
+  const cardsHtml =
+    edition.channel === 'xhs' && edition.cards.length > 0
+      ? `<ol class="xhs-cards">${edition.cards
+          .map((c) => {
+            const label = cardRoleLabelZh(c.role, c.order);
+            const heading = c.title || c.caption;
+            const detail = c.body ? `<div class="xhs-card-body">${renderSafeMarkdownHtml(c.body)}</div>` : '';
+            return `<li><strong>${escapeHtml(label)} · ${renderInlineMarkdownSafe(heading)}</strong>${detail}</li>`;
+          })
+          .join('')}</ol>`
+      : '';
+  const tagsHtml =
+    edition.tags && edition.tags.length > 0
+      ? `<div class="xhs-tags" style="margin-top:8px;font-size:12px;color:#2563eb;">${edition.tags
+          .map((t) => `<span>#${escapeHtml(t)}</span>`)
+          .join(' ')}</div>`
+      : '';
+
   const htmlParts: string[] = [
     `<article data-channel="${escapeHtml(edition.channel)}" data-edition="${escapeHtml(edition.editionRev)}">`,
     `<h1>${escapeHtml(edition.title)}</h1>`,
     edition.byline ? `<p class="byline">作者：${escapeHtml(edition.byline)}</p>` : '',
-    edition.opening ? `<p class="opening">${escapeHtml(edition.opening)}</p>` : '',
-    ...edition.body
-      .split(/\r?\n\s*\r?\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .map((p) => `<p>${escapeHtml(p)}</p>`),
-    edition.channel === 'xhs' && edition.cards.length > 0
-      ? `<ol class="xhs-cards">${edition.cards.map((c) => `<li><strong>[${escapeHtml(c.role)}]</strong> ${escapeHtml(c.caption)}</li>`).join('')}</ol>`
-      : '',
+    openingHtml,
+    bodyHtml,
+    cardsHtml,
+    tagsHtml,
     validLinks.length > 0
       ? `<ul class="refs">${validLinks.map((l) => `<li><a href="${escapeHtml(l.url)}" rel="noopener noreferrer">${escapeHtml(l.label || l.domain)}</a> <small>(${escapeHtml(l.domain)})</small></li>`).join('')}</ul>`
       : '',

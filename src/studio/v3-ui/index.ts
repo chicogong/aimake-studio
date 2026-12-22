@@ -1778,7 +1778,55 @@ function openScreenshotModal(absPath, title) {
   modal.classList.add("open");
 }
 
+function parseByoaSlotMeta(slot) {
+  if (!slot || !slot.notes || typeof slot.notes !== "string") return null;
+  if (!slot.notes.startsWith("BYOA_F:")) return null;
+  try {
+    return JSON.parse(slot.notes.slice("BYOA_F:".length));
+  } catch {
+    return null;
+  }
+}
+
+function isSimulatedCalendarSlot(slot) {
+  const meta = parseByoaSlotMeta(slot);
+  if (meta && meta.simulated) return true;
+  if (slot && typeof slot.postUrl === "string" && /^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)\\/sandbox\\//i.test(slot.postUrl)) return true;
+  return false;
+}
+
+function calSlotStatusZh(slot) {
+  const sim = isSimulatedCalendarSlot(slot);
+  const st = slot && slot.status;
+  if (st === "archived") return "已撤销";
+  if (st === "failed") return "结果未知（禁重发）";
+  if (st === "draft") return sim ? "模拟草稿已保存" : "草稿";
+  if (st === "published") return sim ? "模拟完成（非线上）" : "已发布";
+  if (st === "scheduled") return sim ? "已排期（本机模拟）" : "已排期";
+  return st || "未知";
+}
+
+function renderSlotActionHtml(slot, safePostFn) {
+  const meta = parseByoaSlotMeta(slot);
+  const sim = isSimulatedCalendarSlot(slot);
+  const parts = [];
+  if (meta && meta.editionId) {
+    parts.push('<button type="button" class="v3-btn v3-btn-ghost" data-jump-channel-edition="' + esc(meta.editionId) + '" style="height:22px;padding:0 6px;font-size:11px;">打开对应渠道版本</button>');
+  } else {
+    parts.push('<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(slot.workId) + '" style="height:22px;padding:0 6px;font-size:11px;">查看作品</button>');
+  }
+  if (sim) {
+    parts.push('<span class="v3-meta-inline">模拟回执（非线上）</span>');
+  } else if (safePostFn(slot.postUrl)) {
+    parts.push('<a class="v3-tl-link" href="' + esc(slot.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>');
+  }
+  return '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;">' + parts.join('') + '</span>';
+}
+
 function renderChannelBadgeHtml(slot) {
+  if (isSimulatedCalendarSlot(slot)) {
+    return '<span class="v3-ch-badge v3-ch-cua">[本机模拟]</span>';
+  }
   const cls = slot.channelType === "postiz_api" ? "v3-ch-postiz" : "v3-ch-cua";
   const lockHtml = slot.singleSessionLock ? ' <span class="v3-ch-badge v3-ch-lock">🔒 单会话锁</span>' : "";
   return '<span class="v3-ch-badge ' + cls + '">[' + esc(slot.channelBadge || "BYO-CUA") + ']</span>' + lockHtml;
@@ -1797,7 +1845,17 @@ function formatMetricsText(m) {
 function renderCalendar() {
   const c = $("#content");
   const plan = state.calendarPlan || { slots: [], byDate: {}, unscheduledWorks: [], postizConfigured: false, xhsSingleSessionLockWarning: "" };
-  const dates = Object.keys(plan.byDate || {}).sort((a, b) => b.localeCompare(a));
+  const activeByDate = {};
+  const archivedSlots = [];
+  for (const [dk, list] of Object.entries(plan.byDate || {})) {
+    const active = [];
+    for (const s of (list || [])) {
+      if (s && s.status === "archived") archivedSlots.push(s);
+      else active.push(s);
+    }
+    if (active.length > 0) activeByDate[dk] = active;
+  }
+  const dates = Object.keys(activeByDate).sort((a, b) => b.localeCompare(a));
   const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(w.workId) + ' — ' + esc(w.title.slice(0, 28)) + '</option>').join("");
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -1847,7 +1905,7 @@ function renderCalendar() {
       const dayNum = i - startOffset + 1;
       const inMonth = dayNum >= 1 && dayNum <= daysInMonth;
       const cellDate = inMonth ? (yr + '-' + String(mo + 1).padStart(2, '0') + '-' + String(dayNum).padStart(2, '0')) : '';
-      const cellSlots = cellDate ? (plan.byDate[cellDate] || []) : [];
+      const cellSlots = cellDate ? (activeByDate[cellDate] || []) : [];
       const isToday = cellDate === todayStr;
       html += '<div class="v3-month-cell ' + (inMonth ? '' : 'muted') + (isToday ? ' today' : '') + '"' + (cellDate ? ' data-pick-cal-date="' + esc(cellDate) + '"' : '') + '>' +
         '<div class="v3-month-num"><span>' + (inMonth ? dayNum : '') + '</span>' + (cellSlots.length ? '<span class="v3-meta-inline tabular">' + cellSlots.length + '条</span>' : '') + '</div>' +
@@ -1859,7 +1917,7 @@ function renderCalendar() {
     }
     html += '</div>';
     const focusDate = state.selectedMonthDate || dates[0] || todayStr;
-    const focusSlots = plan.byDate[focusDate] || [];
+    const focusSlots = activeByDate[focusDate] || [];
     html += '<div class="v3-tl-card" style="margin-top:4px;">' +
       '<div class="v3-tl-head">' +
         '<strong style="font-size:13px;">当日排期明细（' + esc(focusDate) + ' · ' + focusSlots.length + ' 项）</strong>' +
@@ -1876,12 +1934,9 @@ function renderCalendar() {
               '<span>' + renderChannelBadgeHtml(s) + '</span>' +
             '</div>' +
             '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
-              '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
-              '<span style="display:inline-flex;gap:6px;align-items:center;">' +
-                '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(s.workId) + '" style="height:22px;padding:0 6px;font-size:11px;">查看作品</button>' +
-                (safePost(s.postUrl) ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
-              '</span>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);gap:6px;flex-wrap:wrap;">' +
+              '<span>' + esc(calSlotStatusZh(s)) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
+              renderSlotActionHtml(s, safePost) +
             '</div>' +
           '</div>'
         ).join('') +
@@ -1893,7 +1948,7 @@ function renderCalendar() {
   } else {
     html += '<div class="v3-cal-grid">';
     for (const d of dates) {
-      const slots = plan.byDate[d] || [];
+      const slots = activeByDate[d] || [];
       html += '<div class="v3-cal-day">';
       html += '<div class="v3-cal-day-hd"><span>' + esc(d) + '</span><span class="v3-meta-inline tabular">' + slots.length + ' 项</span></div>';
       for (const s of slots) {
@@ -1903,9 +1958,9 @@ function renderCalendar() {
             '<span>' + renderChannelBadgeHtml(s) + '</span>' +
           '</div>' +
           '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);">' +
-            '<span>' + esc(s.status) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
-            (safePost(s.postUrl) ? '<a class="v3-tl-link" href="' + esc(s.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);gap:6px;flex-wrap:wrap;">' +
+            '<span>' + esc(calSlotStatusZh(s)) + (s.wave ? ' · ' + esc(s.wave) : '') + '</span>' +
+            renderSlotActionHtml(s, safePost) +
           '</div>' +
         '</div>';
       }
@@ -1914,6 +1969,25 @@ function renderCalendar() {
     html += '</div>';
   }
 
+  if (archivedSlots.length > 0) {
+    html += '<details class="v3-tl-card" style="margin-top:8px;">' +
+      '<summary style="font-size:13px;font-weight:600;cursor:pointer;">历史与已撤销排期（' + archivedSlots.length + ' 项 · 不计入活跃排期）</summary>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:8px;">' +
+      archivedSlots.map((s) =>
+        '<div class="v3-cal-slot" style="opacity:0.8;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+            '<strong style="font-size:12.5px;">' + esc(s.platformLabel) + ' · ' + esc(s.date) + '</strong>' +
+            '<span>' + renderChannelBadgeHtml(s) + '</span>' +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);gap:6px;flex-wrap:wrap;">' +
+            '<span>' + esc(calSlotStatusZh(s)) + '</span>' +
+            renderSlotActionHtml(s, safePost) +
+          '</div>' +
+        '</div>'
+      ).join('') +
+      '</div></details>';
+  }
   if (plan.unscheduledWorks && plan.unscheduledWorks.length > 0) {
     html += '<div class="v3-tl-card">' +
       '<div style="font-weight:700;font-size:13px;margin-bottom:6px;">待排期作品包（' + plan.unscheduledWorks.length + ' · 点击任意卡片快速填入上方排期栏）</div>' +
@@ -1976,6 +2050,14 @@ function renderCalendar() {
   }
   c.querySelectorAll("[data-jump-work]").forEach((btn) => {
     btn.onclick = () => openWork(btn.dataset.jumpWork, "works");
+  });
+  c.querySelectorAll("[data-jump-channel-edition]").forEach((btn) => {
+    btn.onclick = async () => {
+      state.channelSelectedEditionId = btn.dataset.jumpChannelEdition;
+      state.view = "channels";
+      await refreshByoaChannels();
+      render();
+    };
   });
   if (state.selectedWorkId && $("#cal-work-select")) {
     const sel = $("#cal-work-select");
@@ -4089,6 +4171,9 @@ function renderChannels() {
       '<div class="v3-ch-field"><label>作者署名 / 发布身份（缺省禁止交付）</label><input class="v3-ch-input" id="ch-byline" value="' + esc(valByline) + '" placeholder="例如：林舟（本机模拟）"></div>' +
       '<div class="v3-ch-field"><label>开头导语</label><textarea class="v3-ch-textarea" id="ch-opening" style="min-height:68px;">' + esc(valOpening) + '</textarea></div>' +
       '<div class="v3-ch-field"><label>读者可见正文（不会混入内部检查与分镜）</label><textarea class="v3-ch-textarea" id="ch-body">' + esc(valBody) + '</textarea></div>' +
+      (selected.channel === "xhs"
+        ? '<div class="v3-ch-field"><label>标签（每行或空格分隔，独立于正文）</label><input class="v3-ch-input" id="ch-tags" value="' + esc(draft.tags !== undefined ? draft.tags : (selected.tags || []).map((t) => "#" + t).join(" ")) + '"></div>'
+        : '') +
       '<div class="v3-ch-field"><label>外链（每行一条，仅 http/https）</label><textarea class="v3-ch-textarea" id="ch-links" style="min-height:60px;">' + esc(valLinks) + '</textarea></div>';
 
     const authorPane =
@@ -4283,6 +4368,7 @@ function renderChannels() {
     bindDraft("#ch-opening", "opening");
     bindDraft("#ch-body", "body");
     bindDraft("#ch-links", "links");
+    bindDraft("#ch-tags", "tags");
     bindDraft("#ch-author-checks", "authorChecks");
     bindDraft("#ch-storyboard", "storyboardNotes");
     bindDraft("#ch-caveats", "caveats");
@@ -4361,6 +4447,9 @@ function renderChannels() {
       else if (d.body !== undefined) patch.body = d.body;
       if ($("#ch-links")) {
         patch.externalLinks = $("#ch-links").value.split(/\\r?\\n/).map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
+      }
+      if ($("#ch-tags")) {
+        patch.tags = $("#ch-tags").value.split(/[\\s,，]+/).map((t) => t.replace(/^#/, "").trim()).filter(Boolean);
       }
       if ($("#ch-author-checks")) {
         patch.authorChecks = $("#ch-author-checks").value.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
