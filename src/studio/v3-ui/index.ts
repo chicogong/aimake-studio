@@ -1885,14 +1885,16 @@ function renderGitBar() {
   bar.style.display = "block";
   const statusText = g.clean
     ? '<span style="color:#16a34a;">已同步</span>'
-    : '<span style="color:#d97706;">' + g.changedCount + ' 处改动</span>';
+    : '<span style="color:#d97706;">' + g.changedCount + ' 改动</span>';
+  const branchName = esc(g.branch || "main");
+  const titleTip = g.clean ? ("git:" + branchName + " · 工作区已同步") : ("git:" + branchName + " · " + g.changedCount + " 处未提交改动");
   bar.innerHTML =
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-      '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-        '<strong style="color:var(--text);">git:' + esc(g.branch || "main") + '</strong> · ' + statusText +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;" title="' + titleTip + '">' +
+      '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;">' +
+        '<strong style="color:var(--text);">git:' + branchName + '</strong> · ' + statusText +
       '</div>' +
       (!g.clean
-        ? '<button class="v3-btn" id="btn-git-snapshot" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">保存快照</button>'
+        ? '<button class="v3-btn" id="btn-git-snapshot" title="一键保存 Git 快照" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">快照</button>'
         : '') +
     '</div>';
   if ($("#btn-git-snapshot")) {

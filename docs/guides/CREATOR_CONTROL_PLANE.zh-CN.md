@@ -29,7 +29,7 @@ Aimake Studio `/v3` 采用**「引擎与内容仓库彻底解耦（Local-First &
 
 ```bash
 aimake workspace init ~/my-creator-repo --git
-aimake studio ~/my-creator-repo
+aimake studio --workspace ~/my-creator-repo
 ```
 
 `--git` 会自动：
