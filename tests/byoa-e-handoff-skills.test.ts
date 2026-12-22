@@ -32,6 +32,13 @@ import {
 import { loadWorkEditorState } from '../src/studio/work-editor.js';
 import { revokeSourceAccess } from '../src/studio/knowledge-base.js';
 import { initJob } from '../src/jobs/job-bus.js';
+import {
+  AUTHORED_BYOA_SKILLS,
+  EXTERNAL_CANDIDATE_AUDITS,
+  installWorkspaceSkill,
+  listWorkspaceSkillsCatalog,
+} from '../src/workspace/byoa-skills.js';
+import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
 const tempDirs: string[] = [];
 
@@ -440,5 +447,93 @@ describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
     expect(lesson.ok).toBe(true);
     expect(lesson.data?.status).toBe('proposed');
     expect(fsSync.existsSync(path.join(ws, '.aimake'))).toBe(true);
+  });
+
+  it('installs authored skills only into workspace with lockfile sha256, protects local edits, rejects $HOME, and reports honest external audit', async () => {
+    const ws = await makeTempDir('aimake-byoa-e-skills-ws-');
+    const srcDir = await makeTempDir('aimake-byoa-e-skills-src-');
+    await fs.writeFile(path.join(srcDir, 'guide.md'), '# 只读源文档\n\n严禁写入。\n', 'utf-8');
+    const srcBefore = await fs.readFile(path.join(srcDir, 'guide.md'), 'utf-8');
+
+    // Catalog before install: 6 authored skills, none installed yet, zero silent install
+    const beforeCatalog = await listWorkspaceSkillsCatalog(ws);
+    expect(beforeCatalog.ok).toBe(true);
+    expect(beforeCatalog.skills.length).toBe(6);
+    expect(beforeCatalog.skills.every((s) => !s.installed)).toBe(true);
+    expect(beforeCatalog.actions.length).toBe(7);
+
+    // Honest external candidate audit: never fabricates offline benchmark scores
+    expect(EXTERNAL_CANDIDATE_AUDITS.length).toBeGreaterThanOrEqual(3);
+    for (const candidate of EXTERNAL_CANDIDATE_AUDITS) {
+      expect(candidate.comparisonRubric.evalStatus).toBe('not_executed_offline');
+      expect(candidate.staticAudit.scriptsEnabledByDefault).toBe(false);
+      expect(candidate.license.length).toBeGreaterThan(0);
+    }
+
+    // Reject installing directly into $HOME
+    const homeAttempt = await installWorkspaceSkill({
+      workspaceDir: os.homedir(),
+      skillId: AUTHORED_BYOA_SKILLS[0].id,
+    });
+    expect(homeAttempt.ok).toBe(false);
+    expect(homeAttempt.httpStatus).toBe(403);
+
+    // On-demand workspace install into .agents/skills and optional .claude/skills
+    const skillId = 'aimake-channel-adapt';
+    const installed = await installWorkspaceSkill({
+      workspaceDir: ws,
+      skillId,
+      includeClaudeDir: true,
+    });
+    expect(installed.ok).toBe(true);
+    expect(installed.httpStatus).toBe(200);
+    expect(installed.lockEntry?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    const agentSkillFile = path.join(ws, '.agents', 'skills', skillId, 'SKILL.md');
+    const claudeSkillFile = path.join(ws, '.claude', 'skills', skillId, 'SKILL.md');
+    const lockFile = path.join(ws, '.aimake', 'skills.lock.json');
+    expect(fsSync.existsSync(agentSkillFile)).toBe(true);
+    expect(fsSync.existsSync(claudeSkillFile)).toBe(true);
+    expect(fsSync.existsSync(lockFile)).toBe(true);
+
+    // Local modification protection: block silent overwrite with 409
+    await fs.appendFile(agentSkillFile, '\n<!-- creator custom note -->\n', 'utf-8');
+    const afterEditCatalog = await listWorkspaceSkillsCatalog(ws);
+    const editedEntry = afterEditCatalog.skills.find((s) => s.id === skillId);
+    expect(editedEntry?.installed).toBe(true);
+    expect(editedEntry?.locallyModified).toBe(true);
+
+    const blockedOverwrite = await installWorkspaceSkill({
+      workspaceDir: ws,
+      skillId,
+    });
+    expect(blockedOverwrite.ok).toBe(false);
+    expect(blockedOverwrite.httpStatus).toBe(409);
+    expect(blockedOverwrite.code).toBe('LOCAL_MODIFICATION_PROTECTED');
+
+    // Explicit overwrite succeeds and clears localModified
+    const forcedOverwrite = await installWorkspaceSkill({
+      workspaceDir: ws,
+      skillId,
+      overwriteLocalChanges: true,
+    });
+    expect(forcedOverwrite.ok).toBe(true);
+    expect(forcedOverwrite.httpStatus).toBe(200);
+
+    // Mounted read-only source directory remains untouched
+    const srcAfter = await fs.readFile(path.join(srcDir, 'guide.md'), 'utf-8');
+    expect(srcAfter).toBe(srcBefore);
+  });
+
+  it('renders creator-first handoff & workspace skills view with valid inline script syntax', () => {
+    const html = renderV3StudioHtml();
+    expect(html).toContain('data-view="handoff"');
+    expect(html).toContain('交接与能力');
+    expect(html).toContain('复制交接指令');
+    expect(html).toContain('仅装入当前工作区');
+    expect(html).toContain('不伪造外网跑分');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
 });

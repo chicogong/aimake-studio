@@ -54,6 +54,13 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-sources">0</span>
         </button>
+        <button class="v3-nav-btn" data-view="handoff">
+          <span class="v3-nav-btn-left">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+            <span>交接与能力</span>
+          </span>
+          <span class="v3-count tabular" id="nav-count-handoff">0</span>
+        </button>
         <button class="v3-nav-btn" data-view="calendar">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -307,6 +314,18 @@ function buildCopyPatch(asset, ch, text) {
 
 const state = {
   view: "library",
+  byoaJobs: [],
+  byoaSkillsCatalog: null,
+  byoaSelectedAction: "brand-rewrite",
+  byoaSelectedJobId: "",
+  byoaDiffData: null,
+  byoaHandoffMode: "offline_file",
+  byoaHandoffWorkId: "",
+  byoaHandoffProjectId: "",
+  byoaHandoffBrandId: "",
+  byoaHandoffChannels: "wechat,xhs",
+  byoaLastBrief: null,
+  byoaBusy: false,
   mountedSources: [],
   sourceFilterId: "all",
   sourceKindFilter: "all",
@@ -511,6 +530,8 @@ function renderRail() {
   if (insEl) insEl.textContent = String((state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0));
   const srcNavEl = $("#nav-count-sources");
   if (srcNavEl) srcNavEl.textContent = String((state.mountedSources || []).filter((s) => s.status !== "detached").length);
+  const hoNavEl = $("#nav-count-handoff");
+  if (hoNavEl) hoNavEl.textContent = String((state.byoaJobs || []).length);
     const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
   $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
@@ -630,6 +651,30 @@ function renderTopbar() {
       render();
       toast("已扫描 " + state.works.length + " 个作品包");
     };
+  } else if (state.view === "handoff") {
+    const activeCount = (state.byoaJobs || []).filter((j) => j.state !== "completed" && j.state !== "aborted").length;
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<h1 class="v3-page-title">交接与能力</h1>' +
+        '<span class="v3-meta-inline tabular">' + (state.byoaJobs || []).length + ' 项任务（进行中 ' + activeCount + '）· 仅工作区按需安装</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
+        '<button class="v3-btn" id="btn-refresh-byoa">刷新状态</button>' +
+      '</div>';
+    if ($("#btn-theme-toggle")) {
+      $("#btn-theme-toggle").onclick = () => {
+        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+        renderTopbar();
+      };
+    }
+    if ($("#btn-refresh-byoa")) {
+      $("#btn-refresh-byoa").onclick = async () => {
+        await refreshByoaHandoff();
+        render();
+        toast("已刷新交接任务与工作区技能目录");
+      };
+    }
   } else if (state.view === "sources") {
     const activeSrcs = (state.mountedSources || []).filter((s) => s.status !== "detached");
     tb.innerHTML =
@@ -3189,6 +3234,472 @@ function renderWorkUnifiedEditor(work, list) {
   });
 }
 
+async function byoaFetch(url, opts) {
+  const res = await fetch(url, {
+    headers: { "content-type": "application/json" },
+    ...(opts || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  const errMsg = (data && data.error && typeof data.error === "object" ? data.error.message : data && data.error) || (data && data.message) || ("HTTP " + res.status);
+  return { ok: res.ok, status: res.status, data, errMsg };
+}
+
+async function refreshByoaHandoff() {
+  const [jobsRes, skillsRes] = await Promise.all([
+    byoaFetch("/api/v3/byoa/jobs").catch(() => ({ ok: false, data: { data: [] } })),
+    byoaFetch("/api/v3/byoa/skills").catch(() => ({ ok: false, data: null })),
+  ]);
+  state.byoaJobs = jobsRes.ok && Array.isArray(jobsRes.data && jobsRes.data.data) ? jobsRes.data.data : [];
+  state.byoaSkillsCatalog = skillsRes.ok && skillsRes.data && skillsRes.data.ok ? skillsRes.data : null;
+  if (!state.byoaHandoffWorkId && state.works && state.works.length > 0) {
+    state.byoaHandoffWorkId = state.works[0].workId || "";
+  }
+}
+
+function byoaStatusClass(st) {
+  if (st === "completed") return "is-done";
+  if (st === "proposed") return "is-review";
+  if (st === "disconnected" || st === "awaiting_human" || st === "unknown_outcome" || st === "failed") return "is-warn";
+  return "";
+}
+
+function renderHandoff() {
+  const main = $("#main");
+  const catalog = state.byoaSkillsCatalog || { actions: [], skills: [], externalCandidates: [] };
+  const actions = catalog.actions || [];
+  const authoredSkills = catalog.skills || [];
+  const externalCandidates = catalog.externalCandidates || [];
+  const works = state.works || [];
+  const jobs = state.byoaJobs || [];
+
+  const actionChipsHtml = actions.map((a) =>
+    '<button class="v3-handoff-action-chip ' + (state.byoaSelectedAction === a.actionId ? "active" : "") + '" data-byoa-action="' + esc(a.actionId) + '" title="' + esc(a.description || "") + '">' +
+      '<span>' + esc(a.label) + '</span>' +
+    '</button>'
+  ).join("");
+
+  const workOptionsHtml = works.length === 0
+    ? '<option value="">暂无作品（请先在资料库派生或创建作品）</option>'
+    : works.map((w) =>
+        '<option value="' + esc(w.workId) + '" ' + (state.byoaHandoffWorkId === w.workId ? "selected" : "") + '>' +
+          esc((w.title || w.workId) + (w.projectId ? " · " + w.projectId : "")) +
+        '</option>'
+      ).join("");
+
+  const brief = state.byoaLastBrief;
+  const briefHtml = brief
+    ? '<div class="v3-handoff-audit-row">' +
+        '<div><strong>证据简报已生成：</strong>可用事实 ' + (brief.usableFacts ? brief.usableFacts.length : 0) + ' 条，内部背景 ' + (brief.internalBackground ? brief.internalBackground.length : 0) + ' 条，缺少授权 ' + (brief.missingAuthorization ? brief.missingAuthorization.length : 0) + ' 项。</div>' +
+        (brief.blockingConflicts && brief.blockingConflicts.length > 0
+          ? '<div style="color:var(--warn);margin-top:4px;">阻断提示：' + esc(brief.blockingConflicts.join("；")) + '</div>'
+          : '<div style="color:var(--live);margin-top:4px;">当前授权范围校验通过，可进入交接与待审改编。</div>') +
+        (brief.missingAuthorization && brief.missingAuthorization.length > 0
+          ? '<div style="margin-top:4px;">未纳入来源：' + brief.missingAuthorization.map((m) => esc(m.label + "（当前 " + m.actualTier + "，需要 " + m.requiredTier + "）")).join("、") + '</div>'
+          : '') +
+      '</div>'
+    : '';
+
+  const jobsHtml = jobs.length === 0
+    ? '<div class="v3-handoff-audit-row">当前工作区还没有交接任务。你可以选择一篇作品，点击上方「创建交接任务」发起离线交接或交给 Gemini。</div>'
+    : jobs.map((job) => {
+        const isSel = state.byoaSelectedJobId === job.jobId;
+        const outputsHtml = (job.outputs || []).map((out) =>
+          '<div class="v3-handoff-btn-row" style="align-items:center;margin-top:4px;">' +
+            '<span class="v3-meta-inline">待审稿：' + esc(out.channel) + '（' + (out.status === "accepted" ? "已采纳" : "待审阅") + '）</span>' +
+            '<button class="v3-btn" data-byoa-diff="' + esc(out.editionId) + '" data-byoa-job="' + esc(job.jobId) + '">查看差异</button>' +
+            (out.status !== "accepted"
+              ? '<button class="v3-btn v3-btn-primary" data-byoa-accept="' + esc(out.editionId) + '" data-byoa-job="' + esc(job.jobId) + '" data-byoa-rev="' + esc(job.baseRev || "") + '">按版本采纳</button>'
+              : '') +
+          '</div>'
+        ).join("");
+        const modeLabel = job.handoffMode === "external_gemini" ? "交给 Gemini（需 external_service）" : "离线文件交接";
+        return '<div class="v3-handoff-job-item ' + (isSel ? "selected" : "") + '">' +
+          '<div class="v3-handoff-job-top">' +
+            '<strong>' + esc(job.title || job.jobId) + '</strong>' +
+            '<span class="v3-handoff-status-pill ' + byoaStatusClass(job.state) + '">' + esc(job.stateLabel || job.state) + '</span>' +
+          '</div>' +
+          '<div class="v3-handoff-card-sub">' +
+            esc(modeLabel) +
+            (job.legacyCompatible ? ' · 兼容旧版任务' : '') +
+            (!job.grantValid ? ' · 授权已失效' : '') +
+          '</div>' +
+          (!job.grantValid && job.grantIssues && job.grantIssues.length > 0
+            ? '<div style="font-size:12px;color:var(--warn);">授权提示：' + esc(job.grantIssues.join("；")) + '</div>'
+            : '') +
+          '<div class="v3-handoff-btn-row">' +
+            '<button class="v3-btn" data-byoa-copy="' + esc(job.jobId) + '">复制交接指令</button>' +
+            (job.grantValid && job.state !== "completed" && job.state !== "unknown_outcome"
+              ? '<button class="v3-btn" data-byoa-adapt="' + esc(job.jobId) + '">生成待审稿</button>'
+              : '') +
+            (job.state === "disconnected" || job.state === "awaiting_human" || job.state === "pending_pickup"
+              ? '<button class="v3-btn" data-byoa-resume="' + esc(job.jobId) + '">继续恢复</button>'
+              : '') +
+            (job.state === "unknown_outcome"
+              ? '<button class="v3-btn" data-byoa-resolve="confirmed_not_sent" data-byoa-job="' + esc(job.jobId) + '">确认未发出并重做</button>' +
+                '<button class="v3-btn" data-byoa-resolve="confirmed_remote" data-byoa-job="' + esc(job.jobId) + '">确认已生效</button>'
+              : '') +
+          '</div>' +
+          outputsHtml +
+          '<details class="v3-handoff-details">' +
+            '<summary>技术详情与恢复命令</summary>' +
+            '<pre class="v3-handoff-tech-pre">' +
+              esc(
+                "jobId: " + job.jobId +
+                (job.workId ? "\\nworkId: " + job.workId : "") +
+                (job.baseRev ? "\\nbaseRev: " + job.baseRev : "") +
+                (job.requiredTier ? "\\nrequiredTier: " + job.requiredTier : "") +
+                "\\njobDir: " + (job.jobDir || "") +
+                "\\n恢复命令: " + (job.recoveryCommand || "")
+              ) +
+            '</pre>' +
+          '</details>' +
+        '</div>';
+      }).join("");
+
+  const diff = state.byoaDiffData;
+  const diffHtml = diff
+    ? '<div class="v3-handoff-diff-box">' +
+        '<div class="v3-handoff-card-head">' +
+          '<h3 class="v3-handoff-card-title">待审稿差异预览（' + esc(diff.channel) + '）</h3>' +
+          '<button class="v3-btn v3-btn-ghost" id="btn-close-byoa-diff">关闭</button>' +
+        '</div>' +
+        '<div class="v3-handoff-card-sub">' +
+          '新增 ' + diff.addedLines + ' 行 · 删除 ' + diff.removedLines + ' 行 · ' +
+          (diff.baseRevMatch ? '版本一致' : '版本已变化（存在冲突）') + ' · ' +
+          (diff.grantValid ? '授权有效' : '授权已撤销') +
+        '</div>' +
+        (diff.blockReasons && diff.blockReasons.length > 0
+          ? '<div style="font-size:12px;color:var(--warn);">采纳拦截：' + esc(diff.blockReasons.join("；")) + '</div>'
+          : '') +
+        '<pre class="v3-handoff-tech-pre">' +
+          (diff.previewLines || []).slice(0, 60).map((ln) => esc((ln.kind === "add" ? "+ " : ln.kind === "remove" ? "- " : "  ") + ln.text)).join("\\n") +
+        '</pre>' +
+      '</div>'
+    : '';
+
+  const skillsHtml = authoredSkills.map((s) =>
+    '<div class="v3-handoff-skill-card">' +
+      '<div class="v3-handoff-job-top">' +
+        '<strong>' + esc(s.title) + '</strong>' +
+        '<span class="v3-handoff-status-pill ' + (s.installed ? (s.locallyModified ? "is-warn" : "is-done") : "") + '">' +
+          (s.installed ? (s.locallyModified ? "已装入（本地已改动）" : "已装入工作区") : "未安装") +
+        '</span>' +
+      '</div>' +
+      '<div class="v3-handoff-card-sub">' + esc(s.summary) + '</div>' +
+      '<div class="v3-handoff-btn-row">' +
+        (!s.installed
+          ? '<button class="v3-btn v3-btn-primary" data-byoa-install="' + esc(s.id) + '">装入当前工作区</button>'
+          : (s.locallyModified
+              ? '<button class="v3-btn" data-byoa-install-force="' + esc(s.id) + '">覆盖本地改动并同步</button>'
+              : '<button class="v3-btn" data-byoa-install="' + esc(s.id) + '">重新校验安装</button>')) +
+      '</div>' +
+      '<details class="v3-handoff-details">' +
+        '<summary>技能路径与校验信息</summary>' +
+        '<pre class="v3-handoff-tech-pre">' +
+          esc(
+            "skillId: " + s.id +
+            "\\nversion: " + s.version +
+            "\\nlicense: " + s.license +
+            "\\npermissions: " + (s.permissions || []).join(", ") +
+            (s.installedTargets && s.installedTargets.length > 0 ? "\\ninstalledTargets: " + s.installedTargets.join(", ") : "\\n目标目录: <workspace>/.agents/skills/" + s.id) +
+            (s.installedSha256 ? "\\nsha256: " + s.installedSha256 : "")
+          ) +
+        '</pre>' +
+      '</details>' +
+    '</div>'
+  ).join("");
+
+  const externalAuditHtml = externalCandidates.map((c) =>
+    '<div class="v3-handoff-audit-row">' +
+      '<div><strong>' + esc(c.name) + '</strong> · 许可：' + esc(c.license) + ' · 离线对照评测：<strong>未执行（不伪造外网跑分）</strong></div>' +
+      '<div>脚本默认禁用 · 禁止静默/全局安装 · 说明：' + esc((c.comparisonRubric && c.comparisonRubric.honestNote) || '') + '</div>' +
+    '</div>'
+  ).join("");
+
+  main.innerHTML =
+    '<div class="v3-handoff-wrap">' +
+      '<div class="v3-handoff-card">' +
+        '<div class="v3-handoff-card-head">' +
+          '<h2 class="v3-handoff-card-title">常用创作动作</h2>' +
+          '<span class="v3-meta-inline">点选动作即可带入对应能力，所有产出先进入待审提议区</span>' +
+        '</div>' +
+        '<div class="v3-handoff-actions-bar">' + actionChipsHtml + '</div>' +
+      '</div>' +
+
+      '<div class="v3-handoff-grid">' +
+        '<div class="v3-handoff-card">' +
+          '<div class="v3-handoff-card-head">' +
+            '<h2 class="v3-handoff-card-title">发起交接与证据简报</h2>' +
+          '</div>' +
+          '<p class="v3-handoff-card-sub">离线文件交接允许使用本机助手（local_agent）授权来源；交给外部 Gemini 必须具备 external_service 或 public_quote 授权，index_only 来源始终排除。</p>' +
+          '<div class="v3-handoff-form-row">' +
+            '<div class="v3-field">' +
+              '<label>选择作品</label>' +
+              '<select class="v3-select" id="byoa-work-select">' + workOptionsHtml + '</select>' +
+            '</div>' +
+            '<div class="v3-field">' +
+              '<label>交接方式</label>' +
+              '<select class="v3-select" id="byoa-mode-select">' +
+                '<option value="offline_file" ' + (state.byoaHandoffMode === "offline_file" ? "selected" : "") + '>离线文件交接（本机）</option>' +
+                '<option value="external_gemini" ' + (state.byoaHandoffMode === "external_gemini" ? "selected" : "") + '>交给 Gemini（需 external_service）</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-handoff-form-row">' +
+            '<div class="v3-field">' +
+              '<label>目标渠道（逗号分隔）</label>' +
+              '<input class="v3-input" id="byoa-channels-input" value="' + esc(state.byoaHandoffChannels) + '" placeholder="wechat,xhs" />' +
+            '</div>' +
+            '<div class="v3-field">' +
+              '<label>项目 / 品牌范围（可选）</label>' +
+              '<input class="v3-input" id="byoa-scope-input" value="' + esc(state.byoaHandoffProjectId + (state.byoaHandoffBrandId ? ":" + state.byoaHandoffBrandId : "")) + '" placeholder="例如 projectId:brandId（留空跟随作品）" />' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-handoff-btn-row">' +
+            '<button class="v3-btn" id="btn-byoa-build-brief">生成证据简报</button>' +
+            '<button class="v3-btn v3-btn-primary" id="btn-byoa-create-handoff">创建交接任务</button>' +
+          '</div>' +
+          briefHtml +
+          diffHtml +
+        '</div>' +
+
+        '<div class="v3-handoff-card">' +
+          '<div class="v3-handoff-card-head">' +
+            '<h2 class="v3-handoff-card-title">交接任务与断点恢复</h2>' +
+            '<span class="v3-meta-inline tabular">' + jobs.length + ' 项</span>' +
+          '</div>' +
+          '<p class="v3-handoff-card-sub">复制交接指令不会伪造“执行中”状态，任务仍保持“待领取”直到实际领取；重启后可跳过已完成步骤并保留部分结果。</p>' +
+          '<div class="v3-handoff-job-list">' + jobsHtml + '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="v3-handoff-card">' +
+        '<div class="v3-handoff-card-head">' +
+          '<h2 class="v3-handoff-card-title">工作区按需技能（仅装入当前工作区）</h2>' +
+          '<span class="v3-meta-inline">锁定于 .aimake/skills.lock.json · 绝不写入用户主目录</span>' +
+        '</div>' +
+        '<div class="v3-handoff-skills-grid">' + skillsHtml + '</div>' +
+      '</div>' +
+
+      '<div class="v3-handoff-card">' +
+        '<div class="v3-handoff-card-head">' +
+          '<h2 class="v3-handoff-card-title">外部候选许可核查与能力边界</h2>' +
+        '</div>' +
+        '<div class="v3-handoff-audit-list">' +
+          externalAuditHtml +
+          '<div class="v3-handoff-audit-row">' +
+            '<strong>当前阶段能力边界（如实说明）：</strong>本阶段（BYOA E）未包含自动外发渠道发布、真实平台账号登录及自动化数据抓取（属后续阶段 F/G）；所有外部候选技能均未在离线环境运行真实外部模型对比评测。' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  document.querySelectorAll("[data-byoa-action]").forEach((btn) => {
+    btn.onclick = () => {
+      state.byoaSelectedAction = btn.dataset.byoaAction;
+      const act = actions.find((a) => a.actionId === state.byoaSelectedAction);
+      if (act && act.defaultChannels && act.defaultChannels.length > 0) {
+        state.byoaHandoffChannels = act.defaultChannels.join(",");
+      }
+      renderHandoff();
+    };
+  });
+
+  const parseScope = () => {
+    const raw = ($("#byoa-scope-input") ? $("#byoa-scope-input").value : "").trim();
+    if (!raw) return { projectId: undefined, brandId: undefined };
+    const parts = raw.split(":");
+    return {
+      projectId: parts[0] ? parts[0].trim() : undefined,
+      brandId: parts[1] ? parts[1].trim() : undefined,
+    };
+  };
+
+  if ($("#byoa-work-select")) {
+    $("#byoa-work-select").onchange = (e) => { state.byoaHandoffWorkId = e.target.value; };
+  }
+  if ($("#byoa-mode-select")) {
+    $("#byoa-mode-select").onchange = (e) => { state.byoaHandoffMode = e.target.value; };
+  }
+  if ($("#byoa-channels-input")) {
+    $("#byoa-channels-input").oninput = (e) => { state.byoaHandoffChannels = e.target.value; };
+  }
+  if ($("#byoa-scope-input")) {
+    $("#byoa-scope-input").oninput = () => {
+      const sc = parseScope();
+      state.byoaHandoffProjectId = sc.projectId || "";
+      state.byoaHandoffBrandId = sc.brandId || "";
+    };
+  }
+
+  if ($("#btn-byoa-build-brief")) {
+    $("#btn-byoa-build-brief").onclick = async () => {
+      if (!state.byoaHandoffWorkId) { toast("请先选择作品"); return; }
+      const sc = parseScope();
+      const res = await byoaFetch("/api/v3/byoa/brief", {
+        method: "POST",
+        body: JSON.stringify({
+          workId: state.byoaHandoffWorkId,
+          handoffMode: state.byoaHandoffMode,
+          projectId: sc.projectId,
+          brandId: sc.brandId,
+        }),
+      });
+      if (!res.ok) { toast("生成简报被拦截：" + res.errMsg); return; }
+      state.byoaLastBrief = res.data && res.data.data ? res.data.data : null;
+      toast("证据简报已生成");
+      renderHandoff();
+    };
+  }
+
+  if ($("#btn-byoa-create-handoff")) {
+    $("#btn-byoa-create-handoff").onclick = async () => {
+      if (!state.byoaHandoffWorkId) { toast("请先选择作品"); return; }
+      const sc = parseScope();
+      const act = actions.find((a) => a.actionId === state.byoaSelectedAction);
+      const res = await byoaFetch("/api/v3/byoa/handoff", {
+        method: "POST",
+        body: JSON.stringify({
+          workId: state.byoaHandoffWorkId,
+          handoffMode: state.byoaHandoffMode,
+          skillId: act ? act.skillId : undefined,
+          channels: state.byoaHandoffChannels,
+          projectId: sc.projectId,
+          brandId: sc.brandId,
+        }),
+      });
+      if (!res.ok) { toast("创建交接失败：" + res.errMsg); return; }
+      state.byoaSelectedJobId = res.data && res.data.data ? res.data.data.jobId : "";
+      await refreshByoaHandoff();
+      toast("已创建交接任务（当前状态：待领取）");
+      render();
+    };
+  }
+
+  if ($("#btn-close-byoa-diff")) {
+    $("#btn-close-byoa-diff").onclick = () => {
+      state.byoaDiffData = null;
+      renderHandoff();
+    };
+  }
+
+  document.querySelectorAll("[data-byoa-copy]").forEach((btn) => {
+    btn.onclick = async () => {
+      const jobId = btn.dataset.byoaCopy;
+      const job = jobs.find((j) => j.jobId === jobId);
+      const res = await byoaFetch("/api/v3/byoa/jobs/" + encodeURIComponent(jobId) + "/copy", {
+        method: "POST",
+        body: JSON.stringify({ actor: "studio-ui" }),
+      });
+      if (!res.ok) { toast("记录复制失败：" + res.errMsg); return; }
+      const cmd = (job && job.recoveryCommand) || ("aimake job inspect " + jobId);
+      navigator.clipboard?.writeText(cmd).catch(() => {});
+      await refreshByoaHandoff();
+      toast("已复制交接指令（任务仍保持待领取）");
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-adapt]").forEach((btn) => {
+    btn.onclick = async () => {
+      const jobId = btn.dataset.byoaAdapt;
+      const res = await byoaFetch("/api/v3/byoa/jobs/" + encodeURIComponent(jobId) + "/adapt", {
+        method: "POST",
+        body: JSON.stringify({ ownerId: "studio-local-worker" }),
+      });
+      if (!res.ok) { toast("生成待审稿失败：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已生成渠道待审稿，请查看差异后采纳");
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-resume]").forEach((btn) => {
+    btn.onclick = async () => {
+      const jobId = btn.dataset.byoaResume;
+      const res = await byoaFetch("/api/v3/byoa/jobs/" + encodeURIComponent(jobId) + "/resume", {
+        method: "POST",
+        body: JSON.stringify({ checkExisting: true, ownerId: "studio-resume-worker" }),
+      });
+      if (!res.ok) { toast("恢复任务失败：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已按断点恢复任务");
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-resolve]").forEach((btn) => {
+    btn.onclick = async () => {
+      const jobId = btn.dataset.byoaJob;
+      const resolution = btn.dataset.byoaResolve;
+      const res = await byoaFetch("/api/v3/byoa/jobs/" + encodeURIComponent(jobId) + "/resolve", {
+        method: "POST",
+        body: JSON.stringify({ resolution, note: "创作者在交接台确认处理方式" }),
+      });
+      if (!res.ok) { toast("处理未知结果失败：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已更新任务核对结果");
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-diff]").forEach((btn) => {
+    btn.onclick = async () => {
+      const editionId = btn.dataset.byoaDiff;
+      const jobId = btn.dataset.byoaJob;
+      const res = await byoaFetch("/api/v3/byoa/editions/" + encodeURIComponent(editionId) + "/diff?jobId=" + encodeURIComponent(jobId));
+      if (!res.ok) { toast("读取差异失败：" + res.errMsg); return; }
+      state.byoaDiffData = res.data && res.data.data ? res.data.data : null;
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-accept]").forEach((btn) => {
+    btn.onclick = async () => {
+      const editionId = btn.dataset.byoaAccept;
+      const jobId = btn.dataset.byoaJob;
+      const ifMatchRev = btn.dataset.byoaRev;
+      const res = await byoaFetch("/api/v3/byoa/editions/" + encodeURIComponent(editionId) + "/accept", {
+        method: "POST",
+        body: JSON.stringify({ jobId, ifMatchRev }),
+      });
+      if (!res.ok) { toast("采纳被拦截：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已通过版本校验并采纳到工作区");
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-install]").forEach((btn) => {
+    btn.onclick = async () => {
+      const skillId = btn.dataset.byoaInstall;
+      const res = await byoaFetch("/api/v3/byoa/skills/install", {
+        method: "POST",
+        body: JSON.stringify({ skillId }),
+      });
+      if (!res.ok) { toast("安装提示：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已装入当前工作区：" + skillId);
+      renderHandoff();
+    };
+  });
+
+  document.querySelectorAll("[data-byoa-install-force]").forEach((btn) => {
+    btn.onclick = async () => {
+      const skillId = btn.dataset.byoaInstallForce;
+      if (!window.confirm("检测到该技能在工作区内有本地改动，确认覆盖并重新锁定吗？")) return;
+      const res = await byoaFetch("/api/v3/byoa/skills/install", {
+        method: "POST",
+        body: JSON.stringify({ skillId, overwriteLocalChanges: true }),
+      });
+      if (!res.ok) { toast("同步失败：" + res.errMsg); return; }
+      await refreshByoaHandoff();
+      toast("已覆盖同步并更新 lockfile");
+      renderHandoff();
+    };
+  });
+}
+
 function render() {
   renderRail();
   renderTopbar();
@@ -3197,6 +3708,7 @@ function render() {
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
   else if (state.view === "sources") renderSources();
+  else if (state.view === "handoff") renderHandoff();
   else if (state.view === "calendar") renderCalendar();
   else if (state.view === "timeline") renderTimeline();
   else if (state.view === "insights") renderInsights();
@@ -3224,7 +3736,7 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources()]);
+  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff()]);
   state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
   renderGitBar();
   if (!state.initialViewPicked) {
@@ -3237,7 +3749,7 @@ async function refreshAll() {
         const found = findWorkEntry(qWork);
         state.selectedWorkId = found ? found.workId : qWork;
       }
-      if (qView && ["library", "studio", "works", "sources", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && ["library", "studio", "works", "sources", "handoff", "calendar", "timeline", "insights", "publish"].includes(qView)) {
         state.view = qView;
       } else if (qWork) {
         state.view = "works";

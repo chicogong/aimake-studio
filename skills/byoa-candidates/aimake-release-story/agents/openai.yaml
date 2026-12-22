@@ -1,0 +1,4 @@
+interface:
+  display_name: "版本故事"
+  short_description: "根据项目变更、测试证据和发布记录提炼可核实的产品更新说明与渠道选题。"
+  default_prompt: "使用 $aimake-release-story，请把指定的两个版本整理成读者能复现的一次产品更新。"

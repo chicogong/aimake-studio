@@ -104,6 +104,25 @@ import {
   undoWorkEditor,
   unlinkWorkMedia,
 } from './work-editor.js';
+import {
+  acceptProposalEdition,
+  buildEvidenceBrief,
+  createHandoffJob,
+  diffProposalEdition,
+  inspectByoaJob,
+  listByoaJobs,
+  recordInstructionCopied,
+  resolveUnknownOutcome,
+  resumeByoaJob,
+  runChannelAdaptProposal,
+  submitExternalProposal,
+  type ByoaCliEnvelope,
+  type HandoffTargetMode,
+} from '../jobs/byoa-handoff.js';
+import {
+  installWorkspaceSkill,
+  listWorkspaceSkillsCatalog,
+} from '../workspace/byoa-skills.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
@@ -2596,6 +2615,194 @@ export async function startStudioServer(
             const handbook = await saveHandbook(workspaceDir, type, (body && typeof body === 'object' ? body : {}) as Record<string, unknown>);
             sendJson(res, 200, { ok: true, handbook });
           }
+          return;
+        }
+        // BYOA E: Unified Handoff Jobs, Evidence Briefs, Diff/Accept, Resume & Workspace-Only Skills
+        const byoaHttpStatus = (env: ByoaCliEnvelope<unknown>): number => {
+          if (env.exitCode === 0) return 200;
+          if (env.exitCode === 2) return 400;
+          if (env.exitCode === 3) return env.error?.code === 'GRANT_REVOKED' ? 410 : 403;
+          if (env.exitCode === 4) return 404;
+          if (env.exitCode === 5) return 409;
+          if (env.exitCode === 6) return 422;
+          return 500;
+        };
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/jobs') {
+          const result = await listByoaJobs(workspaceDir);
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        const byoaJobDetailMatch = url.pathname.match(/^\/api\/v3\/byoa\/jobs\/([^/]+)$/);
+        if (req.method === 'GET' && byoaJobDetailMatch) {
+          const jobId = decodeURIComponent(byoaJobDetailMatch[1]);
+          const result = await inspectByoaJob({ workspaceDir, jobId });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/brief') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+          if (!workId) {
+            sendJson(res, 400, { ok: false, error: '请先选择要生成简报的作品（workId）。' });
+            return;
+          }
+          const result = await buildEvidenceBrief({
+            workspaceDir,
+            workId,
+            query: typeof body.query === 'string' ? body.query : undefined,
+            projectId: typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : undefined,
+            brandId: typeof body.brandId === 'string' && body.brandId.trim() ? body.brandId.trim() : undefined,
+            handoffMode: (body.handoffMode === 'external_gemini' ? 'external_gemini' : 'offline_file') as HandoffTargetMode,
+            dryRun: body.dryRun === true,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+          });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/handoff') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+          if (!workId) {
+            sendJson(res, 400, { ok: false, error: '请先选择要交接的作品（workId）。' });
+            return;
+          }
+          const channels = Array.isArray(body.channels)
+            ? body.channels.map((x) => String(x).trim()).filter(Boolean)
+            : typeof body.channels === 'string'
+              ? body.channels.split(',').map((x) => x.trim()).filter(Boolean)
+              : undefined;
+          const result = await createHandoffJob({
+            workspaceDir,
+            workId,
+            baseRev: typeof body.baseRev === 'string' && body.baseRev.trim() ? body.baseRev.trim() : undefined,
+            skillId: typeof body.skillId === 'string' && body.skillId.trim() ? body.skillId.trim() : undefined,
+            handoffMode: (body.handoffMode === 'external_gemini' ? 'external_gemini' : 'offline_file') as HandoffTargetMode,
+            channels,
+            projectId: typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : undefined,
+            brandId: typeof body.brandId === 'string' && body.brandId.trim() ? body.brandId.trim() : undefined,
+            targetAccount: typeof body.targetAccount === 'string' && body.targetAccount.trim() ? body.targetAccount.trim() : undefined,
+            dryRun: body.dryRun === true,
+          });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        const byoaJobActionMatch = url.pathname.match(/^\/api\/v3\/byoa\/jobs\/([^/]+)\/(copy|adapt|submit|resume|resolve)$/);
+        if (req.method === 'POST' && byoaJobActionMatch) {
+          const jobId = decodeURIComponent(byoaJobActionMatch[1]);
+          const action = byoaJobActionMatch[2];
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          if (action === 'copy') {
+            const result = await recordInstructionCopied({
+              workspaceDir,
+              jobId,
+              actor: typeof body.actor === 'string' ? body.actor : 'studio-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'adapt') {
+            const channels = Array.isArray(body.channels)
+              ? body.channels.map((x) => String(x).trim()).filter(Boolean)
+              : undefined;
+            const result = await runChannelAdaptProposal({
+              workspaceDir,
+              jobId,
+              ownerId: typeof body.ownerId === 'string' && body.ownerId.trim() ? body.ownerId.trim() : 'studio-local-worker',
+              channels,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'submit') {
+            const result = await submitExternalProposal({
+              workspaceDir,
+              jobId,
+              channel: typeof body.channel === 'string' && body.channel.trim() ? body.channel.trim() : 'wechat',
+              content: typeof body.content === 'string' ? body.content : '',
+              actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim() : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'resume') {
+            const result = await resumeByoaJob({
+              workspaceDir,
+              jobId,
+              checkExisting: body.checkExisting !== false,
+              ownerId: typeof body.ownerId === 'string' && body.ownerId.trim() ? body.ownerId.trim() : 'studio-resume-worker',
+              takeoverReason: typeof body.takeoverReason === 'string' ? body.takeoverReason : undefined,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'resolve') {
+            const resolution =
+              body.resolution === 'confirmed_remote' || body.resolution === 'confirmed_not_sent' || body.resolution === 'aborted'
+                ? body.resolution
+                : 'confirmed_not_sent';
+            const result = await resolveUnknownOutcome({
+              workspaceDir,
+              jobId,
+              resolution,
+              note: typeof body.note === 'string' && body.note.trim() ? body.note.trim() : '创作者已在工作台确认结果',
+              actor: typeof body.actor === 'string' ? body.actor : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+        }
+        const byoaEditionMatch = url.pathname.match(/^\/api\/v3\/byoa\/editions\/([^/]+)\/(diff|accept)$/);
+        if (byoaEditionMatch) {
+          const editionId = decodeURIComponent(byoaEditionMatch[1]);
+          const action = byoaEditionMatch[2];
+          if (action === 'diff' && req.method === 'GET') {
+            const result = await diffProposalEdition({
+              workspaceDir,
+              editionId,
+              jobId: url.searchParams.get('jobId') || undefined,
+              againstRev: url.searchParams.get('againstRev') || undefined,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'accept' && req.method === 'POST') {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const ifMatchRev = typeof body.ifMatchRev === 'string' ? body.ifMatchRev.trim() : '';
+            if (!ifMatchRev) {
+              sendJson(res, 400, { ok: false, error: '采纳提议必须提供版本校验值 ifMatchRev。' });
+              return;
+            }
+            const result = await acceptProposalEdition({
+              workspaceDir,
+              editionId,
+              ifMatchRev,
+              jobId: typeof body.jobId === 'string' && body.jobId.trim() ? body.jobId.trim() : undefined,
+              targetAccount: typeof body.targetAccount === 'string' && body.targetAccount.trim() ? body.targetAccount.trim() : undefined,
+              actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim() : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/skills') {
+          const catalog = await listWorkspaceSkillsCatalog(workspaceDir);
+          sendJson(res, 200, catalog);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/install') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+          if (!skillId) {
+            sendJson(res, 400, { ok: false, error: '请指定要装入工作区的技能 ID（skillId）。' });
+            return;
+          }
+          const result = await installWorkspaceSkill({
+            workspaceDir,
+            skillId,
+            includeClaudeDir: body.includeClaudeDir === true,
+            overwriteLocalChanges: body.overwriteLocalChanges === true,
+          });
+          sendJson(res, result.httpStatus, result);
           return;
         }
         // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API

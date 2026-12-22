@@ -1,0 +1,4 @@
+interface:
+  display_name: "一稿多端"
+  short_description: "将指定原稿按公众号、小红书、技术博客等渠道独立改编，保留共同事实与不同受众的表达。"
+  default_prompt: "使用 $aimake-channel-adapt，把选中的文章分别改成公众号长文和小红书图卡，附带改动说明。"
