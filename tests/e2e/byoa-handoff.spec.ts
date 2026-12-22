@@ -22,10 +22,12 @@ test('BYOA E handoff view renders cleanly in #content, auto-selects single work,
     brandId: 'mountain',
   });
 
+  expect(mounted.works.length).toBeGreaterThan(0);
   await deriveWorkFromSource({
     workspaceDir: ws,
-    sourceId: mounted.source.id,
-    sourceWorkId: `${mounted.source.id}::guide.md`,
+    sourceWorkId: mounted.works[0].workId,
+    brandId: 'mountain',
+    productId: 'travel',
   });
 
   const deckPath = path.join(ws, 'starter.deck.md');
@@ -51,9 +53,11 @@ test('BYOA E handoff view renders cleanly in #content, auto-selects single work,
     await page.locator('#btn-byoa-build-brief').click();
     await expect(page.locator('#content')).toContainText('证据简报已生成');
 
-    // 4. Creator-friendly controls replace raw travel:mountain / wechat,xhs text inputs
+    // 4. Creator-friendly controls replace raw travel:mountain / wechat,xhs text inputs and follow work scope
     await expect(page.locator('#byoa-project-select')).toBeVisible();
     await expect(page.locator('#byoa-brand-select')).toBeVisible();
+    await expect(page.locator('#byoa-project-select')).toHaveValue('travel');
+    await expect(page.locator('#byoa-brand-select')).toHaveValue('mountain');
     await expect(page.locator('input[data-byoa-channel="wechat"]')).toBeChecked();
     await expect(page.locator('input[data-byoa-channel="xhs"]')).toBeChecked();
     await expect(page.locator('#byoa-scope-input')).toHaveCount(0);
