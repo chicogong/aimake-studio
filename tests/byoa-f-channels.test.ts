@@ -13,7 +13,9 @@ import { loadWorkEditorState } from '../src/studio/work-editor.js';
 import {
   acceptChannelEdition,
   cancelChannelSlot,
+  classifyUncertainBlock,
   deliverChannelEdition,
+  getEditionSourceSnapshot,
   getChannelCapabilityMatrix,
   getUnifiedChannelWorkspace,
   importChannelEditionFromE,
@@ -408,8 +410,11 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
     const unified = await getUnifiedChannelWorkspace({ workspaceDir: ws, ledgerPath });
     expect(unified.simulationMode).toBe('local_sandbox');
     expect(unified.calendarSlots.length).toBeGreaterThanOrEqual(1);
-    expect(unified.timeline.length).toBeGreaterThanOrEqual(1);
-    expect(unified.timeline.some((t) => t.editionMeta?.sourceWorkId === derived.workId)).toBe(true);
+    // Simulated drafts/receipts must stay in sandboxReceipts and NEVER pollute real published timeline
+    expect(unified.timeline.length).toBe(0);
+    expect(unified.sandboxReceipts.length).toBeGreaterThanOrEqual(1);
+    expect(unified.sandboxReceipts.some((t) => t.editionMeta?.sourceWorkId === derived.workId)).toBe(true);
+    expect(unified.calendarSlots.some((s) => s.status === 'archived')).toBe(true);
     expect(getChannelCapabilityMatrix().every((c) => c.simulated)).toBe(true);
   });
 
@@ -422,5 +427,261 @@ describe('BYOA F: Independent Channel Editions, Preview Separation, Schedule & P
     for (const m of scriptMatches) {
       expect(() => new Function(m[1])).not.toThrow();
     }
+    expect(html).toContain('"channels"');
+    expect(html).toContain('refreshByoaChannels()');
+    expect(html).toContain('data-ch-reschedule-slot');
+    expect(html).toContain('data-ch-cancel-slot');
+    expect(html).toContain('data-ch-snapshot');
+    expect(html).toContain('mark_rejected');
+  });
+
+  it('separates real A-group wechat/xhs internal metadata, flags uncertain blocks and enforces publicAllowed: false', async () => {
+    const wechatSample = [
+      '# 本地优先的多格式创作工作台 v2.3 实测记录',
+      '',
+      '**读者问题**：手头有一份 Markdown 原稿时，v2.3 能不能安全拆成双平台待审稿？',
+      '**下一步行动**：发布前核对 `publicAllowed` 与 `rev-fe01667f9c5d`。',
+      '',
+      '### 一、一个可核实的日常场景',
+      '创作者在一份本地 Markdown 文档里维护主稿。',
+      '',
+      '### 二、v2.3 实测已确认的能力',
+      '只有取得 `external_service` 授权后才能外发给模型。',
+      '',
+      '### 四、插图建议与图注',
+      '**图 1 建议**：本地工作台流程示意图。',
+      '*图注*：仅供内部排版参考。',
+      '',
+      '### 五、出处与待人工判断差异',
+      '- sourceId: src_7b46edefa3, external_service, publicAllowed: false',
+      '仍需人工判断：是否适合对外发布。',
+    ].join('\n');
+
+    const wechatParsed = separateBodyAndAuthorNotes(wechatSample, 'wechat');
+    const wechatReader = `${wechatParsed.title}\n${wechatParsed.opening}\n${wechatParsed.body}`;
+    expect(wechatReader).not.toContain('图 1 建议');
+    expect(wechatReader).not.toContain('图注');
+    expect(wechatReader).not.toContain('sourceId');
+    expect(wechatReader).not.toContain('publicAllowed');
+    expect(wechatReader).not.toContain('rev-fe01667f9c5d');
+    expect(wechatReader).not.toContain('仍需人工判断');
+    expect(wechatParsed.publicAllowed).toBe(false);
+    expect(wechatParsed.storyboardNotes.length).toBeGreaterThanOrEqual(2);
+    expect(wechatParsed.evidenceRefs.length).toBeGreaterThanOrEqual(1);
+    // Line mentioning external_service inside reader section is held in uncertainBlocks for author classification
+    expect(wechatParsed.uncertainBlocks.some((b) => b.includes('external_service'))).toBe(true);
+
+    const xhsSample = [
+      '# 1份Markdown原稿，派2套待审稿｜v2.3实测',
+      '',
+      '### 封面（具体结果）',
+      'v2.3 双平台实测。',
+      '',
+      '### 第 5 页：发布前人工核对清单',
+      '- [ ] 核对 `publicAllowed: false` 不得公开导出',
+      '',
+      '### 正文与标签',
+      '本机整理主稿再分发。',
+      '出处：`release.md`（`src_7b46edefa3`）。',
+    ].join('\n');
+    const xhsParsed = separateBodyAndAuthorNotes(xhsSample, 'xhs');
+    expect(xhsParsed.publicAllowed).toBe(false);
+    expect(`${xhsParsed.opening}\n${xhsParsed.body}`).not.toContain('人工核对清单');
+    expect(`${xhsParsed.opening}\n${xhsParsed.body}`).not.toContain('出处：');
+    expect(xhsParsed.authorChecks.some((c) => c.includes('publicAllowed'))).toBe(true);
+    expect(xhsParsed.evidenceRefs.some((c) => c.includes('release.md'))).toBe(true);
+  });
+
+  it('deduplicates concurrent double-clicks, preserves distinct slotId dates, blocks publicAllowed:false publish, keeps snapshot & handles unknown/revoked states', async () => {
+    const root = await makeTempDir('aimake-byoa-f-adv-');
+    const ws = path.join(root, 'ws');
+    const srcDir = path.join(root, 'src');
+    const ledgerPath = defaultLedgerPath(ws);
+    await fs.mkdir(ws, { recursive: true });
+    await fs.mkdir(path.join(srcDir, 'proj'), { recursive: true });
+    await fs.writeFile(
+      path.join(srcDir, 'proj', 'doc.md'),
+      '# 并发与日期测试 v2.3\n\n第一段原始内容，共 5 项指标。\n\n第二段结论。\n',
+      'utf8',
+    );
+    const mounted = await mountContentSource({
+      workspaceDir: ws,
+      dirPath: srcDir,
+      projectId: 'p1',
+      brandId: 'b1',
+      accessTier: 'external_service',
+    });
+    const derived = await deriveWorkFromSource({
+      workspaceDir: ws,
+      sourceWorkId: mounted.works[0].workId,
+      title: '并发测试',
+      brandId: 'b1',
+    });
+    const ed0 = await loadWorkEditorState({ workspaceDir: ws, workId: derived.workId });
+    const job = await createHandoffJob({
+      workspaceDir: ws,
+      workId: derived.workId,
+      baseRev: shortRevFromHash(ed0.diskHash),
+      handoffMode: 'external_gemini',
+      channels: ['wechat'],
+      projectId: 'p1',
+      brandId: 'b1',
+    });
+    await submitExternalProposal({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      actor: 'test',
+      content: [
+        '# 并发与日期测试 v2.3',
+        '',
+        '这里引用了 `external_service` 待作者归类。',
+        '',
+        '第一段原始内容，共 5 项指标。',
+        '',
+        '### 五、出处与待人工判断差异',
+        '- publicAllowed: false',
+      ].join('\n'),
+    });
+
+    let imported = await importChannelEditionFromE({
+      workspaceDir: ws,
+      jobId: job.data!.jobId,
+      channel: 'wechat',
+      byline: '林舟（模拟）',
+    });
+    expect(imported.publicAllowed).toBe(false);
+    expect(imported.uncertainBlocks.length).toBeGreaterThanOrEqual(1);
+
+    // Uncertain block must block preview validation until classified
+    const prevBlocked = await previewChannelEdition(ws, imported.editionId);
+    expect(prevBlocked.validation.ok).toBe(false);
+    expect(prevBlocked.validation.checks.some((c) => c.key === 'uncertain_blocks_resolved' && !c.ok)).toBe(true);
+
+    // Classify uncertain block to author_check
+    imported = await classifyUncertainBlock({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      blockIndex: 0,
+      target: 'author_check',
+    });
+    expect(imported.uncertainBlocks.length).toBe(0);
+
+    // Accept edition
+    const acc = await acceptChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      ifMatchRev: imported.editionRev,
+    });
+    expect(acc.ok).toBe(true);
+
+    // Hard block public publish when publicAllowed is false (even with external_service grant!)
+    const pubBlocked = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_pub_test',
+      mode: 'local_bundle',
+      intent: 'publish',
+      ledgerPath,
+    });
+    expect(pubBlocked.ok).toBe(false);
+    expect(pubBlocked.code).toBe('PUBLIC_NOT_ALLOWED');
+
+    // Schedule two distinct slotIds on 2027-02-09 and 2027-02-15
+    const s1 = await scheduleChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_feb_09',
+      scheduledAt: '2027-02-09T10:30:00+08:00',
+      timezone: 'Asia/Shanghai',
+      ledgerPath,
+    });
+    const s2 = await scheduleChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_feb_15',
+      scheduledAt: '2027-02-15T10:30:00+08:00',
+      timezone: 'Asia/Shanghai',
+      ledgerPath,
+    });
+    expect(s1.ok && s2.ok).toBe(true);
+
+    // Concurrent double-click via Promise.all must deduplicate and return the same idempotencyKey
+    const [d1, d2] = await Promise.all([
+      deliverChannelEdition({
+        workspaceDir: ws,
+        editionId: imported.editionId,
+        slotId: 'slot_feb_09',
+        mode: 'local_sandbox_draft',
+        ledgerPath,
+      }),
+      deliverChannelEdition({
+        workspaceDir: ws,
+        editionId: imported.editionId,
+        slotId: 'slot_feb_09',
+        mode: 'local_sandbox_draft',
+        ledgerPath,
+      }),
+    ]);
+    expect(d1.ok && d2.ok).toBe(true);
+    expect(d1.idempotencyKey).toBe(d2.idempotencyKey);
+    expect(d1.idempotentReplay || d2.idempotentReplay).toBe(true);
+
+    // Draft delivery MUST preserve 2027-02-09 date (NOT jump to today) and keep both slotIds distinct
+    const unified = await getUnifiedChannelWorkspace({ workspaceDir: ws, ledgerPath });
+    const feb09 = unified.calendarSlots.find((s) => s.editionMeta?.slotId === 'slot_feb_09');
+    const feb15 = unified.calendarSlots.find((s) => s.editionMeta?.slotId === 'slot_feb_15');
+    expect(feb09?.date).toBe('2027-02-09');
+    expect(feb09?.publishedAt).toBeUndefined();
+    expect(feb15?.date).toBe('2027-02-15');
+    expect(unified.timeline.length).toBe(0);
+
+    // Unknown outcome locks retry & supports mark_rejected resolution
+    const unk = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_feb_15',
+      mode: 'local_sandbox_draft',
+      simulateTimeout: true,
+      ledgerPath,
+    });
+    expect(unk.ok).toBe(false);
+    expect(unk.code).toBe('UNKNOWN_OUTCOME');
+    const blockedRetry = await deliverChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      slotId: 'slot_feb_15',
+      mode: 'local_sandbox_draft',
+      ledgerPath,
+    });
+    expect(blockedRetry.ok).toBe(false);
+    expect(blockedRetry.code).toBe('UNKNOWN_OUTCOME_NO_AUTO_RETRY');
+    const rej = await reconcileChannelReceipt({
+      workspaceDir: ws,
+      idempotencyKey: unk.idempotencyKey,
+      resolution: 'mark_rejected',
+      ledgerPath,
+    });
+    expect(rej.ok).toBe(true);
+    expect(rej.receipt?.state).toBe('rejected');
+
+    // Source snapshot retains base paragraphs even if source work is edited later
+    await fs.writeFile(
+      path.join(ws, 'works', path.basename(path.dirname(ed0.filePath)), 'manuscript.md'),
+      '# 并发与日期测试 v2.4\n\n修改后的第一段。\n',
+      'utf8',
+    ).catch(() => {});
+    const snap = await getEditionSourceSnapshot(ws, imported.editionId);
+    expect(snap.sourceBaseRev).toBe(imported.sourceBaseRev);
+    expect(snap.paragraphs.some((pg) => pg.text.includes('第一段原始内容'))).toBe(true);
+
+    // Account change revokes approval
+    const revoked = await saveChannelEdition({
+      workspaceDir: ws,
+      editionId: imported.editionId,
+      patch: { accountId: 'sandbox_wechat_other' },
+    });
+    expect(revoked.reviewState).toBe('pending_review');
+    expect(revoked.approvalRevoked).toBe(true);
   });
 });

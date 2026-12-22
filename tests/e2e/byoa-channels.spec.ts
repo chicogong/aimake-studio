@@ -12,7 +12,7 @@ import {
 } from '../../src/jobs/byoa-handoff.js';
 import { loadWorkEditorState } from '../../src/studio/work-editor.js';
 
-test('BYOA F channels UI: local sandbox banner, import E proposals, body/author separation, accept before deliver, schedule/receipts & 4-width no overflow', async ({
+test('BYOA F channels UI: direct /v3?view=channels load, real E separation, draft preservation, date integrity, snapshot & 4-width mobile workflow', async ({
   page,
 }) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-e2e-f-'));
@@ -25,6 +25,8 @@ test('BYOA F channels UI: local sandbox banner, import E proposals, body/author 
     '# 旅行实测 v2.1.0\n\n营地海拔 3200 米，共测试 12 项功能，耗电 18%。\n',
     'utf8',
   );
+  const deckPath = path.join(ws, 'starter.deck.md');
+  await fs.writeFile(deckPath, '---\ntitle: "Starter"\n---\n\n# Starter\n', 'utf8');
 
   const mounted = await mountContentSource({
     workspaceDir: ws,
@@ -54,42 +56,91 @@ test('BYOA F channels UI: local sandbox banner, import E proposals, body/author 
     jobId: job.data!.jobId,
     channel: 'wechat',
     actor: 'e2e',
-    content: '# 公众号：海拔 3200 米实测\n\n共测试 12 项功能，v2.1.0。\n\n## 作者检查\n- 仅供作者检查，不得外显\n',
+    content: [
+      '# 公众号：海拔 3200 米实测',
+      '',
+      '**读者问题**：这份原稿能不能安全改成双平台待审稿？',
+      '**下一步行动**：发布前核对 `publicAllowed: false` 与版本 `rev-fe01667f9c5d`。',
+      '',
+      '共测试 12 项功能，v2.1.0，耗电 18%。',
+      '',
+      '### 四、插图建议与图注',
+      '**图 1 建议**：路线对比图',
+      '*图注*：仅供作者参考',
+      '',
+      '### 五、出处与待人工判断差异',
+      '- sourceId: src_7b46edefa3, external_service, publicAllowed: false',
+      '仍需人工判断：是否公开引用。',
+    ].join('\n'),
   });
   await submitExternalProposal({
     workspaceDir: ws,
     jobId: job.data!.jobId,
     channel: 'xhs',
     actor: 'e2e',
-    content: '# 小红书：耗电 18% 清单\n\n共测试 12 项功能，v2.1.0。\n\n## 分镜结构\n- 封面：实测清单\n',
+    content: [
+      '# 小红书：耗电 18% 清单',
+      '',
+      '### 封面（具体结果）',
+      '实测 12 项功能，v2.1.0。',
+      '',
+      '### 第 5 页：发布前人工核对清单',
+      '- [ ] 确认 `publicAllowed: false` 不外发',
+      '',
+      '### 正文与标签',
+      '营地海拔 3200 米，共测试 12 项功能。',
+      '出处：`release.md`（`src_7b46edefa3`）。',
+    ].join('\n'),
   });
 
   const server = await startStudioServer({
+    deckPath,
     workspaceDir: ws,
-    port: 0,
-    host: '127.0.0.1',
   });
   try {
-    await page.goto(`${server.url}?view=channels`, { waitUntil: 'networkidle' });
-    await page.locator('[data-view="channels"]').click();
+    // Enter directly via /v3?view=channels — must load immediately without manual refresh
+    await page.goto(`${server.url}/v3?view=channels`, { waitUntil: 'networkidle' });
     await expect(page.locator('.v3-ch-banner')).toContainText('本机模拟环境');
+    await expect(page.locator('#ch-import-job option')).toHaveCount(1);
+    await expect(page.locator('#ch-import-job option').first()).not.toContainText(job.data!.jobId);
 
     await page.locator('#btn-ch-import-wechat').click();
     await expect(page.locator('#btn-ch-accept')).toBeVisible();
+    // Reader preview must isolate internal metadata and mark restricted publicAllowed: false
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('图 1 建议');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('sourceId');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('publicAllowed');
+    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('rev-fe01667f9c5d');
+    await expect(page.locator('#content')).toContainText('受限 · 禁公开导出');
+
     await page.locator('#ch-byline').fill('林舟（模拟）');
     await page.locator('#btn-ch-save').click();
     await page.locator('#btn-ch-accept').click();
-    await page.locator('#btn-ch-schedule').click();
-    await page.locator('#btn-ch-deliver-sandbox').click();
-    await expect(page.locator('.v3-ch-preview-box')).not.toContainText('仅供作者检查');
 
-    // Check 4 widths light/dark no horizontal overflow + mobile tab switching at 390px
+    // Schedule for 2027-02-09T10:30:00+08:00 and ensure draft value survives re-render & date is preserved after draft delivery
+    await page.locator('#ch-sched-at').fill('2027-02-09T10:30:00+08:00');
+    await page.locator('#btn-ch-schedule').click();
+    await expect(page.locator('#ch-sched-at')).toHaveValue('2027-02-09T10:30:00+08:00');
+    await expect(page.locator('#content')).toContainText('2027-02-09');
+    await expect(page.locator('#nav-count-calendar')).toHaveText('1');
+
+    await page.locator('#btn-ch-deliver-sandbox').click();
+    await expect(page.locator('#content')).toContainText('2027-02-09');
+    await expect(page.locator('#content')).toContainText('模拟草稿（不计入上线）');
+
+    // Open source snapshot modal directly
+    await page.locator('[data-ch-snapshot]').first().click();
+    await expect(page.locator('#content')).toContainText('当时原稿快照');
+    await page.locator('#btn-ch-close-snapshot').click();
+
+    // Check 4 widths no horizontal overflow + mobile tab switching at 390px
     for (const width of [1440, 1024, 680, 390]) {
       await page.setViewportSize({ width, height: 844 });
       if (width === 390) {
         await page.locator('[data-ch-mtab="preview"]').click();
         await page.locator('[data-ch-mtab="ledger"]').click();
-        await expect(page.locator('[data-ch-jump-work]').first()).toBeVisible();
+        await expect(page.locator('[data-ch-reschedule-slot]').first()).toBeVisible();
+        await expect(page.locator('[data-ch-cancel-slot]').first()).toBeVisible();
       }
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
