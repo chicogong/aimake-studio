@@ -210,6 +210,9 @@ export async function scanPromoStudio(promoDir: string): Promise<{
   discoveredProductIds: string[];
 }> {
   const resolvedDir = expandHomePath(promoDir);
+  if (!resolvedDir) {
+    return { assets: [], discoveredProductIds: [] };
+  }
   const assets: StudioAsset[] = [];
   const productIds = new Set<string>();
   const now = new Date().toISOString();

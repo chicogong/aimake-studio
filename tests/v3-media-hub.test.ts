@@ -108,6 +108,7 @@ describe('v3-media-hub', () => {
       const res = await scanPromoStudio('~/promo-studio');
       expect(res.assets.length).toBe(1);
       expect(res.assets[0].filePath).toBe(path.join(voDir, 'demo_promo_vo_v1.wav'));
+      expect(await scanPromoStudio('   ')).toEqual({ assets: [], discoveredProductIds: [] });
     } finally {
       spy.mockRestore();
       await fs.rm(fakeHome, { recursive: true, force: true });
