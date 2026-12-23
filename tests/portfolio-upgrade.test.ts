@@ -69,7 +69,7 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     expect(html).toContain('v3-dialog-modal');
     expect(html).toContain('_apiGetCache');
     expect(html).not.toContain('window.prompt(');
-    expect(html).not.toMatch(/font-size:\s*10px\b/);
+    expect(html).not.toMatch(/font-size:\s*(?:[0-9]|10)(?:\.\d+)?px\b/);
     expect(html).toContain('content-visibility:auto');
     expect(html).toContain('decoding="async"');
     expect(html).toContain('method: "HEAD"');

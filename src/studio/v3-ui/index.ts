@@ -64,7 +64,7 @@ export function renderV3StudioHtml(): string {
 .g-win-card{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12px;}
 .g-win-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
 .g-win-card-kv{display:flex;flex-direction:column;gap:2px;background:var(--surface-2,#f8fafc);border-radius:6px;padding:6px 8px;}
-.g-win-card-kv small{font-size:10.5px;color:var(--text-2,#64748b);}
+.g-win-card-kv small{font-size:11.5px;color:var(--text-2,#64748b);}
 .g-win-card-kv b{font-size:12.5px;font-variant-numeric:tabular-nums;}
 .g-learn-form{border:1px solid var(--border-strong);border-radius:8px;padding:12px;background:var(--surface);display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;}
 .g-learn-form label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--text-2,#64748b);}
@@ -790,7 +790,19 @@ function renderRail() {
   \`).join("");
   document.querySelectorAll("[data-prod]").forEach((el) => {
     el.onclick = () => {
-      state.productFilter = el.dataset.prod;
+      const nextProd = el.dataset.prod;
+      if (state.productFilter === nextProd && state.view === "library") return;
+      state.productFilter = nextProd;
+      if (state.view === "library") {
+        document.querySelectorAll("[data-prod]").forEach((b) => b.classList.toggle("active", b.dataset.prod === nextProd));
+        const prodName = nextProd === "all" ? "全部项目" : getProduct(nextProd).name;
+        const titleEl = $("#topbar .v3-page-title");
+        const countEl = $("#topbar .v3-meta-inline");
+        if (titleEl) titleEl.textContent = prodName;
+        if (countEl) countEl.textContent = filteredAssets().length + " 项";
+        renderLibraryBody();
+        return;
+      }
       if (state.view === "studio") state.view = "library";
       render();
     };
@@ -817,7 +829,16 @@ function renderTopbar() {
         <button class="v3-btn v3-btn-primary" id="btn-open-import">+ 导入 / 新建</button>
       </div>
     \`;
-    $("#search-input").oninput = (e) => { state.search = e.target.value; renderLibraryBody(); };
+    let _searchTimer = null;
+    $("#search-input").oninput = (e) => {
+      state.search = e.target.value;
+      clearTimeout(_searchTimer);
+      _searchTimer = setTimeout(() => {
+        const countEl = $("#topbar .v3-meta-inline");
+        if (countEl) countEl.textContent = filteredAssets().length + " 项";
+        renderLibraryBody();
+      }, 60);
+    };
     $("#btn-sync-promo").onclick = async () => {
       toast("正在拉取 promo-studio 最新素材与项目知识...");
       try {
