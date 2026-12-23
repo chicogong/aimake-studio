@@ -9,6 +9,7 @@ export * from './preflight.js';
 export * from './x-adapter.js';
 export * from './xhs-adapter.js';
 export * from './wechat-adapter.js';
+export * from './postiz-adapter.js';
 
 const ADAPTER_REGISTRY: Partial<Record<JobChannel, SellerPublishAdapter>> = {
   x: xPublishAdapter,

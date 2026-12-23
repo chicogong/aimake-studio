@@ -12,10 +12,146 @@ import {
   type AssetSourcePlatform,
   type StudioAsset,
   type V3BrandStore,
+  appendLedgerEvent,
+  buildCalendarPlan,
+  buildPublishedTimeline,
+  normalizeExtendedPlatform,
+  readLedgerEvents,
+  type ReceiptStatus,
+  buildCreatorInsightsReport,
+  pushIdeaToWorkDeck,
 } from './v3-media-hub.js';
+import {
+  buildByoCuaInspectPrompt,
+  buildByoCuaPublishPrompt,
+  createCreatorGitSnapshot,
+  getCreatorGitStatus,
+  resolveCreatorContentDirs,
+  resolveCreatorLedgerPath,
+  runWorkPreflight,
+  saveStudioUserConfig,
+  scanCreatorWorks,
+  seedStarterWorkPack,
+  WORK_PLATFORM_META,
+  type WorkPlatformKey,
+} from './works-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
-import { buildV3PublishBundle, generateBrandedDeckFromPrompt, generateMultiPlatformCopies, planFromPrompt, type SmartConfirmPlan } from './v3-conversational.js';
+import {
+  BrandSelectionRequiredError,
+  BundlePreflightError,
+  buildV3PublishBundle,
+  createPlainMarkdownWork,
+  generateBrandedDeckFromPrompt,
+  generateMultiPlatformCopies,
+  planFromPrompt,
+  type SmartConfirmPlan,
+} from './v3-conversational.js';
+import {
+  applyWorkspaceMigration,
+  identifyScannedWorks,
+  listWorkRelations,
+  planWorkspaceMigration,
+  rebuildWorkIdentityIndex,
+  resolveWorkIdentity,
+  rollbackWorkIdentityReadModel,
+  type SourceAccessTier,
+} from './work-identity.js';
+import {
+  analyzeSourceUpdateImpact,
+  buildHandoffPack,
+  readHandoffPack,
+  rebuildKnowledgeBaseIndex,
+  revokeSourceAccess,
+  searchKnowledgeBase,
+} from './knowledge-base.js';
+import {
+  adoptEditorialRule,
+  checkClaimsAgainstProductFacts,
+  exportAllHandbooks,
+  generateRelativeEditorialPlan,
+  getActiveEditorialRules,
+  loadHandbook,
+  proposeEditorialRule,
+  recordProductRelease,
+  rejectEditorialRule,
+  revokeEditorialRule,
+  rollbackEditorialRule,
+  saveHandbook,
+  validateAttribution,
+  type HandbookType,
+  type RuleScope,
+} from './creator-handbooks.js';
+import {
+  detachContentSource,
+  exportSourceRegistry,
+  listMountedSources,
+  mountContentSource,
+  previewContentSource,
+  queryMountedSourceItems,
+  readMountedItemContent,
+  remapSourceRegistry,
+  rescanContentSource,
+} from './content-source-scanner.js';
+import {
+  applyParagraphSuggestion,
+  createParagraphSuggestion,
+  deriveWorkFromSource,
+  linkWorkMedia,
+  loadWorkEditorState,
+  rejectParagraphSuggestion,
+  saveWorkEditorContent,
+  undoWorkEditor,
+  unlinkWorkMedia,
+} from './work-editor.js';
+import {
+  acceptProposalEdition,
+  buildEvidenceBrief,
+  createHandoffJob,
+  diffProposalEdition,
+  inspectByoaJob,
+  listByoaJobs,
+  recordInstructionCopied,
+  resolveUnknownOutcome,
+  resumeByoaJob,
+  runChannelAdaptProposal,
+  submitExternalProposal,
+  type ByoaCliEnvelope,
+  type HandoffTargetMode,
+} from '../jobs/byoa-handoff.js';
+import {
+  acceptChannelEdition,
+  cancelChannelSlot,
+  deliverChannelEdition,
+  getUnifiedChannelWorkspace,
+  importChannelEditionFromE,
+  previewChannelEdition,
+  reconcileChannelReceipt,
+  reconcileSourceChangesForWork,
+  rescheduleChannelSlot,
+  saveChannelEdition,
+  scheduleChannelEdition,
+  type ChannelKey,
+  classifyUncertainBlock,
+  getEditionSourceSnapshot,
+} from '../publisher/channel-editions.js';
+import {
+  addLearningCounterEvidence,
+  buildByoaInsightsDashboard,
+  confirmLearningCard,
+  createLearningCard,
+  importMetricSnapshots,
+  parseCsvSnapshots,
+  revokeLearningCard,
+  submitTopicFeedbackToWorkdeck,
+  type MetricSnapshotInput,
+  type SnapshotWindow,
+} from '../analytics/byoa-insights.js';
+import {
+  createIsolatedSkillEvalPacket,
+  installWorkspaceSkill,
+  listWorkspaceSkillsCatalog,
+} from '../workspace/byoa-skills.js';
 import { deckOutputName, defaultStudioDeckTitle, mediaDownloadName } from '../workspace/deck-output-name.js';
 import { WORKSPACE_STARTERS, type WorkspaceStarter } from '../workspace/types.js';
 import { defaultWorkspaceVault } from '../wiki/workspace-vault.js';
@@ -505,6 +641,8 @@ function mimeTypeForFile(filePath: string): string {
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
   if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.gif')) return 'image/gif';
   if (lower.endsWith('.mp4')) return 'video/mp4';
   if (lower.endsWith('.mov')) return 'video/quicktime';
   if (lower.endsWith('.webm')) return 'video/webm';
@@ -874,6 +1012,22 @@ export function upsertSlideDirectorFocus(
   return `${frontmatterPrefix}${slides.join('\n---\n')}`;
 }
 
+/**
+ * Walk upward from `startDir` looking for `.aimake/workspace.json` so passing
+ * `decks/foo.deck.md` without `--workspace` still resolves the real workspace root.
+ */
+export function findNearestWorkspaceRoot(startDir: string): string | undefined {
+  let cur = path.resolve(startDir);
+  while (true) {
+    if (fsSync.existsSync(path.join(cur, '.aimake', 'workspace.json'))) {
+      return cur;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) return undefined;
+    cur = parent;
+  }
+}
+
 export async function startStudioServer(
   options: StudioServerOptions
 ): Promise<StudioServerHandle> {
@@ -881,7 +1035,7 @@ export async function startStudioServer(
   let absDeckPath = path.resolve(options.deckPath);
   let workspaceDir = options.workspaceDir
     ? path.resolve(options.workspaceDir)
-    : path.dirname(absDeckPath);
+    : findNearestWorkspaceRoot(path.dirname(absDeckPath)) || path.dirname(absDeckPath);
   const openedWorkspaces = new Set([workspaceDir]);
   let feedPolling: ReturnType<typeof startFeedPolling> | undefined;
   const exportsByDeck = new Map<string, { hash: string; artifacts: string[] }>();
@@ -1395,6 +1549,32 @@ export async function startStudioServer(
       // V3 Multi-Product Brand Kit & Video/Voiceover Media Hub APIs
       // =======================================================================
       if (url.pathname.startsWith('/api/v3/')) {
+        const resolveV3Context = async (explicitDir?: string) => {
+          const brands = await loadV3Brands(workspaceDir);
+          const socialWorksDir = explicitDir?.trim()
+            ? resolveWorkspaceInput(explicitDir.trim())
+            : brands.socialWorksDir;
+          const contentDirs = await resolveCreatorContentDirs({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+          });
+          const ledgerPath = await resolveCreatorLedgerPath({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+            ledgerPath: brands.ledgerPath,
+          });
+          const primaryWorksDir = socialWorksDir || contentDirs[0] || path.join(workspaceDir, 'works');
+          return { brands, contentDirs, primaryWorksDir, socialWorksDir, ledgerPath };
+        };
+        const findWorkByIdOrSlug = async <T extends { workId: string; dirPath: string }>(
+          works: T[],
+          idOrSlug: string
+        ): Promise<T | undefined> => {
+          const identified = await identifyScannedWorks(workspaceDir, works);
+          return identified.find(w => w.workId === idOrSlug || w.legacySlug === idOrSlug);
+        };
         if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
           const layout = await ensureV3WorkspaceLayout(workspaceDir);
           sendJson(res, 200, { ok: true, ...layout });
@@ -1408,13 +1588,29 @@ export async function startStudioServer(
         if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/v3/brands') {
           const body = await readJsonBody(req);
           const current = await loadV3Brands(workspaceDir);
+          const nextSources = Array.isArray(body.contentSources)
+            ? body.contentSources.map((s) => String(s || '').trim()).filter(Boolean)
+            : typeof body.contentSources === 'string'
+              ? body.contentSources.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+              : current.contentSources;
+          const nextLedgerPath =
+            typeof body.ledgerPath === 'string' ? body.ledgerPath.trim() || undefined : current.ledgerPath;
+          const nextPromoDir =
+            typeof body.promoStudioDir === 'string' ? body.promoStudioDir.trim() || undefined : current.promoStudioDir;
           const next: V3BrandStore = {
             creator: (body.creator as V3BrandStore['creator']) || current.creator,
             products: Array.isArray(body.products) ? (body.products as V3BrandStore['products']) : current.products,
-            promoStudioDir: typeof body.promoStudioDir === 'string' ? body.promoStudioDir : current.promoStudioDir,
+            contentSources: nextSources,
+            ledgerPath: nextLedgerPath,
+            promoStudioDir: nextPromoDir,
+            socialWorksDir: typeof body.socialWorksDir === 'string' ? body.socialWorksDir.trim() || undefined : current.socialWorksDir,
             updatedAt: new Date().toISOString(),
           };
           const saved = await saveV3Brands(workspaceDir, next);
+          await saveStudioUserConfig({
+            contentSources: nextSources || [],
+            ledgerPath: nextLedgerPath,
+          });
           sendJson(res, 200, { ok: true, ...saved });
           return;
         }
@@ -1634,7 +1830,22 @@ export async function startStudioServer(
           }
           const brands = await loadV3Brands(workspaceDir);
           const selectedProductId = body.selectedProductId ? String(body.selectedProductId) : undefined;
-          const plan = planFromPrompt(prompt, brands, selectedProductId);
+          let plan: SmartConfirmPlan;
+          try {
+            plan = planFromPrompt(prompt, brands, selectedProductId);
+          } catch (err) {
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           const agents = await detectInstalledAgents()
             .then((list) => list.map((a) => ({ id: a.id, name: a.name, installed: a.installed })))
             .catch(() => []);
@@ -1649,24 +1860,38 @@ export async function startStudioServer(
               : rawBody
           ) as Record<string, unknown>;
           const brands = await loadV3Brands(workspaceDir);
-          const basePlan = planFromPrompt(
-            String(body.prompt || body.title || '新宣发作品'),
-            brands,
-            body.productId ? String(body.productId) : undefined
-          );
-          const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
-          const plan: SmartConfirmPlan = {
-            ...basePlan,
-            productId: String(body.productId || basePlan.productId),
-            productName: String(body.productName || matchedProduct?.name || basePlan.productName),
-            templateId: String(body.templateId || basePlan.templateId),
-            aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
-            locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
-            pageCount: Math.max(1, Math.min(8, Number(body.pageCount || basePlan.pageCount) || basePlan.pageCount)),
-            title: String(body.title || basePlan.title).trim() || basePlan.title,
-          };
-          const created = await generateBrandedDeckFromPrompt(workspaceDir, plan, brands);
-          sendJson(res, 200, { ok: true, asset: created, plan });
+          try {
+            const basePlan = planFromPrompt(
+              String(body.prompt || body.title || '新作品草稿'),
+              brands,
+              body.productId ? String(body.productId) : undefined
+            );
+            const matchedProduct = brands.products.find((p) => p.id === String(body.productId || basePlan.productId));
+            const plan: SmartConfirmPlan = {
+              ...basePlan,
+              productId: String(body.productId || basePlan.productId),
+              productName: String(body.productName || matchedProduct?.name || basePlan.productName),
+              templateId: String(body.templateId || basePlan.templateId),
+              aspectRatio: (body.aspectRatio || basePlan.aspectRatio) as SmartConfirmPlan['aspectRatio'],
+              locale: (body.locale === 'en' ? 'en' : 'zh-CN'),
+              pageCount: Math.max(1, Math.min(8, Number(body.pageCount || basePlan.pageCount) || basePlan.pageCount)),
+              title: String(body.title || basePlan.title).trim() || basePlan.title,
+            };
+            const created = await generateBrandedDeckFromPrompt(workspaceDir, plan, brands);
+            sendJson(res, 200, { ok: true, asset: created, plan });
+          } catch (err) {
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/decks/preview') {
@@ -1790,9 +2015,29 @@ export async function startStudioServer(
             return;
           }
           const brands = await loadV3Brands(workspaceDir);
-          const bundle = await buildV3PublishBundle(workspaceDir, asset, brands);
-          const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
-          sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          try {
+            const body = await readJsonBody(req);
+            const terms = Array.isArray(body.forbiddenTerms) ? body.forbiddenTerms.map(String) : [];
+            const bundle = await buildV3PublishBundle(workspaceDir, asset, brands, terms);
+            const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
+            sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+          } catch (err) {
+            if (err instanceof BundlePreflightError) {
+              sendJson(res, 422, { ok: false, error: err.message });
+              return;
+            }
+            if (err instanceof BrandSelectionRequiredError) {
+              sendJson(res, 409, {
+                ok: false,
+                code: err.code,
+                error: err.message,
+                requestedProductId: err.requestedProductId,
+                availableProductIds: err.availableProductIds,
+              });
+              return;
+            }
+            throw err;
+          }
           return;
         }
         if (
@@ -1827,6 +2072,1577 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        // BYOA A: Plain Markdown work creation & unified work identity / migration APIs
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/create-markdown') {
+          const body = await readJsonBody(req);
+          let content = typeof body.body === 'string' ? body.body : '';
+          const sourceFilePath = typeof body.sourceFilePath === 'string' ? body.sourceFilePath.trim() : '';
+          let derivedTitle = typeof body.title === 'string' ? body.title.trim() : '';
+          if (sourceFilePath && !content) {
+            const { contentDirs } = await resolveV3Context();
+            const target = path.resolve(workspaceDir, sourceFilePath);
+            let resolvedSource: string | undefined;
+            if (/\.(?:md|markdown|mdx)$/i.test(target)) {
+              for (const dir of [workspaceDir, ...contentDirs]) {
+                resolvedSource = await resolveContainedExistingFile(dir, path.relative(dir, target)).catch(() => undefined);
+                if (resolvedSource) break;
+              }
+            }
+            if (!resolvedSource) {
+              sendJson(res, 400, { ok: false, error: '请选择工作区或已连接目录中的 Markdown 文件。' });
+              return;
+            }
+            content = await fs.readFile(resolvedSource, 'utf-8');
+            if (!derivedTitle) {
+              derivedTitle = path.basename(resolvedSource, path.extname(resolvedSource));
+            }
+          }
+          const created = await createPlainMarkdownWork(workspaceDir, {
+            title: derivedTitle || '未命名文章',
+            body: content,
+            kind: body.kind === 'work-pack' ? 'work-pack' : 'article',
+            locale: body.locale === 'en' ? 'en' : 'zh-CN',
+            sourceFilePath: sourceFilePath || undefined,
+          });
+          sendJson(res, 200, { ok: true, ...created });
+          return;
+        }
+        // BYOA C: Derive independent workspace draft from read-only mounted source + Unified Editor APIs
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/derive-from-source') {
+          const body = await readJsonBody(req);
+          const sourceWorkId = typeof body.sourceWorkId === 'string' ? body.sourceWorkId.trim() : '';
+          if (!sourceWorkId) {
+            sendJson(res, 400, { ok: false, error: 'Missing sourceWorkId' });
+            return;
+          }
+          try {
+            const derived = await deriveWorkFromSource({
+              workspaceDir,
+              sourceWorkId,
+              chapterPath: typeof body.chapterPath === 'string' ? body.chapterPath : undefined,
+              title: typeof body.title === 'string' ? body.title : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              productId: typeof body.productId === 'string' ? body.productId : undefined,
+              attributionMode:
+                body.attributionMode === 'personal' || body.attributionMode === 'product'
+                  ? body.attributionMode
+                  : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...derived });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        const editorMatch = url.pathname.match(/^\/api\/v3\/works\/([^/]+)\/(editor|save|suggestions|undo|media)(?:\/(.+))?$/);
+        if (editorMatch) {
+          const targetWorkId = decodeURIComponent(editorMatch[1]);
+          const action = editorMatch[2];
+          const sub = editorMatch[3] || '';
+          try {
+            if (req.method === 'GET' && action === 'editor' && !sub) {
+              const state = await loadWorkEditorState({ workspaceDir, workId: targetWorkId });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+            if (req.method === 'PUT' && action === 'save' && !sub) {
+              const body = await readJsonBody(req);
+              if (typeof body.content !== 'string') {
+                sendJson(res, 400, { ok: false, error: 'Missing content string' });
+                return;
+              }
+              const saved = await saveWorkEditorContent({
+                workspaceDir,
+                workId: targetWorkId,
+                content: body.content,
+                expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+                forceOverwrite: Boolean(body.forceOverwrite),
+                summary: typeof body.summary === 'string' ? body.summary : undefined,
+              });
+              if (!saved.ok) {
+                sendJson(res, 409, { ok: false, conflict: saved.conflict, error: saved.conflict.message });
+                return;
+              }
+              sendJson(res, 200, { ok: true, editor: saved.state });
+              return;
+            }
+            if (req.method === 'POST' && action === 'suggestions' && !sub) {
+              const body = await readJsonBody(req);
+              const paragraphId = typeof body.paragraphId === 'string' ? body.paragraphId : '';
+              const proposedText = typeof body.proposedText === 'string' ? body.proposedText : '';
+              const reason = typeof body.reason === 'string' ? body.reason : '段落建议';
+              if (!paragraphId || typeof body.proposedText !== 'string') {
+                sendJson(res, 400, { ok: false, error: 'Missing paragraphId or proposedText' });
+                return;
+              }
+              const suggestion = await createParagraphSuggestion({
+                workspaceDir,
+                workId: targetWorkId,
+                paragraphId,
+                proposedText,
+                reason,
+                author: typeof body.author === 'string' ? body.author : undefined,
+              });
+              sendJson(res, 200, { ok: true, suggestion });
+              return;
+            }
+            const sugAction = sub.match(/^([^/]+)\/(apply|reject)$/);
+            if (req.method === 'POST' && action === 'suggestions' && sugAction) {
+              const sugId = decodeURIComponent(sugAction[1]);
+              const op = sugAction[2];
+              const body = await readJsonBody(req);
+              if (op === 'apply') {
+                const applied = await applyParagraphSuggestion({
+                  workspaceDir,
+                  workId: targetWorkId,
+                  suggestionId: sugId,
+                  expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+                });
+                if (!applied.ok) {
+                  sendJson(res, 409, { ok: false, conflict: applied.conflict, error: applied.conflict.message });
+                  return;
+                }
+                sendJson(res, 200, { ok: true, editor: applied.state });
+                return;
+              }
+              const rejectedState = await rejectParagraphSuggestion({
+                workspaceDir,
+                workId: targetWorkId,
+                suggestionId: sugId,
+              });
+              sendJson(res, 200, { ok: true, editor: rejectedState });
+              return;
+            }
+            if (req.method === 'POST' && action === 'undo' && !sub) {
+              const body = await readJsonBody(req);
+              const undone = await undoWorkEditor({
+                workspaceDir, workId: targetWorkId,
+                expectedBaseHash: typeof body.expectedBaseHash === 'string' ? body.expectedBaseHash : undefined,
+              });
+              sendJson(res, 200, { ok: true, ...undone });
+              return;
+            }
+            if (req.method === 'POST' && action === 'media' && sub === 'link') {
+              const body = await readJsonBody(req);
+              const relativePath = typeof body.relativePath === 'string' ? body.relativePath.trim() : '';
+              const role =
+                body.role === 'raw' || body.role === 'subtitle' || body.role === 'preview' || body.role === 'final'
+                  ? body.role
+                  : 'preview';
+              if (!relativePath) {
+                sendJson(res, 400, { ok: false, error: 'Missing relativePath' });
+                return;
+              }
+              const state = await linkWorkMedia({
+                workspaceDir,
+                workId: targetWorkId,
+                role,
+                relativePath,
+                sourceId: typeof body.sourceId === 'string' ? body.sourceId : undefined,
+                label: typeof body.label === 'string' ? body.label : undefined,
+                timecode: typeof body.timecode === 'string' ? body.timecode : undefined,
+                scriptNote: typeof body.scriptNote === 'string' ? body.scriptNote : undefined,
+                lfsPointer: Boolean(body.lfsPointer),
+                missing: Boolean(body.missing),
+              });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+            if (req.method === 'DELETE' && action === 'media' && sub) {
+              const mediaId = decodeURIComponent(sub);
+              const state = await unlinkWorkMedia({ workspaceDir, workId: targetWorkId, mediaId });
+              sendJson(res, 200, { ok: true, editor: state });
+              return;
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            sendJson(res, msg.includes('strictly read-only') ? 403 : msg.startsWith('原稿已更新') ? 409 : 400, { ok: false, error: msg });
+            return;
+          }
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/migrate') {
+          const body = await readJsonBody(req);
+          const { contentDirs, ledgerPath } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined
+          );
+          const dryRun = body.dryRun !== false;
+          const result = dryRun
+            ? await planWorkspaceMigration({ workspaceDir, contentSources: contentDirs, ledgerPath })
+            : await applyWorkspaceMigration({ workspaceDir, contentSources: contentDirs, ledgerPath });
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/rebuild') {
+          const body = await readJsonBody(req);
+          const { contentDirs, ledgerPath } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined
+          );
+          const result = await rebuildWorkIdentityIndex({ workspaceDir, contentSources: contentDirs, ledgerPath });
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/identity/rollback') {
+          const result = await rollbackWorkIdentityReadModel(workspaceDir);
+          sendJson(res, 200, { ...result, ok: true });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/identity/resolve') {
+          const id = (url.searchParams.get('id') || '').trim();
+          if (!id) {
+            sendJson(res, 400, { ok: false, error: 'id is required' });
+            return;
+          }
+          const record = await resolveWorkIdentity(workspaceDir, id);
+          if (!record) {
+            sendJson(res, 404, { ok: false, error: 'Work identity not found' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, record });
+          return;
+        }
+        // Aimake BYOA B: Read-only Local & GitHub Content Source Mount, Preview, Pagination & Static Content Inspector
+        if (req.method === 'GET' && url.pathname === '/api/v3/sources') {
+          const listed = await listMountedSources(workspaceDir);
+          sendJson(res, 200, listed);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/preview') {
+          const body = await readJsonBody(req);
+          const dirPath = typeof body.dirPath === 'string' ? body.dirPath.trim() : '';
+          if (!dirPath) {
+            sendJson(res, 400, { ok: false, error: 'dirPath is required' });
+            return;
+          }
+          try {
+            const preview = await previewContentSource({
+              workspaceDir,
+              dirPath,
+              label: typeof body.label === 'string' ? body.label : undefined,
+              accessTier: typeof body.accessTier === 'string' ? (body.accessTier as any) : undefined,
+              projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              subpathRules: Array.isArray(body.subpathRules) ? body.subpathRules : undefined,
+            });
+            sendJson(res, 200, preview);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to preview source directory');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/mount') {
+          const body = await readJsonBody(req);
+          const dirPath = typeof body.dirPath === 'string' ? body.dirPath.trim() : '';
+          if (!dirPath) {
+            sendJson(res, 400, { ok: false, error: 'dirPath is required' });
+            return;
+          }
+          try {
+            const snapshot = await mountContentSource({
+              workspaceDir,
+              dirPath,
+              label: typeof body.label === 'string' ? body.label : undefined,
+              accessTier: typeof body.accessTier === 'string' ? (body.accessTier as any) : undefined,
+              projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+              brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+              subpathRules: Array.isArray(body.subpathRules) ? body.subpathRules : undefined,
+            });
+            sendJson(res, 200, { ok: true, source: snapshot });
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to mount source directory');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/sources/registry/export') {
+          const exported = await exportSourceRegistry(workspaceDir);
+          sendJson(res, 200, exported);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/sources/registry/remap') {
+          const body = await readJsonBody(req);
+          const roots = body.roots && typeof body.roots === 'object' ? (body.roots as Record<string, string>) : null;
+          if (!roots || Object.keys(roots).length === 0) {
+            sendJson(res, 400, { ok: false, error: 'roots map is required' });
+            return;
+          }
+          try {
+            const remapped = await remapSourceRegistry(workspaceDir, roots);
+            sendJson(res, 200, remapped);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to remap source registry');
+            sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
+          }
+          return;
+        }
+        const sourceContentMatch = url.pathname.match(/^\/api\/v3\/sources\/items\/([^/]+)\/content$/);
+        if (req.method === 'GET' && sourceContentMatch) {
+          const workId = decodeURIComponent(sourceContentMatch[1]);
+          const chapterPath = url.searchParams.get('chapter') || undefined;
+          try {
+            const result = await readMountedItemContent({ workspaceDir, workId, chapterPath });
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to read item content');
+            const status = msg.includes('Access denied') || msg.includes('Invalid') ? 403 : 404;
+            sendJson(res, status, { ok: false, error: msg });
+          }
+          return;
+        }
+        const sourceRescanMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)\/rescan$/);
+        if (req.method === 'POST' && sourceRescanMatch) {
+          const sourceId = decodeURIComponent(sourceRescanMatch[1]);
+          try {
+            const result = await rescanContentSource(workspaceDir, sourceId);
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        const sourceItemsMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)\/items$/);
+        if (req.method === 'GET' && sourceItemsMatch) {
+          const sourceId = decodeURIComponent(sourceItemsMatch[1]);
+          const result = await queryMountedSourceItems({
+            workspaceDir,
+            sourceId,
+            kind: url.searchParams.get('kind') || undefined,
+            mediaRole: url.searchParams.get('mediaRole') || undefined,
+            locale: url.searchParams.get('locale') || undefined,
+            availability: url.searchParams.get('availability') || undefined,
+            q: url.searchParams.get('q') || undefined,
+            page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : 1,
+            pageSize: url.searchParams.get('pageSize') ? Number(url.searchParams.get('pageSize')) : 25,
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        const sourceDeleteMatch = url.pathname.match(/^\/api\/v3\/sources\/([^/]+)$/);
+        if (req.method === 'DELETE' && sourceDeleteMatch) {
+          const sourceId = decodeURIComponent(sourceDeleteMatch[1]);
+          try {
+            const result = await detachContentSource(workspaceDir, sourceId);
+            sendJson(res, 200, result);
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        // BYOA D: Traceable Knowledge Base, Authorization Revocation & Four Creator Handbooks
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/rebuild') {
+          const index = await rebuildKnowledgeBaseIndex(workspaceDir);
+          sendJson(res, 200, { ok: true, index });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/search') {
+          const body = await readJsonBody(req);
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const requiredTier: SourceAccessTier = typeof body?.requiredTier === 'string' && validTiers.has(body.requiredTier)
+            ? (body.requiredTier as SourceAccessTier)
+            : 'local_agent';
+          const result = await searchKnowledgeBase({
+            workspaceDir,
+            query: String(body?.query || ''),
+            requiredTier,
+            brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
+            projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
+            locale: typeof body?.locale === 'string' ? body.locale : undefined,
+            branch: typeof body?.branch === 'string' ? body.branch : undefined,
+            limit: typeof body?.limit === 'number' ? body.limit : 12,
+          });
+          sendJson(res, 200, { ok: true, ...result });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/handoff-pack') {
+          const body = await readJsonBody(req);
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const tierRaw = typeof body?.requiredTier === 'string' ? body.requiredTier : (typeof body?.targetTier === 'string' ? body.targetTier : '');
+          const requiredTier: SourceAccessTier = validTiers.has(tierRaw)
+            ? (tierRaw as SourceAccessTier)
+            : 'external_service';
+          if (requiredTier === 'index_only') {
+            sendJson(res, 403, { ok: false, error: 'index_only sources cannot be exported in a handoff pack' });
+            return;
+          }
+          try {
+            const pack = await buildHandoffPack({
+              workspaceDir,
+              query: String(body?.query || ''),
+              requiredTier,
+              brandId: typeof body?.brandId === 'string' ? body.brandId : undefined,
+              projectId: typeof body?.projectId === 'string' ? body.projectId : undefined,
+              targetRecipient: typeof body?.targetRecipient === 'string' ? body.targetRecipient : 'local-editor',
+              allowedPurpose: typeof body?.allowedPurpose === 'string' ? body.allowedPurpose : 'draft_evidence',
+              maxSnippets: typeof body?.maxSnippets === 'number' ? body.maxSnippets : 10,
+            });
+            sendJson(res, 200, { ok: true, pack });
+          } catch (err: any) {
+            const msg = String(err?.message || 'Failed to build handoff pack');
+            const code = msg.includes('Access denied') ? 403 : 422;
+            sendJson(res, code, { ok: false, error: msg });
+          }
+          return;
+        }
+        const kbPackMatch = url.pathname.match(/^\/api\/v3\/kb\/handoff-pack\/([^/]+)$/);
+        if (req.method === 'GET' && kbPackMatch) {
+          const packId = decodeURIComponent(kbPackMatch[1]);
+          const result = await readHandoffPack(workspaceDir, packId);
+          const statusCode = result.valid ? 200 : result.status;
+          sendJson(res, statusCode, { ok: result.valid, ...result });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/kb/revoke') {
+          const body = await readJsonBody(req);
+          const sourceId = String(body?.sourceId || '').trim();
+          if (!sourceId) {
+            sendJson(res, 400, { ok: false, error: 'sourceId is required' });
+            return;
+          }
+          const validTiers = new Set(['index_only', 'local_agent', 'external_service', 'public_quote']);
+          const rawNewTier = typeof body?.newAccessTier === 'string' ? body.newAccessTier : (typeof body?.newTier === 'string' ? body.newTier : '');
+          const newAccessTier: SourceAccessTier = validTiers.has(rawNewTier)
+            ? (rawNewTier as SourceAccessTier)
+            : 'index_only';
+          try {
+            const result = await revokeSourceAccess({
+              workspaceDir,
+              sourceId,
+              newAccessTier,
+              reason: typeof body?.reason === 'string' ? body.reason : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Source not found' });
+          }
+          return;
+        }
+        const kbImpactMatch = url.pathname.match(/^\/api\/v3\/kb\/impact\/([^/]+)$/);
+        if (req.method === 'GET' && kbImpactMatch) {
+          const sourceId = decodeURIComponent(kbImpactMatch[1]);
+          const impact = await analyzeSourceUpdateImpact(workspaceDir, sourceId);
+          sendJson(res, 200, { ok: true, ...impact });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/handbooks/export') {
+          const exported = await exportAllHandbooks(workspaceDir);
+          sendJson(res, 200, { ok: true, ...exported });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/attribution/validate') {
+          const body = await readJsonBody(req);
+          const result = await validateAttribution(workspaceDir, {
+            brandId: String(body?.brandId || ''),
+            attributionMode: body?.attributionMode === 'product' ? 'product' : 'personal',
+            publishIdentityId: typeof body?.publishIdentityId === 'string' ? body.publishIdentityId : undefined,
+            text: typeof body?.text === 'string' ? body.text : undefined,
+            productId: typeof body?.productId === 'string' ? body.productId : undefined,
+          });
+          sendJson(res, result.valid ? 200 : 422, { ok: result.valid, ...result });
+          return;
+        }
+        const productReleaseMatch = url.pathname.match(/^\/api\/v3\/handbooks\/products\/([^/]+)\/releases$/);
+        if (req.method === 'POST' && productReleaseMatch) {
+          const productId = decodeURIComponent(productReleaseMatch[1]);
+          const body = await readJsonBody(req);
+          try {
+            const result = await recordProductRelease(workspaceDir, productId, {
+              tag: String(body?.tag || ''),
+              version: String(body?.version || body?.tag || ''),
+              commit: typeof body?.commit === 'string' ? body.commit : undefined,
+              releaseDate: typeof body?.releaseDate === 'string' ? body.releaseDate : undefined,
+              status: body?.status === 'planned' || body?.status === 'retracted' ? body.status : 'released',
+              summary: String(body?.summary || ''),
+              featureIds: Array.isArray(body?.featureIds) ? body.featureIds.map(String) : [],
+              evidence: Array.isArray(body?.evidence) ? body.evidence : [],
+              screenshots: Array.isArray(body?.screenshots) ? body.screenshots.map(String) : [],
+              testedScope: String(body?.testedScope || ''),
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Product not found' });
+          }
+          return;
+        }
+        const productClaimsMatch = url.pathname.match(/^\/api\/v3\/handbooks\/products\/([^/]+)\/check-claims$/);
+        if (req.method === 'POST' && productClaimsMatch) {
+          const productId = decodeURIComponent(productClaimsMatch[1]);
+          const body = await readJsonBody(req);
+          const result = await checkClaimsAgainstProductFacts(workspaceDir, {
+            productId,
+            text: String(body?.text || ''),
+          });
+          sendJson(res, result.ok ? 200 : 422, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/handbooks/editorial/rules/active') {
+          const rules = await getActiveEditorialRules(workspaceDir, {
+            locale: url.searchParams.get('locale') || undefined,
+          });
+          sendJson(res, 200, { ok: true, rules });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/editorial/rules') {
+          const body = await readJsonBody(req);
+          try {
+            const result = await proposeEditorialRule(workspaceDir, {
+              ruleId: typeof body?.ruleId === 'string' ? body.ruleId : undefined,
+              title: String(body?.title || ''),
+              instruction: String(body?.instruction || ''),
+              owner: String(body?.owner || 'creator'),
+              source: String(body?.source || 'manual'),
+              scope: (typeof body?.scope === 'string' && ['selection', 'work', 'channel', 'product', 'personal_default'].includes(body.scope)
+                ? (body.scope as RuleScope)
+                : 'work'),
+              locale: typeof body?.locale === 'string' ? body.locale : 'zh-CN',
+              expiresAt: typeof body?.expiresAt === 'string' ? body.expiresAt : undefined,
+            });
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err: any) {
+            sendJson(res, 422, { ok: false, error: err?.message || 'Invalid editorial rule' });
+          }
+          return;
+        }
+        const ruleActionMatch = url.pathname.match(/^\/api\/v3\/handbooks\/editorial\/rules\/([^/]+)\/(adopt|reject|revoke|rollback)$/);
+        if (req.method === 'POST' && ruleActionMatch) {
+          const ruleId = decodeURIComponent(ruleActionMatch[1]);
+          const action = ruleActionMatch[2];
+          const body = await readJsonBody(req);
+          try {
+            let rule;
+            if (action === 'adopt') {
+              rule = await adoptEditorialRule(
+                workspaceDir,
+                ruleId,
+                typeof body?.confirmedBy === 'string' ? body.confirmedBy : 'creator',
+                typeof body?.instruction === 'string' ? body.instruction : undefined,
+              );
+            } else if (action === 'reject') {
+              rule = await rejectEditorialRule(workspaceDir, ruleId, String(body?.actor || 'creator'), typeof body?.note === 'string' ? body.note : undefined);
+            } else if (action === 'revoke') {
+              rule = await revokeEditorialRule(workspaceDir, ruleId, String(body?.actor || 'creator'), typeof body?.note === 'string' ? body.note : undefined);
+            } else {
+              rule = await rollbackEditorialRule(
+                workspaceDir,
+                ruleId,
+                typeof body?.targetVersion === 'number' ? body.targetVersion : undefined,
+              );
+            }
+            sendJson(res, 200, { ok: true, rule });
+          } catch (err: any) {
+            sendJson(res, 404, { ok: false, error: err?.message || 'Rule action failed' });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/handbooks/ops/plan') {
+          const body = await readJsonBody(req);
+          const plan = await generateRelativeEditorialPlan(workspaceDir, {
+            planId: typeof body?.planId === 'string' ? body.planId : undefined,
+            productId: String(body?.productId || 'default'),
+            releaseTag: String(body?.releaseTag || 'v1.0.0'),
+            anchorDate: typeof body?.anchorDate === 'string' ? body.anchorDate : undefined,
+            delayed: Boolean(body?.delayed),
+            delayReason: typeof body?.delayReason === 'string' ? body.delayReason : undefined,
+          });
+          sendJson(res, 200, { ok: true, plan });
+          return;
+        }
+        const handbookTypeMatch = url.pathname.match(/^\/api\/v3\/handbooks\/(brand|products|editorial|ops)$/);
+        if (handbookTypeMatch && (req.method === 'GET' || req.method === 'PUT')) {
+          const type = handbookTypeMatch[1] as HandbookType;
+          if (req.method === 'GET') {
+            const handbook = await loadHandbook(workspaceDir, type);
+            sendJson(res, 200, { ok: true, handbook });
+          } else {
+            const body = await readJsonBody(req);
+            const handbook = await saveHandbook(workspaceDir, type, (body && typeof body === 'object' ? body : {}) as Record<string, unknown>);
+            sendJson(res, 200, { ok: true, handbook });
+          }
+          return;
+        }
+        // BYOA E: Unified Handoff Jobs, Evidence Briefs, Diff/Accept, Resume & Workspace-Only Skills
+        const byoaHttpStatus = (env: ByoaCliEnvelope<unknown>): number => {
+          if (env.exitCode === 0) return 200;
+          if (env.exitCode === 2) return 400;
+          if (env.exitCode === 3) return env.error?.code === 'GRANT_REVOKED' ? 410 : 403;
+          if (env.exitCode === 4) return 404;
+          if (env.exitCode === 5) return 409;
+          if (env.exitCode === 6) return 422;
+          return 500;
+        };
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/jobs') {
+          const result = await listByoaJobs(workspaceDir);
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        const byoaJobDetailMatch = url.pathname.match(/^\/api\/v3\/byoa\/jobs\/([^/]+)$/);
+        if (req.method === 'GET' && byoaJobDetailMatch) {
+          const jobId = decodeURIComponent(byoaJobDetailMatch[1]);
+          const result = await inspectByoaJob({ workspaceDir, jobId });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/brief') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+          if (!workId) {
+            sendJson(res, 400, { ok: false, error: '请先选择要生成简报的作品（workId）。' });
+            return;
+          }
+          const result = await buildEvidenceBrief({
+            workspaceDir,
+            workId,
+            query: typeof body.query === 'string' ? body.query : undefined,
+            projectId: typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : undefined,
+            brandId: typeof body.brandId === 'string' && body.brandId.trim() ? body.brandId.trim() : undefined,
+            handoffMode: (body.handoffMode === 'external_gemini' ? 'external_gemini' : 'offline_file') as HandoffTargetMode,
+            dryRun: body.dryRun === true,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+          });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/handoff') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+          if (!workId) {
+            sendJson(res, 400, { ok: false, error: '请先选择要交接的作品（workId）。' });
+            return;
+          }
+          const channels = Array.isArray(body.channels)
+            ? body.channels.map((x) => String(x).trim()).filter(Boolean)
+            : typeof body.channels === 'string'
+              ? body.channels.split(',').map((x) => x.trim()).filter(Boolean)
+              : undefined;
+          const result = await createHandoffJob({
+            workspaceDir,
+            workId,
+            baseRev: typeof body.baseRev === 'string' && body.baseRev.trim() ? body.baseRev.trim() : undefined,
+            skillId: typeof body.skillId === 'string' && body.skillId.trim() ? body.skillId.trim() : undefined,
+            handoffMode: (body.handoffMode === 'external_gemini' ? 'external_gemini' : 'offline_file') as HandoffTargetMode,
+            channels,
+            projectId: typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : undefined,
+            brandId: typeof body.brandId === 'string' && body.brandId.trim() ? body.brandId.trim() : undefined,
+            targetAccount: typeof body.targetAccount === 'string' && body.targetAccount.trim() ? body.targetAccount.trim() : undefined,
+            dryRun: body.dryRun === true,
+          });
+          sendJson(res, byoaHttpStatus(result), result);
+          return;
+        }
+        const byoaJobActionMatch = url.pathname.match(/^\/api\/v3\/byoa\/jobs\/([^/]+)\/(copy|adapt|submit|resume|resolve)$/);
+        if (req.method === 'POST' && byoaJobActionMatch) {
+          const jobId = decodeURIComponent(byoaJobActionMatch[1]);
+          const action = byoaJobActionMatch[2];
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          if (action === 'copy') {
+            const result = await recordInstructionCopied({
+              workspaceDir,
+              jobId,
+              actor: typeof body.actor === 'string' ? body.actor : 'studio-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'adapt') {
+            const channels = Array.isArray(body.channels)
+              ? body.channels.map((x) => String(x).trim()).filter(Boolean)
+              : undefined;
+            const result = await runChannelAdaptProposal({
+              workspaceDir,
+              jobId,
+              ownerId: typeof body.ownerId === 'string' && body.ownerId.trim() ? body.ownerId.trim() : 'studio-local-worker',
+              channels,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'submit') {
+            const result = await submitExternalProposal({
+              workspaceDir,
+              jobId,
+              channel: typeof body.channel === 'string' && body.channel.trim() ? body.channel.trim() : 'wechat',
+              content: typeof body.content === 'string' ? body.content : '',
+              actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim() : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'resume') {
+            const result = await resumeByoaJob({
+              workspaceDir,
+              jobId,
+              checkExisting: body.checkExisting !== false,
+              ownerId: typeof body.ownerId === 'string' && body.ownerId.trim() ? body.ownerId.trim() : 'studio-resume-worker',
+              takeoverReason: typeof body.takeoverReason === 'string' ? body.takeoverReason : undefined,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'resolve') {
+            const resolution =
+              body.resolution === 'confirmed_remote' || body.resolution === 'confirmed_not_sent' || body.resolution === 'aborted'
+                ? body.resolution
+                : 'confirmed_not_sent';
+            const result = await resolveUnknownOutcome({
+              workspaceDir,
+              jobId,
+              resolution,
+              note: typeof body.note === 'string' && body.note.trim() ? body.note.trim() : '创作者已在工作台确认结果',
+              actor: typeof body.actor === 'string' ? body.actor : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+        }
+        const byoaEditionMatch = url.pathname.match(/^\/api\/v3\/byoa\/editions\/([^/]+)\/(diff|accept)$/);
+        if (byoaEditionMatch) {
+          const editionId = decodeURIComponent(byoaEditionMatch[1]);
+          const action = byoaEditionMatch[2];
+          if (action === 'diff' && req.method === 'GET') {
+            const result = await diffProposalEdition({
+              workspaceDir,
+              editionId,
+              jobId: url.searchParams.get('jobId') || undefined,
+              againstRev: url.searchParams.get('againstRev') || undefined,
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+          if (action === 'accept' && req.method === 'POST') {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const ifMatchRev = typeof body.ifMatchRev === 'string' ? body.ifMatchRev.trim() : '';
+            if (!ifMatchRev) {
+              sendJson(res, 400, { ok: false, error: '采纳提议必须提供版本校验值 ifMatchRev。' });
+              return;
+            }
+            const result = await acceptProposalEdition({
+              workspaceDir,
+              editionId,
+              ifMatchRev,
+              jobId: typeof body.jobId === 'string' && body.jobId.trim() ? body.jobId.trim() : undefined,
+              targetAccount: typeof body.targetAccount === 'string' && body.targetAccount.trim() ? body.targetAccount.trim() : undefined,
+              actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim() : 'creator-ui',
+            });
+            sendJson(res, byoaHttpStatus(result), result);
+            return;
+          }
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/skills') {
+          const catalog = await listWorkspaceSkillsCatalog(workspaceDir);
+          sendJson(res, 200, catalog);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/eval') {
+          try {
+            const packet = await createIsolatedSkillEvalPacket(workspaceDir);
+            sendJson(res, 200, packet);
+          } catch (err) {
+            sendJson(res, 403, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/channels') {
+          const { ledgerPath } = await resolveV3Context(url.searchParams.get('socialWorksDir') || '');
+          const data = await getUnifiedChannelWorkspace({ workspaceDir, ledgerPath });
+          sendJson(res, 200, { ok: true, ...data });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/import-from-e') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const jobId = typeof body.jobId === 'string' ? body.jobId.trim() : '';
+            const channel = body.channel === 'xhs' ? 'xhs' : body.channel === 'wechat' ? 'wechat' : null;
+            if (!jobId || !channel) {
+              sendJson(res, 400, { ok: false, error: '请提供有效的 jobId 与 channel（wechat 或 xhs）。' });
+              return;
+            }
+            const edition = await importChannelEditionFromE({
+              workspaceDir,
+              jobId,
+              channel: channel as ChannelKey,
+              byline: typeof body.byline === 'string' ? body.byline : undefined,
+              accountId: typeof body.accountId === 'string' ? body.accountId : undefined,
+              accountLabel: typeof body.accountLabel === 'string' ? body.accountLabel : undefined,
+              voiceMode:
+                body.voiceMode === 'product_announcement' || body.voiceMode === 'neutral'
+                  ? body.voiceMode
+                  : 'personal',
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/save') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+            if (!editionId) {
+              sendJson(res, 400, { ok: false, error: '请指定 editionId。' });
+              return;
+            }
+            const patch = (body.patch && typeof body.patch === 'object' ? body.patch : body) as Record<string, unknown>;
+            const edition = await saveChannelEdition({
+              workspaceDir,
+              editionId,
+              patch: patch as Parameters<typeof saveChannelEdition>[0]['patch'],
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/accept') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+          const ifMatchRev = typeof body.ifMatchRev === 'string' ? body.ifMatchRev.trim() : '';
+          const result = await acceptChannelEdition({
+            workspaceDir,
+            editionId,
+            ifMatchRev,
+            actor: typeof body.actor === 'string' ? body.actor : 'creator',
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/preview') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+            const preview = await previewChannelEdition(workspaceDir, editionId);
+            sendJson(res, 200, { ok: true, preview });
+          } catch (err) {
+            sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reconcile-source') {
+          try {
+            const body = (await readJsonBody(req)) as Record<string, unknown>;
+            const workId = typeof body.workId === 'string' ? body.workId.trim() : '';
+            if (!workId) {
+              sendJson(res, 400, { ok: false, error: '请指定 workId。' });
+              return;
+            }
+            const result = await reconcileSourceChangesForWork(workspaceDir, workId);
+            sendJson(res, 200, { ok: true, ...result });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/schedule') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await scheduleChannelEdition({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : undefined,
+            scheduledAt: typeof body.scheduledAt === 'string' ? body.scheduledAt : '',
+            timezone: typeof body.timezone === 'string' ? body.timezone : 'Asia/Shanghai',
+            intentWeek: typeof body.intentWeek === 'string' ? body.intentWeek : undefined,
+            ledgerPath,
+            note: typeof body.note === 'string' ? body.note : undefined,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reschedule') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await rescheduleChannelSlot({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : '',
+            newScheduledAt: typeof body.newScheduledAt === 'string' ? body.newScheduledAt : '',
+            timezone: typeof body.timezone === 'string' ? body.timezone : 'Asia/Shanghai',
+            confirmed: body.confirmed === true,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/cancel') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await cancelChannelSlot({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : '',
+            reason: typeof body.reason === 'string' ? body.reason : undefined,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/deliver') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const mode =
+            body.mode === 'real_platform'
+              ? 'real_platform'
+              : body.mode === 'local_sandbox_draft'
+                ? 'local_sandbox_draft'
+                : 'local_bundle';
+          const result = await deliverChannelEdition({
+            workspaceDir,
+            editionId: typeof body.editionId === 'string' ? body.editionId.trim() : '',
+            slotId: typeof body.slotId === 'string' ? body.slotId.trim() : 'slot_manual',
+            mode,
+            intent: body.intent === 'publish' ? 'publish' : 'draft',
+            simulateTimeout: body.simulateTimeout === true,
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/reconcile-receipt') {
+          const { ledgerPath } = await resolveV3Context('');
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const result = await reconcileChannelReceipt({
+            workspaceDir,
+            idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '',
+            resolution: body.resolution === 'mark_rejected' ? 'mark_rejected' : 'mark_draft_saved',
+            ledgerPath,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/channels/source-snapshot') {
+          const editionId = (url.searchParams.get('editionId') || '').trim();
+          if (!editionId) {
+            sendJson(res, 400, { ok: false, error: '缺少 editionId 参数' });
+            return;
+          }
+          try {
+            const snapshot = await getEditionSourceSnapshot(workspaceDir, editionId);
+            sendJson(res, 200, { ok: true, snapshot });
+          } catch (err) {
+            sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/classify-block') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const editionId = typeof body.editionId === 'string' ? body.editionId.trim() : '';
+          const blockIndex = typeof body.blockIndex === 'number' ? body.blockIndex : Number(body.blockIndex);
+          const target = typeof body.target === 'string' ? body.target : 'author_check';
+          const allowed = ['reader', 'author_check', 'evidence', 'storyboard', 'caveat', 'remove'];
+          if (!editionId || !Number.isInteger(blockIndex) || !allowed.includes(target)) {
+            sendJson(res, 400, { ok: false, error: '参数无效：请提供 editionId、blockIndex 和合法 target' });
+            return;
+          }
+          try {
+            const edition = await classifyUncertainBlock({
+              workspaceDir,
+              editionId,
+              blockIndex,
+              target: target as 'reader' | 'author_check' | 'evidence' | 'storyboard' | 'caveat' | 'remove',
+            });
+            sendJson(res, 200, { ok: true, edition });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        // ---- BYOA G: Insights snapshots, cohort baselines, learning cards & isolated WorkDeck feedback ----
+        if (req.method === 'GET' && url.pathname === '/api/v3/byoa/insights') {
+          const platform = url.searchParams.get('platform') || undefined;
+          const account = url.searchParams.get('account') || undefined;
+          const source = url.searchParams.get('source') || undefined;
+          const rawWindow = url.searchParams.get('window') || undefined;
+          const win = rawWindow && ['all', '24h', '7d', '30d', 'quarterly'].includes(rawWindow)
+            ? (rawWindow as SnapshotWindow | 'all')
+            : undefined;
+          const cohortDaysRaw = url.searchParams.get('cohortDays');
+          const cohortDays = cohortDaysRaw ? Number(cohortDaysRaw) : undefined;
+          const dashboard = await buildByoaInsightsDashboard({
+            workspaceDir,
+            filters: {
+              platform,
+              account,
+              source,
+              window: win,
+              cohortDays: cohortDays && Number.isFinite(cohortDays) ? cohortDays : undefined,
+            },
+          });
+          sendJson(res, 200, { ok: true, dashboard });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/import') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const format = typeof body.format === 'string' ? body.format : 'json';
+          const defaultTimezone = typeof body.defaultTimezone === 'string' ? body.defaultTimezone : 'Asia/Shanghai';
+          let items: MetricSnapshotInput[] = [];
+          if (format === 'csv' && typeof body.csv === 'string') {
+            items = parseCsvSnapshots(body.csv);
+          } else if (Array.isArray(body.items)) {
+            items = body.items as MetricSnapshotInput[];
+          } else if (body.item && typeof body.item === 'object') {
+            items = [body.item as MetricSnapshotInput];
+          }
+          const result = await importMetricSnapshots({
+            workspaceDir,
+            items,
+            defaultTimezone,
+          });
+          sendJson(res, result.ok ? 200 : 400, result);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const conclusion = typeof body.conclusion === 'string' ? body.conclusion.trim() : '';
+          const hypothesis = typeof body.hypothesis === 'string' ? body.hypothesis.trim() : '';
+          if (!conclusion || !hypothesis) {
+            sendJson(res, 400, { ok: false, error: '请填写经验结论与可验证假设' });
+            return;
+          }
+          const card = await createLearningCard({
+            workspaceDir,
+            conclusion,
+            hypothesis,
+            scope: typeof body.scope === 'string' ? body.scope : '默认栏目',
+            brandId: typeof body.brandId === 'string' ? body.brandId : undefined,
+            projectId: typeof body.projectId === 'string' ? body.projectId : undefined,
+            sourcePostKey: typeof body.sourcePostKey === 'string' ? body.sourcePostKey : undefined,
+            sampleSize: typeof body.sampleSize === 'number' && Number.isFinite(body.sampleSize) ? body.sampleSize : undefined,
+            baselineSaveRateDisplay: typeof body.baselineSaveRateDisplay === 'string' ? body.baselineSaveRateDisplay : undefined,
+            expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : undefined,
+            nextVariableTest: typeof body.nextVariableTest === 'string' ? body.nextVariableTest : '下轮固定其余条件只改单一变量',
+            platform: typeof body.platform === 'string' ? body.platform : undefined,
+            sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+            supportingEvidence: Array.isArray(body.supportingEvidence)
+              ? (body.supportingEvidence as Array<{ summary: string; postKey?: string; sourceWorkId?: string; sourceBaseRev?: string; window?: SnapshotWindow }>)
+              : [],
+          });
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/confirm') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const actor = typeof body.actor === 'string' ? body.actor.trim() : 'author';
+          const card = await confirmLearningCard({ workspaceDir, cardId, actor });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/revoke') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const actor = typeof body.actor === 'string' ? body.actor.trim() : 'author';
+          const reason = typeof body.reason === 'string' ? body.reason : undefined;
+          const card = await revokeLearningCard({ workspaceDir, cardId, actor, reason });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/learnings/counter') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+          const summary = typeof body.summary === 'string' ? body.summary.trim() : '';
+          if (!cardId || !summary) {
+            sendJson(res, 400, { ok: false, error: '请填写 cardId 与反例说明' });
+            return;
+          }
+          const card = await addLearningCounterEvidence({
+            workspaceDir,
+            cardId,
+            summary,
+            postKey: typeof body.postKey === 'string' ? body.postKey : undefined,
+            sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+            archive: Boolean(body.archive),
+          });
+          if (!card) {
+            sendJson(res, 404, { ok: false, error: '未找到经验卡' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, card });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/feedback') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const title = typeof body.title === 'string' ? body.title.trim() : '';
+          const hypothesis = typeof body.hypothesis === 'string' ? body.hypothesis.trim() : '';
+          if (!title || !hypothesis) {
+            sendJson(res, 400, { ok: false, error: '请填写选题标题与假设' });
+            return;
+          }
+          try {
+            const result = await submitTopicFeedbackToWorkdeck({
+              workspaceDir,
+              title,
+              hypothesis,
+              platform: typeof body.platform === 'string' ? body.platform : undefined,
+              sourceWorkId: typeof body.sourceWorkId === 'string' ? body.sourceWorkId : undefined,
+              learningCardId: typeof body.learningCardId === 'string' ? body.learningCardId : undefined,
+              targetWorkdeckDir: typeof body.targetWorkdeckDir === 'string' ? body.targetWorkdeckDir : undefined,
+              actor: typeof body.actor === 'string' ? body.actor : 'gemini',
+            });
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/install') {
+          const body = (await readJsonBody(req)) as Record<string, unknown>;
+          const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+          if (!skillId) {
+            sendJson(res, 400, { ok: false, error: '请指定要装入工作区的技能 ID（skillId）。' });
+            return;
+          }
+          const result = await installWorkspaceSkill({
+            workspaceDir,
+            skillId,
+            includeClaudeDir: body.includeClaudeDir === true,
+            overwriteLocalChanges: body.overwriteLocalChanges === true,
+          });
+          sendJson(res, result.httpStatus, result);
+          return;
+        }
+        // Creator Control Plane Phase 1: Local-only Works Preview, Preflight Gate & BYO-CUA Prompt API
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/seed-starter') {
+          const targetRoot = path.join(workspaceDir, 'works');
+          const seeded = await seedStarterWorkPack(targetRoot);
+          sendJson(res, 200, { ok: true, targetRoot, ...seeded });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/works') {
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
+          const forbiddenRaw = url.searchParams.get('forbidden') || '';
+          const forbiddenTerms = forbiddenRaw
+            .split(/[,，\n]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const scanned = await scanCreatorWorks({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+            forbiddenTerms,
+            bypassCache: url.searchParams.get('refresh') === '1',
+          });
+          const identified = await identifyScannedWorks(workspaceDir, scanned.works);
+          const relations = await listWorkRelations(workspaceDir);
+          const relById = new Map(relations.map((rel) => [rel.workId, rel]));
+          const enrichedWorks = identified.map((w) => {
+            const rel = relById.get(w.workId);
+            return {
+              ...w,
+              ...(rel?.title ? { title: rel.title } : {}),
+              manuscriptState: rel?.manuscriptState || 'draft',
+              ...(rel?.projectId ? { projectId: rel.projectId } : {}),
+              ...(rel?.brandId ? { brandId: rel.brandId } : {}),
+              ...(rel?.productId ? { productId: rel.productId } : {}),
+            };
+          });
+          const assetStore = await loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] }));
+          const ledgerEvents = await readLedgerEvents(ledgerPath).catch(() => []);
+          const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
+          sendJson(res, 200, {
+            ok: true,
+            socialWorksDir: scanned.socialWorksDir,
+            contentDirs: scanned.contentDirs,
+            jobsDir: scanned.jobsDir,
+            ledgerPath,
+            count: enrichedWorks.length,
+            counts: {
+              assetCount: assetStore.assets.length,
+              workCount: enrichedWorks.length,
+              channelTaskCount,
+            },
+            works: enrichedWorks,
+            platforms: WORK_PLATFORM_META,
+          });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {
+          const workId = url.searchParams.get('workId') || '';
+          const fileName = url.searchParams.get('file') || '';
+          if (!workId || !fileName) {
+            sendJson(res, 400, { ok: false, error: 'workId and file are required' });
+            return;
+          }
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const { brands, socialWorksDir } = await resolveV3Context(queryDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const safeFile = await resolveContainedExistingFile(work.dirPath, path.basename(fileName));
+          const stat = await fs.stat(safeFile);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safeFile),
+            'Content-Length': String(stat.size),
+            ETag: etag,
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safeFile).pipe(res);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/preflight') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const { brands, socialWorksDir } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : typeof body.forbiddenTerms === 'string'
+              ? body.forbiddenTerms.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
+              : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const platform = typeof body.platform === 'string' && body.platform in WORK_PLATFORM_META
+            ? (body.platform as WorkPlatformKey)
+            : undefined;
+          if (platform && work.channels[platform]) {
+            const ch = work.channels[platform]!;
+            if (typeof body.title === 'string') ch.title = body.title;
+            if (typeof body.body === 'string') ch.body = body.body;
+            if (typeof body.summary === 'string') ch.summary = body.summary;
+            if (Array.isArray(body.tags)) ch.tags = body.tags.map(String);
+          }
+          const preflight = await runWorkPreflight(work, { forbiddenTerms });
+          sendJson(res, 200, { ok: true, workId: work.workId, preflight });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/works/cua-prompt') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const rawPlatform = String(body.platform || '').trim();
+          const inspectUrl = typeof body.inspectUrl === 'string' ? body.inspectUrl.trim() : '';
+          const windowLabel =
+            body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          if (!workId || !rawPlatform) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
+          const isKnownPlatform = rawPlatform in WORK_PLATFORM_META;
+          if (!isKnownPlatform && !inspectUrl) {
+            sendJson(res, 400, { ok: false, error: 'Valid workId and platform are required' });
+            return;
+          }
+          const { brands, socialWorksDir } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const forbiddenTerms = Array.isArray(body.forbiddenTerms)
+            ? body.forbiddenTerms.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms });
+          const work = await findWorkByIdOrSlug(scanned.works, workId);
+          if (!work && !inspectUrl) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          const fallbackWork = work || { workId, title: String(body.workTitle || workId) };
+          const mode = body.mode === 'direct' ? 'direct' : 'draft-first';
+          let prompt: string;
+          if (inspectUrl) {
+            if (isKnownPlatform) {
+              prompt = buildByoCuaInspectPrompt(fallbackWork, rawPlatform as WorkPlatformKey, inspectUrl, windowLabel);
+            } else {
+              const pLabel = String(body.platformLabel || rawPlatform);
+              prompt = [
+                `请打开我本机 Chrome 中的已发布链接进行数据巡检（${windowLabel}）：`,
+                `- 作品：${fallbackWork.title} (${fallbackWork.workId})`,
+                `- 平台：${pLabel} (${rawPlatform})`,
+                `- 链接：${inspectUrl}`,
+                '',
+                '请读取当前的阅读/播放量、点赞、收藏、评论数，并摘录最多 3 条高价值读者评论原话，完成后运行或返回以下命令回填台账：',
+                `aimake metrics record ${fallbackWork.workId} --platform ${rawPlatform} --window ${windowLabel} --views <数> --likes <数> --saves <数> --comments <数>`,
+              ].join('\n');
+            }
+          } else {
+            const preflightCheck =
+              forbiddenTerms.length > 0
+                ? await runWorkPreflight(work!, { forbiddenTerms })
+                : work!.preflight;
+            const blockingErrors = (preflightCheck.issues || []).filter((c) => c.severity === 'error');
+            if (blockingErrors.length > 0 || preflightCheck.errorCount > 0 || !preflightCheck.ok) {
+              sendJson(res, 422, {
+                ok: false,
+                blocked: true,
+                code: 'PREFLIGHT_HARD_BLOCK',
+                error: '该作品存在预检硬阻断错误，无法生成或导出可执行发布指令，请先修正错误项。',
+                errors: blockingErrors,
+                preflight: preflightCheck,
+              });
+              return;
+            }
+            prompt = buildByoCuaPublishPrompt(work!, rawPlatform as WorkPlatformKey, { mode });
+          }
+          sendJson(res, 200, {
+            ok: true,
+            workId: fallbackWork.workId,
+            platform: rawPlatform,
+            mode: inspectUrl ? 'inspect' : mode,
+            prompt,
+            preflight: work?.preflight,
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/calendar') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const plan = buildCalendarPlan(ledgerPath, events, await identifyScannedWorks(workspaceDir, scanned.works));
+          sendJson(res, 200, {
+            ok: true,
+            postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
+            ...plan,
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/calendar/schedule') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          const scheduledAt = String(body.scheduledAt || '').trim();
+          if (!workId || !platform || !scheduledAt) {
+            sendJson(res, 400, { ok: false, error: 'workId, platform, and scheduledAt are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'schedule',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status: 'scheduled',
+            wave: typeof body.wave === 'string' ? body.wave.trim() || undefined : undefined,
+            scheduledAt,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/timeline') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const timeline = buildPublishedTimeline(events, await identifyScannedWorks(workspaceDir, scanned.works));
+          sendJson(res, 200, { ok: true, ledgerPath, ...timeline });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/receipts') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+          const status = validStatuses.includes(body.status as ReceiptStatus)
+            ? (body.status as ReceiptStatus)
+            : 'published';
+          const link = String(body.postUrl || '').trim();
+          if (link || (status === 'published' && !String(body.postId || '').trim())) {
+            const target = URL.canParse(link) ? new URL(link) : null;
+            if (!target || !['https:', 'http:'].includes(target.protocol) || target.username || target.password) {
+              sendJson(res, 400, { ok: false, error: '请提供不含账号凭据的 HTTP(S) 原文链接。' });
+              return;
+            }
+          }
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'receipt',
+            workId,
+            workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            platform,
+            status,
+            postUrl: typeof body.postUrl === 'string' ? body.postUrl.trim() || undefined : undefined,
+            postId: typeof body.postId === 'string' ? body.postId.trim() || undefined : undefined,
+            account: typeof body.account === 'string' ? body.account.trim() || undefined : undefined,
+            publishedAt:
+              typeof body.publishedAt === 'string' && body.publishedAt.trim()
+                ? body.publishedAt.trim()
+                : new Date().toISOString(),
+            screenshotPath:
+              typeof body.screenshotPath === 'string' && body.screenshotPath.trim()
+                ? path.resolve(body.screenshotPath.trim())
+                : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/receipts/screenshot') {
+          const rawFile = url.searchParams.get('path')?.trim() || '';
+          if (!rawFile) {
+            sendJson(res, 400, { ok: false, error: 'path is required' });
+            return;
+          }
+          const { contentDirs } = await resolveV3Context();
+          const allowedRoots = Array.from(
+            new Set([
+              ...contentDirs.map((d) => path.resolve(d)),
+              path.resolve(workspaceDir),
+            ])
+          );
+          const resolved = path.resolve(rawFile);
+          const isAllowed = allowedRoots.some(
+            (r) => resolved === r || resolved.startsWith(r + path.sep)
+          );
+          if (!isAllowed) {
+            sendJson(res, 403, { ok: false, error: 'Screenshot path outside allowed creator workspace' });
+            return;
+          }
+          const safe = await resolveContainedExistingFile(path.dirname(resolved), path.basename(resolved));
+          if (!safe) {
+            sendJson(res, 404, { ok: false, error: 'Screenshot not found' });
+            return;
+          }
+          const stat = await fs.stat(safe);
+          const etag = `"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, max-age=60' });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeTypeForFile(safe),
+            'Content-Length': String(stat.size),
+            ETag: etag,
+            'Cache-Control': 'private, max-age=60',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fsSync.createReadStream(safe).pipe(res);
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v3/insights') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
+          const events = await readLedgerEvents(ledgerPath);
+          const report = buildCreatorInsightsReport(events, await identifyScannedWorks(workspaceDir, scanned.works));
+          const snapshots = events.filter(e => e.type === 'metrics' && e.window && e.metrics)
+            .map(({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}) =>
+              ({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}));
+          sendJson(res, 200, { ok: true, ledgerPath, report, snapshots });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/metrics') {
+          const body = await readJsonBody(req);
+          const workId = String(body.workId || '').trim();
+          const platform = normalizeExtendedPlatform(String(body.platform || ''));
+          if (!workId || !platform) {
+            sendJson(res, 400, { ok: false, error: 'workId and valid platform are required' });
+            return;
+          }
+          const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
+          const win = body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
+          const num = (v: unknown) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+          const rawComment = typeof body.comment === 'string' ? body.comment.trim() : '';
+          const event = await appendLedgerEvent(ledgerPath, {
+            type: 'metrics',
+            workId,
+            platform,
+            window: win,
+            metrics: {
+              views: num(body.views),
+              likes: num(body.likes),
+              saves: num(body.saves),
+              comments: num(body.comments),
+              shares: num(body.shares),
+              clicks: num(body.clicks),
+            },
+            topComments: rawComment ? [rawComment] : undefined,
+            notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+          });
+          const mappedWindow: SnapshotWindow = win === 'T+7d' ? '7d' : win === 'T+30d' ? '30d' : '24h';
+          await importMetricSnapshots({
+            workspaceDir,
+            items: [
+              {
+                platform,
+                account: typeof body.account === 'string' && body.account.trim() ? body.account.trim() : 'manual-entry',
+                externalPostId: typeof body.postId === 'string' && body.postId.trim() ? body.postId.trim() : workId,
+                title: typeof body.workTitle === 'string' && body.workTitle.trim() ? body.workTitle.trim() : workId,
+                sourceWorkId: workId,
+                capturedAt: new Date().toISOString(),
+                timezone: 'Asia/Shanghai',
+                window: mappedWindow,
+                source: 'manual',
+                views: num(body.views) ?? null,
+                likes: num(body.likes) ?? null,
+                saves: num(body.saves) ?? null,
+                comments: num(body.comments) ?? null,
+                clicks: num(body.clicks) ?? null,
+                evidenceSummary: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
+              },
+            ],
+          }).catch(() => {});
+          sendJson(res, 200, { ok: true, ledgerPath, event });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/insights/feedback') {
+          const body = await readJsonBody(req);
+          const text = String(body.body || '').trim();
+          if (!text) {
+            sendJson(res, 400, { ok: false, error: 'body is required' });
+            return;
+          }
+          const { primaryWorksDir } = await resolveV3Context();
+          const result = await pushIdeaToWorkDeck({
+            body: text,
+            actor: 'aimake',
+            fallbackFile: path.join(path.resolve(primaryWorksDir), 'insights-ideas.md'),
+          });
+          sendJson(res, 200, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/git/status') {
+          const { primaryWorksDir } = await resolveV3Context();
+          let status = await getCreatorGitStatus(primaryWorksDir);
+          if (!status.isGitRepo) {
+            status = await getCreatorGitStatus(workspaceDir);
+          }
+          sendJson(res, 200, { ok: true, ...status });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v3/git/snapshot') {
+          const body = await readJsonBody(req);
+          const { primaryWorksDir } = await resolveV3Context();
+          const probe = await getCreatorGitStatus(primaryWorksDir);
+          const target = probe.isGitRepo ? primaryWorksDir : workspaceDir;
+          const result = await createCreatorGitSnapshot(
+            target,
+            typeof body.message === 'string' ? body.message : undefined
+          );
+          const nextStatus = await getCreatorGitStatus(target);
+          sendJson(res, result.ok ? 200 : 400, { ...result, status: nextStatus });
           return;
         }
       }
@@ -2743,7 +4559,7 @@ export async function startStudioServer(
           sourceUrl,
         });
         broadcastSse({ type: 'workspace-changed', message: `已收入素材：${title}`, ts: Date.now() });
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 
@@ -3587,7 +5403,7 @@ export async function startStudioServer(
           throw new HttpError(400, 'itemId is required');
         }
         const result = await installMarketplaceItem(itemId, workspaceDir);
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 
@@ -3617,7 +5433,7 @@ export async function startStudioServer(
         });
         syncLastWriteHashFromDisk();
 
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 200, { ...result, ok: true });
         return;
       }
 

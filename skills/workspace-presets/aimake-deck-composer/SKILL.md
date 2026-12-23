@@ -1,11 +1,11 @@
 ---
 name: aimake-deck-composer
-description: Author, refine, and One-Click Remix Aimake .deck.md storyboards across all 22 built-in visual templates using strict YAML 1.2 frontmatter and slide syntax, syncing edits live to the Aimake Studio visual stage. Use when drafting decks/<slug>.deck.md from a brief, updating slide copy/layouts, or remixing an existing deck into another style or platform.
+description: Author, refine, and One-Click Remix Aimake .deck.md storyboards across all 37 built-in visual templates using strict YAML 1.2 frontmatter and slide syntax, syncing edits live to the Aimake Studio visual stage. Use when drafting decks/<slug>.deck.md from a brief, updating slide copy/layouts, or remixing an existing deck into another style or platform.
 ---
 
 # Aimake Deck Composer — `.deck.md` Authoring & One-Click Remix (`decks/`)
 
-Compile creative briefs (or remix existing decks) into clean, deterministic `decks/<slug>.deck.md` files that render across all 22 built-in Aimake templates and live-reload Aimake Studio in `<100ms`.
+Compile creative briefs (or remix existing decks) into clean, deterministic `decks/<slug>.deck.md` files that render across all 37 built-in Aimake templates and live-reload Aimake Studio in `<100ms`.
 
 ## Input & Output Contract
 

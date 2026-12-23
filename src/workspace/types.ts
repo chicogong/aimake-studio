@@ -81,6 +81,10 @@ export interface WorkspaceConfig {
   presetSkillVersion: string;
   includeClaudeSkills: boolean;
   activeDeckRel?: string;
+  /** Additional local content directories (multi-root works/social-works mounts). */
+  contentSources?: string[];
+  /** Optional explicit ledger.jsonl path (absolute or workspace-relative). */
+  ledgerPath?: string;
 }
 
 export interface SkillManifestEntry {
@@ -324,6 +328,8 @@ export interface InitWorkspaceOptions {
   handle?: string;
   registryPath?: string;
   registerRecent?: boolean;
+  initGit?: boolean;
+  seedStarterWork?: boolean;
 }
 
 export interface CreateWorkspaceDeckOptions {

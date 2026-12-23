@@ -1,0 +1,4 @@
+interface:
+  display_name: "交付审校"
+  short_description: "在 Aimake 草稿交付之前核查事实、身份、隐私、版权、链接和版面风险。"
+  default_prompt: "使用 $aimake-editorial-review，检查这份渠道稿是否可送审，并给出逐条修正位置。"

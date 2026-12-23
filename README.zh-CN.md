@@ -4,7 +4,7 @@
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md) · [한국어](./README.ko.md)
 
-[在线工坊](https://aimake.cc/playground/) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
+[在线工坊](https://aimake.cc/playground/) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
 
 ![Aimake Studio macOS 桌面端舞台中的《Open Bench》16:9 编辑风作品](./docs/assets/desktop-open-bench.jpg)
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "单篇复盘"
+  short_description: "把作者指定的帖子数据和编辑差异整理成可撤回的写作技巧与下一轮实验。"
+  default_prompt: "使用 $aimake-lesson-review，比较这次发布三个观察窗口，生成一条待确认的写作经验。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "事实简报"
+  short_description: "根据指定资料为 Aimake 原稿建立可追溯的事实与出处清单，适用于写作前的证据整理。"
+  default_prompt: "使用 $aimake-evidence-brief，从本次指定的原稿和发布记录整理一份可核实的简报。"

@@ -631,17 +631,43 @@ export const CALM_STUDIO_SCRIPT = `
     });
   }
 
+  let manualNavSeq = 0;
+  let pendingAutoFocusTimer = null;
+
+  function cancelPendingAutoFocus() {
+    if (pendingAutoFocusTimer) {
+      clearTimeout(pendingAutoFocusTimer);
+      pendingAutoFocusTimer = null;
+    }
+  }
+
+  function scheduleAutoFocus(slideIndex, capturedSeq, delayMs) {
+    cancelPendingAutoFocus();
+    if (typeof slideIndex !== 'number') return;
+    if (capturedSeq !== manualNavSeq) return;
+    pendingAutoFocusTimer = setTimeout(() => {
+      pendingAutoFocusTimer = null;
+      if (capturedSeq !== manualNavSeq) return;
+      focusSlideInFrame(slideIndex, { source: 'auto' });
+    }, delayMs);
+  }
+
   function reloadPreviewFrame() {
     const frame = $('preview-frame');
     if (!frame) return;
     frame.onload = () => {
-      focusSlideInFrame(state.activeSlideIndex);
+      focusSlideInFrame(state.activeSlideIndex, { source: 'auto' });
       frame.contentWindow?.postMessage({ type: 'aimake:zoom', mode: state.zoomMode }, window.location.origin);
     };
     frame.src = '/api/preview?t=' + Date.now();
   }
 
-  function focusSlideInFrame(slideIndex) {
+  function focusSlideInFrame(slideIndex, opts) {
+    const isManual = !opts || opts.source !== 'auto';
+    if (isManual) {
+      manualNavSeq += 1;
+      cancelPendingAutoFocus();
+    }
     const slides = (state.deck && state.deck.slides) || [];
     if (slides.length > 0) {
       slideIndex = Math.max(0, Math.min(slides.length - 1, slideIndex));
@@ -1379,10 +1405,11 @@ export const CALM_STUDIO_SCRIPT = `
         }
         if (workspaceTransition) return;
         if (['deck-changed', 'stage-focus', 'chat_apply', 'chat_rollback'].includes(msg.type)) {
+          const navSeqAtEvent = manualNavSeq;
           await refreshState(true);
           await refreshWorkspaceAndEcosystem();
           if (typeof msg.slideIndex === 'number') {
-            setTimeout(() => focusSlideInFrame(msg.slideIndex), 280);
+            scheduleAutoFocus(msg.slideIndex, navSeqAtEvent, 280);
           }
           showLiveSyncBanner(msg.message || '检测到工作区作品已更新，舞台已实时同步', {
             revisionId: msg.revisionId,
@@ -2061,6 +2088,7 @@ export const CALM_STUDIO_SCRIPT = `
   });
 
   $('btn-add-slide').addEventListener('click', async () => {
+    const navSeqAtClick = manualNavSeq;
     try {
       const res = await apiJson('/api/slides/add', {
         method: 'POST',
@@ -2068,7 +2096,7 @@ export const CALM_STUDIO_SCRIPT = `
       });
       await refreshState(true);
       await refreshWorkspaceAndEcosystem();
-      setTimeout(() => focusSlideInFrame(res.slideIndex), 250);
+      scheduleAutoFocus(res.slideIndex, navSeqAtClick, 250);
       showToast('已新增第 ' + (res.slideIndex + 1) + ' 页，点击文字即可直接改写');
     } catch (err) {
       showToast('新增页面失败：' + err.message);
@@ -2076,6 +2104,7 @@ export const CALM_STUDIO_SCRIPT = `
   });
 
   $('btn-dup-slide').addEventListener('click', async () => {
+    const navSeqAtClick = manualNavSeq;
     try {
       const res = await apiJson('/api/slides/duplicate', {
         method: 'POST',
@@ -2083,7 +2112,7 @@ export const CALM_STUDIO_SCRIPT = `
       });
       await refreshState(true);
       await refreshWorkspaceAndEcosystem();
-      setTimeout(() => focusSlideInFrame(res.slideIndex), 250);
+      scheduleAutoFocus(res.slideIndex, navSeqAtClick, 250);
       showToast('已复制当前页为第 ' + (res.slideIndex + 1) + ' 页');
     } catch (err) {
       showToast('复制失败：' + err.message);
@@ -2819,6 +2848,7 @@ export const CALM_STUDIO_SCRIPT = `
 
       apply.disabled = true;
       discard.disabled = true;
+      const navSeqAtApply = manualNavSeq;
       try {
         const result = await apiJson('/api/chat/' + (isApplying ? 'apply' : 'discard'), {
           method: 'POST',
@@ -2833,7 +2863,9 @@ export const CALM_STUDIO_SCRIPT = `
           rollback.hidden = false;
           rollback.dataset.rollbackId = result.revisionId;
           await refreshState(true);
-          if (typeof result.affectedSlideIndex === 'number') focusSlideInFrame(result.affectedSlideIndex);
+          if (typeof result.affectedSlideIndex === 'number' && navSeqAtApply === manualNavSeq) {
+            focusSlideInFrame(result.affectedSlideIndex, { source: 'auto' });
+          }
           showToast('已应用改稿并更新舞台');
         } else {
           showToast('已放弃改稿提案');

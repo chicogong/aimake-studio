@@ -129,10 +129,11 @@ export const V3_BASE_TYPOGRAPHY_CSS = `
   }
 `;
 
-export function buildBrandInjectionCss(brand: ProductBrand, creator?: CreatorProfile): string {
-  const accent = brand.tokens?.accent || '#2563EB';
-  const primary = brand.tokens?.primary || '#111827';
-  const watermark = brand.watermarkText || `${brand.name} · ${creator?.handle || 'aimake.cc'}`;
+export function buildBrandInjectionCss(brand?: ProductBrand, creator?: CreatorProfile): string {
+  const accent = brand?.tokens?.accent || '#2563EB';
+  const primary = brand?.tokens?.primary || '#111827';
+  const brandName = brand?.name || 'Aimake';
+  const watermark = brand?.watermarkText || (creator?.handle ? `${brandName} · ${creator.handle}` : brandName);
   const safeWatermark = watermark.replace(/["\\]/g, '');
   return `
   :root {

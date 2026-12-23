@@ -1,0 +1,4 @@
+interface:
+  display_name: "书稿连贯性"
+  short_description: "检查指定单文件 Markdown 或带 manifest 的多章节书稿的阅读顺序、交叉引用、术语和前置知识。"
+  default_prompt: "使用 $aimake-book-continuity，核对这本书的章节顺序、重复内容和读者需要先知道的概念。"
