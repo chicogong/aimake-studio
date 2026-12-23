@@ -29,10 +29,10 @@ aimake analytics import ./exports/xhs-weekly.csv --channel xhs --window T+24h --
 
 ```bash
 # 预览将写入 WorkDeck 的 idea / notice（默认 dry-run）
-aimake analytics feedback --workdeck-dir ~/Github/.workdeck --product aimake-studio --json
+aimake analytics feedback --workdeck-dir ./.workdeck --product aimake-studio --json
 
 # 确认后正式写入 WorkDeck
-aimake analytics feedback --workdeck-dir ~/Github/.workdeck --product aimake-studio --apply --json
+aimake analytics feedback --workdeck-dir ./.workdeck --product aimake-studio --apply --json
 ```
 
 对应生成的 WorkDeck 反向记录：

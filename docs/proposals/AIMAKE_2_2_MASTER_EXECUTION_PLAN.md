@@ -1,8 +1,8 @@
 # Aimake Studio v2.2 主设计、全量巡检、测试与后续执行计划
 
 > 状态：本地已完成核心开发并提交（2026-12-16 终版修订） · 负责人：Chico Gong  
-> 仓库：`~/Github/products/aimake-studio`（当前 `2.1.2`，目标 `2.2.0`，本地 `main` 已落地 v2.2 核心提交）  
-> 配套仓库：`~/Github/personal/promo-studio`（`v6-calm-byoa` 42.5s 宣传片已渲染并 QA 通过）  
+> 仓库：`aimake-studio`（当前 `2.1.2`，目标 `2.2.0`，本地 `main` 已落地 v2.2 核心提交）  
+> 配套仓库：`<promo-studio-workspace>`（`v6-calm-byoa` 42.5s 宣传片已渲染并 QA 通过）  
 > 标语：**尽管想象，自由创作（Imagine freely. Make it real.）**
 
 ---
@@ -40,7 +40,7 @@
 5. **新版 42.5 秒宣传片（`promo-studio` `7ea73d0`）**
    - `v6-calm-byoa` 已渲染并 QA 通过（`1920x1080@30fps`、`42.500s`、`-14.9 LUFS`、`0` 黑帧、`10.19 MB`），已暂存至 `dist-cdn/videos/aimake-studio/v6-calm-byoa/promo.mp4`，官网代码已指向该路径。
 6. **本地门禁已通过**
-   - `pnpm typecheck`（0 错误）、`pnpm build`、`node dist/cli.js site build --out dist-site`（311 HTML、168 sitemap URL、全站 0 处 `OpenClaw`）、`pnpm audit:secrets`（502 文件 0 泄漏）、Chrome 实屏抽检及本地离线预览包（`~/Github/.workdeck/aimake-preview/`）。
+   - `pnpm typecheck`（0 错误）、`pnpm build`、`node dist/cli.js site build --out dist-site`（311 HTML、168 sitemap URL、全站 0 处 `OpenClaw`）、`pnpm audit:secrets`（502 文件 0 泄漏）、Chrome 实屏抽检及本地离线预览包（`<local-preview-dir>/aimake-preview/`）。
 
 ### 2.2 现存问题与全量 11 套 `/works/` 作品巡检结果
 
@@ -73,18 +73,18 @@
 在宿主机终端按顺序执行：
 ```bash
 # 1. 宿主机完整测试、技能审计与桌面端构建
-cd ~/Github/products/aimake-studio
+cd <aimake-studio-workspace>
 pnpm test && pnpm audit:skills && pnpm desktop:build && pnpm test:e2e
 
 # 2. 部署 v6-calm-byoa 视频到 Cloudflare Pages CDN (media.aimake.cc)
-npx wrangler pages deploy "~/Github/personal/promo-studio/dist-cdn" \
+npx wrangler pages deploy "<promo-studio-workspace>/dist-cdn" \
   --project-name "aimake-media" --branch="aimake-media"
 
 # 3. 同步远端 PR #139 并推送 aimake-studio 与 promo-studio
-cd ~/Github/products/aimake-studio
+cd <aimake-studio-workspace>
 git pull --rebase origin main && git push origin main
 
-cd ~/Github/personal/promo-studio
+cd <promo-studio-workspace>
 git push origin main
 ```
 **Phase 1 验收标准**：
@@ -99,7 +99,7 @@ git push origin main
 > 分工铁律：Gemini 主导全部代码、视觉、内容与修复；Grok Bot 仅扮演**第一次上手的真实创作者/挑剔读者**做黑盒体验挑毛病。
 
 可直接发给 Grok Bot 的评审指令：
-> 请扮演第一次访问 `aimake.cc`（或本地预览 `~/Github/.workdeck/aimake-preview/index.html`）的独立开发者/内容创作者，重点体验：(1) 首页 `v6` 演示片与 4 张 AI 工具搭配卡；(2) `#cli` 配方卡一键复制体验；(3) `craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026` 三个作品页的桌面与手机端阅读节奏。请不要客套，直接列出 Top 5 最影响观感、理解成本或操作顺滑度的真实槽点与具体页面位置。
+> 请扮演第一次访问 `aimake.cc`（或本地预览 `<local-preview-dir>/aimake-preview/index.html`）的独立开发者/内容创作者，重点体验：(1) 首页 `v6` 演示片与 4 张 AI 工具搭配卡；(2) `#cli` 配方卡一键复制体验；(3) `craft-economy-2026`、`glowing-robot-skin-2026`、`virgil-turntable-2026` 三个作品页的桌面与手机端阅读节奏。请不要客套，直接列出 Top 5 最影响观感、理解成本或操作顺滑度的真实槽点与具体页面位置。
 
 #### 2B. 存量 8 套作品差异化翻新计划（对应 WorkDeck P2 `TASK`）
 目标：消除 2 套纯字 16:9 演示稿的“无图 AI 感”与 6 套 `xhs-warm-magazine` 的模版同质化：
