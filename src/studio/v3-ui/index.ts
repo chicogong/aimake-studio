@@ -121,14 +121,14 @@ export function renderV3StudioHtml(): string {
         <button class="v3-nav-btn" data-view="studio">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
-            <span>预览与发布</span>
+            <span>单篇精修</span>
           </span>
           <span class="v3-count" id="nav-studio-tag"></span>
         </button>
         <button class="v3-nav-btn" data-view="works">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <span>作品预览</span>
+            <span>作品原稿</span>
           </span>
           <span class="v3-count tabular" id="nav-count-works">0</span>
         </button>
@@ -143,43 +143,43 @@ export function renderV3StudioHtml(): string {
         <button class="v3-nav-btn" data-view="handoff">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
-            <span>交接与能力</span>
+            <span>Agent 交接</span>
           </span>
           <span class="v3-count tabular" id="nav-count-handoff">0</span>
         </button>
-        <div class="v3-nav-group-label">排期与复盘</div>
+        <div class="v3-nav-group-label">分发与复盘</div>
         <button class="v3-nav-btn" data-view="channels">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
-            <span>渠道与排期</span>
+            <span>渠道适配</span>
           </span>
           <span class="v3-count tabular" id="nav-count-channels">0</span>
         </button>
         <button class="v3-nav-btn" data-view="calendar">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            <span>发布排期</span>
+            <span>发布日历</span>
           </span>
           <span class="v3-count tabular" id="nav-count-calendar">0</span>
         </button>
         <button class="v3-nav-btn" data-view="timeline">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-            <span>上线时间线</span>
+            <span>上线记录</span>
           </span>
           <span class="v3-count tabular" id="nav-count-timeline">0</span>
         </button>
         <button class="v3-nav-btn" data-view="insights">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-            <span>热度与建议</span>
+            <span>数据复盘</span>
           </span>
           <span class="v3-count tabular" id="nav-count-insights">0</span>
         </button>
         <button class="v3-nav-btn" data-view="publish">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
-            <span>发布台</span>
+            <span>一键发布台</span>
           </span>
           <span class="v3-count tabular" id="nav-count-pub">0</span>
         </button>
@@ -249,7 +249,7 @@ export function renderV3StudioHtml(): string {
           <label>可选：从本地 Markdown 文件复制导入（仅只读读取源文件）</label>
           <input class="v3-input" id="md-source-path" placeholder="/path/to/existing.md（留空则直接用上方内容创建）" />
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <div class="v3-modal-foot">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>
           <button class="v3-btn v3-btn-primary" id="btn-create-markdown">创建作品</button>
         </div>
@@ -288,7 +288,7 @@ export function renderV3StudioHtml(): string {
           <label>本地文件路径</label>
           <input class="v3-input" id="imp-path" placeholder="/path/to/output.mp4" />
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <div class="v3-modal-foot">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>
           <button class="v3-btn v3-btn-primary" id="btn-submit-import">确认导入</button>
         </div>
@@ -298,7 +298,7 @@ export function renderV3StudioHtml(): string {
           <label>宣发主题（自动匹配项目品牌色与旗舰模板）</label>
           <textarea class="v3-textarea" id="modal-deck-prompt" placeholder="例如：给 WorkDeck 做一套 4 页小红书瑞士杂志卡，讲清多 Agent 协同调度"></textarea>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <div class="v3-modal-foot">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>
           <button class="v3-btn v3-btn-primary" id="btn-create-deck">立即生成</button>
         </div>
@@ -360,6 +360,24 @@ export function renderV3StudioHtml(): string {
       <div class="v3-modal-foot">
         <button class="v3-btn" data-close-modal="brand-modal">取消</button>
         <button class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Native-Feeling Dialog Modal (replaces prompt/confirm) -->
+  <div class="v3-modal-backdrop" id="v3-dialog-modal" role="dialog" aria-modal="true">
+    <div class="v3-modal" style="max-width:440px;">
+      <div class="v3-modal-head">
+        <h3 id="v3-dialog-title">确认操作</h3>
+        <button class="v3-btn v3-btn-ghost" id="v3-dialog-x">关闭</button>
+      </div>
+      <p class="v3-dialog-msg" id="v3-dialog-msg"></p>
+      <div class="v3-field" id="v3-dialog-input-wrap" style="display:none;">
+        <input class="v3-input" id="v3-dialog-input" type="text" />
+      </div>
+      <div class="v3-modal-foot">
+        <button class="v3-btn" id="v3-dialog-cancel">取消</button>
+        <button class="v3-btn v3-btn-primary" id="v3-dialog-ok">确定</button>
       </div>
     </div>
   </div>
@@ -563,15 +581,94 @@ window.addEventListener("unhandledrejection", (ev) => {
   toast("操作失败：" + msg);
 });
 
+const _apiGetCache = new Map();
+const _apiInFlight = new Map();
+function invalidateClientApiCache() { _apiGetCache.clear(); }
+
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: { "content-type": "application/json" },
-    ...opts,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-  return data;
+  const method = String((opts && opts.method) || "GET").toUpperCase();
+  const isGet = method === "GET" && !path.includes("refresh=1");
+  if (!isGet) invalidateClientApiCache();
+  if (isGet) {
+    const hit = _apiGetCache.get(path);
+    if (hit && hit.exp > Date.now()) return hit.data;
+    const inflight = _apiInFlight.get(path);
+    if (inflight) return inflight;
+  }
+  const reqP = (async () => {
+    const res = await fetch(path, {
+      headers: { "content-type": "application/json" },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (isGet) _apiGetCache.set(path, { data, exp: Date.now() + 8000 });
+    return data;
+  })();
+  if (isGet) {
+    _apiInFlight.set(path, reqP);
+    reqP.finally(() => _apiInFlight.delete(path));
+  }
+  return reqP;
 }
+
+function v3Dialog(opts = {}) {
+  return new Promise((resolve) => {
+    const modal = $("#v3-dialog-modal");
+    const titleEl = $("#v3-dialog-title");
+    const msgEl = $("#v3-dialog-msg");
+    const wrap = $("#v3-dialog-input-wrap");
+    const inp = $("#v3-dialog-input");
+    const okBtn = $("#v3-dialog-ok");
+    const cancelBtn = $("#v3-dialog-cancel");
+    const xBtn = $("#v3-dialog-x");
+    titleEl.textContent = opts.title || "确认操作";
+    msgEl.textContent = opts.message || "";
+    msgEl.style.display = opts.message ? "" : "none";
+    okBtn.textContent = opts.okText || "确定";
+    cancelBtn.textContent = opts.cancelText || "取消";
+    okBtn.className = opts.danger ? "v3-btn v3-btn-danger" : "v3-btn v3-btn-primary";
+    if (opts.input) {
+      wrap.style.display = "";
+      inp.type = opts.inputType || "text";
+      inp.placeholder = opts.placeholder || "";
+      inp.value = opts.defaultValue || "";
+    } else {
+      wrap.style.display = "none";
+      inp.value = "";
+    }
+    const done = (val) => {
+      modal.classList.remove("open");
+      document.removeEventListener("keydown", onKey);
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      xBtn.onclick = null;
+      modal.onclick = null;
+      resolve(val);
+    };
+    const submit = () => done(opts.input ? inp.value : true);
+    const cancel = () => done(opts.input ? null : false);
+    const onKey = (ev) => {
+      if (ev.key === "Escape") { ev.preventDefault(); cancel(); }
+      else if (ev.key === "Enter" && (!opts.input || document.activeElement === inp)) { ev.preventDefault(); submit(); }
+    };
+    okBtn.onclick = submit;
+    cancelBtn.onclick = cancel;
+    xBtn.onclick = cancel;
+    modal.onclick = (ev) => { if (ev.target === modal) cancel(); };
+    document.addEventListener("keydown", onKey);
+    modal.classList.add("open");
+    setTimeout(() => { if (opts.input) { inp.focus(); inp.select && inp.select(); } else okBtn.focus(); }, 20);
+  });
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => {
+      if (m.id !== "v3-dialog-modal") m.classList.remove("open");
+    });
+  }
+});
 
 function getProduct(id) {
   const found = state.brands.products.find((p) => p.id === id);
@@ -1039,7 +1136,7 @@ function renderLibraryBody() {
       ev.stopPropagation();
       const id = btn.dataset.deleteAsset;
       const title = btn.dataset.deleteTitle || id;
-      if (!window.confirm("确定从资产库移除「" + title + "」？（本地作品原稿会安全移入 .aimake/trash）")) return;
+      if (!(await v3Dialog({ title: "移除资产", message: "确定从资产库移除「" + title + "」？\\n本地作品原稿会安全移入 .aimake/trash，不会永久丢失。", okText: "确认移除", danger: true }))) return;
       try {
         await api("/api/v3/assets/" + encodeURIComponent(id), { method: "DELETE" });
         state.assets = state.assets.filter((x) => x.id !== id);
@@ -1346,7 +1443,8 @@ function renderStudio() {
 
   if (state.showRightPanel) {
     $("#btn-mark-shipped").onclick = async () => {
-      const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
+      const url = await v3Dialog({ title: "标记已发布", message: "可选：贴上已发布作品链接，留空将直接记录为已发布。", input: true, placeholder: "https://...", okText: "确认记录" });
+      if (url === null) return;
       try {
         await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/receipt", {
           method: "POST",
@@ -1490,7 +1588,7 @@ function renderPublish() {
         };
         const hasAny = Boolean(cp.x || cp.xhs || cp.wechat || cp.youtube);
         const thumb = a.kind === "video"
-          ? \`<img src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`
+          ? \`<img loading="lazy" decoding="async" src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`
           : \`<svg class="v3-ico" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>\`;
         return \`
           <div class="v3-pub-row">
@@ -1566,7 +1664,8 @@ function renderPublish() {
   });
   c.querySelectorAll("[data-mark-pub]").forEach((btn) => {
     btn.onclick = async () => {
-      const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
+      const url = await v3Dialog({ title: "标记已发布", message: "可选：贴上已发布作品链接，留空将直接记录为已发布。", input: true, placeholder: "https://...", okText: "确认记录" });
+      if (url === null) return;
       try {
         await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.markPub) + "/receipt", {
           method: "POST",
@@ -4781,7 +4880,7 @@ function renderHandoff() {
   document.querySelectorAll("[data-byoa-install-force]").forEach((btn) => {
     btn.onclick = async () => {
       const skillId = btn.dataset.byoaInstallForce;
-      if (!window.confirm("检测到该技能在工作区内有本地改动，确认覆盖并重新锁定吗？")) return;
+      if (!(await v3Dialog({ title: "覆盖本地技能改动", message: "检测到该技能在工作区内有本地改动，确认覆盖并重新锁定吗？", okText: "覆盖同步", danger: true }))) return;
       const res = await byoaFetch("/api/v3/byoa/skills/install", {
         method: "POST",
         body: JSON.stringify({ skillId, overwriteLocalChanges: true }),
@@ -5314,12 +5413,16 @@ function renderChannels() {
     btn.onclick = async () => {
       const tz = btn.dataset.chRescheduleTz || "Asia/Shanghai";
       const defaultIso = btn.dataset.chRescheduleIso || "";
-      const nextTime = window.prompt("输入新的排期时间（无偏移按 " + tz + " 本地时间；带 Z/±HH:MM 保留绝对时刻）：", defaultIso);
-      if (!nextTime) return;
-      const hasOffset = /(Z|[+-]\\d{2}:?\\d{2})$/i.test(nextTime.trim());
-      const modeDesc = hasOffset ? "按显式偏移保留绝对时刻" : ("按 " + tz + " 本地时间解析");
-      const confirmed = window.confirm("改期不会同步外部定时任务，将" + modeDesc + "改为 " + nextTime.trim() + "，确定继续吗？");
-      if (!confirmed) return;
+      const localDefault = defaultIso ? defaultIso.replace(/([+-]\\d{2}:?\\d{2}|Z)$/i, "").slice(0, 16) : "";
+      const nextTime = await v3Dialog({
+        title: "调整排期时间",
+        message: "按 " + tz + " 本地时间选择新的发布时间（改期不会自动同步外部定时任务）：",
+        input: true,
+        inputType: "datetime-local",
+        defaultValue: localDefault,
+        okText: "确认改期",
+      });
+      if (!nextTime || !nextTime.trim()) return;
       const res = await api("/api/v3/byoa/channels/reschedule", {
         method: "POST",
         body: JSON.stringify({
