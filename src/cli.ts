@@ -14,6 +14,8 @@ import { registerChannelCommands } from './publisher/channel-cli.js';
 import { registerJobCommands } from './jobs/job-cli.js';
 import { registerByoaCommands } from './jobs/byoa-cli.js';
 import { registerAnalyticsCommands } from './analytics/analytics-cli.js';
+import { registerSchemaCommand } from './cli/registry.js';
+import { registerSkillCommands } from './cli/skill-cli.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocale } from './schema/types.js';
@@ -231,6 +233,8 @@ registerFeedWorkerCommand(program);
 const jobCmd = registerJobCommands(program, { printResult, CliError, EXIT_CODES });
 registerByoaCommands(program, jobCmd, { printResult, CliError });
 registerAnalyticsCommands(program, { printResult, CliError, EXIT_CODES });
+registerSchemaCommand(program, { printResult, CliError });
+registerSkillCommands(program, { printResult, CliError });
 
 program.configureOutput({
   writeErr: (str) => {

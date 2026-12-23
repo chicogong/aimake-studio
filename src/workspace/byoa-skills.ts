@@ -628,3 +628,215 @@ export async function createIsolatedSkillEvalPacket(workspaceDir: string): Promi
     generatedAt: now,
   };
 }
+
+export interface WorkspaceSkillVerifyItem {
+  id: string;
+  status: 'intact' | 'locally_modified' | 'missing_target' | 'unlocked';
+  lockedSha256?: string;
+  actualSha256?: string;
+  targets: string[];
+  detail: string;
+}
+
+export interface WorkspaceSkillVerifyReport {
+  schemaVersion: 1;
+  ok: boolean;
+  lockfilePath: string;
+  totalChecked: number;
+  intactCount: number;
+  driftCount: number;
+  items: WorkspaceSkillVerifyItem[];
+}
+
+export async function inspectWorkspaceSkill(
+  workspaceDir: string,
+  skillId: string
+): Promise<{
+  found: boolean;
+  skill?: WorkspaceSkillStatus;
+  skillMarkdown?: string;
+  candidatePath?: string;
+}> {
+  const catalog = await listWorkspaceSkillsCatalog(workspaceDir);
+  const skill = catalog.skills.find((s) => s.id === skillId);
+  if (!skill) {
+    return { found: false };
+  }
+  const candidateRoot = resolveCandidateSkillsRoot();
+  const candidatePath = path.join(candidateRoot, skill.id, 'SKILL.md');
+  let skillMarkdown = '';
+  try {
+    skillMarkdown = await fs.readFile(candidatePath, 'utf8');
+  } catch {
+    // ignore missing candidate file
+  }
+  return {
+    found: true,
+    skill,
+    skillMarkdown,
+    candidatePath,
+  };
+}
+
+export async function verifyWorkspaceSkills(
+  workspaceDir: string
+): Promise<WorkspaceSkillVerifyReport> {
+  const absWs = path.resolve(workspaceDir);
+  const lockfile = await readLockfile(absWs);
+  const catalog = await listWorkspaceSkillsCatalog(absWs);
+  const items: WorkspaceSkillVerifyItem[] = [];
+
+  for (const [id, entry] of Object.entries(lockfile.skills)) {
+    let missing = false;
+    let modified = false;
+    let lastActualSha: string | undefined;
+
+    for (const relTarget of entry.targets) {
+      const absTarget = path.join(absWs, relTarget);
+      try {
+        const raw = await fs.readFile(absTarget, 'utf8');
+        const actualSha = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+        lastActualSha = actualSha;
+        if (actualSha !== entry.sha256) {
+          modified = true;
+        }
+      } catch {
+        missing = true;
+      }
+    }
+
+    if (missing) {
+      items.push({
+        id,
+        status: 'missing_target',
+        lockedSha256: entry.sha256,
+        actualSha256: lastActualSha,
+        targets: entry.targets,
+        detail: '锁文件登记的目标文件缺失，请重新安装或回滚。',
+      });
+    } else if (modified) {
+      items.push({
+        id,
+        status: 'locally_modified',
+        lockedSha256: entry.sha256,
+        actualSha256: lastActualSha,
+        targets: entry.targets,
+        detail: '检测到本地修改（SHA-256 与锁文件不一致），覆盖前需显式确认。',
+      });
+    } else {
+      items.push({
+        id,
+        status: 'intact',
+        lockedSha256: entry.sha256,
+        actualSha256: lastActualSha,
+        targets: entry.targets,
+        detail: '哈希一致，工作区安装完整。',
+      });
+    }
+  }
+
+  for (const s of catalog.skills) {
+    if (s.installed && !lockfile.skills[s.id]) {
+      items.push({
+        id: s.id,
+        status: 'unlocked',
+        actualSha256: s.installedSha256,
+        targets: s.installedTargets,
+        detail: '工作区已存在该 Skill，但未登记在 .aimake/skills.lock.json 中。',
+      });
+    }
+  }
+
+  const intactCount = items.filter((i) => i.status === 'intact').length;
+  const driftCount = items.length - intactCount;
+
+  return {
+    schemaVersion: 1,
+    ok: driftCount === 0,
+    lockfilePath: '.aimake/skills.lock.json',
+    totalChecked: items.length,
+    intactCount,
+    driftCount,
+    items,
+  };
+}
+
+export async function rollbackWorkspaceSkill(options: {
+  workspaceDir: string;
+  skillId: string;
+  force?: boolean;
+}): Promise<{
+  ok: boolean;
+  code?: 'NOT_FOUND' | 'LOCALLY_MODIFIED';
+  message: string;
+  removedTargets?: string[];
+  lockfilePath?: string;
+}> {
+  const absWs = path.resolve(options.workspaceDir);
+  const lockfile = await readLockfile(absWs);
+  const lockEntry = lockfile.skills[options.skillId];
+
+  const candidateTargets = [
+    `.agents/skills/${options.skillId}/SKILL.md`,
+    `.claude/skills/${options.skillId}/SKILL.md`,
+  ];
+  const targetsToCheck = Array.from(
+    new Set([...(lockEntry?.targets ?? []), ...candidateTargets])
+  );
+
+  const existingTargets: string[] = [];
+  for (const rel of targetsToCheck) {
+    const abs = path.join(absWs, rel);
+    try {
+      const raw = await fs.readFile(abs, 'utf8');
+      existingTargets.push(rel);
+      if (lockEntry && !options.force) {
+        const sha = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+        if (sha !== lockEntry.sha256) {
+          return {
+            ok: false,
+            code: 'LOCALLY_MODIFIED',
+            message: `Skill "${options.skillId}" 存在未锁定的本地改动（${rel}），为防误删已中止回滚；如确认丢弃请加 --force。`,
+          };
+        }
+      }
+    } catch {
+      // target not present
+    }
+  }
+
+  if (!lockEntry && existingTargets.length === 0) {
+    return {
+      ok: false,
+      code: 'NOT_FOUND',
+      message: `工作区未安装 Skill "${options.skillId}"，无需回滚。`,
+    };
+  }
+
+  for (const rel of existingTargets) {
+    const abs = path.join(absWs, rel);
+    await fs.rm(abs, { force: true });
+    const parentDir = path.dirname(abs);
+    try {
+      const entries = await fs.readdir(parentDir);
+      if (entries.length === 0) {
+        await fs.rmdir(parentDir);
+      }
+    } catch {
+      // ignore non-empty or missing dir
+    }
+  }
+
+  if (lockEntry) {
+    delete lockfile.skills[options.skillId];
+    lockfile.updatedAt = new Date().toISOString();
+    await writeLockfileAtomic(absWs, lockfile);
+  }
+
+  return {
+    ok: true,
+    message: `已从当前工作区安全回滚 Skill "${options.skillId}"，并同步更新 .aimake/skills.lock.json。`,
+    removedTargets: existingTargets,
+    lockfilePath: '.aimake/skills.lock.json',
+  };
+}

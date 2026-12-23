@@ -31,6 +31,7 @@ import {
 } from './byoa-handoff.js';
 import { loadWorkEditorState } from '../studio/work-editor.js';
 import { slugifyJobTitle } from './job-bus.js';
+import { projectFields } from '../cli/envelope.js';
 
 export interface ByoaCliHelpers {
   printResult: (data: unknown, asJson?: boolean, humanSummary?: string) => void;
@@ -159,6 +160,64 @@ export function registerByoaCommands(
   const workCmd = program
     .command('work')
     .description('Manage BYOA works inside the workspace (JSON schema v1)');
+
+  workCmd
+    .command('list')
+    .description('List works in the managed workspace with optional filtering and --fields projection')
+    .option('-w, --workspace <dir>', 'Workspace root directory', '.')
+    .option('--status <state>', 'Filter by manuscriptState (idea|draft|review|final|archived)')
+    .option('--kind <kind>', 'Filter by work kind (article|deck|book|work-pack)')
+    .option('--project <projectId>', 'Filter by projectId')
+    .option('--brand <brandId>', 'Filter by brandId')
+    .option('--fields <fields>', 'Comma-separated fields to project on each work record')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(
+      async (opts: {
+        workspace: string;
+        status?: string;
+        kind?: string;
+        project?: string;
+        brand?: string;
+        fields?: string;
+        json?: boolean;
+      }) => {
+        const workspaceDir = path.resolve(opts.workspace);
+        let works = await listWorkRelations(workspaceDir);
+        if (opts.status) {
+          works = works.filter((w) => w.manuscriptState === opts.status);
+        }
+        if (opts.kind) {
+          works = works.filter((w) => w.kind === opts.kind);
+        }
+        if (opts.project) {
+          works = works.filter((w) => w.projectId === opts.project);
+        }
+        if (opts.brand) {
+          works = works.filter((w) => w.brandId === opts.brand);
+        }
+        const projected = opts.fields ? projectFields(works, opts.fields) : works;
+        const env: ByoaCliEnvelope = {
+          schemaVersion: BYOA_SCHEMA_VERSION,
+          ok: true,
+          exitCode: BYOA_EXIT_CODES.SUCCESS,
+          warnings: [],
+          next: works.length > 0 ? ['work.inspect', 'job.handoff'] : ['work.new'],
+          data: {
+            workspaceDir,
+            total: works.length,
+            works: projected,
+          },
+        };
+        const summary =
+          works.length === 0
+            ? '当前工作区没有符合条件的作品（可用 aimake work new --title "..." 新建）。'
+            : [
+                `工作区作品列表 (${works.length} 项):`,
+                ...works.map((w) => `  • ${w.workId} [${w.kind}/${w.manuscriptState}] ${w.title}`),
+              ].join('\n');
+        emitEnvelope(env, opts.json, summary, helpers);
+      }
+    );
 
   workCmd
     .command('new')
