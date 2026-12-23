@@ -60,6 +60,12 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
   it('unifies / and /v3 on V3 Studio with valid client JS and unconditional AimakeApp /v3 launch', async () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('data-delete-asset');
+    expect(html).not.toContain('renderNavCounts');
+    expect(html).not.toContain('renderLibraryGrid');
+    expect(html).toContain('/api/v3/bootstrap');
+    expect(html).toContain('content-visibility:auto');
+    expect(html).toContain('decoding="async"');
+    expect(html).toContain('method: "HEAD"');
     const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
     expect(scriptMatch?.[1]).toBeTruthy();
     expect(() => new Function(scriptMatch![1])).not.toThrow();
@@ -67,6 +73,8 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     const serverSrc = await fs.readFile(path.resolve(process.cwd(), 'src/studio/studio-server.ts'), 'utf8');
     expect(serverSrc).not.toContain('buildStudioShellHtml');
     expect(serverSrc).toContain("url.pathname === '/' || url.pathname === '/v3' || url.pathname === '/v3/'");
+    expect(serverSrc).toContain("url.pathname === '/api/v3/bootstrap'");
+    expect(serverSrc).toContain('private, max-age=3600');
 
     const swiftSrc = await fs.readFile(path.resolve(process.cwd(), 'desktop/macos/AimakeApp.swift'), 'utf8');
     expect(swiftSrc).toContain('let studioPath = "/v3"');

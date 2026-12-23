@@ -415,6 +415,8 @@ button { cursor: pointer; }
   gap: 22px 18px;
 }
 .v3-card {
+  content-visibility:auto;
+  contain-intrinsic-size:280px 240px;
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -271,6 +271,40 @@ function sendJson(res: http.ServerResponse, statusCode: number, payload: unknown
   res.end(buf);
 }
 
+function sendJsonCached(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  payload: unknown,
+  etagPrefix = 'v3j',
+): void {
+  const raw = Buffer.from(JSON.stringify(payload), 'utf8');
+  const etag = `"${etagPrefix}-${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('ETag', etag);
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304);
+    res.end();
+    return;
+  }
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  if (raw.length > 1024 && /\bgzip\b/i.test(acceptEnc)) {
+    const gz = zlib.gzipSync(raw, { level: zlib.constants.Z_BEST_SPEED });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Encoding': 'gzip',
+      'Vary': 'Accept-Encoding',
+      'Content-Length': String(gz.length),
+    });
+    res.end(gz);
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(raw.length),
+  });
+  res.end(raw);
+}
+
 export function isAllowedHostHeader(hostHeader: string | undefined, port: number): boolean {
   if (!hostHeader) return false;
   const normalized = hostHeader.trim().toLowerCase();
@@ -1035,6 +1069,29 @@ export async function startStudioServer(
           const identified = await identifyScannedWorks(workspaceDir, works);
           return identified.find(w => w.workId === idOrSlug || w.legacySlug === idOrSlug);
         };
+        if (req.method === 'GET' && url.pathname === '/api/v3/bootstrap') {
+          const [layout, brands, assetsStore] = await Promise.all([
+            ensureV3WorkspaceLayout(workspaceDir).catch(() => null),
+            loadV3Brands(workspaceDir),
+            loadV3Assets(workspaceDir),
+          ]);
+          const analytics = computeV3Analytics(assetsStore.assets);
+          sendJsonCached(
+            req,
+            res,
+            {
+              ok: true,
+              workspace: layout ? { ok: true, ...layout } : null,
+              brands,
+              assets: assetsStore.assets,
+              totalAssets: assetsStore.assets.length,
+              templates: V3_FLAGSHIP_TEMPLATES,
+              analytics,
+            },
+            'v3boot',
+          );
+          return;
+        }
         if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
           const layout = await ensureV3WorkspaceLayout(workspaceDir);
           sendJson(res, 200, { ok: true, ...layout });
@@ -1190,6 +1247,16 @@ export async function startStudioServer(
           }
           const fileSize = stat.size;
           const mimeType = mimeTypeForFile(targetPath);
+          const mediaEtag = `"m-${fileSize}-${Math.floor(stat.mtimeMs)}"`;
+          if (part === 'cover' || mimeType.startsWith('image/')) {
+            res.setHeader('Cache-Control', 'private, max-age=3600');
+            res.setHeader('ETag', mediaEtag);
+            if (req.headers['if-none-match'] === mediaEtag) {
+              res.writeHead(304);
+              res.end();
+              return;
+            }
+          }
           const rangeHeader = req.headers.range;
           if (rangeHeader) {
             const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
@@ -1377,7 +1444,7 @@ export async function startStudioServer(
           }
           return;
         }
-        if (req.method === 'GET' && url.pathname === '/api/v3/decks/preview') {
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/decks/preview') {
           const assetId = url.searchParams.get('assetId') || '';
           const slideParam = url.searchParams.get('slide');
           const asset = await getV3AssetById(workspaceDir, assetId);

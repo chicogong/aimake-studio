@@ -957,9 +957,9 @@ function renderCardThumb(a, prod) {
     const coverSrc = "/api/v3/media/stream?assetId=" + encodeURIComponent(a.id) + "&part=cover";
     const portrait = isPortraitAspect(a.aspectRatio);
     const imgHtml = portrait
-      ? \`<img class="v3-thumb-bg" src="\${coverSrc}" loading="lazy" alt="" aria-hidden="true" onerror="this.hidden=true" />
-         <img class="v3-thumb-fg" src="\${coverSrc}" loading="lazy" alt="" onerror="this.hidden=true" />\`
-      : \`<img src="\${coverSrc}" loading="lazy" alt="" onerror="this.hidden=true" />\`;
+      ? \`<img class="v3-thumb-bg" src="\${coverSrc}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.hidden=true" />
+         <img class="v3-thumb-fg" src="\${coverSrc}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`
+      : \`<img src="\${coverSrc}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`;
     return \`
       \${imgHtml}
       <div class="v3-play-hover" style="z-index:2">
@@ -1038,8 +1038,9 @@ function renderLibraryBody() {
         await api("/api/v3/assets/" + encodeURIComponent(id), { method: "DELETE" });
         state.assets = state.assets.filter((x) => x.id !== id);
         if (state.selectedAssetId === id) state.selectedAssetId = null;
-        renderNavCounts();
-        renderLibraryGrid();
+        renderRail();
+        renderTopbar();
+        renderLibrary();
         toast("已移除：" + title);
       } catch (e) {
         toast("移除失败：" + e.message, true);
@@ -1105,7 +1106,7 @@ async function openAssetInStudio(assetId) {
 
 async function refreshSlideCount(assetId) {
   try {
-    const res = await fetch("/api/v3/decks/preview?assetId=" + encodeURIComponent(assetId) + "&slide=" + state.slideIndex);
+    const res = await fetch("/api/v3/decks/preview?assetId=" + encodeURIComponent(assetId) + "&slide=" + state.slideIndex, { method: "HEAD" });
     const cnt = Number(res.headers.get("x-aimake-slide-count") || "1");
     state.slideCount = Number.isFinite(cnt) && cnt > 0 ? cnt : 1;
     const badge = $("#slide-counter");
@@ -1475,7 +1476,7 @@ function renderPublish() {
         };
         const hasAny = Boolean(cp.x || cp.xhs || cp.wechat || cp.youtube);
         const thumb = a.kind === "video"
-          ? \`<img src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" alt="" onerror="this.hidden=true" />\`
+          ? \`<img src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`
           : \`<svg class="v3-ico" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>\`;
         return \`
           <div class="v3-pub-row">
@@ -5373,19 +5374,9 @@ function render() {
 }
 
 async function refreshAll() {
-  // Collapse 3-stage boot waterfall into a single parallel wave; load git status non-blockingly in background.
-  const [brandsRes, assetsRes, tplRes, anRes, wsRes] = await Promise.all([
-    api("/api/v3/brands"),
-    api("/api/v3/assets"),
-    api("/api/v3/templates"),
-    api("/api/v3/analytics").catch(() => ({ analytics: null })),
-    api("/api/v3/workspace").catch(() => null),
-    refreshWorks(),
-    refreshCalendarAndTimeline(),
-    refreshMountedSources(),
-    refreshByoaHandoff(),
-    refreshByoaChannels(false),
-  ]);
+  // Phase 1: Single-roundtrip /api/v3/bootstrap (gzip + ETag/304) for instant first paint.
+  const boot = await api("/api/v3/bootstrap");
+  const brandsRes = boot.brands || {};
   state.brands = {
     creator: brandsRes.creator || brandsRes.umbrella || {},
     umbrella: brandsRes.creator || brandsRes.umbrella || {},
@@ -5395,10 +5386,23 @@ async function refreshAll() {
     ledgerPath: brandsRes.ledgerPath || "",
     promoStudioDir: brandsRes.promoStudioDir || "",
   };
-  state.assets = assetsRes.assets || [];
-  state.templates = tplRes.templates || [];
-  state.analytics = anRes.analytics || null;
-  state.workspace = wsRes && wsRes.ok ? wsRes : null;
+  state.assets = Array.isArray(boot.assets) ? boot.assets : [];
+  state.templates = Array.isArray(boot.templates) ? boot.templates : [];
+  state.analytics = boot.analytics || null;
+  state.workspace = boot.workspace && boot.workspace.ok ? boot.workspace : null;
+  // Phase 2: Hydrate secondary tabs and git status non-blockingly in background after first paint.
+  Promise.allSettled([
+    refreshWorks(),
+    refreshCalendarAndTimeline(),
+    refreshMountedSources(),
+    refreshByoaHandoff(),
+    refreshByoaChannels(false),
+  ]).then(() => {
+    renderRail();
+    if (["works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
+      render();
+    }
+  });
   api("/api/v3/git/status")
     .then((gs) => { state.gitStatus = gs; renderGitBar(); })
     .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); });
