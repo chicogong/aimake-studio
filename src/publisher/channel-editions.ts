@@ -659,7 +659,7 @@ export function separateBodyAndAuthorNotes(markdown: string, channel: ChannelKey
 
   const readerText = readerLines.join('\n').trim();
   const paras = readerText.split(/\r?\n\s*\r?\n+/).map((p) => p.trim()).filter(Boolean);
-  const opening = paras[0] || '';
+  const opening = paras.length > 1 ? paras[0] : '';
   const body = paras.length > 1 ? paras.slice(1).join('\n\n') : readerText;
 
   if (channel === 'xhs' && cards.length === 0) {

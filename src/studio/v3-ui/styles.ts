@@ -1254,7 +1254,7 @@ button { cursor: pointer; }
 
 .v3-carousel-thumbs { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--surface-2); }
 .v3-carousel-thumb { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; border: 2px solid transparent; padding: 0; cursor: pointer; flex: 0 0 auto; background: var(--surface); }
-.v3-carousel-thumb.active { border-color: var(--accent); }
+.v3-carousel-thumb.active { border-color: var(--border-strong); }
 .v3-carousel-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v3-btn-warn { background: #dc2626; color: #fff; border: 1px solid #b91c1c; }
 .v3-btn-warn:hover { background: #b91c1c; }
@@ -1262,9 +1262,9 @@ button { cursor: pointer; }
 .v3-month-hd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); text-align: center; }
 .v3-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .v3-month-cell { min-height: 96px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 8px; display: flex; flex-direction: column; gap: 5px; cursor: pointer; transition: border-color 0.12s ease; }
-.v3-month-cell:hover { border-color: var(--accent); }
+.v3-month-cell:hover { border-color: var(--border-strong); }
 .v3-month-cell.muted { opacity: 0.42; background: var(--surface-2); }
-.v3-month-cell.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.v3-month-cell.today { border-color: var(--border-strong); box-shadow: inset 0 0 0 1px var(--ink); }
 .v3-month-num { font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; color: var(--text-1); }
 .v3-month-pill { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
 .v3-month-pill.postiz { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
@@ -1542,8 +1542,8 @@ button { cursor: pointer; }
   text-align: left;
 }
 .v3-source-item.active {
-  border-color: var(--accent, #2563eb);
-  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  background: var(--surface-active);
 }
 .v3-sources-pager {
   display: flex;
@@ -1598,8 +1598,8 @@ button { cursor: pointer; }
   cursor: pointer;
 }
 .v3-chapter-btn.active {
-  border-color: var(--accent, #2563eb);
-  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  background: var(--surface-active);
   font-weight: 600;
 }
 .v3-chapter-part {

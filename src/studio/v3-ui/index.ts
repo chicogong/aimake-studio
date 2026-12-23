@@ -45,6 +45,7 @@ export function renderV3StudioHtml(): string {
   .v3-ch-cap-grid{grid-template-columns:1fr;gap:6px;margin-bottom:10px;}
   .v3-ch-cap-grid .v3-ch-card{padding:8px 10px;}
   .v3-ch-cap-grid .v3-ch-card > div:last-child{display:none;}
+  .v3-editor-main-pane .v3-editor-pane-head{flex-wrap:wrap !important;}
 }
 #content{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
 .g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;}
@@ -54,6 +55,7 @@ export function renderV3StudioHtml(): string {
 .g-post-item.active{border-color:var(--border-strong);box-shadow:0 1px 2px rgba(0,0,0,0.04);background:var(--surface-active);}
 .g-desktop-table{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
 #byoa-g-panel button{touch-action:manipulation;transition:opacity .15s ease,transform .08s ease,border-color .15s ease;}
+#byoa-g-panel .v3-meta-inline{white-space:normal;overflow-wrap:anywhere;line-height:1.45;}
 #byoa-g-panel button:active:not(:disabled){transform:scale(0.98);}
 #byoa-g-panel button:disabled{opacity:.55;cursor:not-allowed;}
 .g-post-item-title{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -704,6 +706,7 @@ function renderTopbar() {
       </div>
       <div class="v3-topbar-right">
         <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
+        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-sync-promo" title="从 promo-studio 与本地项目拉取最新视频、配音与知识">
           <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           <span>同步最新素材</span>
@@ -732,6 +735,7 @@ function renderTopbar() {
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
+        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
         <button class="v3-btn v3-btn-primary" id="btn-go-publish">批量发布台</button>
       </div>
@@ -3115,6 +3119,16 @@ async function loadSourceItems() {
     mode: "works", total: 0, page: 1, pageSize: 25, totalPages: 1, items: []
   }));
   state.sourceItemsResp = res;
+  if (
+    state.view === "sources" &&
+    res.mode !== "media" &&
+    !state.selectedSourceWorkId &&
+    Array.isArray(res.items) &&
+    res.items.length > 0 &&
+    res.items[0].workId
+  ) {
+    void openSourceItemContent(res.items[0].workId, null);
+  }
 }
 
 async function openSourceItemContent(workId, chapterPath) {
@@ -3396,11 +3410,12 @@ function renderSources() {
             (rw.externalModified ? '<span class="v3-source-badge warn">源文件已在外部修改</span>' : '') +
           '</div>' +
         '</div>' +
-        '<div style="font-size:12px;opacity:0.8;display:flex;gap:10px;flex-wrap:wrap;">' +
-          '<span>原目录对照：<code>' + esc(rw.sourceId) + ':' + esc(reader.activeChapterPath) + '</code></span>' +
+        '<div style="font-size:12px;opacity:0.85;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">' +
+          '<span>原文件：<code>' + esc(reader.activeChapterPath) + '</code></span>' +
           (rw.siteRoute ? '<span>原站路由：<code>' + esc(rw.siteRoute) + '</code></span>' : '') +
           (rw.licenseMeta && rw.licenseMeta.licenseFile ? '<span>许可：<code>' + esc(rw.licenseMeta.licenseFile) + '</code></span>' : '') +
           (rw.customComponents && rw.customComponents.length > 0 ? '<span>自定义组件：<code>' + esc(rw.customComponents.join(", ")) + '</code></span>' : '') +
+          '<details class="v3-tech-details" style="margin-top:0;"><summary>技术详情 ▾</summary><code>' + esc(rw.sourceId + ":" + reader.activeChapterPath) + '</code></details>' +
         '</div>' +
       '</div>' +
       '<div class="v3-sources-reader-grid ' + (hasTree ? "" : "single-col") + '">' +
@@ -3657,9 +3672,9 @@ function renderEditorKbPanel() {
         '</div>'
       ).join("");
   return '<div style="display:flex;flex-direction:column;gap:8px;min-width:0;">' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;min-width:0;">' +
-      '<input id="ed-kb-query" class="v3-input" style="flex:1 1 160px;min-width:0;max-width:100%;box-sizing:border-box;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
-      '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级" style="flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;">' +
+    '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0;">' +
+      '<input id="ed-kb-query" class="v3-input" style="width:100%;min-width:0;box-sizing:border-box;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
+      '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级" style="width:auto;max-width:136px;box-sizing:border-box;">' +
         '<option value="index_only" ' + (state.kbRequiredTier === "index_only" ? "selected" : "") + '>仅检索</option>' +
         '<option value="local_agent" ' + (state.kbRequiredTier === "local_agent" ? "selected" : "") + '>本机助手可用</option>' +
         '<option value="external_service" ' + (state.kbRequiredTier === "external_service" ? "selected" : "") + '>可交外部服务</option>' +
@@ -3818,19 +3833,19 @@ function renderWorkUnifiedEditor(work, list) {
           '</div>' +
         '</aside>' +
         '<section class="v3-editor-pane v3-editor-main-pane">' +
-          '<div class="v3-editor-pane-head">' +
-            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
-              '<button class="v3-btn v3-btn-ghost" id="btn-ed-back-works" style="padding:4px 8px;font-size:12px;">← 作品列表</button>' +
-              '<button class="v3-btn" id="btn-toggle-outline-drawer" aria-expanded="' + String(Boolean(state.workEditorOutlineOpen)) + '" style="padding:4px 8px;font-size:12px;">大纲</button>' +
+          '<div class="v3-editor-pane-head" style="flex-wrap:nowrap;">' +
+            '<div style="display:flex;gap:6px;align-items:center;min-width:0;flex:1;overflow:hidden;">' +
+              '<button class="v3-btn v3-btn-ghost" id="btn-ed-back-works" style="flex-shrink:0;padding:4px 8px;font-size:12px;">← 作品列表</button>' +
+              '<button class="v3-btn" id="btn-toggle-outline-drawer" aria-expanded="' + String(Boolean(state.workEditorOutlineOpen)) + '" style="flex-shrink:0;padding:4px 8px;font-size:12px;">大纲</button>' +
               ((list && list.length > 1)
-                ? '<select id="ed-work-switcher" class="v3-select" aria-label="切换作品" style="max-width:170px;font-size:12px;padding:3px 6px;">' +
+                ? '<select id="ed-work-switcher" class="v3-select" aria-label="切换作品" style="max-width:170px;min-width:0;font-size:12px;padding:3px 6px;">' +
                     list.map((w) => '<option value="' + esc(w.workId) + '" ' + (w.workId === work.workId ? "selected" : "") + '>' + esc(w.title || w.workId) + '</option>').join("") +
                   '</select>'
-                : '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>') +
-              (ed.derivedFrom ? '<span class="v3-pill" title="衍生自只读原件：' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '">只读原件派生</span>' : '<span class="v3-pill">工作区原稿</span>') +
-              '<span class="v3-source-badge warn" id="ed-dirty-badge" style="display:' + (state.workEditorDraft !== ed.content ? "inline-flex" : "none") + ';">未保存修改</span>' +
+                : '<strong style="font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(ed.title) + '">' + esc(ed.title) + '</strong>') +
+              (ed.derivedFrom ? '<span class="v3-pill" style="flex-shrink:0;" title="衍生自只读原件：' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '">只读原件派生</span>' : '<span class="v3-pill" style="flex-shrink:0;">工作区原稿</span>') +
+              '<span class="v3-source-badge warn" id="ed-dirty-badge" style="flex-shrink:0;display:' + (state.workEditorDraft !== ed.content ? "inline-flex" : "none") + ';">未保存修改</span>' +
             '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<div style="display:flex;gap:6px;flex-shrink:0;">' +
               '<button class="v3-btn" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
               '<button class="v3-btn v3-btn-primary" id="btn-ed-save">保存原稿</button>' +
             '</div>' +
@@ -4377,7 +4392,7 @@ function renderHandoff() {
       '<div class="v3-handoff-card-sub">' + esc(s.summary) + '</div>' +
       '<div class="v3-handoff-btn-row">' +
         (!s.installed
-          ? '<button class="v3-btn v3-btn-primary" data-byoa-install="' + esc(s.id) + '">装入当前工作区</button>'
+          ? '<button class="v3-btn" data-byoa-install="' + esc(s.id) + '">装入当前工作区</button>'
           : (s.locallyModified
               ? '<button class="v3-btn" data-byoa-install-force="' + esc(s.id) + '">覆盖本地改动并同步</button>'
               : '<button class="v3-btn" data-byoa-install="' + esc(s.id) + '">重新校验安装</button>')) +
@@ -5661,8 +5676,12 @@ refreshAll();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       modal.classList.contains("open") ? closeCmd() : openCmd();
-    } else if (e.key === "Escape" && modal.classList.contains("open")) {
-      closeCmd();
+    } else if (e.key === "Escape") {
+      if (modal.classList.contains("open")) {
+        closeCmd();
+      } else {
+        document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+      }
     }
   });
 })();
