@@ -4,7 +4,7 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md)
 
-[Try the web playground](https://aimake.cc/playground/) · [macOS Preview](https://github.com/chicogong/aimake-studio/releases/latest) · [Documentation](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
+[Try the web playground](https://aimake.cc/playground/) · [AI Setup Guide](./docs/guides/AI_SETUP_GUIDE.md) · [macOS Preview](https://github.com/chicogong/aimake-studio/releases/latest) · [Documentation](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
 ![Open Bench editorial deck on the Aimake Studio macOS stage](./docs/assets/desktop-open-bench.jpg)
 

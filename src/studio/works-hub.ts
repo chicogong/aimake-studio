@@ -1119,6 +1119,14 @@ export const CREATOR_WORKSPACE_GITIGNORE = [
   '.aimake/imported-events.jsonl',
   '.aimake/sources-index.json',
   '.aimake/run-history.json',
+  '.aimake/studio-runtime.json',
+  '.aimake/last-opened-deck.txt',
+  '.aimake/feed-history/',
+  '.aimake/feed-scheduler.json',
+  '.aimake/works/',
+  '.aimake/workspace-manifest.json',
+  '.aimake/kb-index.json',
+  '.aimake/kb-handoff-packs/',
   '',
 ].join('\n');
 
