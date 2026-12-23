@@ -1029,6 +1029,49 @@ function withWorkspaceWrite<T>(write: () => Promise<T>): Promise<T> {
   return pending;
 }
 
+interface V3DeckPreviewCacheEntry {
+  html: string;
+  etag: string;
+  slideCount: number;
+}
+const v3DeckPreviewCache = new Map<string, V3DeckPreviewCacheEntry>();
+const V3_DECK_PREVIEW_CACHE_MAX = 64;
+
+/** Compile a deck preview HTML with mtime + brandHash + slideIndex LRU caching. */
+export async function compileV3DeckPreviewCached(
+  filePath: string,
+  brandCss: string,
+  slideParam: string | null,
+): Promise<{ html: string; etag: string; slideCount: number; cacheHit: boolean }> {
+  const st = await fs.stat(filePath);
+  const brandHash = crypto.createHash('sha1').update(brandCss).digest('hex').slice(0, 12);
+  const key = `${filePath}|${st.mtimeMs}|${st.size}|${brandHash}|${slideParam ?? 'all'}`;
+  const cached = v3DeckPreviewCache.get(key);
+  if (cached) {
+    // Refresh LRU order
+    v3DeckPreviewCache.delete(key);
+    v3DeckPreviewCache.set(key, cached);
+    return { ...cached, cacheHit: true };
+  }
+  const rawMd = await fs.readFile(filePath, 'utf8');
+  const doc = parseDeckMarkdown(rawMd, filePath);
+  const slideIdx = slideParam !== null && slideParam !== ''
+    ? Math.max(0, Math.min(doc.slides.length - 1, Number(slideParam) || 0))
+    : undefined;
+  const compiled = await compileDeckToHtml(doc, {
+    singleSlideIndex: slideIdx,
+    brandCss,
+  });
+  const etag = `"v3p-${crypto.createHash('sha1').update(key).digest('hex').slice(0, 16)}"`;
+  const entry: V3DeckPreviewCacheEntry = { html: compiled.html, etag, slideCount: doc.slides.length };
+  v3DeckPreviewCache.set(key, entry);
+  if (v3DeckPreviewCache.size > V3_DECK_PREVIEW_CACHE_MAX) {
+    const oldest = v3DeckPreviewCache.keys().next().value;
+    if (oldest) v3DeckPreviewCache.delete(oldest);
+  }
+  return { ...entry, cacheHit: false };
+}
+
 export function upsertSlideDirectorFocus(
   rawMarkdown: string,
   slideIndex: number,
@@ -1954,20 +1997,21 @@ export async function startStudioServer(
             sendJson(res, 404, { ok: false, error: 'Deck asset not found' });
             return;
           }
-          const rawMd = await fs.readFile(asset.filePath, 'utf8');
-          const doc = parseDeckMarkdown(rawMd, asset.filePath);
           const brands = await loadV3Brands(workspaceDir);
           const brand = brands.products.find((p) => p.id === asset.productId) || brands.products[0];
           const brandCss = brand ? buildBrandInjectionCss(brand, brands.creator) : '';
-          const slideIdx = slideParam !== null && slideParam !== '' ? Math.max(0, Math.min(doc.slides.length - 1, Number(slideParam) || 0)) : undefined;
-          const compiled = await compileDeckToHtml(doc, {
-            singleSlideIndex: slideIdx,
-            brandCss,
-          });
+          const compiled = await compileV3DeckPreviewCached(asset.filePath, brandCss, slideParam);
+          if (req.headers['if-none-match'] === compiled.etag) {
+            res.writeHead(304, { etag: compiled.etag, 'x-aimake-slide-count': String(compiled.slideCount) });
+            res.end();
+            return;
+          }
           res.writeHead(200, {
             'content-type': 'text/html; charset=utf-8',
-            'cache-control': 'no-store',
-            'x-aimake-slide-count': String(doc.slides.length),
+            'cache-control': 'no-cache',
+            'etag': compiled.etag,
+            'x-aimake-cache': compiled.cacheHit ? 'HIT' : 'MISS',
+            'x-aimake-slide-count': String(compiled.slideCount),
           });
           res.end(compiled.html);
           return;

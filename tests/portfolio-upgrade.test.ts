@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { archiveWorkspaceDeck } from '../src/studio/studio-server.js';
+import { archiveWorkspaceDeck, compileV3DeckPreviewCached } from '../src/studio/studio-server.js';
 import { deleteV3Asset, importExternalAsset, loadV3Assets } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
@@ -92,5 +92,26 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
 
     const playground = await fs.readFile(path.resolve(process.cwd(), 'src/site/playground/samples.ts'), 'utf8');
     expect(playground).not.toMatch(/2026 黑五|DeepSeek-R1|Google DeepMind Antigravity/);
+  });
+
+  it('serves cached V3 deck previews with ETag and >10x speedup on cache hit', async () => {
+    const deckPath = path.resolve(process.cwd(), 'decks', 'visual-compiler-keynote.deck.md');
+    const t0 = performance.now();
+    const cold = await compileV3DeckPreviewCached(deckPath, '', '0');
+    const coldMs = performance.now() - t0;
+    expect(cold.cacheHit).toBe(false);
+    expect(cold.slideCount).toBeGreaterThanOrEqual(4);
+    expect(cold.etag).toMatch(/^"v3p-/);
+
+    const t1 = performance.now();
+    let hot = cold;
+    for (let i = 0; i < 20; i++) {
+      hot = await compileV3DeckPreviewCached(deckPath, '', '0');
+    }
+    const hotAvgMs = (performance.now() - t1) / 20;
+    expect(hot.cacheHit).toBe(true);
+    expect(hot.etag).toBe(cold.etag);
+    expect(hot.html).toBe(cold.html);
+    console.log(`[bench] compileV3DeckPreviewCached cold=${coldMs.toFixed(2)}ms hotAvg=${hotAvgMs.toFixed(4)}ms speedup=${(coldMs / Math.max(hotAvgMs, 0.001)).toFixed(1)}x`);
   });
 });

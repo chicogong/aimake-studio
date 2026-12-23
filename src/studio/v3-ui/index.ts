@@ -5373,12 +5373,18 @@ function render() {
 }
 
 async function refreshAll() {
+  // Collapse 3-stage boot waterfall into a single parallel wave; load git status non-blockingly in background.
   const [brandsRes, assetsRes, tplRes, anRes, wsRes] = await Promise.all([
     api("/api/v3/brands"),
     api("/api/v3/assets"),
     api("/api/v3/templates"),
     api("/api/v3/analytics").catch(() => ({ analytics: null })),
     api("/api/v3/workspace").catch(() => null),
+    refreshWorks(),
+    refreshCalendarAndTimeline(),
+    refreshMountedSources(),
+    refreshByoaHandoff(),
+    refreshByoaChannels(false),
   ]);
   state.brands = {
     creator: brandsRes.creator || brandsRes.umbrella || {},
@@ -5393,9 +5399,9 @@ async function refreshAll() {
   state.templates = tplRes.templates || [];
   state.analytics = anRes.analytics || null;
   state.workspace = wsRes && wsRes.ok ? wsRes : null;
-  await Promise.all([refreshWorks(), refreshCalendarAndTimeline(), refreshMountedSources(), refreshByoaHandoff(), refreshByoaChannels(false)]);
-  state.gitStatus = await api("/api/v3/git/status").catch(() => ({ isGitRepo: false, branch: "", changedCount: 0, clean: true }));
-  renderGitBar();
+  api("/api/v3/git/status")
+    .then((gs) => { state.gitStatus = gs; renderGitBar(); })
+    .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); });
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
     try {
