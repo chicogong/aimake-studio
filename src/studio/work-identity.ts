@@ -389,7 +389,6 @@ interface WorkRelationsCacheEntry {
   dirMtimeMs: number;
   dirCtimeMs: number;
   manifestUpdatedAt: string;
-  fileCount: number;
   records: WorkRelationRecord[];
 }
 
@@ -399,9 +398,12 @@ const workRelationsInflight = new Map<string, Promise<WorkRelationRecord[]>>();
 export function invalidateWorkRelationsCache(workspaceDir?: string): void {
   if (!workspaceDir) {
     workRelationsCache.clear();
+    identifiedIndexCache.clear();
     return;
   }
-  workRelationsCache.delete(path.resolve(workspaceDir));
+  const abs = path.resolve(workspaceDir);
+  workRelationsCache.delete(abs);
+  identifiedIndexCache.delete(abs);
 }
 
 export async function listWorkRelations(workspaceDir: string): Promise<WorkRelationRecord[]> {
@@ -447,7 +449,6 @@ export async function listWorkRelations(workspaceDir: string): Promise<WorkRelat
         dirMtimeMs: dirStat.mtimeMs,
         dirCtimeMs: dirStat.ctimeMs,
         manifestUpdatedAt: manifest.updatedAt,
-        fileCount: entries.length,
         records: out,
       });
       return out;
@@ -1083,7 +1084,6 @@ interface IdentifiedIndexCacheEntry {
   relationsRef: WorkRelationRecord[];
   byExactPath: Map<string, Set<string>>;
   byRelDir: Map<string, Set<string>>;
-  rootRealCache: Map<string, string>;
 }
 
 const identifiedIndexCache = new Map<string, IdentifiedIndexCacheEntry>();
@@ -1170,7 +1170,6 @@ export async function identifyScannedWorks<T extends { dirPath: string; workId: 
       relationsRef: relations,
       byExactPath,
       byRelDir,
-      rootRealCache,
     };
     identifiedIndexCache.set(absWs, cachedIdx);
   }

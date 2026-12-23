@@ -453,9 +453,7 @@ export async function saveV3Brands(workspaceDir: string, store: V3BrandStore): P
   await fs.mkdir(dir, { recursive: true });
   const next: V3BrandStore = { ...store, updatedAt: new Date().toISOString() };
   await fs.writeFile(brandsFile, JSON.stringify(next, null, 2) + '\n', 'utf-8');
-  const sig = fileStatSig(brandsFile);
-  if (sig) brandsFileCache.set(brandsFile, { sig, store: next });
-  else brandsFileCache.delete(brandsFile);
+  brandsFileCache.delete(brandsFile);
   return next;
 }
 
@@ -487,9 +485,7 @@ export async function saveV3Assets(workspaceDir: string, store: V3AssetStore): P
   const { dir, assetsFile } = storePaths(path.resolve(workspaceDir));
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(assetsFile, JSON.stringify(store, null, 2) + '\n', 'utf-8');
-  const sig = fileStatSig(assetsFile);
-  if (sig) assetsFileCache.set(assetsFile, { sig, store });
-  else assetsFileCache.delete(assetsFile);
+  assetsFileCache.delete(assetsFile);
   return store;
 }
 
