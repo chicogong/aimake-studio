@@ -999,34 +999,35 @@ button { cursor: pointer; }
 .v3-works-list {
   border-right: 1px solid var(--border);
   overflow-y: auto;
-  padding: 12px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 .v3-work-item {
   text-align: left;
   width: 100%;
-  background: var(--bg-card, var(--surface));
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
   padding: 10px 12px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   transition: border-color 120ms, background 120ms;
 }
-.v3-work-item:hover { border-color: var(--ink-muted); }
+.v3-work-item:hover { background: var(--surface-hover); border-color: var(--border); }
 .v3-work-item.active {
-  border-color: var(--accent, #2563eb);
-  box-shadow: 0 0 0 1px var(--accent, #2563eb);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .v3-work-item-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ink);
-  line-height: 1.35;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1039,9 +1040,9 @@ button { cursor: pointer; }
   align-items: center;
 }
 .v3-pill {
-  font-size: 10.5px;
-  padding: 2px 6px;
-  border-radius: 999px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
   border: 1px solid var(--border);
   color: var(--ink-secondary);
   background: var(--bg-subtle);
@@ -1227,11 +1228,11 @@ button { cursor: pointer; }
   .v3-ch-cua { background: var(--surface-2); color: var(--ink-secondary); border: 1px solid var(--border); }
   .v3-ch-lock { background: rgba(217, 119, 6, 0.09); color: var(--warn); border: 1px solid rgba(217, 119, 6, 0.24); }
   .v3-cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-  .v3-cal-day { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .v3-cal-day { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .v3-cal-day-hd { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
   .v3-cal-slot { padding: 8px 10px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
   .v3-tl-list { display: flex; flex-direction: column; gap: 10px; }
-  .v3-tl-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .v3-tl-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
   .v3-tl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .v3-tl-link { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft, rgba(37,99,235,0.1)); color: var(--accent, #2563eb); font-size: 12px; font-weight: 600; text-decoration: none; border: 1px solid rgba(37,99,235,0.22); }
   .v3-tl-link:hover { filter: brightness(0.95); text-decoration: underline; }
@@ -1245,7 +1246,7 @@ button { cursor: pointer; }
 
   /* Phase 3: Decision-First Insights */
   .v3-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-  .v3-kpi-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .v3-kpi-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
   .v3-kpi-label { font-size: 12px; color: var(--text-2); }
   .v3-kpi-val { font-size: 24px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .v3-heat-bar { height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; width: 100%; }
