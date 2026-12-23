@@ -22,7 +22,7 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 **Try it in the browser.** Open a sample in the [web playground](https://aimake.cc/playground/), edit one page, and export the finished work.
 
-**macOS app.** Download the DMG or ZIP from [Releases](https://github.com/chicogong/aimake-studio/releases/latest), then open Aimake. The v2.2 Apple Silicon installer includes Node.js and supports macOS 14 or later. Files marked Preview use an ad-hoc signature and may be blocked on first launch by Gatekeeper. The CLI below also opens a local workspace. Create a workspace in a folder you can write to, or open one with a `.deck.md` file. See [desktop export dependencies](#export-formats) and the [packaging issue](https://github.com/chicogong/aimake-studio/issues/53) if an export fails.
+**macOS app.** Download the DMG or ZIP from [Releases](https://github.com/chicogong/aimake-studio/releases/latest), then open Aimake. The v2.3 Apple Silicon installer includes Node.js and supports macOS 14 or later. Files marked Preview use an ad-hoc signature and may be blocked on first launch by Gatekeeper. The CLI below also opens a local workspace. Create a workspace in a folder you can write to, or open one with a `.deck.md` file. See [desktop export dependencies](#export-formats) and the [packaging issue](https://github.com/chicogong/aimake-studio/issues/53) if an export fails.
 
 Starting in 2.1.2, Aimake in Applications automatically checks for and downloads signed desktop updates. You can also use Check for Updates in the app menu. Install the new app once when upgrading from 2.1.1 or earlier. Aimake Dev can track the main branch separately. [Developer setup](./docs/guides/DEVELOPMENT_WORKFLOW.md)
 
@@ -70,9 +70,17 @@ aimake render ./my-deck.deck.md -f png -o ./social-cards
 aimake publish ./my-article.md --target wechat,zhihu,juejin,xiaohongshu
 ```
 
-## Agent integrations
+## Agent integrations & CLI v2
 
-Run `aimake mcp` as a stdio server for a compatible host, or use the [Aimake agent skill](./skills/aimake/SKILL.md) in a local coding agent. Studio can also launch OpenCode from a workspace with its context. Review the current [OpenCode write behavior](https://github.com/chicogong/aimake-studio/issues/41) before using it on a deck.
+Run `aimake mcp` as a stdio server for a compatible host, or use the [Aimake agent skill](./skills/aimake/SKILL.md) in a local coding agent. Aimake v2.3 adds the `/v3` **Creator Control Plane** (read-only content sources, unified manuscript editor with evidence search, workspace-scoped handoffs, channel editions, release calendar, timeline, and multi-window insights; see [Creator Control Plane guide (zh-CN)](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md)) and strong CLI v2 contracts across 9 canonical domains with Envelope v1 JSON output and `--fields` projection:
+
+```bash
+aimake schema --json          # 9 canonical CLI domains, exit codes & contracts
+aimake skill list --json      # workspace-scoped BYOA skills & preset skills
+aimake work list --json       # list managed works with --fields projection
+```
+
+Studio can also launch OpenCode from a workspace with its context. Review the current [OpenCode write behavior](https://github.com/chicogong/aimake-studio/issues/41) before using it on a deck.
 
 ## Build and contribute
 

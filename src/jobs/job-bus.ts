@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
+import matter from 'gray-matter';
 import type { AspectRatio, ExportFormat, SupportedLocale } from '../schema/types.js';
 import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import { exportDeckBundle } from '../renderer/exporter-media.js';
@@ -898,6 +899,15 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
   }
 
   const raw = await fs.readFile(draftPath, 'utf8');
+  const rawMatter = (() => {
+    try {
+      const parsed = matter(raw);
+      return typeof parsed.data?.locale === 'string' ? parsed.data.locale.trim() : '';
+    } catch {
+      return '';
+    }
+  })();
+  const explicitDeckLocale = (rawMatter || undefined) as SupportedLocale | undefined;
   const doc = parseDeckMarkdown(raw, draftPath);
   const rendersDir = path.join(abs, 'renders');
   await fs.mkdir(rendersDir, { recursive: true });
@@ -977,7 +987,7 @@ export async function renderJob(jobDir: string, opts: RenderJobOptions = {}): Pr
       const pinnedComment = buildPlgPinnedComment({
         targetUrl,
         template: resolvedTemplate,
-        locale: doc.frontmatter.locale || manifest.locale,
+        locale: explicitDeckLocale || manifest.locale,
       });
       const videoFiles = opts.videoFiles?.length ? opts.videoFiles : prev?.videoFiles;
       return {
