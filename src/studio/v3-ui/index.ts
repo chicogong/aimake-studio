@@ -86,6 +86,7 @@ export function renderV3StudioHtml(): string {
       </div>
 
       <nav class="v3-nav">
+        <div class="v3-nav-group-label">创作</div>
         <button class="v3-nav-btn active" data-view="library">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -107,6 +108,7 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-works">0</span>
         </button>
+        <div class="v3-nav-group-label">素材与协作</div>
         <button class="v3-nav-btn" data-view="sources">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -121,6 +123,7 @@ export function renderV3StudioHtml(): string {
           </span>
           <span class="v3-count tabular" id="nav-count-handoff">0</span>
         </button>
+        <div class="v3-nav-group-label">排期与复盘</div>
         <button class="v3-nav-btn" data-view="channels">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
@@ -712,7 +715,7 @@ function renderTopbar() {
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
         '<h1 class="v3-page-title">作品与预览</h1>' +
-        '<span class="v3-meta-inline tabular">' + state.works.length + ' 个作品包 · 仅限 127.0.0.1 本地预览</span>' +
+        '<span class="v3-meta-inline tabular" title="仅限本机 127.0.0.1 本地预览">' + state.works.length + ' 个作品包 · 本地工作区</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn ' + (state.worksSubMode === "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
