@@ -919,6 +919,41 @@ export async function openStudioWorkspace(root: string, options: { showcase?: bo
   return created.deckPath;
 }
 
+/** Non-destructively archive a workspace Markdown deck into `.aimake/trash/`. */
+export async function archiveWorkspaceDeck(
+  workspaceDir: string,
+  rel: string,
+  currentActiveDeckPath?: string,
+): Promise<{ deletedRel: string; trashRel: string; nextActiveDeckPath: string; activeDeckRel: string | null }> {
+  const trimmed = String(rel || '').trim();
+  if (!trimmed) throw new HttpError(400, 'rel is required');
+  if (!/\.md$/i.test(trimmed)) throw new HttpError(400, 'Only Markdown deck files can be archived');
+  const target = await resolveContainedExistingFile(workspaceDir, trimmed);
+  const trashDir = path.join(workspaceDir, '.aimake', 'trash');
+  await fs.mkdir(trashDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const trashPath = path.join(trashDir, `${stamp}-${path.basename(target)}`);
+  await fs.rename(target, trashPath);
+  let nextActiveDeckPath = currentActiveDeckPath || workspaceDir;
+  const activeRelBefore = currentActiveDeckPath ? toRelPosix(workspaceDir, currentActiveDeckPath) : null;
+  const targetRel = toRelPosix(workspaceDir, target);
+  if (currentActiveDeckPath && (
+    path.resolve(target) === path.resolve(currentActiveDeckPath) ||
+    (activeRelBefore && (activeRelBefore === targetRel || activeRelBefore === trimmed))
+  )) {
+    const summary = await readWorkspaceState(workspaceDir);
+    const nextDeck = summary.decks[0]?.absolutePath;
+    nextActiveDeckPath = nextDeck ? path.resolve(nextDeck) : workspaceDir;
+  }
+  const activeDeckRel = toRelPosix(workspaceDir, nextActiveDeckPath);
+  return {
+    deletedRel: trimmed,
+    trashRel: toRelPosix(workspaceDir, trashPath) || `.aimake/trash/${path.basename(trashPath)}`,
+    nextActiveDeckPath,
+    activeDeckRel: activeDeckRel && activeDeckRel !== '.' ? activeDeckRel : null,
+  };
+}
+
 async function buildNormalizedWorkspacePayload(
   workspaceDir: string,
   activeDeckPath: string
@@ -4561,6 +4596,24 @@ export async function startStudioServer(
         setupWatchers();
         await writeRuntimeDiscoveryFile();
         sendJson(res, 200, { ok: true, rel: toRelPosix(workspaceDir, absDeckPath) });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workspace/deck/delete') {
+        const body = await readJsonBody(req);
+        const result = await archiveWorkspaceDeck(workspaceDir, String(body.rel || ''), absDeckPath);
+        if (path.resolve(result.nextActiveDeckPath) !== path.resolve(absDeckPath)) {
+          absDeckPath = result.nextActiveDeckPath;
+          setupWatchers();
+          await writeRuntimeDiscoveryFile();
+        }
+        broadcastSse({ type: 'workspace-changed', message: `已移至废纸篓：${path.basename(result.deletedRel)}`, ts: Date.now() });
+        sendJson(res, 200, {
+          ok: true,
+          deletedRel: result.deletedRel,
+          trashRel: result.trashRel,
+          activeDeckRel: result.activeDeckRel,
+        });
         return;
       }
 

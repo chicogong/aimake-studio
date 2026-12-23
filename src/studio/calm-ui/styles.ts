@@ -606,6 +606,45 @@ export const CALM_STUDIO_CSS = `
     flex-direction: column;
     gap: 2px;
   }
+  .nav-item-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .nav-item-row > .nav-item {
+    flex: 1;
+    min-width: 0;
+    padding-right: 26px;
+  }
+  .nav-item-delete {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 14px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+  .nav-item-row:hover .nav-item-delete,
+  .nav-item-delete:focus-visible {
+    opacity: 1;
+  }
+  .nav-item-delete:hover {
+    background: rgba(220, 38, 38, 0.12);
+    color: #dc2626;
+  }
   .nav-item {
     width: 100%;
     position: relative;

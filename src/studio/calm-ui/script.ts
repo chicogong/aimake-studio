@@ -767,10 +767,11 @@ export const CALM_STUDIO_SCRIPT = `
   }
 
   function portfolioCategory(deck) {
+    const tpl = String(deck.template || '').toLowerCase();
     const text = [deck.title, deck.rel, deck.name].filter(Boolean).join(' ').toLowerCase();
-    if (/deepseek|mcp|genie|bonsai|cygnus|前沿科技|空间站|太空|模型/.test(text)) return 'tech';
-    if (/claude|terminal|protocol|executive|工作汇报/.test(text)) return 'work';
-    if (/creators|local-first|flywheel|生活复盘/.test(text)) return 'life';
+    if (/^(ppt-tech|xhs-neon-tech)/.test(tpl) || /前沿科技|空间站|太空|模型|架构|编译器/.test(text)) return 'tech';
+    if (/^(ppt-|apple-|linkedin-|en-founder)/.test(tpl) || /工作汇报|战略|发布会|路线图|keynote|executive/.test(text)) return 'work';
+    if (/^(xhs-paper-editorial|xhs-warm-magazine|xhs-morandi-cream|ja-note-editorial)/.test(tpl) || /生活复盘|美学|随笔|画报|呼吸感/.test(text)) return 'life';
     return 'social';
   }
 
@@ -838,11 +839,14 @@ export const CALM_STUDIO_SCRIPT = `
             const tplObj = (state.templates || []).find((t) => t.id === d.template);
             const tplShort = tplObj ? locText(tplObj.name).split('·').slice(-1)[0].trim() : (d.template || '作品');
             return (
+              '<div class="nav-item-row">' +
               '<button class="nav-item' + (isActive ? ' active' : '') + '" data-select-deck="' + esc(d.rel) + '">' +
               '<span class="nav-item-main">' +
               '<span class="nav-item-title">' + esc(d.title || d.name) + '</span>' +
               '<span class="nav-item-sub"><span style="font-weight:600;color:var(--ink);opacity:0.85;">[' + esc(categoryLabels.get(category)) + ']</span> ' + esc(tplShort + (d.slideCount ? ' · ' + d.slideCount + ' 页' : '')) + '</span>' +
-              '</span></button>'
+              '</span></button>' +
+              '<button type="button" class="nav-item-delete" data-delete-deck="' + esc(d.rel) + '" data-delete-title="' + esc(d.title || d.name) + '" title="移至废纸篓" aria-label="移至废纸篓">×</button>' +
+              '</div>'
             );
           })
           .join('');
@@ -3231,7 +3235,27 @@ export const CALM_STUDIO_SCRIPT = `
       showToast('切换作品失败：' + err.message);
     }
   }
+  async function deleteLibraryDeck(rel, title) {
+    if (!window.confirm('将「' + (title || rel) + '」移至工作区废纸篓 (.aimake/trash)？')) return;
+    try {
+      await apiJson('/api/workspace/deck/delete', {
+        method: 'POST',
+        body: JSON.stringify({ rel }),
+      });
+      state.activeSlideIndex = 0;
+      await refreshState(true);
+      showToast('已移至废纸篓');
+    } catch (err) {
+      showToast('移除作品失败：' + err.message);
+    }
+  }
   $('deck-list').addEventListener('click', (event) => {
+    const delBtn = event.target.closest('[data-delete-deck]');
+    if (delBtn) {
+      event.stopPropagation();
+      deleteLibraryDeck(delBtn.dataset.deleteDeck, delBtn.dataset.deleteTitle);
+      return;
+    }
     const btn = event.target.closest('[data-select-deck]');
     if (btn) selectLibraryDeck(btn.dataset.selectDeck);
   });

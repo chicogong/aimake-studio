@@ -602,13 +602,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         if options.workspaceDir == nil, options.deckPath == nil, !isSelfTestMode,
            let last = UserDefaults.standard.dictionary(forKey: "lastStudioDocument") as? [String: String],
-           let workspace = last["workspace"], workspace.hasPrefix("/"),
-           let deck = last["deck"], !deck.hasPrefix("/") {
+           let workspace = last["workspace"], workspace.hasPrefix("/") {
             let root = URL(fileURLWithPath: workspace).resolvingSymlinksInPath().standardizedFileURL
-            let file = root.appendingPathComponent(deck).resolvingSymlinksInPath().standardizedFileURL
-            if file.path.hasPrefix(root.path + "/"), FileManager.default.isReadableFile(atPath: file.path) {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue {
+                // Restore the last workspace directory, but keep deckPath nil on normal launch
+                // so Aimake Studio always opens the unified /v3 hub instead of trapping users in legacy /.
                 options.workspaceDir = root.path
-                options.deckPath = file.path
             }
         }
         if isDevelopmentBuild && options.workspaceDir == nil {
