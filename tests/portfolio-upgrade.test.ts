@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { archiveWorkspaceDeck } from '../src/studio/studio-server.js';
-import { CALM_STUDIO_MARKUP } from '../src/studio/calm-ui/markup.js';
+import { deleteV3Asset, importExternalAsset, loadV3Assets } from '../src/studio/v3-media-hub.js';
+import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
-describe('Curated Portfolio & Split-Brain Routing Fixes', () => {
+describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
   it('archives a deck to .aimake/trash via archiveWorkspaceDeck, blocks traversal, and switches active deck', async () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-deck-delete-'));
     const decksDir = path.join(workspaceDir, 'decks');
@@ -16,17 +17,14 @@ describe('Curated Portfolio & Split-Brain Routing Fixes', () => {
     await fs.writeFile(second, '---\ntitle: Second Deck\ntemplate: apple-dark-keynote\n---\n# Second\n');
 
     try {
-      // Reject non-markdown & path traversal
       await expect(archiveWorkspaceDeck(workspaceDir, '../etc/passwd', first)).rejects.toThrow();
       await expect(archiveWorkspaceDeck(workspaceDir, '../outside.md', first)).rejects.toThrow();
 
-      // Archive active deck -> moves to .aimake/trash and activates second deck
       const res = await archiveWorkspaceDeck(workspaceDir, 'decks/first.deck.md', first);
       expect(res.deletedRel).toBe('decks/first.deck.md');
       expect(res.trashRel).toMatch(/^\.aimake\/trash\/.*first\.deck\.md$/);
       expect(res.activeDeckRel).toBe('decks/second.deck.md');
 
-      // Original file is gone, trash copy exists
       await expect(fs.access(first)).rejects.toThrow();
       await expect(fs.access(path.join(workspaceDir, res.trashRel))).resolves.toBeUndefined();
     } finally {
@@ -34,7 +32,48 @@ describe('Curated Portfolio & Split-Brain Routing Fixes', () => {
     }
   });
 
-  it('keeps repo decks/ curated with evergreen flagship showcases and zero stale news', async () => {
+  it('removes a V3 asset via deleteV3Asset and safely trashes owned workspace deck files', async () => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-v3-del-'));
+    const decksDir = path.join(workspaceDir, 'decks');
+    await fs.mkdir(decksDir, { recursive: true });
+    const deckPath = path.join(decksDir, 'sample.deck.md');
+    await fs.writeFile(deckPath, '---\ntitle: Sample\ntemplate: xhs-swiss-grid\n---\n# Sample\n');
+
+    try {
+      const created = await importExternalAsset(workspaceDir, {
+        kind: 'deck',
+        title: 'Sample',
+        productId: 'aimake-studio',
+        sourcePlatform: 'aimake',
+        filePath: deckPath,
+      });
+      const removed = await deleteV3Asset(workspaceDir, created.id);
+      expect(removed?.deleted.id).toBe(created.id);
+      expect(removed?.trashedFile).toMatch(/^\.aimake\/trash\/.*sample\.deck\.md$/);
+      const after = await loadV3Assets(workspaceDir);
+      expect(after.assets.some((a) => a.id === created.id)).toBe(false);
+    } finally {
+      await fs.rm(workspaceDir, { recursive: true, force: true });
+    }
+  });
+
+  it('unifies / and /v3 on V3 Studio with valid client JS and unconditional AimakeApp /v3 launch', async () => {
+    const html = renderV3StudioHtml();
+    expect(html).toContain('data-delete-asset');
+    const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
+    expect(scriptMatch?.[1]).toBeTruthy();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+
+    const serverSrc = await fs.readFile(path.resolve(process.cwd(), 'src/studio/studio-server.ts'), 'utf8');
+    expect(serverSrc).not.toContain('buildStudioShellHtml');
+    expect(serverSrc).toContain("url.pathname === '/' || url.pathname === '/v3' || url.pathname === '/v3/'");
+
+    const swiftSrc = await fs.readFile(path.resolve(process.cwd(), 'desktop/macos/AimakeApp.swift'), 'utf8');
+    expect(swiftSrc).toContain('let studioPath = "/v3"');
+    expect(swiftSrc).not.toContain('options.deckPath = file.path');
+  });
+
+  it('keeps decks/, templates/xhs-neon-tech, examples/trending, and playground free of stale news', async () => {
     const decksDir = path.resolve(process.cwd(), 'decks');
     const files = (await fs.readdir(decksDir)).filter((f) => f.endsWith('.deck.md')).sort();
     expect(files.length).toBeGreaterThanOrEqual(5);
@@ -44,13 +83,14 @@ describe('Curated Portfolio & Split-Brain Routing Fixes', () => {
       expect(content).toMatch(/^---\n[\s\S]*?template:\s*\S+/);
       expect(content).not.toMatch(/黑五|DeepSeek-R1|Antigravity/i);
     }
-  });
 
-  it('restores only workspaceDir from lastStudioDocument in AimakeApp.swift so normal launches open /v3', async () => {
-    const swiftPath = path.resolve(process.cwd(), 'desktop', 'macos', 'AimakeApp.swift');
-    const source = await fs.readFile(swiftPath, 'utf8');
-    expect(source).toContain('let studioPath = deckPath == nil ? "/v3" : "/"');
-    expect(source).not.toContain('options.deckPath = file.path');
-    expect(CALM_STUDIO_MARKUP).toContain('返回 v3 总控台');
+    const neon = await fs.readFile(path.resolve(process.cwd(), 'templates/xhs-neon-tech/sample.deck.md'), 'utf8');
+    expect(neon).not.toMatch(/DeepSeek-R1/i);
+
+    const manifest = await fs.readFile(path.resolve(process.cwd(), 'examples/trending/manifest.json'), 'utf8');
+    expect(manifest).not.toMatch(/DeepSeek-R1/i);
+
+    const playground = await fs.readFile(path.resolve(process.cwd(), 'src/site/playground/samples.ts'), 'utf8');
+    expect(playground).not.toMatch(/2026 黑五|DeepSeek-R1|Google DeepMind Antigravity/);
   });
 });

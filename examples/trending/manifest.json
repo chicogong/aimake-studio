@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-22",
+  "updatedAt": "2026-12-23",
   "works": [
     {
       "id": "2026-ai-agents-shift",
@@ -15,16 +15,16 @@
       "summary": "用苹果发布会 Bento 便当盒 16:9 视觉系统，拆解 2026 年 AI 从聊天对话迈向自主执行 Agent 的成本结构（5x~30x Token 与模型分层路由）和本地人机协同工作区最佳实践。"
     },
     {
-      "id": "2026-deepseek-openweights-benchmark",
-      "title": "2026 DeepSeek-R1 与开源权重评测：推理成本归零与私有化部署实测",
-      "subtitle": "每百万 Token 降至 $0.14，MATH-500 超越 o1-preview，本地消费级显卡部署指南",
-      "tag": "开源模型实测",
-      "template": "xhs-neon-tech",
-      "aspect": "3:4",
+      "id": "visual-compiler-keynote",
+      "title": "视觉编译器 · 一份原稿，五种原生交付",
+      "subtitle": "本地优先的多模态视觉引擎：一次编写 Markdown，同步编译图卡、长文、PPTX 与视频工程",
+      "tag": "旗舰工作流",
+      "template": "apple-dark-keynote",
+      "aspect": "16:9",
       "locale": "zh-CN",
-      "deckFile": "examples/trending/2026-deepseek-openweights-benchmark.deck.md",
-      "previewImage": "examples/trending/2026-deepseek-openweights-benchmark.preview.png",
-      "summary": "暗黑极客科技卡 3:4 视觉系统，硬核拆解 DeepSeek-R1 与 V3 开源权重的评测跑分，对比顶尖闭源 API 推理成本并给出 vLLM 一键本地部署命令。"
+      "deckFile": "decks/visual-compiler-keynote.deck.md",
+      "previewImage": "examples/trending/2026-ai-agents-shift.preview.png",
+      "summary": "暗黑发布会 Keynote 16:9 视觉系统，展示本地优先视觉编译器的核心架构与五种商业级原生交付格式。"
     },
     {
       "id": "2026-models-showdown",

@@ -784,9 +784,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         do {
             try proc.run()
             childProcess = proc
-            // The media hub lists assets but does not open a requested deck.
-            // Use the editor for explicit deck launches and restored documents.
-            let studioPath = deckPath == nil ? "/v3" : "/"
+            // Always launch directly into the unified Aimake Studio v3 workspace.
+            let studioPath = "/v3"
             let url = URL(string: "http://127.0.0.1:\(port)\(studioPath)")!
             readinessTask = Task { [weak self] in
                 let deadline = ContinuousClock.now.advanced(by: .seconds(12))

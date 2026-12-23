@@ -1022,11 +1022,30 @@ function renderLibraryBody() {
             <span class="v3-status-dot \${esc(a.status)}"></span>
             <span>\${statusLabel(a.status)}</span>
             \${hasCopy ? '<span>· 文案就绪</span>' : ''}
+            <button type="button" class="v3-btn v3-btn-ghost" data-delete-asset="\${esc(a.id)}" data-delete-title="\${esc(a.title)}" title="移除资产" style="margin-left:auto;height:22px;padding:0 6px;font-size:11px;color:#b91c1c;">移除</button>
           </div>
         </div>
       </article>
     \`;
   }).join("") + '</div>';
+  host.querySelectorAll("[data-delete-asset]").forEach((btn) => {
+    btn.onclick = async (ev) => {
+      ev.stopPropagation();
+      const id = btn.dataset.deleteAsset;
+      const title = btn.dataset.deleteTitle || id;
+      if (!window.confirm("确定从资产库移除「" + title + "」？（本地作品原稿会安全移入 .aimake/trash）")) return;
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(id), { method: "DELETE" });
+        state.assets = state.assets.filter((x) => x.id !== id);
+        if (state.selectedAssetId === id) state.selectedAssetId = null;
+        renderNavCounts();
+        renderLibraryGrid();
+        toast("已移除：" + title);
+      } catch (e) {
+        toast("移除失败：" + e.message, true);
+      }
+    };
+  });
   host.querySelectorAll("[data-open-asset]").forEach((el) => {
     el.onclick = () => openAssetInStudio(el.dataset.openAsset);
   });

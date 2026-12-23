@@ -730,7 +730,7 @@ handle: "@aimake"
 `,
 
   gemini: `---
-title: "Google DeepMind Antigravity (AGY) & Gemini 4 架构演进"
+title: "视觉编译器：一份原稿，五种原生交付"
 template: apple-bento-launch
 locale: zh-CN
 aspect: 16:9
@@ -739,7 +739,7 @@ handle: "@deepmind"
 ---
 
 <!-- scene: intro | layout: metrics | eyebrow: DEEPMIND 2026 INFLECTION -->
-# Google DeepMind Antigravity (AGY) & Gemini 4: 架构演进与自主 Agentic 时代
+# 视觉编译器：本地优先的多模态内容生产线
 ## 从被动聊天问答到全自主 Agentic 操作系统 · 纯本地物理沙盒与集群编排
 
 \`\`\`metric
@@ -762,7 +762,7 @@ AGY 操作系统 :: 持续运行后台工作流 | 自主探索、调试与闭环
 ---
 
 <!-- scene: code | layout: code | eyebrow: ONE COMMAND -->
-# 终端一行命令启动 Antigravity 自主编排
+# 终端一行命令编译全平台物料
 
 \`\`\`bash
 # 激活本地 AGY Agentic 运行时与知识外脑
@@ -774,7 +774,7 @@ aimake render decks/gemini-agy-deepmind-inflection.deck.md -f png -o dist/
 `,
 
   blackfriday: `---
-title: "2026 黑五 AI 算力与订阅终极省钱指南"
+title: "高密度图解的 4 条瑞士网格法则"
 template: xhs-swiss-grid
 locale: zh-CN
 aspect: 3:4
@@ -783,12 +783,12 @@ handle: "@aimake.cc"
 ---
 
 <!-- scene: intro | layout: metrics | eyebrow: BLACK FRIDAY 2026 -->
-# 2026 黑五 AI 算力与订阅终极省钱指南
+# 高密度图解的 4 条瑞士网格法则
 ## 算力平权下的超级个体采购清单 · 告别云端月租杀熟，拥抱纯本地资产
 
 \`\`\`metric
 - 算力成本降幅: 82% (API 通缩大洗牌)
-- 离线硬件折扣: M4 Max / RTX 5090 黑五直降
+- 留白比例: >= 30% (拒绝贴边文字)
 - 终身会员红利: 纯本地工具 0 月租复利
 - 规避云端杀熟: 100% 避坑一次性黑盒订阅
 \`\`\`
@@ -799,7 +799,7 @@ handle: "@aimake.cc"
 ---
 
 <!-- scene: compare | layout: comparison | eyebrow: SPENDING STRATEGY -->
-# 黑五避坑消费策略：租借算力 vs 沉淀资产
+# 干货图卡避坑法则：堆砌文字 vs 结构化秩序
 
 \`\`\`compare
 盲目跟风租借 :: 订阅数十个包装壳产品 | 聊天记录四处散落 | 次月停付数据立即失效
@@ -808,7 +808,7 @@ handle: "@aimake.cc"
 `,
 
   gemini_en: `---
-title: "Google DeepMind Antigravity: The Agentic OS Inflection"
+title: "Visual Compiler: One Markdown, Five Native Artifacts"
 template: apple-bento-launch
 locale: en-US
 aspect: 16:9
@@ -817,7 +817,7 @@ handle: "@deepmind"
 ---
 
 <!-- scene: intro | layout: metrics | eyebrow: DEEPMIND 2026 -->
-# Google DeepMind Antigravity: The Next Frontier in Agentic Systems
+# Visual Compiler: Deterministic Design Systems for Local Creators
 ## Moving beyond prompt-response loops into 24/7 autonomous engineering agents
 
 \`\`\`metric
@@ -1056,7 +1056,7 @@ aimake render deck.md -f pptx -o launch.pptx
 `,
 
   'deepseek-en': `---
-title: DeepSeek-R1 Local Distillation & Private Knowledge Base
+title: Local-First Visual Engine & Private Knowledge Base
 template: xhs-swiss-grid
 locale: en-US
 aspect: 3:4
@@ -1074,7 +1074,7 @@ handle: "@aimake.cc"
 - Privacy Risk: 0% (Fully Offline)
 \`\`\`
 
-- **Eliminate API compute anxiety**: Run quantized DeepSeek-R1 locally via Ollama with 98% reduced costs.
+- **Eliminate API compute anxiety**: Compile deterministic cards, slides, and docs locally with zero cloud lock-in.
 - **Inject private style DNA**: Transform raw Markdown study notes into personalized visual cards instantly.
 `,
 
@@ -1127,11 +1127,11 @@ handle: "@chicogong"
 - **클라우드 종속 제로**: 100% 로컬 샌드박스에서 즉각 렌더링되어 프라이버시가 완벽히 보장됩니다.
 `,
   karpathy_wiki: `---
-title: "Andrej Karpathy: 为什么纯本地 LLM Wiki 是超级个体第二大脑？"
+title: "一人公司的本地知识库与视觉资产复利"
 template: xhs-swiss-grid
 locale: zh-CN
 aspect: 3:4
-author: Andrej Karpathy (@karpathy)
+author: Aimake Studio (@aimake.cc)
 handle: "@karpathy"
 ---
 

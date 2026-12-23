@@ -559,6 +559,33 @@ export async function getV3AssetById(workspaceDir: string, assetId: string): Pro
   return store.assets.find((a) => a.id === assetId) || null;
 }
 
+export async function deleteV3Asset(
+  workspaceDir: string,
+  assetId: string,
+): Promise<{ deleted: StudioAsset; trashedFile: string | null } | null> {
+  const store = await loadV3Assets(workspaceDir);
+  const idx = store.assets.findIndex((a) => a.id === assetId);
+  if (idx < 0) return null;
+  const [deleted] = store.assets.splice(idx, 1);
+  await saveV3Assets(workspaceDir, store);
+  let trashedFile: string | null = null;
+  if (deleted.filePath && /\.md$/i.test(deleted.filePath)) {
+    const absWorkspace = path.resolve(workspaceDir);
+    const absDecksDir = path.join(absWorkspace, 'decks');
+    const absTarget = path.resolve(deleted.filePath);
+    if (absTarget.startsWith(absDecksDir + path.sep) && fsSync.existsSync(absTarget)) {
+      const trashDir = path.join(absWorkspace, '.aimake', 'trash');
+      await fs.mkdir(trashDir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const trashPath = path.join(trashDir, `${stamp}-${path.basename(absTarget)}`);
+      await fs.rename(absTarget, trashPath);
+      trashedFile = path.relative(absWorkspace, trashPath).split(path.sep).join('/');
+    }
+  }
+  invalidateV3MediaCaches(workspaceDir);
+  return { deleted, trashedFile };
+}
+
 export async function importExternalAsset(
   workspaceDir: string,
   input: {

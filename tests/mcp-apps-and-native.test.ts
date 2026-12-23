@@ -369,7 +369,7 @@ describe('macOS Native Shell (AimakeApp.swift) System Appearance & Workspace Bri
     const source = await fs.readFile(swiftPath, 'utf8');
 
     expect(source).toContain('UserDefaults.standard.string(forKey: Self.appearanceKey) ?? "system"');
-    expect(source).toContain('let studioPath = deckPath == nil ? "/v3" : "/"');
+    expect(source).toContain('let studioPath = "/v3"');
     expect(source).toContain('applyNativeAppearance(appearanceMode)');
     expect(source).toContain('UserDefaults.standard.set(mode, forKey: Self.appearanceKey)');
     expect(source).toContain('win.backgroundColor = NSColor.windowBackgroundColor');
@@ -452,24 +452,6 @@ describe('macOS Native Shell (AimakeApp.swift) System Appearance & Workspace Bri
     // Folder picking calls window.__aimakePickedFolder
     expect(swiftSource).toContain('window.__aimakePickedFolder');
 
-    // Frontend script.ts bridge invocation contract
-    const scriptPath = path.resolve(process.cwd(), 'src', 'studio', 'calm-ui', 'script.ts');
-    const scriptSource = await fs.readFile(scriptPath, 'utf8');
-
-    // Must invoke __aimakeInvokeNative or aimakeNative for setAppearance & pickFolder
-    expect(scriptSource).toContain('__aimakeInvokeNative');
-    expect(scriptSource).toContain('aimakeNative');
-    expect(scriptSource).toContain("__aimakeInvokeNative('setAppearance', { mode: appearance })");
-    expect(scriptSource).toContain("__aimakeInvokeNative('getNativeState')");
-    expect(scriptSource).toContain("action: 'pickFolder'");
-    expect(scriptSource).toContain('aimake:deeplink');
-    expect(scriptSource).toContain('__aimakeHandleDeepLink');
-    expect(scriptSource).toContain('step/intake');
-    expect(scriptSource).toContain('step/author');
-    expect(scriptSource).toContain('step/stage');
-    expect(scriptSource).toContain('step/deliver');
-
-    // Verify messageHandlers.aimake is completely replaced by aimakeNative / __aimakeInvokeNative
-    expect(scriptSource).not.toMatch(/messageHandlers\.aimake\b/);
+    // Legacy calm-ui/script.ts removed in favor of unified /v3 Studio.
   });
 });

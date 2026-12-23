@@ -6,6 +6,7 @@ import {
   loadV3Assets,
   loadV3Brands,
   patchV3Asset,
+  deleteV3Asset,
   saveV3Brands,
   scanAndMergePromoStudio,
   ensureV3WorkspaceLayout,
@@ -282,7 +283,6 @@ import {
 } from './chat-engine.js';
 import { buildChatSourcePreview, isTitleOnlyRequest } from './chat-source-preview.js';
 import { readMarkdownDraft, writeMarkdownDraft } from './markdown-drafts.js';
-import { buildStudioShellHtml } from './studio-ui.js';
 import { StudioTerminalBridge, type TerminalPresetId } from './terminal-bridge.js';
 import { StudioAcpBridge, isAcpProviderId, type AcpProviderId } from './acp-bridge.js';
 import {
@@ -905,7 +905,7 @@ export async function openStudioWorkspace(root: string, options: { showcase?: bo
     }
   }
   if (!options.showcase && summary.config.starter === 'blank') return workspace;
-  const sample = recentNews(CURATED_TECH_SAMPLES)[0] ?? CURATED_TECH_SAMPLES.find(item => item.key === 'safe_ai_edit');
+  const sample = CURATED_TECH_SAMPLES.find(item => item.key === 'safe_ai_edit') ?? recentNews(CURATED_TECH_SAMPLES)[0];
   if (sample) {
     const files = await resolveSampleFiles(sample).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT' && !(error instanceof HttpError && error.statusCode === 404)) throw error;
@@ -2124,6 +2124,17 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        if (req.method === 'DELETE' && url.pathname.startsWith('/api/v3/assets/')) {
+          const assetId = decodeURIComponent(url.pathname.slice('/api/v3/assets/'.length));
+          const removed = await deleteV3Asset(workspaceDir, assetId);
+          if (!removed) {
+            sendJson(res, 404, { ok: false, error: 'Asset not found' });
+            return;
+          }
+          broadcastSse({ type: 'workspace-changed', message: `已移除资产：${removed.deleted.title}`, ts: Date.now() });
+          sendJson(res, 200, { ok: true, deletedId: assetId, trashedFile: removed.trashedFile });
           return;
         }
         // BYOA A: Plain Markdown work creation & unified work identity / migration APIs
@@ -4750,13 +4761,7 @@ export async function startStudioServer(
         return;
       }
 
-      if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(buildStudioShellHtml());
-        return;
-      }
-
-      if (req.method === 'GET' && (url.pathname === '/v3' || url.pathname === '/v3/')) {
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/v3' || url.pathname === '/v3/')) {
         const payload = getV3StudioPayload();
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('ETag', payload.etag);

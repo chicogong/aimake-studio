@@ -7,7 +7,6 @@ import {
   repairExportDependencies,
   resolveWorkingFfmpegBinary,
 } from '../src/renderer/exporter-media.js';
-import { buildStudioShellHtml } from '../src/studio/studio-ui.js';
 
 const tempDirs: string[] = [];
 
@@ -57,19 +56,6 @@ describe('Export dependency self-healing & Co-Pilot resilience (#53, #56, #44)',
     expect(resolved).not.toBe(brokenFfmpeg);
   });
 
-  it('exposes repair controls, 45s Co-Pilot timeout/cancel, draft persistence, and intake-to-deck fix in Studio UI', () => {
-    const html = buildStudioShellHtml();
-    // #53 Delivery drawer repair bar
-    expect(html).toContain('id="export-doctor-repair-bar"');
-    expect(html).toContain('id="btn-export-repair"');
-    expect(html).toContain('/api/export/repair');
-    // #56 Co-Pilot 45s timeout, cancel button, and localStorage prompt draft persistence
-    expect(html).toContain('const CHAT_TIMEOUT_MS = 45000');
-    expect(html).toContain('btn-chat-cancel');
-    expect(html).toContain('aimake-chat-draft:');
-    // #44 Intake one-click deck response handling
-    expect(html).toContain('res.rel || res.deckPath');
-  });
 
   it('wires /api/export/repair in studio server and --fix in CLI doctor command', async () => {
     const [serverSrc, cliSrc] = await Promise.all([

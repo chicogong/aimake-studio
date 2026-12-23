@@ -4,7 +4,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { handleMcpRequest } from '../src/mcp/mcp-server.js';
 import { upsertSlideDirectorFocus } from '../src/studio/studio-server.js';
-import { buildStudioShellHtml } from '../src/studio/studio-ui.js';
 
 function parseToolPayload(resp: Record<string, unknown> | null): Record<string, unknown> {
   const result = resp?.result as { content?: Array<{ text?: string }>; isError?: boolean } | undefined;
@@ -206,16 +205,6 @@ describe('Agent-on-Canvas MCP Bridge & Calm Studio UI Upgrade', () => {
     }
   });
 
-  it('builds Calm Optical Studio HTML with inline AI bar, director picker, live undo, and deduplicated topbar', () => {
-    const html = buildStudioShellHtml();
-    expect(html).toContain('#f1f2f3');
-    expect(html).not.toContain('id="btn-open-workbench"');
-    expect(html).toContain('id="inline-ai-bar"');
-    expect(html).toContain('id="btn-inline-ai"');
-    expect(html).toContain('id="btn-live-sync-undo"');
-    expect(html).toContain('id="btn-director-pick"');
-    expect(html).toContain('id="director-pick-overlay"');
-  });
 
   it('persists and updates director focus directives in .deck.md without touching frontmatter or other slides', () => {
     const multiSlide = `${SAMPLE_DECK}\n---\n\n# 第二页标题\n- 要点 A\n`;

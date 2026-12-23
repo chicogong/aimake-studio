@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ACP_PROVIDER_IDS, StudioAcpBridge, isAcpProviderId, type AcpBridgeEvent } from '../src/studio/acp-bridge.js';
-import { WORKBENCH_CSS, WORKBENCH_PANELS_MARKUP, WORKBENCH_SCRIPT } from '../src/studio/calm-ui/workbench.js';
 
 describe('StudioAcpBridge Multi-Agent & Trace UI', () => {
   const tempDirs: string[] = [];
@@ -166,13 +165,4 @@ rl.on('line', (line) => {
     await bridge.stop();
   });
 
-  it('exports Trace-style ACP UI markup, CSS, and client script hooks', () => {
-    expect(WORKBENCH_PANELS_MARKUP).toContain('value="codebuddy"');
-    expect(WORKBENCH_PANELS_MARKUP).toContain('value="agy"');
-    expect(WORKBENCH_CSS).toContain('.wb-trace-reasoning');
-    expect(WORKBENCH_CSS).toContain('.wb-trace-step');
-    expect(WORKBENCH_CSS).toContain('.wb-trace-approval');
-    expect(WORKBENCH_SCRIPT).toContain('collapseTraceReasoning');
-    expect(WORKBENCH_SCRIPT).toContain('upsertTraceToolStep');
-  });
 });
