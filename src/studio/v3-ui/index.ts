@@ -2088,9 +2088,6 @@ function renderCalendar() {
   }
   html += '</div>';
   c.innerHTML = html;
-  if (prevScrollTop) c.scrollTop = prevScrollTop;
-  const nextListEl = $("#g-post-list");
-  if (nextListEl && prevListScroll) nextListEl.scrollTop = prevListScroll;
 
   const btnAdd = $("#btn-add-schedule");
   if (btnAdd) {
@@ -2737,6 +2734,9 @@ function renderInsights() {
   }
   html += '</div>';
   c.innerHTML = html;
+  if (prevScrollTop) c.scrollTop = prevScrollTop;
+  const nextListEl = $("#g-post-list");
+  if (nextListEl && prevListScroll) nextListEl.scrollTop = prevListScroll;
 
   c.querySelectorAll("[data-analyze-work]").forEach(b => b.onclick = () => openWork(b.dataset.analyzeWork));
   c.querySelectorAll("[data-g-open-work]").forEach(b => b.onclick = () => openWork(b.dataset.gOpenWork));
