@@ -63,6 +63,9 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     expect(html).not.toContain('renderNavCounts');
     expect(html).not.toContain('renderLibraryGrid');
     expect(html).toContain('/api/v3/bootstrap');
+    expect(html).not.toContain('refreshSourcesData');
+    expect(html).toContain('unhandledrejection');
+    expect(html).toContain('v3-modal-foot');
     expect(html).toContain('content-visibility:auto');
     expect(html).toContain('decoding="async"');
     expect(html).toContain('method: "HEAD"');

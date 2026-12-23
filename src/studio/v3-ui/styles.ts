@@ -967,6 +967,18 @@ button { cursor: pointer; }
   justify-content: space-between;
 }
 .v3-modal-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.v3-modal-foot {
+  position: sticky;
+  bottom: -18px;
+  background: var(--rail-bg);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  z-index: 2;
+}
 
 .v3-toast {
   position: fixed;

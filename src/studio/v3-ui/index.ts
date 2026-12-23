@@ -355,9 +355,9 @@ export function renderV3StudioHtml(): string {
           <span>本地工作区与资产目录</span>
           <button type="button" class="v3-btn" id="btn-open-workspace-dir" style="height:24px;padding:0 8px;font-size:11px;">在 Finder 中打开</button>
         </label>
-        <div id="workspace-dirs-box" style="font-size:11.5px;color:var(--text-2);background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:10px;line-height:1.6;font-family:var(--font-mono);max-height:160px;overflow:auto;">加载中...</div>
+        <div id="workspace-dirs-box" style="font-size:11.5px;color:var(--text-2);background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:10px;line-height:1.6;font-family:var(--font-mono);max-height:110px;overflow:auto;">加载中...</div>
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <div class="v3-modal-foot">
         <button class="v3-btn" data-close-modal="brand-modal">取消</button>
         <button class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>
       </div>
@@ -556,6 +556,12 @@ function toast(msg) {
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.remove("show"), 2400);
 }
+
+window.addEventListener("unhandledrejection", (ev) => {
+  const reason = ev && ev.reason;
+  const msg = (reason && reason.message) ? reason.message : String(reason || "请求失败");
+  toast("操作失败：" + msg);
+});
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -1341,12 +1347,16 @@ function renderStudio() {
   if (state.showRightPanel) {
     $("#btn-mark-shipped").onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
-      await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/receipt", {
-        method: "POST",
-        body: JSON.stringify({ assetId: asset.id, channel: state.copyChannel, url }),
-      });
-      await refreshAll();
-      toast("已记录发布回执");
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/receipt", {
+          method: "POST",
+          body: JSON.stringify({ assetId: asset.id, channel: state.copyChannel, url }),
+        });
+        await refreshAll();
+        toast("已记录发布回执");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   }
 
@@ -1402,16 +1412,20 @@ function renderStudio() {
     if (selAsp) selAsp.onchange = onDeckStyleChange;
 
     $("#btn-save-meta").onclick = async () => {
-      await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
-        method: "PATCH",
-        body: JSON.stringify({
-          title: $("#ins-title").value.trim(),
-          productId: $("#ins-product").value,
-          status: $("#ins-status").value,
-        }),
-      });
-      await refreshAll();
-      toast("属性已保存");
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: $("#ins-title").value.trim(),
+            productId: $("#ins-product").value,
+            status: $("#ins-status").value,
+          }),
+        });
+        await refreshAll();
+        toast("属性已保存");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   }
 }
@@ -1521,9 +1535,13 @@ function renderPublish() {
   c.querySelectorAll("[data-quick-copy]").forEach((btn) => {
     btn.onclick = async () => {
       toast("正在生成四端文案...");
-      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickCopy) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
-      await refreshAll();
-      toast("文案已生成");
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.quickCopy) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
+        await refreshAll();
+        toast("文案已生成");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   });
   c.querySelectorAll("[data-copy-xhs]").forEach((btn) => {
@@ -1549,12 +1567,16 @@ function renderPublish() {
   c.querySelectorAll("[data-mark-pub]").forEach((btn) => {
     btn.onclick = async () => {
       const url = prompt("可选：贴上已发布链接（留空直接标记已发布）", "") || "";
-      await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.markPub) + "/receipt", {
-        method: "POST",
-        body: JSON.stringify({ channel: "xhs", url }),
-      });
-      await refreshAll();
-      toast("已记录发布回执");
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(btn.dataset.markPub) + "/receipt", {
+          method: "POST",
+          body: JSON.stringify({ channel: "xhs", url }),
+        });
+        await refreshAll();
+        toast("已记录发布回执");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   });
 }
@@ -3501,10 +3523,14 @@ function renderSources() {
   });
   c.querySelectorAll("[data-src-rescan]").forEach((btn) => {
     btn.onclick = async () => {
-      await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcRescan) + "/rescan", { method: "POST", body: "{}" });
-      await refreshMountedSources();
-      render();
-      toast("已增量重扫该来源");
+      try {
+        await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcRescan) + "/rescan", { method: "POST", body: "{}" });
+        await refreshMountedSources();
+        render();
+        toast("已增量重扫该来源");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   });
   c.querySelectorAll("[data-src-revoke]").forEach((btn) => {
@@ -3519,7 +3545,7 @@ function renderSources() {
       }).then((x) => x.json()).catch(() => ({ ok: false }));
       if (r && r.ok) {
         toast("已撤权降级为 index_only，并立即失效旧任务包（epoch=" + String(r.grantEpoch || "") + "）");
-        await refreshSourcesData();
+        await refreshMountedSources();
         renderSources();
       } else {
         toast("撤权失败：" + String((r && r.error) || "未知错误"));
@@ -3528,10 +3554,14 @@ function renderSources() {
   });
   c.querySelectorAll("[data-src-detach]").forEach((btn) => {
     btn.onclick = async () => {
-      await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcDetach), { method: "DELETE" });
-      await refreshMountedSources();
-      render();
-      toast("已断开只读挂载（原目录文件已完整保留）");
+      try {
+        await api("/api/v3/sources/" + encodeURIComponent(btn.dataset.srcDetach), { method: "DELETE" });
+        await refreshMountedSources();
+        render();
+        toast("已断开只读挂载（原目录文件已完整保留）");
+      } catch (e) {
+        toast("操作失败：" + (e && e.message ? e.message : e));
+      }
     };
   });
   $("#src-kind-filter").onchange = async (e) => {
