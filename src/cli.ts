@@ -28,7 +28,6 @@ import {
   formatDeckLayoutWarnings,
   lintDeckLayout,
 } from './renderer/layout-density.js';
-import { checkExportBrowser, exportDeckBundle, exportDeckVideoPreviewFrame, repairExportDependencies, resolveWorkingFfmpegBinary } from './renderer/exporter-media.js';
 import {
   auditAiSlop,
   extractStyleDNAFromSamples,
@@ -50,17 +49,10 @@ import {
   verifyDeckCitationsAgainstVault,
 } from './wiki/wiki-engine.js';
 import {
-  RADAR_SOURCES,
-  rankRecentNews,
-  generateDeckFromRadarItem,
-  runTrendRadar,
-} from './radar/radar-engine.js';
-import {
   anonymizeDeckToSyntheticMock,
   sanitizeContentForPR,
 } from './sanitizer/pr-sanitizer.js';
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
-import { findNearestWorkspaceRoot, openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
 import {
   defaultSocialWorksDir,
   buildByoCuaInspectPrompt,
@@ -80,30 +72,7 @@ import {
 } from './studio/creator-ledger.js';
 import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
 import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/creator-insights.js';
-import {
-  processChatMessage,
-  rollbackChatSnapshot,
-  type ChatBackendId,
-  type ChatIntent,
-} from './studio/chat-engine.js';
-import { startStdioMcpServer } from './mcp/mcp-server.js';
-import { startStdioAcpServer } from './acp/index.js';
-import { buildStaticSite } from './site/site-builder.js';
-import {
-  findMarketResourceSpec, installMarketSelection, listMarketResources, removeMarketResource, searchMarketResources,
-  listInstalledTemplates,
-  listMarketplaceCatalog,
-  remixDeckWithStyle,
-  removeInstalledTemplate,
-  searchMarketplace,
-} from './marketplace/index.js';
-import {
-  buildDeckFromFacts,
-  createTencentTccliSpeechProvider,
-  extractFactsFromReleaseOrMarkdown,
-  offlineFixtureSpeechProvider,
-  synthesizeDeckSpeech,
-} from './speech/index.js';
+import type { ChatBackendId, ChatIntent } from './studio/chat-engine.js';
 import { detectOpenCodeStatus } from './desktop/opencode-bridge.js';
 import {
   BEGINNER_TASK_RECIPES,
@@ -117,7 +86,6 @@ import {
   readWorkspaceState,
 } from './workspace/index.js';
 import type { AgentHostId, WorkspaceScenarioPreset } from './workspace/index.js';
-import { publishContent, runSellerPublish } from './publisher/index.js';
 import { normalizeSource } from './intake/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -304,6 +272,7 @@ program
   .option('--json', 'Emit machine-readable JSON')
   .action(async (opts: { home?: string; fix?: boolean; json?: boolean }) => {
     const homeDir = opts.home ? path.resolve(opts.home) : undefined;
+    const { checkExportBrowser, repairExportDependencies, resolveWorkingFfmpegBinary } = await import('./renderer/exporter-media.js');
     const repair = opts.fix ? await repairExportDependencies('all', { homeDir }) : undefined;
     let ffmpegPath = 'not installed (optional: aimake doctor --fix or brew install ffmpeg for MP4)';
     const [resolvedFfmpeg, hosts, templates, aiStatus, browser] = await Promise.all([
@@ -474,6 +443,7 @@ marketCmd
   .description('List all templates and versioned industry packs in the Aimake Marketplace')
   .option('--json', 'Emit machine-readable JSON')
   .action(async (opts: { json?: boolean }) => {
+    const { listMarketplaceCatalog, searchMarketResources } = await import('./marketplace/index.js');
     const catalog = { ...await listMarketplaceCatalog(), resources: searchMarketResources() };
     const human = [
       `Aimake Template Marketplace — ${catalog.templates.length} Templates · ${catalog.packs.length} Packs`,
@@ -513,6 +483,7 @@ marketCmd
         json?: boolean;
       }
     ) => {
+      const { searchMarketplace, searchMarketResources } = await import('./marketplace/index.js');
       const results = await searchMarketplace({
         q: query,
         locale: opts.locale,
@@ -540,6 +511,7 @@ marketCmd
   .option('--workspace <dir>', 'Workspace root directory', process.cwd())
   .option('--json', 'Emit machine-readable JSON')
   .action(async (itemSpec: string, opts: { workspace: string; json?: boolean }) => {
+    const { installMarketSelection } = await import('./marketplace/index.js');
     const res = await installMarketSelection(itemSpec, path.resolve(opts.workspace));
     printResult(
       res,
@@ -556,6 +528,7 @@ marketCmd
   .option('--json', 'Emit machine-readable JSON')
   .action(async (opts: { workspace: string; json?: boolean }) => {
     const root = path.resolve(opts.workspace);
+    const { listInstalledTemplates, listMarketResources } = await import('./marketplace/index.js');
     const list = await listInstalledTemplates(root);
     const resources = (await listMarketResources(root)).filter(item => item.status !== 'available');
     const human = list
@@ -575,6 +548,7 @@ marketCmd
   .option('--json', 'Emit machine-readable JSON')
   .action(async (templateId: string, opts: { workspace: string; json?: boolean }) => {
     const root = path.resolve(opts.workspace);
+    const { findMarketResourceSpec, removeInstalledTemplate, removeMarketResource } = await import('./marketplace/index.js');
     const resource = findMarketResourceSpec(templateId);
     const res = resource ? { removed: await removeMarketResource(root, resource) } : await removeInstalledTemplate(templateId, root);
     printResult(res, opts.json, res.removed ? `Removed ${templateId}` : `${templateId} was not installed`);
@@ -614,6 +588,7 @@ program
       const targetAbs = path.resolve(opts.deck);
       const outAbs = opts.output ? path.resolve(opts.output) : targetAbs;
 
+      const { remixDeckWithStyle } = await import('./marketplace/index.js');
       const remixResult = await remixDeckWithStyle({
         sourceTemplateId: isDeckFile ? undefined : sourceTemplateOrDeck,
         sourceDeckPath: isDeckFile ? path.resolve(sourceTemplateOrDeck) : undefined,
@@ -637,6 +612,7 @@ program
             fmt === 'png'
               ? path.join(exportBase, 'png')
               : path.join(exportBase, `remixed.${fmt === 'wechat' ? 'wechat.html' : fmt}`);
+          const { exportDeckBundle } = await import('./renderer/exporter-media.js');
           exportedArtifacts[fmt] = await exportDeckBundle(remixResult.deck, fmt, target);
         }
       }
@@ -833,6 +809,7 @@ deckCmd
     ) => {
       const absSource = path.resolve(sourceFile);
       const raw = await fs.readFile(absSource, 'utf8');
+      const { buildDeckFromFacts, extractFactsFromReleaseOrMarkdown } = await import('./speech/index.js');
       const facts = extractFactsFromReleaseOrMarkdown(raw, path.basename(absSource));
       const deck = buildDeckFromFacts(facts, {
         template: opts.template,
@@ -956,6 +933,7 @@ async function handleDeckCreate(
       ],
     };
   } else {
+    const { processChatMessage } = await import('./studio/chat-engine.js');
     const chatRes = await processChatMessage({
       workspaceDir: wsDir ?? process.cwd(),
       message: promptText,
@@ -1003,20 +981,24 @@ ${scaffoldHint}`;
   );
 }
 
-deckCmd
-  .command('create [topicOrPrompt]')
-  .alias('new')
-  .description('Conversationally create a new multimodal .deck.md from a natural language topic or recipe')
-  .option('-w, --workspace <dir>', 'Target workspace directory')
-  .option('-o, --output <outDeck>', 'Output .deck.md path')
-  .option('-t, --template <id>', 'Template ID', 'xhs-swiss-grid')
-  .option('-a, --aspect <ratio>', 'Aspect ratio (16:9, 3:4, 1:1, 9:16)', '3:4')
-  .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
-  .option('--recipe <recipeId>', 'Recipe ID (quote-extract, bento-style, presentation-outline, bilingual-translate, xhs-viral, apple-bento-ppt)')
-  .option('-b, --backend <backend>', 'AI backend (auto, offline, api, cli:<id>)', 'auto')
-  .option('--scaffold', 'Generate an editable rule-based offline .deck.md skeleton without requiring an AI backend')
-  .option('--json', 'Emit machine-readable JSON')
-  .action(handleDeckCreate);
+function registerCreateCommand(parent: Command, description: string): void {
+  parent
+    .command('create [topicOrPrompt]')
+    .alias('new')
+    .description(description)
+    .option('-w, --workspace <dir>', 'Target workspace directory')
+    .option('-o, --output <outDeck>', 'Output .deck.md path')
+    .option('-t, --template <id>', 'Template ID', 'xhs-swiss-grid')
+    .option('-a, --aspect <ratio>', 'Aspect ratio (16:9, 3:4, 1:1, 9:16, 4:5)', '3:4')
+    .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
+    .option('--recipe <recipeId>', 'Recipe ID (quote-extract, bento-style, presentation-outline, bilingual-translate, xhs-viral, apple-bento-ppt)')
+    .option('-b, --backend <backend>', 'AI backend (auto, offline, api, cli:<id>)', 'auto')
+    .option('--scaffold', 'Generate an editable rule-based offline .deck.md skeleton without requiring an AI backend')
+    .option('--json', 'Emit machine-readable JSON')
+    .action(handleDeckCreate);
+}
+
+registerCreateCommand(deckCmd, 'Conversationally create a new multimodal .deck.md from a natural language topic or recipe');
 
 deckCmd
   .command('edit <deckPath>')
@@ -1044,6 +1026,7 @@ deckCmd
         throw new CliError(`Deck file not found: ${absDeck}`, EXIT_CODES.NOT_FOUND);
       }
       if (opts.revert) {
+        const { rollbackChatSnapshot } = await import('./studio/chat-engine.js');
         const rollbackRes = await rollbackChatSnapshot(absDeck);
         if (rollbackRes.success && rollbackRes.restoredDeck) {
           await fs.writeFile(absDeck, serializeDeckMarkdown(rollbackRes.restoredDeck), 'utf8');
@@ -1061,6 +1044,7 @@ deckCmd
       const slideIdx = Math.max(0, parseInt(opts.slide || '1', 10) - 1);
       const msg = opts.message || '去 AI 味精修并提升表达力度';
 
+      const { processChatMessage } = await import('./studio/chat-engine.js');
       const res = await processChatMessage({
         message: msg,
         intent: opts.intent as ChatIntent | undefined,
@@ -1226,6 +1210,7 @@ program
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
         throw new CliError('limit must be an integer between 1 and 100', EXIT_CODES.INVALID_ARGUMENTS);
       }
+      const { RADAR_SOURCES, rankRecentNews, generateDeckFromRadarItem, runTrendRadar } = await import('./radar/radar-engine.js');
       const sources = opts.sources?.split(',').map((s) => s.trim()) || (opts.rss ? ['rss'] : undefined);
       if (sources?.some(source => !RADAR_SOURCES.some(known => known === source))) {
         throw new CliError('Unknown radar source', EXIT_CODES.INVALID_ARGUMENTS);
@@ -1460,6 +1445,7 @@ program
 
       if ((opts.format === 'mp4' || opts.format === 'capcut' || (opts.format === 'storyboard' && Boolean(opts.narrate))) && shouldNarrate) {
         const speechRunDir = path.join(path.dirname(outAbs), `${path.basename(outAbs, path.extname(outAbs))}-speech`);
+        const { createTencentTccliSpeechProvider, offlineFixtureSpeechProvider, synthesizeDeckSpeech } = await import('./speech/index.js');
         const provider =
           opts.narrate === 'tencent-tccli'
             ? createTencentTccliSpeechProvider()
@@ -1483,6 +1469,7 @@ program
           `${baseName}-preview-${atSec.toFixed(1)}s.png`
         );
         const previewOutAbs = path.resolve(opts.output || defaultPreviewOut);
+        const { exportDeckVideoPreviewFrame } = await import('./renderer/exporter-media.js');
         const preview = await exportDeckVideoPreviewFrame(doc, previewOutAbs, {
           atSec,
           fps: opts.fps ? Number(opts.fps) : undefined,
@@ -1511,6 +1498,7 @@ program
         ? 'spa'
         : 'zho';
 
+      const { exportDeckBundle } = await import('./renderer/exporter-media.js');
       const artifacts = await exportDeckBundle(doc, opts.format, outAbs, {
         fps: parsedFps,
         secondsPerSlide: parsedSecondsPerSlide,
@@ -1610,11 +1598,14 @@ program
           registerRecent: false,
           seedStarterDeck: false,
         });
+        const { openStudioWorkspace } = await import('./studio/studio-server.js');
         resolvedDeck = await openStudioWorkspace(resolvedWorkspace, { showcase: opts.demo });
       } else if (!resolvedWorkspace) {
+        const { findNearestWorkspaceRoot } = await import('./studio/studio-server.js');
         resolvedWorkspace = findNearestWorkspaceRoot(path.dirname(resolvedDeck)) || path.dirname(resolvedDeck);
       }
 
+      const { startStudioServer } = await import('./studio/studio-server.js');
       const handle = await startStudioServer({
         deckPath: resolvedDeck,
         port: Number(opts.port) || 4310,
@@ -1905,6 +1896,7 @@ program
   }) => {
     if (opts.channel) {
       const chromePort = opts.port ? parseInt(opts.port, 10) : 9222;
+      const { runSellerPublish } = await import('./publisher/index.js');
       const routerRes = await runSellerPublish({
         jobDir: file,
         workspaceDir: opts.workspace,
@@ -1936,6 +1928,7 @@ program
     const topics = opts.topics ? opts.topics.split(',').map((s) => s.trim()) : undefined;
     const chromePort = opts.port ? parseInt(opts.port, 10) : 9222;
 
+    const { publishContent } = await import('./publisher/index.js');
     const res = await publishContent(file, {
       targets,
       workspaceDir: opts.workspace,
@@ -2032,20 +2025,7 @@ program
       `本地规则整理了 ${result.sourceCount} 份素材、${result.excerptCount} 条摘录。大纲已保存到 ${result.briefPath}。`);
   });
 
-program
-  .command('create [topicOrPrompt]')
-  .alias('new')
-  .description('Stage ③ [创作 Create]: Conversationally create a new multimodal .deck.md from a natural language topic or brief')
-  .option('-w, --workspace <dir>', 'Target workspace directory')
-  .option('-o, --output <outDeck>', 'Output .deck.md path')
-  .option('-t, --template <id>', 'Template ID', 'xhs-swiss-grid')
-  .option('-a, --aspect <ratio>', 'Aspect ratio (16:9, 3:4, 1:1, 9:16, 4:5)', '3:4')
-  .option('-l, --locale <loc>', 'Target locale (zh-CN, en, ja, ko)', 'zh-CN')
-  .option('--recipe <recipeId>', 'Recipe ID (quote-extract, bento-style, presentation-outline, bilingual-translate, xhs-viral, apple-bento-ppt)')
-  .option('-b, --backend <backend>', 'AI backend (auto, offline, api, cli:<id>)', 'auto')
-  .option('--scaffold', 'Generate an editable rule-based offline .deck.md skeleton without requiring an AI backend')
-  .option('--json', 'Emit machine-readable JSON')
-  .action(handleDeckCreate);
+registerCreateCommand(program, 'Stage ③ [创作 Create]: Conversationally create a new multimodal .deck.md from a natural language topic or brief');
 
 program
   .command('pipeline [stage]')
@@ -2121,6 +2101,7 @@ siteCmd
   .option('--json', 'Emit machine-readable JSON')
   .action(async (opts: { out: string; json?: boolean }) => {
     const outAbs = path.resolve(opts.out);
+    const { buildStaticSite } = await import('./site/site-builder.js');
     const res = await buildStaticSite(outAbs);
     printResult(
       { ok: true, outDir: outAbs, ...res },
@@ -2236,6 +2217,7 @@ async function runInteractiveWizard(): Promise<void> {
       initialValue: true,
     });
     if (!p.isCancel(launchNow) && launchNow) {
+      const { startStudioServer } = await import('./studio/studio-server.js');
       const studio = await startStudioServer({
         deckPath: ws.decks[0]?.absolutePath || path.join(targetDir, 'decks', 'deck.deck.md'),
         port: 4310,
@@ -2252,6 +2234,7 @@ async function runInteractiveWizard(): Promise<void> {
     const spin = p.spinner();
     spin.start('正在启动本地 Studio 舞台…');
     const demoDeck = path.join(REPO_ROOT, 'examples', 'zh-creator-flywheel.deck.md');
+    const { startStudioServer } = await import('./studio/studio-server.js');
     const studio = await startStudioServer({ deckPath: demoDeck, port: 4310 });
     spin.stop(pc.green(`Studio 正在运行：${pc.cyan(studio.url)}`));
     p.outro('按 Ctrl+C 停止服务。');
@@ -2284,6 +2267,7 @@ async function runInteractiveWizard(): Promise<void> {
   const hosts = await detectLocalHosts();
   let ffmpegState = 'not installed (optional)';
   try {
+    const { resolveWorkingFfmpegBinary } = await import('./renderer/exporter-media.js');
     ffmpegState = await resolveWorkingFfmpegBinary();
   } catch {
     // optional
@@ -2311,6 +2295,7 @@ program
   .command('mcp')
   .description('Start standard JSON-RPC 2.0 stdio MCP server for OpenCode, Codex, WorkBuddy, Claude Code & AGY')
   .action(async () => {
+    const { startStdioMcpServer } = await import('./mcp/mcp-server.js');
     await startStdioMcpServer();
   });
 
@@ -2320,6 +2305,7 @@ program
   .option('-w, --workspace <path>', 'Bind explicitly to workspace directory')
   .option('--debug', 'Emit verbose JSON-RPC protocol trace to stderr')
   .action(async (opts: { workspace?: string; debug?: boolean }) => {
+    const { startStdioAcpServer } = await import('./acp/index.js');
     await startStdioAcpServer(opts);
   });
 

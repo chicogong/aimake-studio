@@ -1,18 +1,7 @@
-import { attachPromoMediaToHandoff } from '../publisher/seller-router.js';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
 import type { AspectRatio, ExportFormat, SupportedLocale } from '../schema/types.js';
-import {
-  addAssetRequest,
-  getJobStatus,
-  initJob,
-  listJobs,
-  parseJobChannels,
-  renderJob,
-  syncJobAssets,
-  watchJob,
-} from './job-bus.js';
 
 export interface JobCliHelpers {
   printResult: (data: unknown, asJson?: boolean, humanSummary?: string) => void;
@@ -64,6 +53,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
           json?: boolean;
         }
       ) => {
+        const { initJob, parseJobChannels } = await import('./job-bus.js');
         const res = await initJob(ideaOrTitle, {
           workspaceDir: path.resolve(opts.workspace),
           jobId: opts.id,
@@ -93,6 +83,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
     .option('-w, --workspace <dir>', 'Workspace root directory', '.')
     .option('--json', 'Emit machine-readable JSON')
     .action(async (opts: { workspace: string; json?: boolean }) => {
+      const { listJobs } = await import('./job-bus.js');
       const jobs = await listJobs(path.resolve(opts.workspace));
       const human =
         jobs.length === 0
@@ -115,6 +106,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
       if (!fsSync.existsSync(path.join(target, 'job.json'))) {
         throw new CliError(`Job manifest not found at ${target}/job.json`, EXIT_CODES.NOT_FOUND);
       }
+      const { getJobStatus } = await import('./job-bus.js');
       const status = await getJobStatus(target);
       const human = [
         `Job: ${status.manifest.title} (${status.manifest.id})`,
@@ -164,6 +156,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
           if (!opts.prompt || !opts.prompt.trim()) {
             throw new CliError('--prompt is required when using --add', EXIT_CODES.INVALID_ARGUMENTS);
           }
+          const { addAssetRequest } = await import('./job-bus.js');
           const added = await addAssetRequest(target, {
             slideIndex: Number(opts.slide) || 1,
             placement: opts.placement === 'background' ? 'background' : 'inset',
@@ -181,6 +174,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
         }
 
         if (opts.sync) {
+          const { syncJobAssets } = await import('./job-bus.js');
           const synced = await syncJobAssets(target);
           printResult(
             { ok: true, ...synced },
@@ -190,7 +184,8 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
           return;
         }
 
-        const status = await getJobStatus(target);
+        const { getJobStatus } = await import('./job-bus.js');
+      const status = await getJobStatus(target);
         const all = [...status.readyAssets, ...status.pendingAssets];
         const human =
           all.length === 0
@@ -227,6 +222,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
         throw new CliError(`Invalid --formats "${opts.formats}". Supported: html, wechat, png, pdf, pptx`, EXIT_CODES.INVALID_ARGUMENTS);
       }
 
+      const { renderJob } = await import('./job-bus.js');
       const res = await renderJob(target, { formats, campaign: opts.campaign, targetBaseUrl: opts.targetUrl, hookStyle: opts.hookStyle });
       const flatCount = Object.values(res.artifacts).flat().length;
       printResult(
@@ -252,6 +248,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
         .filter(Boolean);
 
       process.stdout.write(`Watching Aimake job at ${target} (formats: ${formats.join(', ')})...\nPress Ctrl+C to stop.\n`);
+      const { watchJob } = await import('./job-bus.js');
       const handle = await watchJob(target, {
         formats,
         debounceMs: Number(opts.debounce) || 250,
@@ -303,6 +300,7 @@ export function registerJobCommands(program: Command, helpers: JobCliHelpers): C
         throw new CliError(`Job manifest not found at ${target}/job.json`, EXIT_CODES.NOT_FOUND);
       }
       const videoFiles = opts.video ? opts.video.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+      const { attachPromoMediaToHandoff } = await import('../publisher/seller-router.js');
       const res = await attachPromoMediaToHandoff(target, {
         channels: opts.channels,
         videoFiles,

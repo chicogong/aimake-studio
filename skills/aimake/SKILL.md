@@ -1,11 +1,11 @@
 ---
 name: aimake
-description: Local-first Multi-Agent Creative OS & deterministic rendering bus (HKUDS/CLI-Anything). Use whenever an AI agent (Gemini App, Codex, Claude Code, Grok Bot, Cursor) helps turn a raw idea into researched notes, generated visuals, design-grade .deck.md storyboards, multi-format exports (PNG cards, WeChat HTML, PDF, editable PPTX, CapCut drafts), and publish handoffs inside a local jobs/<id>/ folder.
+description: Local-first multimodal visual compiler and V3 Creator Studio. Use whenever an AI agent (Gemini, Codex, Claude Code, Cursor, OpenCode) turns local notes, repos, or briefs into design-grade .deck.md storyboards, multi-format exports (3x PNG cards, WeChat HTML, PDF, editable PPTX, CapCut drafts), and tracked multi-channel publish receipts.
 cli-hub:
   spec_version: "1.0.0"
   standard: "HKUDS/CLI-Anything"
   binary: "aimake"
-  version: "2.3.0"
+  version: "2.3.1"
   license: "MIT"
   runtime: "node>=18"
   flags:
@@ -14,80 +14,55 @@ cli-hub:
     offline_capable: true
 ---
 
-# Aimake — Multi-Agent Local Creative Bus
+# Aimake — Local-First Multimodal Visual Compiler & V3 Studio
 
-Aimake is your **deterministic local factory + visual stage**, designed to collaborate with whichever AI agents you already use (**Gemini App Task Mode**, **Codex**, **Claude Code**, **Grok Bot**, **Cursor**) over plain local files.
+Aimake compiles plain local Markdown (`.deck.md` or `.md`) into publication-grade visual deliverables using **37 deterministic parametric templates**, with a unified **V3 Studio** (`/v3`) for asset management, live preview, channel scheduling, and performance feedback.
 
-Every command supports `--json` (pristine stdout JSON, exit codes `0`=OK, `1`=Error, `2`=Bad Args, `3`=Env/Auth, `4`=Not Found). Full subcommand catalog: see `references/cli-reference.md`.
+Every CLI command supports `--json` (clean stdout JSON; exit codes `0`=OK, `1`=Error, `2`=Bad Args, `3`=Env/Auth, `4`=Not Found).
 
-## 1. Standard Job Folder (`jobs/<date>-<slug>/`)
+## 1. Core CLI Workflow
 
-Every creation runs inside one self-contained local folder that multiple agents can read and write:
-
-```text
-jobs/<job-id>/
-  job.json              # Live stage: idea -> researching -> assets_pending -> drafted -> rendered -> published
-  brief.md              # User's raw idea, target channels, and collaboration checklist
-  sources/              # Research Agent drops verified web notes, data, and citations here
-  asset-requests.json   # Visual requests with exact aspect/px dimensions & prompts
-  assets/               # Image Agent saves generated PNG/JPG files here
-  draft.deck.md         # Writer Agent edits the structured Markdown storyboard
-  renders/              # Aimake compiles PNG / WeChat HTML / PDF / PPTX / HTML here
-  publish/handoff.json  # Platform-ready titles, summaries, tags, and artifact paths
-  analytics/            # Ops Agent writes back post-publish metrics snapshots
-```
-
-## 2. Multi-Agent Collaboration Loop
-
-1. **Initialize a job from any rough idea**:
+1. **Discover templates & inspect workspace**:
    ```bash
-   aimake job init "2026 个人硬件美学观察" --channels xhs,wechat,pptx --template xhs-warm-magazine --json
+   aimake templates --json
+   aimake status --json
+   aimake doctor --json
    ```
-2. **Research Agent** (Gemini / Grok / Web):
-   - Pull live sources (`aimake radar --json` or `aimake intake <url> -w jobs/<id> --json`) or write verified Markdown notes directly into `jobs/<id>/sources/`.
-3. **Declare missing visuals** (Writer / Director Agent):
+2. **Ingest sources & distill local knowledge (Karpathy LLM Wiki)**:
    ```bash
-   aimake job assets jobs/<id> --add --slide 1 --placement background --filename cover.png --prompt "Architectural glass tower in alpine snow, editorial photography" --json
+   aimake intake <url-or-file> -w <workspace> --json
+   aimake wiki context <vaultDir> --focus "<topic>" --json
    ```
-4. **Image Agent** (Gemini / Grok / Local generator):
-   - Read `jobs/<id>/asset-requests.json` for `status: "pending"` items, generate images matching `width`×`height`, and save them to `jobs/<id>/assets/<filename>`.
-5. **Sync assets & render deliverables** (Aimake Engine):
+3. **Create, lint, and render a `.deck.md` storyboard**:
    ```bash
-   aimake job assets jobs/<id> --sync --json
-   aimake job render jobs/<id> --formats html,wechat,png --json
+   aimake create "<topic>" -t xhs-swiss-grid -a 3:4 -o decks/out.deck.md --json
+   aimake deck lint decks/out.deck.md --json
+   aimake render decks/out.deck.md -f png,wechat,pptx,pdf --json
    ```
-   Or keep live auto-rebuild running while multiple agents work in parallel:
+4. **Launch unified V3 Studio** (serves `/v3` and `/` identically):
    ```bash
-   aimake job watch jobs/<id> --formats html,wechat
+   aimake studio [workspace-or-deck]
    ```
-6. **Check live status & handoff**:
+5. **Publish, schedule, and close the Seller feedback loop**:
    ```bash
-   aimake job status jobs/<id> --json
+   aimake publish decks/out.deck.md -t all --json
+   aimake cua prompt <workId> --json
+   aimake receipt record <workId> --channel xhs --url "<live-url>" --json
+   aimake metrics record <workId> --channel xhs --views 1200 --likes 85 --json
+   aimake insights report --json
    ```
-   Read `nextAction` to see which agent role should act next, or open `publish/handoff.json` for platform publishing.
 
-## 3. Core Existing Commands
+## 2. Live Agent-on-Canvas MCP Bridge
 
-- `aimake templates --json` — List all 36 parametric design templates.
-- `aimake render <deck.md> -f <png|wechat|pdf|pptx|html|mp4|capcut> --json` — Direct single-file rendering.
-- `aimake studio [deck.md]` — Launch local Calm Studio visual stage.
-- `aimake wiki context <vault> --focus <topic> --json` — Pull bounded Karpathy LLM Wiki evidence.
-- `aimake publish <deck.md> -t all --json` — Build full multi-platform publishing kit & receipt.
+Connect via `aimake mcp` (stdio). Key tools:
+- `aimake_studio_open` — Launch or attach to live V3 Studio and verify `GET /api/health`.
+- `aimake_deck_inspect` / `aimake_slide_patch` / `aimake_deck_undo` — Inspect deck metadata/slides, patch individual slides with live SSE reload, or roll back safely.
+- `aimake_render_deck` / `aimake_publish_content` — Compile multi-format deliverables and build platform publish kits.
+- `aimake_wiki_ingest` / `aimake_wiki_context` / `aimake_wiki_lint` — Maintain grounded local citations.
+- `aimake_analytics_report` — Read historical `(channel, template, hook)` performance before picking a template for new work.
 
-## 4. Live Agent-on-Canvas MCP Bridge
+## 3. Evergreen Quality Guardrails
 
-Aimake Studio exposes a live visual stage that any MCP-capable AI client (Claude Code, Codex, Cursor, Windsurf, Gemini CLI, OpenCode, OpenClaw) can open, inspect, and edit while the user watches changes animate in real time:
-
-- `aimake_studio_open` — Launch or attach to the live Calm Studio window for a workspace/deck and verify health (`GET /api/health`).
-- `aimake_deck_inspect` — Read the current deck's metadata, active template, and slide-by-slide structure (`index`, `eyebrow`, `title`, `bullets`, `director` annotations) before making edits.
-- `aimake_slide_patch` — Patch a specific slide's title, subtitle, eyebrow, body, or layout on disk, triggering instant SSE live reload (`revisionId` + `source: "mcp-agent"`) and an AI pulse highlight on the stage.
-- `aimake_deck_undo` — Roll back the last AI/agent modification cleanly using the disk revision snapshot.
-- `aimake_stage_focus` — Jump the live Studio preview to a target slide index or highlight a normalized focus coordinate (`[x, y]`).
-- **Interactive Stage Controls**: Inside Calm Studio, users can press `⌘⇧K` (or click **AI 对话改稿**) to send an inline edit prompt for the active slide, or click **导演取点** to pick a normalized `[x, y]` coordinate that writes `<!-- director: focus=[x,y] zoom=1.35 -->` directly into `.deck.md` for video camera choreography.
-
-## Seller Closed-Loop Rule (Measure -> Iterate)
-Before selecting a template, aspect ratio, or opening hook for a new `aimake job init`, always read recent historical performance from the workspace ledger:
-```bash
-aimake analytics report --channel <target> --since 30d --json
-```
-(Or invoke the `aimake_analytics_report` MCP tool.) Prioritize top-scoring `(channel, template, hook)` combinations and avoid reusing low-converting styles without explicit cover/hook iteration. After T+24h/T+7d metrics are pulled or imported, run `aimake analytics feedback --workdeck-dir <dir>` to feed high-signal market insights back into WorkDeck.
+- Prefer timeless, high-craft visual systems (`apple-dark-keynote`, `xhs-swiss-grid`, `xhs-paper-editorial`, `poster-risograph`, `wechat-frontpage-news`) over dated news templates.
+- Never fabricate metrics, quotes, or citations; keep source files in the local workspace and verify claims before rendering.
+- Use `DELETE /api/v3/assets/:id` or `POST /api/workspace/deck/delete` to safely archive unwanted decks into `.aimake/trash/`.

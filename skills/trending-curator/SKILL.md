@@ -1,40 +1,29 @@
 ---
 name: trending-curator
-description: Collect recent technology and science news, find first-hand discussions, and turn a selected source into a cited Aimake manuscript that follows the creator's existing style.
-version: 1.1.0
+description: Curate timely technology, design, and product topics from verified primary sources and turn a selected angle into a cited, evergreen-grade Aimake manuscript following the creator's visual style.
+version: 1.2.0
 author: Aimake Studio
 tags:
-  - tech-news
+  - editorial-curation
   - content-strategy
   - deck-synthesis
 ---
 
-# Trending Tech Curator
+# Editorial & Trend Curator
 
-## Find an angle
+## 1. Find a Grounded Angle
 
-Call `aimake_radar_topics` with the user's keywords. Use the source's date and permanent URL when presenting each candidate. The radar covers the current UTC date and the preceding 29 calendar dates. With Hacker News or Reddit, the timestamp dates the discussion. Check the linked article for its own publication date. Ranking and vote counts describe activity around a post.
+- Call `aimake_radar_topics` with focused keywords, or ingest a verified primary URL/document directly via `aimake intake <source> -w <workspace> --json`.
+- Always verify the original announcement date, primary URL, and exact units/numbers before presenting a shortlist.
+- Present 2–3 high-signal angles with a sharp reader question for each, distinguishing reported results from commentary.
 
-The default feeds include Google AI, Google DeepMind, OpenAI, NASA, IT之家 and Hacker News. For a particular publication, set `rssUrls` to its feed. For community leads, use `category: "real-discussion"`. An empty list means that no dated item matched the requested sources and window. A creator can also supply an original post directly through `aimake_intake_source`.
+## 2. Draft & Verify the Manuscript
 
-Present a short shortlist with a concrete question for each item. Where available, link the announcing organization or author and a discussion that addresses the same work. For an existing project with newly active discussion, date the discussion explicitly.
-
-## Write the selected manuscript
-
-1. Pass the chosen record to `aimake_radar_draft` as `item`. This yields a starter `.deck.md` with its source citations. Carry that record forward across turns so a feed refresh cannot change the choice.
-2. Read the original announcement and any discussion cited. Store attributable facts, dates, units and source links in the workspace. Separate the writer's proposed experiment or inference from a reported result. Verify a quote against the original text before including it.
-3. Read the creator's brief, approved previous work and relevant wiki context. Retain the edition, typography, tone, citation convention and visual rhythm that the creator chose for the series.
-4. Lead with the subject and the reader's question. Use a photograph or illustration where it explains the event. Keep the headline and source labels as editable text. Include a comparison or metric only when the source supplies its value and unit. Identify concept illustrations and credit original photography.
-5. Render the result, inspect the mobile layout, and keep the source manuscript with the delivery. Record the approved editorial decisions and attribution in the workspace for the next issue.
-
-## CLI workflow
-
-Save a shortlist to retain the same results and order while editing. These commands can run in the chosen workspace.
-
-~~~sh
-aimake radar --rss https://www.nasa.gov/feed/ --keywords Cygnus --json > topics.json
-aimake radar 1 --from topics.json -t xhs-warm-magazine -a 3:4 -o cygnus.deck.md
-aimake render cygnus.deck.md -f html -o cygnus.html
-~~~
-
-For a portrait photo essay, use `edition: photo-essay` with `xhs-warm-magazine` and a 3:4 aspect. Attach a source URL in each relevant scene's `cite` and supply the publication or discussion title in `cite-label`. Retain the full source record and the final draft when handing off to another host.
+1. Create a structured draft via `aimake create "<angle>" -t <template> -a <aspect> -o decks/<slug>.deck.md --json` (or `aimake_radar_draft` when starting from a radar item).
+2. Store attributable facts, dates, and source links inside the workspace (`sources/` or `wiki/`). Verify every direct quote against the original text.
+3. Match the creator's chosen template, aspect ratio, and visual rhythm (`xhs-swiss-grid` for structured zukai, `xhs-paper-editorial` for long-form visual essays, `poster-risograph` for bold print posters, `apple-dark-keynote` for 16:9 briefings).
+4. Keep headlines and source labels as editable text; never bake text onto uneditable background images.
+5. Render and visually inspect before publishing:
+   ```bash
+   aimake render decks/<slug>.deck.md -f html,png -o exports/<slug> --json
+   ```

@@ -1,6 +1,5 @@
 import path from 'node:path';
 import type { Command } from 'commander';
-import { deliverWeChatDraft, notifyTelegram } from './channel-delivery.js';
 import { readChannelReceipt, type ChannelReceipt } from './channel-receipt.js';
 
 const stateLabels: Record<ChannelReceipt['state'], string> = {
@@ -27,7 +26,7 @@ export function registerChannelCommands(program: Command) {
     .option('--recover-media-id <id>', 'Verify a manually identified draft after an uncertain create without creating another')
     .option('--thumb-media-id <id>', 'Existing permanent WeChat cover media ID (defaults to uploading the first illustration)')
     .option('--json', 'Emit a machine-readable receipt')
-    .action(async (file, opts) => output(await deliverWeChatDraft({
+    .action(async (file, opts) => output(await (await import('./channel-delivery.js')).deliverWeChatDraft({
       workspace: path.resolve(opts.workspace), file, account: opts.account, thumbMediaId: opts.thumbMediaId, recoverMediaId: opts.recoverMediaId,
     }), opts.json || program.opts().json));
   channel.command('telegram-notify <draft-receipt-id>')
@@ -35,7 +34,7 @@ export function registerChannelCommands(program: Command) {
     .requiredOption('--chat-id <id>', 'Numeric Telegram chat ID')
     .option('-w, --workspace <dir>', 'Workspace containing the verified draft receipt', '.')
     .option('--json', 'Emit a machine-readable receipt')
-    .action(async (draft, opts) => output(await notifyTelegram({
+    .action(async (draft, opts) => output(await (await import('./channel-delivery.js')).notifyTelegram({
       workspace: path.resolve(opts.workspace), draft, chatId: opts.chatId,
     }), opts.json || program.opts().json));
   channel.command('status <receipt-id>')
