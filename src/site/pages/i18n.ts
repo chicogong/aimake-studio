@@ -28,9 +28,7 @@ export const allScenariosLabel: Record<SiteLang, string> = {
 };
 
 export function getTemplateScenario(tpl: Pick<MarketplaceTemplateEntry, 'id' | 'category'>): TemplateScenario {
-  if (tpl.category === 'education' || tpl.category === 'zukai' || tpl.id.startsWith('edu-')) return 'education';
-  if (tpl.category === 'presentation' || tpl.category === 'linkedin' || tpl.id.startsWith('ppt-') || tpl.id === 'en-founder-whiteboard' || tpl.id === 'wechat-deep-report' || tpl.id === 'wechat-minimal-brief') return 'business';
-  if (tpl.category === 'cardnews' || tpl.id === 'en-substack-digest' || tpl.id === 'wechat-frontpage-news' || tpl.id === 'wechat-editorial-article' || tpl.id === 'xhs-pro-vs-con') return 'news';
+  if (tpl.id.startsWith('edu-')) return 'education';
   if (
     tpl.id === 'ko-brand-lookbook' ||
     tpl.id.startsWith('apple-') ||
@@ -42,6 +40,11 @@ export function getTemplateScenario(tpl: Pick<MarketplaceTemplateEntry, 'id' | '
     tpl.id === 'xhs-swiss-grid' ||
     tpl.id === 'xhs-neon-tech'
   ) return 'brand';
+  if (tpl.id === 'en-substack-digest' || tpl.id === 'wechat-frontpage-news' || tpl.id === 'wechat-editorial-article' || tpl.id === 'xhs-pro-vs-con') return 'news';
+  if (tpl.id.startsWith('ppt-') || tpl.id === 'en-founder-whiteboard' || tpl.id === 'wechat-deep-report' || tpl.id === 'wechat-minimal-brief') return 'business';
+  if (tpl.category === 'education' || tpl.category === 'zukai') return 'education';
+  if (tpl.category === 'presentation' || tpl.category === 'linkedin') return 'business';
+  if (tpl.category === 'cardnews') return 'news';
   return 'lifestyle';
 }
 

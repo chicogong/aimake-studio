@@ -229,7 +229,7 @@ export function formatFactCite(fact: Pick<ReleaseFact, 'factId' | 'pointer'>): s
 }
 
 function deriveHighlightTitle(text: string, fallback: string): string {
-  const clause = text.split(/[。！？.!?;；:：]/)[0]?.trim() ?? '';
+  const clause = text.split(/(?:[。！？!?;；:：]|\.(?=\s|$))/)[0]?.trim() ?? '';
   const candidate = clause.length >= 6 ? clause : text;
   const points = [...candidate];
   if (points.length <= 48) return candidate || fallback;

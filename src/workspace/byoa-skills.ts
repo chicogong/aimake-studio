@@ -690,6 +690,7 @@ export async function verifyWorkspaceSkills(
     let missing = false;
     let modified = false;
     let lastActualSha: string | undefined;
+    let firstMismatchedSha: string | undefined;
 
     for (const relTarget of entry.targets) {
       const absTarget = path.join(absWs, relTarget);
@@ -699,6 +700,7 @@ export async function verifyWorkspaceSkills(
         lastActualSha = actualSha;
         if (actualSha !== entry.sha256) {
           modified = true;
+          if (!firstMismatchedSha) firstMismatchedSha = actualSha;
         }
       } catch {
         missing = true;
@@ -710,7 +712,7 @@ export async function verifyWorkspaceSkills(
         id,
         status: 'missing_target',
         lockedSha256: entry.sha256,
-        actualSha256: lastActualSha,
+        actualSha256: firstMismatchedSha,
         targets: entry.targets,
         detail: '锁文件登记的目标文件缺失，请重新安装或回滚。',
       });
@@ -719,7 +721,7 @@ export async function verifyWorkspaceSkills(
         id,
         status: 'locally_modified',
         lockedSha256: entry.sha256,
-        actualSha256: lastActualSha,
+        actualSha256: firstMismatchedSha ?? lastActualSha,
         targets: entry.targets,
         detail: '检测到本地修改（SHA-256 与锁文件不一致），覆盖前需显式确认。',
       });

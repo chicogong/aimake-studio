@@ -98,6 +98,8 @@ describe('Aimake CLI v2 — 9-domain schema, --fields projection & skill package
       expect(v2.ok).toBe(false);
       expect(v2.driftCount).toBe(1);
       expect(v2.items[0].status).toBe('locally_modified');
+      // Regression #166: actualSha256 must report the modified file's hash, not the intact sibling target's hash
+      expect(v2.items[0].actualSha256).not.toBe(v2.items[0].lockedSha256);
 
       const rbBlocked = await rollbackWorkspaceSkill({
         workspaceDir: ws,
@@ -106,6 +108,14 @@ describe('Aimake CLI v2 — 9-domain schema, --fields projection & skill package
       });
       expect(rbBlocked.ok).toBe(false);
       expect(rbBlocked.code).toBe('LOCALLY_MODIFIED');
+
+      // Regression #166: missing first target must not report the intact sibling's hash
+      await fs.unlink(localSkill);
+      const vMissing = await verifyWorkspaceSkills(ws);
+      expect(vMissing.ok).toBe(false);
+      expect(vMissing.items[0].status).toBe('missing_target');
+      expect(vMissing.items[0].actualSha256).toBeUndefined();
+      await fs.writeFile(localSkill, insp.skillMarkdown, 'utf8');
 
       const rbForced = await rollbackWorkspaceSkill({
         workspaceDir: ws,
@@ -183,6 +193,15 @@ describe('Aimake CLI v2 — 9-domain schema, --fields projection & skill package
       expect(badEvalJson.schemaVersion).toBe(1);
       expect(badEvalJson.ok).toBe(false);
       expect(badEvalJson.error?.code).toBe('INVALID_ARGUMENTS');
+
+      // Regression #165: global --json placed BEFORE a CLI v2 subcommand must still emit Envelope v1
+      const preFlagSkill = runCli(['--json', 'skill', 'inspect']);
+      expect(preFlagSkill.exitCode).toBe(2);
+      const preFlagJson = JSON.parse(preFlagSkill.stdout);
+      expect(preFlagJson.schemaVersion).toBe(1);
+      expect(preFlagJson.ok).toBe(false);
+      expect(preFlagJson.command).toBe('skill.inspect');
+      expect(preFlagJson.error?.code).toBe('INVALID_ARGUMENTS');
 
       const rbRes = runCli(['skill', 'rollback', 'aimake-evidence-brief', '-w', ws, '--json']);
       expect(rbRes.exitCode).toBe(0);

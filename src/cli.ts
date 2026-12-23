@@ -257,9 +257,10 @@ program.exitOverride((err) => {
     process.exit(EXIT_CODES.SUCCESS);
   }
   if (process.argv.includes('--json')) {
-    const v2Cmd = process.argv[2];
+    const positionals = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
+    const v2Cmd = positionals[0];
     if (v2Cmd === 'schema' || v2Cmd === 'skill' || v2Cmd === 'work') {
-      const sub = v2Cmd !== 'schema' && process.argv[3] && !process.argv[3].startsWith('-') ? `${v2Cmd}.${process.argv[3]}` : v2Cmd;
+      const sub = v2Cmd !== 'schema' && positionals[1] ? `${v2Cmd}.${positionals[1]}` : v2Cmd;
       const envelope = {
         schemaVersion: 1,
         ok: false,

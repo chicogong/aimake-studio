@@ -10,8 +10,8 @@ import {
   type PublishHandoffV2,
   type PublishMode,
 } from '../jobs/job-bus.js';
+import matter from 'gray-matter';
 import { buildPlgPinnedComment, buildUtmParams, injectUtmParams } from '../analytics/utm.js';
-import { parseDeckMarkdown } from '../renderer/deck-parser.js';
 import type { SupportedLocale } from '../schema/types.js';
 import { getSellerPublishAdapter, listSupportedSellerChannels } from './adapters/index.js';
 import type { PublishExecutionOutcome } from './adapters/types.js';
@@ -56,8 +56,9 @@ function inferWorkspaceDir(jobDir: string, explicit?: string): string {
 async function resolveJobLocale(jobDir: string): Promise<SupportedLocale | undefined> {
   try {
     const deckRaw = await fs.readFile(path.join(jobDir, 'draft.deck.md'), 'utf8');
-    const doc = parseDeckMarkdown(deckRaw);
-    if (doc.frontmatter.locale) return doc.frontmatter.locale as SupportedLocale;
+    const parsed = matter(deckRaw);
+    const rawLocale = typeof parsed.data?.locale === 'string' ? parsed.data.locale.trim() : '';
+    if (rawLocale) return rawLocale as SupportedLocale;
   } catch {
     // ignore missing or unparseable draft
   }
