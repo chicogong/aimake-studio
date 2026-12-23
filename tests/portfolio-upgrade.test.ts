@@ -167,4 +167,24 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     expect(afterMut.cacheHit).toBe(false);
     expect(calls).toBe(2);
   });
+
+  it('enforces WorkDeck UX sweep invariants (URL sync, nav/H1/CmdK parity, cleanTitle, brand dedup, works jump)', async () => {
+    const { renderV3StudioHtml } = await import('../src/studio/v3-ui/index.js');
+    const html = renderV3StudioHtml();
+    expect(html).toContain('u.searchParams.set("view", "studio")');
+    expect(html).toContain('u.searchParams.set("asset", assetId)');
+    expect(html).toContain('qs.get("asset")');
+    expect(html).toContain('function cleanTitle(');
+    expect(html).toContain('function canonicalBrandKey(');
+    expect(html).toContain('function normalizedBrandProducts(');
+    expect(html).toContain('data-jump-works="1"');
+    expect(html).toContain('>图文卡 <span');
+    expect(html).toContain('padding:6px 6px 12px;');
+    expect(html).toContain('white-space: nowrap');
+    for (const label of ['单篇精修', '作品原稿', '资料库', 'Agent 交接', '渠道适配', '发布日历', '上线记录', '数据复盘', '一键发布台']) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain('E 交接任务');
+    expect(html).not.toContain('渠道与排期');
+  });
 });

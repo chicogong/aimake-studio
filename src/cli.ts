@@ -1589,6 +1589,10 @@ program
       const explicitWorkspace = opts.workspace || process.env.AIMAKE_WORKSPACE;
       let resolvedWorkspace = explicitWorkspace ? path.resolve(explicitWorkspace) : undefined;
       let resolvedDeck = deckPath ? path.resolve(deckPath) : undefined;
+      if (resolvedDeck && fsSync.existsSync(resolvedDeck) && fsSync.statSync(resolvedDeck).isDirectory()) {
+        resolvedWorkspace ??= resolvedDeck;
+        resolvedDeck = undefined;
+      }
       if (!resolvedDeck) {
         resolvedWorkspace ??= fsSync.existsSync(path.resolve('.aimake', 'workspace.json'))
           ? process.cwd() : path.join(os.homedir(), 'Documents', 'Aimake');

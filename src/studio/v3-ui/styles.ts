@@ -304,7 +304,7 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 .v3-chapter-btn.active { border-color: var(--border-strong); background: var(--surface-active); font-weight: 600; }
 .v3-chapter-part { font-size: 11px; font-weight: 700; opacity: 0.7; padding: 8px 6px 2px; text-transform: uppercase; }
 .v3-static-preview { padding: 14px 16px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; line-height: 1.6; margin: 0; }
-.v3-source-badge { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); background: var(--bg-subtle); }
+.v3-source-badge { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); background: var(--bg-subtle); }
 .v3-source-badge.warn { border-color: #d97706; color: #b45309; }
 .v3-wizard-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
 .v3-wizard-step { padding: 6px 8px; border-radius: 6px; font-size: 11.5px; text-align: center; border: 1px solid var(--border); opacity: 0.65; }

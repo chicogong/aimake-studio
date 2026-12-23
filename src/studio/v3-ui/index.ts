@@ -82,7 +82,7 @@ export function renderV3StudioHtml(): string {
 .v3-cmd-backdrop.open{display:flex;}
 .v3-cmd-box{width:min(520px,92vw);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,0.22);overflow:hidden;}
 .v3-cmd-input{width:100%;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);padding:13px 16px;font-size:14px;outline:none;}
-.v3-cmd-list{max-height:300px;overflow-y:auto;padding:6px;}
+.v3-cmd-list{max-height:300px;overflow-y:auto;padding:6px 6px 12px;}
 .v3-cmd-item{width:100%;border:0;background:transparent;color:var(--ink);padding:9px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;font-size:13px;cursor:pointer;text-align:left;}
 .v3-cmd-item:hover,.v3-cmd-item.active{background:var(--surface-active);}
 .v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);}
@@ -691,10 +691,50 @@ function statusLabel(s) {
   return s === "published" ? "已发布" : s === "review" ? "待审" : s === "archived" ? "归档" : "草稿";
 }
 
+function cleanTitle(raw, maxLen) {
+  const s = String(raw || "").replace(/\`/g, "").replace(/\s+/g, " ").trim();
+  if (!maxLen || s.length <= maxLen) return s;
+  return s.slice(0, Math.max(1, maxLen - 1)).trimEnd() + "…";
+}
+
+function canonicalBrandKey(nameOrId) {
+  return String(nameOrId || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+}
+
+function normalizedBrandProducts() {
+  const raw = (state.brands && Array.isArray(state.brands.products)) ? state.brands.products : [];
+  const byKey = new Map();
+  for (const p of raw) {
+    const key = canonicalBrandKey(p.name || p.id) || String(p.id || "");
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, {
+        id: p.id,
+        name: p.name || p.id,
+        color: p.primaryColor || p.color || "#6f6e6a",
+        aliasIds: [p.id],
+      });
+    } else {
+      if (!existing.aliasIds.includes(p.id)) existing.aliasIds.push(p.id);
+      if (existing.color === "#6f6e6a" && (p.primaryColor || p.color)) {
+        existing.color = p.primaryColor || p.color;
+      }
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+function brandAliasSet(prodId) {
+  if (!prodId || prodId === "all") return null;
+  const hit = normalizedBrandProducts().find((g) => g.id === prodId || g.aliasIds.includes(prodId));
+  return new Set(hit ? hit.aliasIds : [prodId]);
+}
+
 function filteredAssets() {
   const q = state.search.trim().toLowerCase();
+  const aliasSet = brandAliasSet(state.productFilter);
   return state.assets.filter((a) => {
-    if (state.productFilter !== "all" && a.productId !== state.productFilter) return false;
+    if (aliasSet && !aliasSet.has(a.productId)) return false;
     if (state.kindFilter !== "all" && a.kind !== state.kindFilter) return false;
     if (state.localeFilter !== "all" && a.locale !== state.localeFilter) return false;
     if (q) {
@@ -779,7 +819,7 @@ function renderRail() {
   for (const a of state.assets) counts[a.productId] = (counts[a.productId] || 0) + 1;
   const rows = [
     { id: "all", name: "全部项目", color: "#6f6e6a", count: state.assets.length },
-    ...state.brands.products.map((p) => ({ id: p.id, name: p.name, color: p.primaryColor || p.color || "#6f6e6a", count: counts[p.id] || 0 })),
+    ...normalizedBrandProducts().map((p) => ({ id: p.id, name: p.name, color: p.color, count: p.aliasIds.reduce((sum, id) => sum + (counts[id] || 0), 0) })),
   ];
   $("#product-list").innerHTML = rows.map((r) => \`
     <button class="v3-prod-item \${state.productFilter === r.id ? "active" : ""}" data-prod="\${esc(r.id)}">
@@ -855,13 +895,13 @@ function renderTopbar() {
       <div class="v3-topbar-left">
         <button class="v3-btn v3-btn-ghost" id="btn-back-lib">← 资产库</button>
         \${prod ? \`<span class="v3-dot" style="background:\${esc(prod.color)}"></span>\` : ""}
-        <h1 class="v3-page-title">\${esc(asset ? asset.title : "预览与发布")}</h1>
+        <h1 class="v3-page-title">\${esc(asset ? asset.title : "单篇精修")}</h1>
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
         <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
-        <button class="v3-btn v3-btn-primary" id="btn-go-publish">批量发布台</button>
+        <button class="v3-btn v3-btn-primary" id="btn-go-publish">一键发布台</button>
       </div>
     \`;
     $("#btn-back-lib").onclick = () => { state.view = "library"; render(); };
@@ -870,7 +910,7 @@ function renderTopbar() {
   } else if (state.view === "works") {
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">作品与预览</h1>' +
+        '<h1 class="v3-page-title">作品原稿</h1>' +
         '<span class="v3-meta-inline tabular" title="仅限本机 127.0.0.1 本地预览">' + state.works.length + ' 个作品包 · 本地工作区</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -913,7 +953,7 @@ function renderTopbar() {
     const activeSlotCount = (state.channelCalendarSlots || []).filter((s) => s.status !== "archived").length;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">渠道与排期</h1>' +
+        '<h1 class="v3-page-title">渠道适配</h1>' +
         '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + activeSlotCount + ' 条排期</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -937,7 +977,7 @@ function renderTopbar() {
     const activeCount = (state.byoaJobs || []).filter((j) => j.state !== "completed" && j.state !== "aborted").length;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">交接与能力</h1>' +
+        '<h1 class="v3-page-title">Agent 交接</h1>' +
         '<span class="v3-meta-inline tabular">' + (state.byoaJobs || []).length + ' 项任务（进行中 ' + activeCount + '）· 仅工作区按需安装</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -961,7 +1001,7 @@ function renderTopbar() {
     const activeSrcs = (state.mountedSources || []).filter((s) => s.status !== "detached");
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">本地与 Git 内容源（只读）</h1>' +
+        '<h1 class="v3-page-title">资料库</h1>' +
         '<span class="v3-meta-inline tabular">' + activeSrcs.length + ' 个已挂载来源 · 源目录零写入</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -994,7 +1034,7 @@ function renderTopbar() {
     const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">发布排期</h1>' +
+        '<h1 class="v3-page-title">发布日历</h1>' +
         '<span class="v3-meta-inline tabular">' + slotCount + ' 条待发计划 · 已发布内容见时间线</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -1010,7 +1050,7 @@ function renderTopbar() {
     const pubCount = state.timelineData ? state.timelineData.totalPublished : 0;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">上线时间线</h1>' +
+        '<h1 class="v3-page-title">上线记录</h1>' +
         '<span class="v3-meta-inline tabular">' + pubCount + ' 条已上线 · 点击平台徽标直达原文</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -1032,7 +1072,7 @@ function renderTopbar() {
       : (r ? (r.sampleCount + ' 个样本' + (r.lowConfidence ? ' · 样本不足，暂不比较' : '')) : '加载中');
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">作品复盘</h1>' +
+        '<h1 class="v3-page-title">数据复盘</h1>' +
         '<span class="v3-meta-inline tabular" id="g-topbar-summary">' + esc(metaText) + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
@@ -1043,7 +1083,7 @@ function renderTopbar() {
   } else {
     tb.innerHTML = \`
       <div class="v3-topbar-left">
-        <h1 class="v3-page-title">发布台</h1>
+        <h1 class="v3-page-title">一键发布台</h1>
         <span class="v3-meta-inline">多平台一键复制文案、导出发布包与记录回执</span>
       </div>
       <div class="v3-topbar-right">
@@ -1188,8 +1228,9 @@ function renderLibrary() {
       <div class="v3-tabs-inline">
         <button class="v3-tab-link \${state.kindFilter === "all" ? "active" : ""}" data-kind="all">全部 <span class="v3-count tabular">\${allScope.length}</span></button>
         <button class="v3-tab-link \${state.kindFilter === "video" ? "active" : ""}" data-kind="video">视频 <span class="v3-count tabular">\${cntV}</span></button>
-        <button class="v3-tab-link \${state.kindFilter === "deck" ? "active" : ""}" data-kind="deck">图文 <span class="v3-count tabular">\${cntD}</span></button>
+        <button class="v3-tab-link \${state.kindFilter === "deck" ? "active" : ""}" data-kind="deck">图文卡 <span class="v3-count tabular">\${cntD}</span></button>
         <button class="v3-tab-link \${state.kindFilter === "voiceover" ? "active" : ""}" data-kind="voiceover">配音 <span class="v3-count tabular">\${cntA}</span></button>
+        \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
       <div class="v3-filter-right">
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.localeFilter === "all" ? "active" : ""}" style="\${state.localeFilter === "all" ? "color:var(--ink)" : ""}" data-loc="all">全语种</button>
@@ -1203,6 +1244,9 @@ function renderLibrary() {
   document.querySelectorAll("[data-kind]").forEach((b) => {
     b.onclick = () => { state.kindFilter = b.dataset.kind; renderLibrary(); renderTopbar(); };
   });
+  document.querySelectorAll("[data-jump-works]").forEach((b) => {
+    b.onclick = () => { state.view = "works"; render(); };
+  });
   document.querySelectorAll("[data-loc]").forEach((b) => {
     b.onclick = () => { state.localeFilter = b.dataset.loc; renderLibrary(); renderTopbar(); };
   });
@@ -1214,6 +1258,13 @@ async function openAssetInStudio(assetId) {
   state.slideIndex = 0;
   state.view = "studio";
   state.inspectorTab = "copy";
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.set("view", "studio");
+    if (assetId) u.searchParams.set("asset", assetId);
+    u.searchParams.delete("work");
+    window.history.replaceState(null, "", u.pathname + u.search);
+  } catch {}
   render();
   const asset = state.assets.find((a) => a.id === assetId);
   if (asset && asset.kind === "deck") await refreshSlideCount(asset.id);
@@ -1571,7 +1622,7 @@ function renderPublish() {
           return \`
             <div class="v3-pub-row v3-pub-work" style="\${isFocus ? "border-color:var(--border-strong);" : ""}">
               <div class="v3-pub-info" data-jump-work="\${esc(w.workId)}" style="cursor:pointer;">
-                <div class="v3-pub-title">\${esc(w.title)}</div>
+                <div class="v3-pub-title">\${esc(cleanTitle(w.title))}</div>
                 <div class="v3-pub-sub">
                   <span class="v3-pill \${pf.ok ? "pass" : "err"}">\${pf.ok ? "QA PASS" : (pf.errorCount || 1) + " 项红线阻断"}</span>
                   <span>\${esc(w.manuscriptState === "draft" ? "草稿" : w.manuscriptState)}</span>
@@ -1724,10 +1775,11 @@ function openBrandModal() {
   if ($("#brand-content-sources")) $("#brand-content-sources").value = sources.join("\\n");
   if ($("#brand-ledger-path")) $("#brand-ledger-path").value = state.brands.ledgerPath || "";
   applyTheme(state.themePref);
-  $("#brand-products-preview").innerHTML = state.brands.products.length
-    ? state.brands.products.map((p) => \`
+  const _dedupBrands = normalizedBrandProducts();
+  $("#brand-products-preview").innerHTML = _dedupBrands.length
+    ? _dedupBrands.map((p) => \`
       <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);font-size:11.5px;color:var(--ink-secondary)">
-        <span class="v3-dot" style="background:\${esc(p.primaryColor || p.color || "#6f6e6a")}"></span>\${esc(p.name)}
+        <span class="v3-dot" style="background:\${esc(p.color)}"></span>\${esc(p.name)}
       </span>
     \`).join("")
     : '<span style="font-size:11.5px;color:var(--text-3);">未配置（可选，多产品矩阵时在 .aimake/brands.json 中添加）</span>';
@@ -1861,7 +1913,7 @@ function renderWorks() {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
     return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + '" data-select-work="' + esc(w.workId) + '">' +
-      '<div class="v3-work-item-title">' + esc(w.title) + '</div>' +
+      '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
       '<div class="v3-work-badges">' +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
         plats.slice(0, 4).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
@@ -1904,7 +1956,7 @@ function renderWorks() {
           '</div>' +
           mediaHtml +
           '<div class="v3-device-body">' +
-            '<div class="v3-device-title">' + esc(ch.title || work.title) + '</div>' +
+            '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
             (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
             '<div class="v3-device-text">' + esc(ch.body || "（当前渠道暂无正文）") + '</div>' +
             tagsHtml +
@@ -2123,7 +2175,7 @@ function renderCalendar() {
     if (active.length > 0) activeByDate[dk] = active;
   }
   const dates = Object.keys(activeByDate).sort((a, b) => b.localeCompare(a));
-  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc((w.title || w.workId).slice(0, 36)) + '</option>').join("");
+  const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(cleanTitle(w.title || w.workId, 36)) + '</option>').join("");
   const todayStr = new Date().toISOString().slice(0, 10);
 
   let html = '<div class="v3-p2-wrap">';
@@ -2214,7 +2266,7 @@ function renderCalendar() {
     html += '<div class="v3-tl-card"><div style="color:var(--text-2);font-size:13px;">' +
       (archivedSlots.length > 0
         ? '当前没有待发布的排期，可在下方展开查看历史与已撤销记录。'
-        : '当前没有待发布的排期。你可以使用上方表单快速排期，或先在「渠道与排期」中安排稿件。') +
+        : '当前没有待发布的排期。你可以使用上方表单快速排期，或先在「渠道适配」中安排稿件。') +
       '</div></div>';
   } else {
     html += '<div class="v3-cal-grid">';
@@ -2265,7 +2317,7 @@ function renderCalendar() {
       '<div class="v3-story-chips">' +
         plan.unscheduledWorks.map((w) => {
           const wEntry = findWorkEntry(w.workId);
-          const label = (w.title || (wEntry && wEntry.title) || w.workId).slice(0, 28);
+          const label = cleanTitle(w.title || (wEntry && wEntry.title) || w.workId, 28);
           return '<button type="button" class="v3-ch-badge v3-unsched-chip ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '" data-pick-unsched="' + esc(w.workId) + '" title="' + esc(w.workId) + '">' +
             esc(label) + '（' + (w.preflightOk ? "可排期" : "待修红线") + '）' +
           '</button>';
@@ -5027,7 +5079,7 @@ function renderChannels() {
     '</button>';
   }).join("");
 
-  let editorHtml = '<div class="v3-ch-card">还没有导入的渠道稿件。请先从 E 交接任务导入公众号或小红书稿件。</div>';
+  let editorHtml = '<div class="v3-ch-card">还没有导入的渠道稿件。请先从「Agent 交接」导入公众号或小红书稿件。</div>';
   if (selected) {
     const affectedHtml = (selected.affectedParagraphs || []).length > 0
       ? selected.affectedParagraphs.map((ap) =>
@@ -5566,12 +5618,18 @@ async function refreshAll() {
       const qs = new URLSearchParams(window.location.search);
       const qView = qs.get("view");
       const qWork = qs.get("work") || (window.location.hash.startsWith("#work=") ? decodeURIComponent(window.location.hash.slice(6)) : "");
+      const qAsset = qs.get("asset") || "";
       if (qWork) {
         const found = findWorkEntry(qWork);
         state.selectedWorkId = found ? found.workId : qWork;
       }
+      if (qAsset) {
+        state.selectedAssetId = qAsset;
+      }
       if (qView && ["library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
         state.view = qView;
+      } else if (qAsset) {
+        state.view = "studio";
       } else if (qWork) {
         state.view = "works";
       } else if (state.view === "library" && state.assets.length === 0 && state.works.length > 0) {
@@ -5823,21 +5881,21 @@ refreshAll();
   function getItems(q) {
     const query = (q || "").trim().toLowerCase();
     const views = [
-      { label: "作品预览与原稿编辑", sub: "创作", run: () => { state.view = "works"; render(); } },
+      { label: "作品原稿", sub: "创作", run: () => { state.view = "works"; render(); } },
       { label: "资产库", sub: "创作", run: () => { state.view = "library"; render(); } },
-      { label: "预览与发布", sub: "创作", run: () => { state.view = "studio"; render(); } },
+      { label: "单篇精修", sub: "创作", run: () => { state.view = "studio"; render(); } },
       { label: "资料库", sub: "素材与协作", run: () => { state.view = "sources"; render(); } },
-      { label: "交接与能力", sub: "素材与协作", run: () => { state.view = "handoff"; render(); } },
-      { label: "渠道与排期", sub: "排期与复盘", run: () => { state.view = "channels"; render(); } },
-      { label: "发布排期", sub: "排期与复盘", run: () => { state.view = "calendar"; render(); } },
-      { label: "上线时间线", sub: "排期与复盘", run: () => { state.view = "timeline"; render(); } },
-      { label: "热度与建议", sub: "排期与复盘", run: () => { state.view = "insights"; render(); } },
-      { label: "发布台", sub: "排期与复盘", run: () => { state.view = "publish"; render(); } },
+      { label: "Agent 交接", sub: "素材与协作", run: () => { state.view = "handoff"; render(); } },
+      { label: "渠道适配", sub: "排期与复盘", run: () => { state.view = "channels"; render(); } },
+      { label: "发布日历", sub: "排期与复盘", run: () => { state.view = "calendar"; render(); } },
+      { label: "上线记录", sub: "排期与复盘", run: () => { state.view = "timeline"; render(); } },
+      { label: "数据复盘", sub: "排期与复盘", run: () => { state.view = "insights"; render(); } },
+      { label: "一键发布台", sub: "排期与复盘", run: () => { state.view = "publish"; render(); } },
       { label: "切换深浅色主题", sub: "外观", run: () => { applyTheme(isEffectiveDarkTheme() ? "light" : "dark"); renderTopbar(); } },
       { label: "品牌与设置", sub: "设置", run: () => { const b = document.getElementById("btn-open-brands"); if (b) b.click(); } }
     ];
     const works = (state.works || []).slice(0, 12).map((w) => ({
-      label: w.title || w.workId,
+      label: cleanTitle(w.title || w.workId),
       sub: "作品",
       run: () => { state.view = "works"; state.selectedWorkId = w.workId; state.worksSubMode = "editor"; loadWorkEditor(w.workId).then(() => render()); }
     }));
