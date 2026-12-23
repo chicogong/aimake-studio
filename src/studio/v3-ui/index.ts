@@ -40,9 +40,16 @@ export function renderV3StudioHtml(): string {
 @media (max-width: 680px){
   .v3-ch-mobile-hide{display:none;}
 }
-.g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;}
-.g-post-item{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0;}
-.g-post-item.active{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb;}
+#content{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
+.g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;}
+.g-post-item{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0;touch-action:manipulation;transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease,transform .08s ease;}
+.g-post-item:hover{border-color:#93c5fd;background:var(--surface-2,#f8fafc);}
+.g-post-item:active{transform:scale(0.99);}
+.g-post-item.active{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb;background:rgba(37,99,235,0.04);}
+.g-desktop-table{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
+#byoa-g-panel button{touch-action:manipulation;transition:opacity .15s ease,transform .08s ease,border-color .15s ease;}
+#byoa-g-panel button:active:not(:disabled){transform:scale(0.98);}
+#byoa-g-panel button:disabled{opacity:.55;cursor:not-allowed;}
 .g-post-item-title{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .g-post-item-meta{font-size:11px;color:var(--text-2,#64748b);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;}
 .g-mobile-cards{display:none;flex-direction:column;gap:8px;}
@@ -2054,6 +2061,9 @@ function renderCalendar() {
   }
   html += '</div>';
   c.innerHTML = html;
+  if (prevScrollTop) c.scrollTop = prevScrollTop;
+  const nextListEl = $("#g-post-list");
+  if (nextListEl && prevListScroll) nextListEl.scrollTop = prevListScroll;
 
   const btnAdd = $("#btn-add-schedule");
   if (btnAdd) {
@@ -2421,7 +2431,7 @@ function renderByoaInsightsSection() {
       const latestPt = (post.orderedPoints || [])[post.orderedPoints.length - 1] || null;
       const latestViews = latestPt && latestPt.snapshot && latestPt.snapshot.views !== null ? latestPt.snapshot.views : "缺测";
       const latestRate = latestPt ? latestPt.saveRateDisplay : "不可算";
-      h += '<button type="button" class="g-post-item' + (isSel ? ' active' : '') + '" data-g-select-post="' + esc(post.postKey) + '">' +
+      h += '<button type="button" class="g-post-item' + (isSel ? ' active' : '') + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" data-g-select-post="' + esc(post.postKey) + '">' +
         '<span class="g-post-item-title">' + esc(post.title) + '</span>' +
         '<span class="g-post-item-meta"><span>' + esc(post.platform) + ' · ' + esc(post.account) + '</span><span class="tabular">阅 ' + esc(String(latestViews)) + ' · 藏率 ' + esc(latestRate) + '</span></span>' +
       '</button>';
@@ -2584,6 +2594,9 @@ function renderByoaInsightsSection() {
 
 function renderInsights() {
   const c = $("#content");
+  const prevScrollTop = c ? c.scrollTop : 0;
+  const prevListEl = $("#g-post-list");
+  const prevListScroll = prevListEl ? prevListEl.scrollTop : 0;
   const r = state.insightsReport || {
     sampleCount: 0,
     lowConfidence: true,
@@ -2757,6 +2770,10 @@ function renderInsights() {
   const btnGImport = $("#btn-g-import");
   if (btnGImport) {
     btnGImport.onclick = async () => {
+      if (btnGImport.disabled) return;
+      const origTxt = btnGImport.textContent;
+      btnGImport.disabled = true;
+      btnGImport.textContent = "导入中…";
       const payload = ($("#g-import-payload") ? $("#g-import-payload").value : "").trim();
       const format = $("#g-import-format") ? $("#g-import-format").value : "json";
       const defaultTimezone = $("#g-import-tz") ? $("#g-import-tz").value : "Asia/Shanghai";
@@ -2772,6 +2789,7 @@ function renderInsights() {
         renderInsights();
         toast("导入完成：新增 " + (res.imported || 0) + "，去重 " + (res.deduped || 0) + "，修订 " + (res.revised || 0) + (res.blockedSimulated ? "，拦截模拟 " + res.blockedSimulated : ""));
       } catch (e) { toast("导入失败：" + (e.message || e)); }
+      finally { if (btnGImport.isConnected) { btnGImport.disabled = false; btnGImport.textContent = origTxt; } }
     };
   }
 
@@ -2795,10 +2813,26 @@ function renderInsights() {
     renderTopbar();
     renderInsights();
   };
+  const withBtnBusy = async (btn, busyLabel, fn) => {
+    if (!btn || btn.disabled) return;
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = busyLabel;
+    try {
+      await fn();
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        btn.textContent = orig;
+      }
+    }
+  };
 
   const btnSaveLearn = $("#btn-g-save-learning");
   if (btnSaveLearn) {
-    btnSaveLearn.onclick = async () => {
+    btnSaveLearn.onclick = () => withBtnBusy(btnSaveLearn, "保存中…", async () => {
       const conclusion = ($("#g-learn-conclusion") ? $("#g-learn-conclusion").value : "").trim();
       const hypothesis = ($("#g-learn-hypothesis") ? $("#g-learn-hypothesis").value : "").trim();
       const scope = ($("#g-learn-scope") ? $("#g-learn-scope").value : "").trim() || "默认栏目";
@@ -2833,11 +2867,11 @@ function renderInsights() {
         await refreshGView();
         toast("已新建待确认经验卡");
       } catch (e) { toast("保存失败：" + (e.message || e)); }
-    };
+    });
   }
 
   c.querySelectorAll("[data-g-confirm]").forEach((btn) => {
-    btn.onclick = async () => {
+    btn.onclick = () => withBtnBusy(btn, "确认中…", async () => {
       try {
         await api("/api/v3/byoa/insights/learnings/confirm", {
           method: "POST",
@@ -2846,13 +2880,15 @@ function renderInsights() {
         await refreshGView();
         toast("已确认并载入下轮复盘");
       } catch (e) { toast("确认失败：" + (e.message || e)); }
-    };
+    });
   });
   c.querySelectorAll("[data-g-counter]").forEach((btn) => {
     btn.onclick = () => {
       const cid = btn.dataset.gCounter || "";
       state.byoaInsightsCounterCardId = state.byoaInsightsCounterCardId === cid ? "" : cid;
       renderInsights();
+      const inp = c.querySelector('[data-g-counter-input="' + cid + '"]');
+      if (inp) inp.focus();
     };
   });
   c.querySelectorAll("[data-g-counter-cancel]").forEach((btn) => {
@@ -2862,7 +2898,7 @@ function renderInsights() {
     };
   });
   c.querySelectorAll("[data-g-counter-submit]").forEach((btn) => {
-    btn.onclick = async () => {
+    btn.onclick = () => withBtnBusy(btn, "提交中…", async () => {
       const cid = btn.dataset.gCounterSubmit || "";
       const inp = c.querySelector('[data-g-counter-input="' + cid + '"]');
       const summary = inp ? String(inp.value || "").trim() : "";
@@ -2876,10 +2912,10 @@ function renderInsights() {
         await refreshGView();
         toast("已添加反例并降级经验卡");
       } catch (e) { toast("提交反例失败：" + (e.message || e)); }
-    };
+    });
   });
   c.querySelectorAll("[data-g-revoke]").forEach((btn) => {
-    btn.onclick = async () => {
+    btn.onclick = () => withBtnBusy(btn, "撤销中…", async () => {
       try {
         await api("/api/v3/byoa/insights/learnings/revoke", {
           method: "POST",
@@ -2888,10 +2924,10 @@ function renderInsights() {
         await refreshGView();
         toast("已撤销经验卡");
       } catch (e) { toast("撤销失败：" + (e.message || e)); }
-    };
+    });
   });
   c.querySelectorAll("[data-g-feedback]").forEach((btn) => {
-    btn.onclick = async () => {
+    btn.onclick = () => withBtnBusy(btn, "预览中…", async () => {
       const lc = ((state.byoaInsights && state.byoaInsights.learnings) || []).find((x) => x.id === btn.dataset.gFeedback);
       if (!lc) return;
       try {
@@ -2907,9 +2943,11 @@ function renderInsights() {
         });
         state.byoaInsightsFeedbackPreview = out.result || null;
         renderInsights();
+        const pv = $("#g-feedback-preview");
+        if (pv && pv.scrollIntoView) pv.scrollIntoView({ behavior: "smooth", block: "nearest" });
         toast((out.result && out.result.reason) || "已预览选题回流");
       } catch (e) { toast("回流预览失败：" + (e.message || e)); }
-    };
+    });
   });
 }
 
