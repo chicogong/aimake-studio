@@ -488,6 +488,18 @@ describe('extractFactsFromReleaseOrMarkdown & buildDeckFromFacts', () => {
     } catch (err) {
       expect((err as AimakeError).code).toBe('FACTS_INSUFFICIENT');
     }
+
+    // Regression #157: inline dots in version numbers and product names must not truncate slide titles
+    const enMd = [
+      '# Release v2.2.0',
+      '- Launch Aimake Studio v3.0 Control Room UI for local teams.',
+      '- Upgrade to Node.js 22.20 for faster startup.',
+    ].join('\n');
+    const enFacts = extractFactsFromReleaseOrMarkdown(enMd, 'release-notes.md');
+    const enDeck = buildDeckFromFacts(enFacts);
+    const titles = enDeck.slides.map((s) => s.title);
+    expect(titles.some((t) => t.includes('v3.0'))).toBe(true);
+    expect(titles.some((t) => t.includes('Node.js 22.20'))).toBe(true);
   });
 });
 

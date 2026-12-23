@@ -79,5 +79,13 @@ describe('multi-scenario onboarding', () => {
     expect(found.has('brand')).toBe(true);
     expect(found.has('business')).toBe(true);
     expect(found.has('news')).toBe(true);
+
+    // Regression #160: explicit template ID overrides must take precedence over category fallbacks
+    const byId = new Map(catalog.templates.map((t) => [t.id, t]));
+    expect(getTemplateScenario(byId.get('ko-brand-lookbook')!)).toBe('brand');
+    expect(getTemplateScenario(byId.get('apple-bento-launch')!)).toBe('brand');
+    expect(getTemplateScenario(byId.get('apple-dark-keynote')!)).toBe('brand');
+    expect(getTemplateScenario(byId.get('poster-risograph')!)).toBe('brand');
+    expect(getTemplateScenario(byId.get('en-substack-digest')!)).toBe('news');
   });
 });
