@@ -1182,15 +1182,16 @@ export async function previewChannelEdition(
       ? `<ol class="xhs-cards">${edition.cards
           .map((c) => {
             const label = cardRoleLabelZh(c.role, c.order);
-            const heading = c.title || c.caption;
+            const heading = (c.title || c.caption || '').trim();
+            const headLine = !heading || heading === label ? label : `${label} · ${heading}`;
             const detail = c.body ? `<div class="xhs-card-body">${renderSafeMarkdownHtml(c.body)}</div>` : '';
-            return `<li><strong>${escapeHtml(label)} · ${renderInlineMarkdownSafe(heading)}</strong>${detail}</li>`;
+            return `<li><strong>${escapeHtml(headLine)}</strong>${detail}</li>`;
           })
           .join('')}</ol>`
       : '';
   const tagsHtml =
     edition.tags && edition.tags.length > 0
-      ? `<div class="xhs-tags" style="margin-top:8px;font-size:12px;color:#2563eb;">${edition.tags
+      ? `<div class="xhs-tags" style="margin-top:8px;font-size:12px;color:var(--ink-secondary,#475569);">${edition.tags
           .map((t) => `<span>#${escapeHtml(t)}</span>`)
           .join(' ')}</div>`
       : '';

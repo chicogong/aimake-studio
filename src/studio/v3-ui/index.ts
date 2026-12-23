@@ -37,8 +37,14 @@ export function renderV3StudioHtml(): string {
   .v3-ch-grid{grid-template-columns:1fr;}
   .v3-ch-cap-grid{grid-template-columns:1fr;}
 }
+@media (min-width: 681px){
+  .v3-ch-mobile-tabs{display:none;}
+}
 @media (max-width: 680px){
   .v3-ch-mobile-hide{display:none;}
+  .v3-ch-cap-grid{grid-template-columns:1fr;gap:6px;margin-bottom:10px;}
+  .v3-ch-cap-grid .v3-ch-card{padding:8px 10px;}
+  .v3-ch-cap-grid .v3-ch-card > div:last-child{display:none;}
 }
 #content{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
 .g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;}
@@ -860,12 +866,13 @@ function renderTopbar() {
     const slotCount = state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">波次发布排期（Calendar）</h1>' +
+        '<h1 class="v3-page-title">发布排期</h1>' +
         '<span class="v3-meta-inline tabular">' + slotCount + ' 条待发计划 · 已发布内容见时间线</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
         '<button class="v3-btn' + (state.calendarMode === "month" ? " v3-btn-primary" : "") + '" id="btn-cal-month">月视图</button>' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-cal-refresh">刷新</button>' +
       '</div>';
     $("#btn-cal-week").onclick = () => { state.calendarMode = "week"; render(); };
@@ -875,12 +882,13 @@ function renderTopbar() {
     const pubCount = state.timelineData ? state.timelineData.totalPublished : 0;
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
-        '<h1 class="v3-page-title">已发布时间线（Published Timeline）</h1>' +
+        '<h1 class="v3-page-title">上线时间线</h1>' +
         '<span class="v3-meta-inline tabular">' + pubCount + ' 条已上线 · 点击平台徽标直达原文</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.timelineMode === "feed" ? " v3-btn-primary" : "") + '" id="btn-tl-feed">全局时间流</button>' +
         '<button class="v3-btn' + (state.timelineMode === "story" ? " v3-btn-primary" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-tl-refresh">刷新</button>' +
       '</div>';
     $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
@@ -900,6 +908,7 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular" id="g-topbar-summary">' + esc(metaText) + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
+        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
       '</div>';
     $("#btn-ins-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("热度分析已刷新"); };
@@ -910,6 +919,7 @@ function renderTopbar() {
         <span class="v3-meta-inline">多平台一键复制文案、导出发布包与记录回执</span>
       </div>
       <div class="v3-topbar-right">
+        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-pub-sync">同步最新</button>
         <button class="v3-btn v3-btn-ghost" id="btn-pub-back">← 返回资产库</button>
       </div>
@@ -923,6 +933,13 @@ function renderTopbar() {
       } catch (e) { toast("同步失败：" + e.message); }
     };
     $("#btn-pub-back").onclick = () => { state.view = "library"; render(); };
+  }
+  const tbThemeBtn = $("#btn-theme-toggle");
+  if (tbThemeBtn && !tbThemeBtn.onclick) {
+    tbThemeBtn.onclick = () => {
+      applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+      renderTopbar();
+    };
   }
   injectResponsiveTopbarControls();
 }
@@ -1395,7 +1412,7 @@ function renderPublish() {
           const plats = Object.keys(w.channels || {});
           const isFocus = state.selectedWorkId === w.workId;
           return \`
-            <div class="v3-pub-row v3-pub-work" style="\${isFocus ? "border-color:var(--accent);" : ""}">
+            <div class="v3-pub-row v3-pub-work" style="\${isFocus ? "border-color:var(--border-strong);" : ""}">
               <div class="v3-pub-info" data-jump-work="\${esc(w.workId)}" style="cursor:pointer;">
                 <div class="v3-pub-title">\${esc(w.title)}</div>
                 <div class="v3-pub-sub">
@@ -1588,15 +1605,17 @@ function renderWorks() {
     return hay.includes(q);
   });
   if (!list.length) {
+    const mountedCount = (state.mountedSources || []).reduce((n, s) => n + (s.status !== "detached" ? (s.counts ? s.counts.works : 0) : 0), 0);
     c.classList.remove("flush");
     c.innerHTML = q
       ? '<div class="v3-empty">没有匹配「' + esc(q) + '」的作品包。</div>'
       : '<div class="v3-empty" style="max-width:520px;margin:48px auto;text-align:left;padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);">' +
-          '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">工作区暂无创作稿（资料库已只读挂载 ' + (state.mountedSources || []).reduce((n, s) => n + (s.status !== "detached" ? (s.counts ? s.counts.works : 0) : 0), 0) + ' 篇原件）</div>' +
-          '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">已挂载的资料库内容始终保持只读。你可以从资料库打开任意章节或文章，一键点击「基于此稿创作」在工作区生成独立衍生稿，或直接新建纯 Markdown 稿件。</div>' +
+          '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">' + (mountedCount > 0 ? ('工作区暂无创作稿（资料库已只读挂载 ' + mountedCount + ' 篇原件）') : '工作区暂无创作稿') + '</div>' +
+          '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">' + (mountedCount > 0 ? '已挂载的资料库内容始终保持只读。你可以从资料库打开任意章节或文章，一键点击「基于此稿创作」在工作区生成独立衍生稿，或直接新建纯 Markdown 稿件。' : '可以直接新建纯 Markdown 稿件、接入本地只读目录，或一键生成示例作品包体验完整流程。') + '</div>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-            '<button class="v3-btn v3-btn-primary" id="btn-go-sources-derive">去资料库选稿创作</button>' +
-            '<button class="v3-btn" id="btn-empty-new-md">新建纯 Markdown</button>' +
+            (mountedCount > 0
+              ? '<button class="v3-btn v3-btn-primary" id="btn-go-sources-derive">去资料库选稿创作</button><button class="v3-btn" id="btn-empty-new-md">新建纯 Markdown</button>'
+              : '<button class="v3-btn v3-btn-primary" id="btn-empty-new-md">新建纯 Markdown</button><button class="v3-btn" id="btn-go-sources-derive">打开资料库</button>') +
             '<button class="v3-btn" id="btn-bind-sources">接入更多目录</button>' +
             '<button class="v3-btn v3-btn-ghost" id="btn-seed-starter">试用示例</button>' +
           '</div>' +
@@ -1714,7 +1733,7 @@ function renderWorks() {
         '</div>' +
         '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
           '<div class="v3-device-head">' +
-            '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "Postiz API" : "BYO-CUA") + '</span>' +
+            '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
             '<div>' + meterHtml + '</div>' +
           '</div>' +
           mediaHtml +
@@ -1943,9 +1962,9 @@ function renderCalendar() {
 
   let html = '<div class="v3-p2-wrap">';
   html += '<div class="v3-lock-banner">' +
-    '<span>⚠️ ' + esc(plan.xhsSingleSessionLockWarning || "小红书通道启用单会话锁：禁止并发打开多个浏览器会话。") + '</span>' +
+    '<span>小红书通道启用单会话锁：同一时间仅允许 1 个浏览器会话操作后台，避免并发多开标签页。</span>' +
     '<span class="v3-ch-badge ' + (plan.postizConfigured ? "v3-ch-postiz" : "v3-ch-cua") + '">' +
-      (plan.postizConfigured ? "Postiz API 已连接" : "Postiz 离线计划模式（配置 POSTIZ_API_KEY 启用）") +
+      (plan.postizConfigured ? "外部 API 已连接" : "离线计划模式（未配置 API 密钥）") +
     '</span>' +
   '</div>';
 
@@ -1953,17 +1972,17 @@ function renderCalendar() {
     '<strong style="font-size:12.5px;">快速排期：</strong>' +
     '<select class="v3-p2-select" id="cal-work-select">' + (workOptions || '<option value="">无作品包</option>') + '</select>' +
     '<select class="v3-p2-select" id="cal-platform-select">' +
-      '<option value="xhs">小红书 [BYO-CUA 🔒]</option>' +
-      '<option value="wechat">微信公众号 [BYO-CUA]</option>' +
-      '<option value="jike">即刻 [BYO-CUA]</option>' +
-      '<option value="zhihu">知乎 [BYO-CUA]</option>' +
-      '<option value="juejin">稀土掘金 [BYO-CUA]</option>' +
-      '<option value="bilibili">B 站 [BYO-CUA]</option>' +
-      '<option value="x">X (Twitter) [Postiz API]</option>' +
-      '<option value="devto">Dev.to [Postiz API]</option>' +
-      '<option value="bluesky">Bluesky [Postiz API]</option>' +
-      '<option value="linkedin">LinkedIn [Postiz API]</option>' +
-      '<option value="youtube">YouTube [Postiz API]</option>' +
+      '<option value="xhs">小红书（人工交接 · 单会话锁）</option>' +
+      '<option value="wechat">微信公众号（人工交接）</option>' +
+      '<option value="jike">即刻（人工交接）</option>' +
+      '<option value="zhihu">知乎（人工交接）</option>' +
+      '<option value="juejin">稀土掘金（人工交接）</option>' +
+      '<option value="bilibili">B 站（人工交接）</option>' +
+      '<option value="x">X (Twitter)（自动接口）</option>' +
+      '<option value="devto">Dev.to（自动接口）</option>' +
+      '<option value="bluesky">Bluesky（自动接口）</option>' +
+      '<option value="linkedin">LinkedIn（自动接口）</option>' +
+      '<option value="youtube">YouTube（自动接口）</option>' +
     '</select>' +
     '<input type="date" class="v3-p2-input" id="cal-date-input" value="' + todayStr + '" />' +
     '<input type="text" class="v3-p2-input" id="cal-wave-input" placeholder="波次如 W2" style="width:96px;" />' +
@@ -2078,11 +2097,13 @@ function renderCalendar() {
     html += '<div class="v3-tl-card">' +
       '<div style="font-weight:700;font-size:13px;margin-bottom:6px;">待排期作品包（' + plan.unscheduledWorks.length + ' · 点击任意卡片快速填入上方排期栏）</div>' +
       '<div class="v3-story-chips">' +
-        plan.unscheduledWorks.map((w) =>
-          '<button type="button" class="v3-ch-badge v3-unsched-chip ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '" data-pick-unsched="' + esc(w.workId) + '">' +
-            esc(w.workId) + ' (' + (w.preflightOk ? "QA PASS" : "待修红线") + ')' +
-          '</button>'
-        ).join("") +
+        plan.unscheduledWorks.map((w) => {
+          const wEntry = findWorkEntry(w.workId);
+          const label = (w.title || (wEntry && wEntry.title) || w.workId).slice(0, 28);
+          return '<button type="button" class="v3-ch-badge v3-unsched-chip ' + (w.preflightOk ? "v3-ch-postiz" : "v3-ch-lock") + '" data-pick-unsched="' + esc(w.workId) + '" title="' + esc(w.workId) + '">' +
+            esc(label) + '（' + (w.preflightOk ? "可排期" : "待修红线") + '）' +
+          '</button>';
+        }).join("") +
       '</div>' +
     '</div>';
   }
@@ -2213,7 +2234,7 @@ function renderTimeline() {
   } else {
     const entries = tl.chronological || [];
     if (entries.length === 0) {
-      html += '<div class="v3-tl-card">暂无已发布回执。可运行 <code>aimake receipt record</code> 或上方表单录入。</div>';
+      html += '<div class="v3-tl-card">暂无已发布回执。可使用上方表单录入真实上线链接与留证截图。</div>';
     } else {
       html += '<div class="v3-tl-list">';
       for (const e of entries) {
@@ -2357,16 +2378,21 @@ function renderByoaInsightsSvg(post) {
   }
   if (curSeg.length > 1) segments.push(curSeg);
   const polylines = segments
-    .map((seg) => '<polyline fill="none" stroke="#2563eb" stroke-width="2" points="' + seg.map((c) => c.x + "," + c.y).join(" ") + '" />')
+    .map((seg) => '<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="' + seg.map((c) => c.x + "," + c.y).join(" ") + '" />')
     .join("");
+  const singleBaseline = coords.length === 1
+    ? '<line x1="' + pad + '" y1="' + coords[0].y + '" x2="' + (w - pad) + '" y2="' + coords[0].y + '" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4,4" />' +
+      '<text x="' + (w - pad) + '" y="' + Math.max(12, coords[0].y - 6) + '" text-anchor="end" font-size="10" fill="currentColor" opacity="0.55">单时间窗样本</text>'
+    : "";
   const dots = coords.map((c) => {
     const sr = c.p.saveRateDisplay || "不可算";
     const lbl = c.p.window + ": " + c.v + " 阅读 / 收藏率 " + sr + (c.p.deltaBlockedReason ? (" / " + c.p.deltaBlockedReason) : "");
-    return '<circle cx="' + c.x + '" cy="' + c.y + '" r="5" fill="' + (c.p.seriesBreakFromPrev ? "#b45309" : "#2563eb") + '" style="cursor:pointer;" data-g-drill-post="' + esc(post.postKey) + '" data-g-drill-win="' + esc(c.p.window) + '"><title>' + esc(lbl) + '</title></circle>' +
+    return '<circle cx="' + c.x + '" cy="' + c.y + '" r="5" fill="' + (c.p.seriesBreakFromPrev ? "#b45309" : "var(--ink)") + '" style="cursor:pointer;" data-g-drill-post="' + esc(post.postKey) + '" data-g-drill-win="' + esc(c.p.window) + '"><title>' + esc(lbl) + '</title></circle>' +
       '<text x="' + c.x + '" y="' + (h - 6) + '" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">' + esc(c.p.window) + '</text>' +
       '<text x="' + c.x + '" y="' + Math.max(12, c.y - 8) + '" text-anchor="middle" font-size="10" fill="currentColor">' + esc(String(c.v)) + '</text>';
   }).join("");
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-width:440px;height:110px;display:block;overflow:visible;">' +
+    singleBaseline +
     polylines +
     breakMarkers +
     dots +
@@ -2546,7 +2572,7 @@ function renderByoaInsightsSection() {
       h += '<div style="display:flex;justify-content:center;"><button type="button" class="v3-btn" id="btn-g-load-more" style="height:26px;font-size:11.5px;">展开更多（剩余 ' + (matchedPosts.length - visiblePosts.length) + ' 篇）</button></div>';
     }
     if (activePost) {
-      h += '<div id="g-selected-detail" style="border:1px solid #2563eb;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;">' + renderByoaSelectedPostInnerHtml(activePost) + '</div>';
+      h += '<div id="g-selected-detail" style="border:1px solid var(--border-strong);background:var(--surface);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;">' + renderByoaSelectedPostInnerHtml(activePost) + '</div>';
     }
   }
 
@@ -2577,8 +2603,8 @@ function renderByoaInsightsSection() {
   }
 
   if (confirmedLearnings.length) {
-    h += '<div id="g-confirmed-next-round" style="border:1px solid #16a34a;border-radius:8px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:4px;">' +
-      '<strong>已确认可带入 E 下一轮简报（' + confirmedLearnings.length + ' 条）</strong>' +
+    h += '<div id="g-confirmed-next-round" style="border:1px solid var(--border-strong);background:var(--bg-subtle);border-radius:8px;padding:10px 12px;font-size:12px;display:flex;flex-direction:column;gap:4px;">' +
+      '<strong>已确认 · 可带入下一轮简报（' + confirmedLearnings.length + ' 条）</strong>' +
       confirmedLearnings.map((cl) =>
         '<div>· ' + esc(cl.conclusion) + ' <span class="v3-meta-inline">' +
           esc(cl.brandId ? ('品牌:' + cl.brandId + ' · ') : '') +
@@ -2627,7 +2653,7 @@ function renderByoaInsightsSection() {
   }
 
   if (fbPrev) {
-    h += '<div id="g-feedback-preview" style="border:1px solid #2563eb;border-radius:8px;padding:8px 10px;font-size:12px;">' +
+    h += '<div id="g-feedback-preview" style="border:1px solid var(--border-strong);background:var(--surface);border-radius:8px;padding:10px 12px;font-size:12px;">' +
       '<strong>选题回流结果（' + esc(fbPrev.mode) + '）：</strong>' + esc(fbPrev.reason) +
       '<div style="color:var(--text-2);margin-top:4px;white-space:pre-wrap;">' + esc(fbPrev.body) + '</div>' +
     '</div>';
@@ -3327,7 +3353,7 @@ function renderSources() {
           '<button class="v3-source-item ' + (state.selectedSourceWorkId === item.workId ? "active" : "") + '" data-open-source-work="' + esc(item.workId) + '">' +
             '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">' +
               '<strong>' + esc(item.title) + '</strong>' +
-              '<span class="v3-source-badge">' + esc(item.kind) + (item.chapterCount ? ' · ' + item.chapterCount + '章' : '') + '</span>' +
+              '<span class="v3-source-badge">' + esc(({ article: "文章", book: "书稿", "work-pack": "作品包", "source-doc": "参考文档", "code-evidence": "代码证据" }[item.kind] || item.kind)) + (item.chapterCount ? ' · ' + item.chapterCount + '章' : '') + '</span>' +
             '</div>' +
             '<div style="font-size:11.5px;opacity:0.75;"><code>' + esc(item.relativePath) + '</code></div>' +
             '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
@@ -3630,27 +3656,29 @@ function renderEditorKbPanel() {
           '<details class="v3-tech-details"><summary>技术详情 ▾</summary><code>' + esc(h.sourceRef.sourceId + ":" + h.sourceRef.relativePath) + (h.sourceRef.lineStart ? ' · L' + h.sourceRef.lineStart : '') + ' · ' + esc((h.chunk && h.chunk.accessTier) || "") + '</code></details>' +
         '</div>'
       ).join("");
-  return '<div style="display:flex;flex-direction:column;gap:8px;">' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-      '<input id="ed-kb-query" class="v3-input" style="flex:1;min-width:120px;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
-      '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级">' +
+  return '<div style="display:flex;flex-direction:column;gap:8px;min-width:0;">' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;min-width:0;">' +
+      '<input id="ed-kb-query" class="v3-input" style="flex:1 1 160px;min-width:0;max-width:100%;box-sizing:border-box;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
+      '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级" style="flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;">' +
         '<option value="index_only" ' + (state.kbRequiredTier === "index_only" ? "selected" : "") + '>仅检索</option>' +
         '<option value="local_agent" ' + (state.kbRequiredTier === "local_agent" ? "selected" : "") + '>本机助手可用</option>' +
         '<option value="external_service" ' + (state.kbRequiredTier === "external_service" ? "selected" : "") + '>可交外部服务</option>' +
         '<option value="public_quote" ' + (state.kbRequiredTier === "public_quote" ? "selected" : "") + '>可公开引用</option>' +
       '</select>' +
     '</div>' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-      '<select id="ed-kb-project" class="v3-select" aria-label="项目范围" style="flex:1;min-width:110px;">' +
+    '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;min-width:0;">' +
+      '<select id="ed-kb-project" class="v3-select" aria-label="项目范围" style="width:100%;min-width:0;box-sizing:border-box;">' +
         '<option value="" ' + (!state.kbProjectId ? "selected" : "") + '>全部项目（不限）</option>' +
         projectOpts.map((p) => '<option value="' + esc(p) + '" ' + (state.kbProjectId === p ? "selected" : "") + '>项目：' + esc(p) + '</option>').join("") +
       '</select>' +
-      '<select id="ed-kb-brand" class="v3-select" aria-label="品牌范围" style="flex:1;min-width:110px;">' +
+      '<select id="ed-kb-brand" class="v3-select" aria-label="品牌范围" style="width:100%;min-width:0;box-sizing:border-box;">' +
         '<option value="" ' + (!state.kbBrandId ? "selected" : "") + '>全部品牌（不限）</option>' +
         brandOpts.map((b) => '<option value="' + esc(b) + '" ' + (state.kbBrandId === b ? "selected" : "") + '>品牌：' + esc(b) + '</option>').join("") +
       '</select>' +
-      '<button class="v3-btn" id="btn-ed-kb-rebuild" style="padding:4px 8px;font-size:12px;">重建索引</button>' +
-      '<button class="v3-btn v3-btn-primary" id="btn-ed-kb-search" style="padding:4px 10px;font-size:12px;">检索证据</button>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">' +
+      '<button class="v3-btn" id="btn-ed-kb-rebuild" style="padding:4px 10px;font-size:12px;">重建索引</button>' +
+      '<button class="v3-btn v3-btn-primary" id="btn-ed-kb-search" style="padding:4px 12px;font-size:12px;">检索证据</button>' +
     '</div>' +
     hitsHtml +
   '</div>';
@@ -3737,9 +3765,9 @@ function renderWorkUnifiedEditor(work, list) {
           '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-unlink-media="' + esc(m.id) + '">解绑</button>' +
         '</div>'
       ).join("") || '<div style="font-size:12px;opacity:0.65;">尚未关联媒体指针</div>') +
-      '<div style="display:flex;gap:4px;margin-top:6px;">' +
-        '<input id="ed-media-path" class="v3-input" style="font-size:12px;padding:4px 6px;" placeholder="相对路径如 media/demo.mp4" />' +
-        '<button class="v3-btn" id="btn-ed-link-media" style="font-size:12px;padding:4px 8px;">关联</button>' +
+      '<div style="display:flex;gap:4px;margin-top:6px;min-width:0;">' +
+        '<input id="ed-media-path" class="v3-input" style="flex:1;min-width:0;font-size:12px;padding:4px 6px;" placeholder="如 media/cover.png" />' +
+        '<button class="v3-btn" id="btn-ed-link-media" style="flex:0 0 auto;font-size:12px;padding:4px 8px;">关联</button>' +
       '</div>' +
     '</div>';
 
@@ -5026,7 +5054,7 @@ function renderChannels() {
       '</div>' +
       '<div class="v3-ch-cap-grid">' + capHtml + '</div>' +
       '<div class="v3-ch-tabs">' + editionTabs + '</div>' +
-      '<div class="v3-ch-tabs">' +
+      '<div class="v3-ch-tabs v3-ch-mobile-tabs">' +
         '<button class="v3-ch-tab ' + (mTab === "edit" ? "active" : "") + '" data-ch-mtab="edit">1. 编辑</button>' +
         '<button class="v3-ch-tab ' + (mTab === "preview" ? "active" : "") + '" data-ch-mtab="preview">2. 预览与交付</button>' +
         '<button class="v3-ch-tab ' + (mTab === "ledger" ? "active" : "") + '" data-ch-mtab="ledger">3. 排期与回执</button>' +

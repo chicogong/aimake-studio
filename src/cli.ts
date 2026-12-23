@@ -59,7 +59,7 @@ import {
   sanitizeContentForPR,
 } from './sanitizer/pr-sanitizer.js';
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
-import { openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
+import { findNearestWorkspaceRoot, openStudioWorkspace, startStudioServer } from './studio/studio-server.js';
 import {
   defaultSocialWorksDir,
   buildByoCuaInspectPrompt,
@@ -184,6 +184,7 @@ export function handleCliError(err: unknown): void {
       anyErr.code === 'commander.invalidOptionArgument' ||
       anyErr.code === 'commander.unknownOption' ||
       anyErr.code === 'commander.unknownCommand' ||
+      anyErr.code === 'commander.excessArguments' ||
       anyErr.code === 'INVALID_ARGUMENTS'
     ) {
       exitCode = EXIT_CODES.INVALID_ARGUMENTS;
@@ -200,15 +201,26 @@ export function handleCliError(err: unknown): void {
   }
 
   if (asJson) {
-    const payload: { ok: false; error: string; code: number; details?: unknown } = {
-      ok: false,
-      error: message,
-      code: exitCode,
-    };
-    if (details !== undefined) {
-      payload.details = details;
+    if (
+      details &&
+      typeof details === 'object' &&
+      !Array.isArray(details) &&
+      (details as Record<string, unknown>).schemaVersion === 1 &&
+      typeof (details as Record<string, unknown>).ok === 'boolean' &&
+      'error' in (details as Record<string, unknown>)
+    ) {
+      process.stdout.write(`${JSON.stringify(details, null, 2)}\n`);
+    } else {
+      const payload: { ok: false; error: string; code: number; details?: unknown } = {
+        ok: false,
+        error: message,
+        code: exitCode,
+      };
+      if (details !== undefined) {
+        payload.details = details;
+      }
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     }
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
     const isCommanderErr =
       err instanceof Error &&
@@ -229,13 +241,6 @@ program
   .version(releaseVersion)
   .option('--json', 'Emit machine-readable JSON');
 
-registerFeedWorkerCommand(program);
-const jobCmd = registerJobCommands(program, { printResult, CliError, EXIT_CODES });
-registerByoaCommands(program, jobCmd, { printResult, CliError });
-registerAnalyticsCommands(program, { printResult, CliError, EXIT_CODES });
-registerSchemaCommand(program, { printResult, CliError });
-registerSkillCommands(program, { printResult, CliError });
-
 program.configureOutput({
   writeErr: (str) => {
     if (!process.argv.includes('--json')) {
@@ -252,6 +257,24 @@ program.exitOverride((err) => {
     process.exit(EXIT_CODES.SUCCESS);
   }
   if (process.argv.includes('--json')) {
+    const v2Cmd = process.argv[2];
+    if (v2Cmd === 'schema' || v2Cmd === 'skill' || v2Cmd === 'work') {
+      const sub = v2Cmd !== 'schema' && process.argv[3] && !process.argv[3].startsWith('-') ? `${v2Cmd}.${process.argv[3]}` : v2Cmd;
+      const envelope = {
+        schemaVersion: 1,
+        ok: false,
+        exitCode: EXIT_CODES.INVALID_ARGUMENTS,
+        command: sub,
+        warnings: [],
+        next: [`${v2Cmd} --help`],
+        error: {
+          code: 'INVALID_ARGUMENTS',
+          message: err.message.trim(),
+        },
+      };
+      process.stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
+      process.exit(EXIT_CODES.INVALID_ARGUMENTS);
+    }
     const payload = {
       ok: false,
       error: err.message.trim(),
@@ -262,6 +285,13 @@ program.exitOverride((err) => {
   }
   throw err;
 });
+
+registerFeedWorkerCommand(program);
+const jobCmd = registerJobCommands(program, { printResult, CliError, EXIT_CODES });
+registerByoaCommands(program, jobCmd, { printResult, CliError });
+registerAnalyticsCommands(program, { printResult, CliError, EXIT_CODES });
+registerSchemaCommand(program, { printResult, CliError });
+registerSkillCommands(program, { printResult, CliError });
 
 program
   .command('doctor')
@@ -1509,6 +1539,8 @@ program
           seedStarterDeck: false,
         });
         resolvedDeck = await openStudioWorkspace(resolvedWorkspace, { showcase: opts.demo });
+      } else if (!resolvedWorkspace) {
+        resolvedWorkspace = findNearestWorkspaceRoot(path.dirname(resolvedDeck)) || path.dirname(resolvedDeck);
       }
 
       const handle = await startStudioServer({

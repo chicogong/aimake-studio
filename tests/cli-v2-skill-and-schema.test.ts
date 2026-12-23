@@ -14,6 +14,7 @@ import {
   rollbackWorkspaceSkill,
   verifyWorkspaceSkills,
 } from '../src/workspace/byoa-skills.js';
+import { findNearestWorkspaceRoot } from '../src/studio/studio-server.js';
 
 const CLI_BIN = path.resolve('dist/cli.js');
 
@@ -156,12 +157,49 @@ describe('Aimake CLI v2 — 9-domain schema, --fields projection & skill package
       const workList = runCli(['work', 'list', '-w', ws, '--kind', 'article', '--fields', 'title,kind', '--json']);
       expect(workList.exitCode).toBe(0);
       const workListJson = JSON.parse(workList.stdout);
+      expect(workListJson.command).toBe('work.list');
       expect(workListJson.data.total).toBe(1);
       expect(workListJson.data.works[0]).toEqual({ title: 'CLI v2 架构验证', kind: 'article' });
+
+      const badSchema = runCli(['schema', 'nonexistent', '--json']);
+      expect(badSchema.exitCode).toBe(2);
+      const badSchemaJson = JSON.parse(badSchema.stdout);
+      expect(badSchemaJson.schemaVersion).toBe(1);
+      expect(badSchemaJson.ok).toBe(false);
+      expect(badSchemaJson.error?.code).toBe('SCHEMA_TARGET_NOT_FOUND');
+
+      const badSkill = runCli(['skill', 'inspect', 'no-such-skill', '-w', ws, '--json']);
+      expect(badSkill.exitCode).toBe(4);
+      const badSkillJson = JSON.parse(badSkill.stdout);
+      expect(badSkillJson.schemaVersion).toBe(1);
+      expect(badSkillJson.ok).toBe(false);
+      expect(badSkillJson.error?.code).toBe('SKILL_NOT_FOUND');
+
+      const badEval = runCli(['skill', 'eval', 'unexpected-arg', '-w', ws, '--json']);
+      expect(badEval.exitCode).toBe(2);
+      expect(badEval.stderr).toBe('');
+      const badEvalJson = JSON.parse(badEval.stdout);
+      expect(badEvalJson.schemaVersion).toBe(1);
+      expect(badEvalJson.ok).toBe(false);
+      expect(badEvalJson.error?.code).toBe('INVALID_ARGUMENTS');
 
       const rbRes = runCli(['skill', 'rollback', 'aimake-evidence-brief', '-w', ws, '--json']);
       expect(rbRes.exitCode).toBe(0);
       expect(JSON.parse(rbRes.stdout).ok).toBe(true);
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true });
+    }
+  });
+
+  it('auto-detects nearest .aimake/workspace.json root from nested decks/ path', async () => {
+    const ws = await makeTempWs('aimake-ws-root-detect-');
+    try {
+      const decksDir = path.join(ws, 'decks');
+      await fs.mkdir(path.join(ws, '.aimake'), { recursive: true });
+      await fs.mkdir(decksDir, { recursive: true });
+      await fs.writeFile(path.join(ws, '.aimake', 'workspace.json'), '{"schemaVersion":"2.0"}\n', 'utf8');
+      expect(findNearestWorkspaceRoot(decksDir)).toBe(path.resolve(ws));
+      expect(findNearestWorkspaceRoot(ws)).toBe(path.resolve(ws));
     } finally {
       await fs.rm(ws, { recursive: true, force: true });
     }

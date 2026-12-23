@@ -1012,6 +1012,22 @@ export function upsertSlideDirectorFocus(
   return `${frontmatterPrefix}${slides.join('\n---\n')}`;
 }
 
+/**
+ * Walk upward from `startDir` looking for `.aimake/workspace.json` so passing
+ * `decks/foo.deck.md` without `--workspace` still resolves the real workspace root.
+ */
+export function findNearestWorkspaceRoot(startDir: string): string | undefined {
+  let cur = path.resolve(startDir);
+  while (true) {
+    if (fsSync.existsSync(path.join(cur, '.aimake', 'workspace.json'))) {
+      return cur;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) return undefined;
+    cur = parent;
+  }
+}
+
 export async function startStudioServer(
   options: StudioServerOptions
 ): Promise<StudioServerHandle> {
@@ -1019,7 +1035,7 @@ export async function startStudioServer(
   let absDeckPath = path.resolve(options.deckPath);
   let workspaceDir = options.workspaceDir
     ? path.resolve(options.workspaceDir)
-    : path.dirname(absDeckPath);
+    : findNearestWorkspaceRoot(path.dirname(absDeckPath)) || path.dirname(absDeckPath);
   const openedWorkspaces = new Set([workspaceDir]);
   let feedPolling: ReturnType<typeof startFeedPolling> | undefined;
   const exportsByDeck = new Map<string, { hash: string; artifacts: string[] }>();

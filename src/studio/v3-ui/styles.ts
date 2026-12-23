@@ -1375,6 +1375,21 @@ button { cursor: pointer; }
     height: auto;
     min-height: 48px;
   }
+  .v3-topbar-left {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .v3-topbar-left .v3-page-title {
+    flex-shrink: 0;
+  }
+  .v3-topbar-left .v3-meta-inline {
+    flex: 1 1 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+  }
   .v3-topbar-right {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -1473,8 +1488,9 @@ button { cursor: pointer; }
   cursor: pointer;
 }
 .v3-source-chip.active {
-  border-color: var(--accent, #2563eb);
-  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  background: var(--surface-active);
+  font-weight: 500;
 }
 .v3-source-chip.offline {
   border-style: dashed;
@@ -1485,6 +1501,10 @@ button { cursor: pointer; }
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+.v3-sources-toolbar .v3-select {
+  width: auto;
+  max-width: 240px;
 }
 .v3-sources-split {
   display: grid;
@@ -1883,12 +1903,12 @@ button { cursor: pointer; }
 }
 .v3-handoff-action-chip:hover {
   background: var(--surface-hover);
-  border-color: var(--accent);
+  border-color: var(--border-strong);
 }
 .v3-handoff-action-chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--ink);
+  background: var(--btn-primary-bg);
+  border-color: transparent;
+  color: var(--btn-primary-ink);
   font-weight: 600;
 }
 .v3-handoff-grid {

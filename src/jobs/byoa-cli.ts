@@ -200,6 +200,7 @@ export function registerByoaCommands(
           schemaVersion: BYOA_SCHEMA_VERSION,
           ok: true,
           exitCode: BYOA_EXIT_CODES.SUCCESS,
+          command: 'work.list',
           warnings: [],
           next: works.length > 0 ? ['work.inspect', 'job.handoff'] : ['work.new'],
           data: {

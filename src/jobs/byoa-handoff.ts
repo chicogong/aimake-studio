@@ -268,6 +268,7 @@ export interface ByoaCliEnvelope<T = unknown> {
   schemaVersion: 1;
   ok: boolean;
   exitCode: ByoaExitCode;
+  command?: string;
   httpStatus?: number;
   jobId?: string;
   workId?: string;
