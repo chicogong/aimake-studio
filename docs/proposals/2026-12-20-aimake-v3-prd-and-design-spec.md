@@ -35,7 +35,7 @@
 
 ## 3. 存量视频与配音资产沉淀方案（`promo-studio` + 外部 AI 平台）
 
-### 3.1 已盘点的本地高价值存量资产（`~/Github/personal/promo-studio`）
+### 3.1 已盘点的本地高价值存量资产（配套视频目录 `<promo-studio-workspace>`）
 - **57 条成品视频**（`promo.registry.tsv` + `dist-cdn/`，含 16:9 横屏 & 9:16 竖屏、中英双语）：
   - **产品宣传片**：`aimake-studio`（V3 / V6 Calm Optical + BYOA）、`workdeck`（V1/V2/V4 开源首发）、`photo-carry`（Mac & iPhone）、`contextland`、`qingyan-vault`（青砚）、`llm-wiki-canvas`
   - **个人品牌名片**：`personal-intro`（Chico Gong 个人介绍 16:9 & 9:16 中英版）

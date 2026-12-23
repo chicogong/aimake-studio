@@ -65,8 +65,8 @@ python3 scripts/render-magazine-cover.py \
 | 机器人材料专题（12.15） | `examples/news-glowing-robot-skin/` + `assets/brand/showcase/glowing-robot-skin.webp` | Nature/Wired 微距光纤软体机械爪封面 + 事实核查 |
 | 声学工业设计专题（12.15） | `examples/news-virgil-turntable/` + `assets/brand/showcase/virgil-turntable.webp` | Wallpaper* 黑胶唱机静物封面 + 事实核查 |
 | 宏观经济简报（12.12） | `examples/news-ai-economy-2026/` + `assets/brand/showcase/ai-economy-2026.webp` | FT Weekend 建筑光影 16:9 摄影封面 + 3 KPI 卡片 |
-| 42.5 秒导演级宣传视频 | `~/Github/personal/promo-studio/products/aimake-studio/v6-calm-byoa/` | 分镜 `storyboard.json`、字幕 `subtitles.json`、高清画布资产与 1080p 成片 |
-| CDN 待发布视频包 | `~/Github/personal/promo-studio/dist-cdn/videos/aimake-studio/v6-calm-byoa/` | `promo.mp4` (10.19 MB) + `poster.jpg` + `subtitles.vtt` |
+| 42.5 秒导演级宣传视频 | `<promo-studio-workspace>/products/aimake-studio/v6-calm-byoa/` | 分镜 `storyboard.json`、字幕 `subtitles.json`、高清画布资产与 1080p 成片 |
+| CDN 待发布视频包 | `<promo-studio-workspace>/dist-cdn/videos/aimake-studio/v6-calm-byoa/` | `promo.mp4` (10.19 MB) + `poster.jpg` + `subtitles.vtt` |
 
 ### 3.3 42.5 秒宣传视频标准 6 幕结构（`v6-calm-byoa` 可复用蓝图）
 1. `0.0–6.2s` **痛点开场**（`kinetic_hook`）：同一篇原稿，为什么要手动排五遍？
@@ -84,4 +84,4 @@ python3 scripts/render-magazine-cover.py \
 3. 在 `src/samples/catalog.ts` 注册后运行：
    - `pnpm typecheck && pnpm build && node dist/cli.js site build --out dist-site`
    - `pnpm audit:secrets`（必须 0 泄漏）
-4. 涉及视频更新时，在 `~/Github/personal/promo-studio` 执行 `./promo preview` 逐帧目检 -> `./promo render` -> `./promo stage` -> `npx wrangler pages deploy`。
+4. 涉及视频更新时，在 `<promo-studio-workspace>` 执行 `./promo preview` 逐帧目检 -> `./promo render` -> `./promo stage` -> `npx wrangler pages deploy`。

@@ -36,6 +36,10 @@ const FORBIDDEN = [
     label: 'Personal macOS/Linux home directory path',
     re: /\/(?:Users|home)\/(?!(?:alice|bob|example|user|runner|ubuntu)\b)[a-zA-Z0-9._-]{2,}\//,
   },
+  {
+    label: 'Private local workspace repository path',
+    re: /~\/Github\/(?:personal|command-center)\//,
+  },
 ];
 
 async function walk(dir, out = []) {
