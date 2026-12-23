@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -183,19 +184,39 @@ export function resolveStudioUserConfigPath(): string {
   return path.join(os.homedir(), '.aimake', 'studio-config.json');
 }
 
+const STUDIO_USER_CFG_CACHE = new Map<string, { sig: string; cfg: StudioUserConfig }>();
+
 export async function loadStudioUserConfig(): Promise<StudioUserConfig> {
   const filePath = resolveStudioUserConfigPath();
+  let sig: string | null = null;
+  try {
+    const st = fsSync.statSync(filePath, { bigint: true });
+    sig = `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+  } catch {
+    STUDIO_USER_CFG_CACHE.delete(filePath);
+    return { contentSources: [], updatedAt: new Date().toISOString() };
+  }
+  const cached = STUDIO_USER_CFG_CACHE.get(filePath);
+  if (cached && cached.sig === sig) {
+    return {
+      ...cached.cfg,
+      contentSources: cached.cfg.contentSources.slice(),
+    };
+  }
   try {
     const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<StudioUserConfig>;
-    return {
+    const cfg: StudioUserConfig = {
       contentSources: Array.isArray(parsed.contentSources)
         ? parsed.contentSources.map((s) => String(s).trim()).filter(Boolean)
         : [],
       ledgerPath: typeof parsed.ledgerPath === 'string' && parsed.ledgerPath.trim() ? parsed.ledgerPath.trim() : undefined,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
+    STUDIO_USER_CFG_CACHE.set(filePath, { sig, cfg });
+    return { ...cfg, contentSources: cfg.contentSources.slice() };
   } catch {
+    STUDIO_USER_CFG_CACHE.delete(filePath);
     return { contentSources: [], updatedAt: new Date().toISOString() };
   }
 }
@@ -215,6 +236,7 @@ export async function saveStudioUserConfig(next: Partial<StudioUserConfig>): Pro
   const filePath = resolveStudioUserConfigPath();
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  STUDIO_USER_CFG_CACHE.delete(filePath);
   invalidateWorksScanCache();
   return merged;
 }

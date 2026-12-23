@@ -1,6 +1,35 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { loadStudioUserConfig } from './works-hub.js';
+
+const ensuredBrandDirs = new Set<string>();
+const brandsFileCache = new Map<string, { sig: string; store: V3BrandStore }>();
+const assetsFileCache = new Map<string, { sig: string; store: V3AssetStore }>();
+
+function fileStatSig(filePath: string): string | null {
+  try {
+    const st = fsSync.statSync(filePath, { bigint: true });
+    return `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+  } catch {
+    return null;
+  }
+}
+
+export function invalidateV3MediaCaches(workspaceDir?: string): void {
+  if (!workspaceDir) {
+    ensuredBrandDirs.clear();
+    brandsFileCache.clear();
+    assetsFileCache.clear();
+    return;
+  }
+  const abs = path.resolve(workspaceDir);
+  ensuredBrandDirs.delete(abs);
+  const { brandsFile, assetsFile } = storePaths(abs);
+  brandsFileCache.delete(brandsFile);
+  brandsFileCache.delete(path.join(abs, '.aimake', 'brand-kit.json'));
+  assetsFileCache.delete(assetsFile);
+}
 
 export type SocialChannelKey = 'x' | 'xhs' | 'wechat' | 'youtube' | 'bilibili';
 
@@ -340,32 +369,67 @@ export async function ensureV3WorkspaceLayout(workspaceDir: string): Promise<{
 }
 
 export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> {
-  await fs.mkdir(path.join(workspaceDir, 'decks'), { recursive: true });
-  await fs.mkdir(path.join(workspaceDir, 'imports'), { recursive: true });
-  await fs.mkdir(path.join(workspaceDir, 'covers'), { recursive: true });
-  await fs.mkdir(path.join(workspaceDir, 'exports'), { recursive: true });
-  await fs.mkdir(path.join(workspaceDir, 'publish-bundles'), { recursive: true });
-  await fs.mkdir(path.join(workspaceDir, 'knowledge'), { recursive: true });
-  const { brandsFile } = storePaths(workspaceDir);
+  const absWs = path.resolve(workspaceDir);
+  if (!ensuredBrandDirs.has(absWs)) {
+    await Promise.all([
+      fs.mkdir(path.join(absWs, 'decks'), { recursive: true }),
+      fs.mkdir(path.join(absWs, 'imports'), { recursive: true }),
+      fs.mkdir(path.join(absWs, 'covers'), { recursive: true }),
+      fs.mkdir(path.join(absWs, 'exports'), { recursive: true }),
+      fs.mkdir(path.join(absWs, 'publish-bundles'), { recursive: true }),
+      fs.mkdir(path.join(absWs, 'knowledge'), { recursive: true }),
+    ]);
+    ensuredBrandDirs.add(absWs);
+  }
+  const { brandsFile } = storePaths(absWs);
   const userCfg = await loadStudioUserConfig();
-  let store: V3BrandStore = defaultBrands();
-  try {
-    const raw = await fs.readFile(brandsFile, 'utf-8');
-    const parsed = JSON.parse(raw) as V3BrandStore;
-    if (parsed && parsed.creator && Array.isArray(parsed.products)) {
-      store = parsed;
+  let store: V3BrandStore | null = null;
+  const brandsSig = fileStatSig(brandsFile);
+  if (brandsSig) {
+    const cached = brandsFileCache.get(brandsFile);
+    if (cached && cached.sig === brandsSig) {
+      store = cached.store;
+    } else {
+      try {
+        const raw = await fs.readFile(brandsFile, 'utf-8');
+        const parsed = JSON.parse(raw) as V3BrandStore;
+        if (parsed && parsed.creator && Array.isArray(parsed.products)) {
+          store = parsed;
+          brandsFileCache.set(brandsFile, { sig: brandsSig, store: parsed });
+        }
+      } catch {
+        brandsFileCache.delete(brandsFile);
+      }
     }
-  } catch {
+  } else {
+    brandsFileCache.delete(brandsFile);
+  }
+  if (!store) {
     // Fall back to .aimake/brand-kit.json written by `aimake workspace init`
-    try {
-      const bkRaw = await fs.readFile(path.join(workspaceDir, '.aimake', 'brand-kit.json'), 'utf-8');
-      const bk = JSON.parse(bkRaw) as { brandName?: string; author?: string; handle?: string };
-      const name = String(bk.brandName || bk.author || '').trim();
-      const handle = String(bk.handle || '').trim();
-      if (name) store.creator.name = name;
-      if (handle) store.creator.handle = handle;
-    } catch {
-      // fall through to defaults
+    const brandKitFile = path.join(absWs, '.aimake', 'brand-kit.json');
+    const bkSig = fileStatSig(brandKitFile);
+    if (bkSig) {
+      const cachedBk = brandsFileCache.get(brandKitFile);
+      if (cachedBk && cachedBk.sig === bkSig) {
+        store = cachedBk.store;
+      } else {
+        const fallback = defaultBrands();
+        try {
+          const bkRaw = await fs.readFile(brandKitFile, 'utf-8');
+          const bk = JSON.parse(bkRaw) as { brandName?: string; author?: string; handle?: string };
+          const name = String(bk.brandName || bk.author || '').trim();
+          const handle = String(bk.handle || '').trim();
+          if (name) fallback.creator.name = name;
+          if (handle) fallback.creator.handle = handle;
+          brandsFileCache.set(brandKitFile, { sig: bkSig, store: fallback });
+        } catch {
+          brandsFileCache.delete(brandKitFile);
+        }
+        store = fallback;
+      }
+    } else {
+      brandsFileCache.delete(brandKitFile);
+      store = defaultBrands();
     }
   }
   const mergedSources = Array.from(
@@ -376,37 +440,56 @@ export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> 
   );
   return {
     ...store,
+    creator: { ...store.creator, socialAccounts: { ...(store.creator.socialAccounts || {}) } },
+    products: store.products.slice(),
     contentSources: mergedSources,
     ledgerPath: store.ledgerPath || userCfg.ledgerPath,
   };
 }
 
 export async function saveV3Brands(workspaceDir: string, store: V3BrandStore): Promise<V3BrandStore> {
-  const { dir, brandsFile } = storePaths(workspaceDir);
+  const absWs = path.resolve(workspaceDir);
+  const { dir, brandsFile } = storePaths(absWs);
   await fs.mkdir(dir, { recursive: true });
   const next: V3BrandStore = { ...store, updatedAt: new Date().toISOString() };
   await fs.writeFile(brandsFile, JSON.stringify(next, null, 2) + '\n', 'utf-8');
+  const sig = fileStatSig(brandsFile);
+  if (sig) brandsFileCache.set(brandsFile, { sig, store: next });
+  else brandsFileCache.delete(brandsFile);
   return next;
 }
 
 export async function loadV3Assets(workspaceDir: string): Promise<V3AssetStore> {
-  const { assetsFile } = storePaths(workspaceDir);
+  const { assetsFile } = storePaths(path.resolve(workspaceDir));
+  const sig = fileStatSig(assetsFile);
+  if (!sig) {
+    assetsFileCache.delete(assetsFile);
+    return { assets: [] };
+  }
+  const cached = assetsFileCache.get(assetsFile);
+  if (cached && cached.sig === sig) {
+    return { ...cached.store, assets: cached.store.assets.slice() };
+  }
   try {
     const raw = await fs.readFile(assetsFile, 'utf-8');
     const parsed = JSON.parse(raw) as V3AssetStore;
     if (parsed && Array.isArray(parsed.assets)) {
-      return parsed;
+      assetsFileCache.set(assetsFile, { sig, store: parsed });
+      return { ...parsed, assets: parsed.assets.slice() };
     }
   } catch {
-    // empty store
+    assetsFileCache.delete(assetsFile);
   }
   return { assets: [] };
 }
 
 export async function saveV3Assets(workspaceDir: string, store: V3AssetStore): Promise<V3AssetStore> {
-  const { dir, assetsFile } = storePaths(workspaceDir);
+  const { dir, assetsFile } = storePaths(path.resolve(workspaceDir));
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(assetsFile, JSON.stringify(store, null, 2) + '\n', 'utf-8');
+  const sig = fileStatSig(assetsFile);
+  if (sig) assetsFileCache.set(assetsFile, { sig, store });
+  else assetsFileCache.delete(assetsFile);
   return store;
 }
 
