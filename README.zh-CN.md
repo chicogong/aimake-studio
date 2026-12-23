@@ -20,6 +20,12 @@
 
 ## 开始使用
 
+**复制一段 Prompt 给你的 AI，30 秒装好并跑通（推荐）。** 甚至不需要先下载或打开桌面端——直接把下面这段话发给 Claude Code、Codex、Gemini、Cursor 或 OpenCode，AI 会自动帮你装好 Aimake、建好隔离工作区、产出第一份可预览作品并教会你以后怎么指挥它：
+
+> 帮我安装 Aimake Studio（`npm install -g aimake-studio@latest`），运行 `aimake onboard --locale zh-CN --json`（保持工作区隔离、不要污染用户主目录），打开生成的 `previewHtmlPath` 给我预览审查，并用 3 句话告诉我以后如何直接发文件或想法让你帮我创作和交付。
+
+（如需只读挂载已有博客/书稿仓库，详见 [AI 一键配置指南](./docs/guides/AI_SETUP_GUIDE.zh-CN.md)。）
+
 **在线试做。** 在[在线工坊](https://aimake.cc/playground/)打开一份样稿，改一页，再导出成品。
 
 **macOS 桌面端。** 从 [Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 DMG 或 ZIP 后打开 Aimake。v2.3 的 Apple Silicon 安装包适用于 macOS 14 及以上，内置 Node.js。文件名带 Preview 的体验包使用本地签名，macOS 默认安全设置可能拦截首次打开。也可以通过下面的 CLI 打开本地工作区。先选择有写入权限的文件夹作为工作区，再创建或打开 `.deck.md` 作品。遇到导出失败，可以查看[导出依赖](#导出格式)和[安装包问题](https://github.com/chicogong/aimake-studio/issues/53)。

@@ -40,6 +40,7 @@ export const AIMAKE_CLI_DOMAINS: CliDomainSpec[] = [
     description: '初始化工作区、检查状态、环境诊断与引导配置。',
     legacyTopLevelCommands: ['init', 'status', 'doctor', 'wizard'],
     commands: [
+      { command: 'onboard [dir]', summary: 'AI 零点击一键初始化：建工作区、单源软链、装核心 Skill 并产出离线首稿预览', permission: 'write-local', supportsJson: true, legacyAliases: ['setup'], next: ['studio --workspace <dir>', 'intake <file-or-url>'] },
       { command: 'workspace init <dir>', summary: '初始化本地 Aimake 工作区', permission: 'write-local', supportsJson: true },
       { command: 'workspace status [dir]', summary: '查看工作区结构与作品概览', permission: 'read', supportsJson: true },
       { command: 'workspace skills <dir>', summary: '列出工作区可用与已装技能（兼容入口，推荐 aimake skill）', permission: 'read', supportsJson: true },

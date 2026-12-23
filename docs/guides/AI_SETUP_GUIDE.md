@@ -6,9 +6,17 @@ This guide gives you a **clean, workspace-isolated, zero-debt setup** for Aimake
 
 ---
 
-## 1. Copy-Paste Prompt for Your AI Agent
+## 1. Zero-Click Copy-Paste Prompt (Recommended)
 
-Replace `<workspace-dir>` and `<source-dirs>` with your own folders, then paste into your AI agent:
+No desktop download or manual config required—paste this zero-placeholder prompt into any local AI agent:
+
+> Install Aimake Studio (`npm install -g aimake-studio@latest`), run `aimake onboard --locale en --json` (do not touch my global home directory), open the generated `previewHtmlPath` for me to review, and explain in 3 short bullets how I can send you files or ideas to create and review deliverables going forward.
+
+`aimake onboard` idempotently initializes `~/aimake-workspace`, links `.claude/skills -> ../.agents/skills` as a single source of truth, installs and verifies the 3 core BYOA skills, writes portable `.aimake/v3-brands.json`, and compiles an instant offline preview at `exports/first-preview.html`.
+
+### Advanced: Custom Workspace + Read-Only Source Mounts
+
+If you already have existing blog, book, or video repos, replace `<workspace-dir>` and `<source-dirs>` and paste:
 
 > Please set up Aimake Studio for me as a clean, workspace-isolated creator hub:
 >

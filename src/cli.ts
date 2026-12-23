@@ -16,6 +16,7 @@ import { registerByoaCommands } from './jobs/byoa-cli.js';
 import { registerAnalyticsCommands } from './analytics/analytics-cli.js';
 import { registerSchemaCommand } from './cli/registry.js';
 import { registerSkillCommands } from './cli/skill-cli.js';
+import { emitCliEnvelope, errEnvelope, okEnvelope } from './cli/envelope.js';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AspectRatio, DeckDocument, ExportFormat, RadarItem, SupportedLocale } from './schema/types.js';
@@ -112,6 +113,7 @@ import {
   initWorkspace,
   inspectWorkspaceSkills,
   launchAgentInWorkspace,
+  onboardWorkspace,
   readWorkspaceState,
 } from './workspace/index.js';
 import type { AgentHostId, WorkspaceScenarioPreset } from './workspace/index.js';
@@ -350,6 +352,75 @@ program
     ];
     printResult(report, opts.json, lines.join('\n'));
   });
+
+program
+  .command('onboard [dir]')
+  .alias('setup')
+  .description('Zero-click AI bootstrap: initialize an isolated workspace, link single-source skills, install core BYOA skills, and render an instant offline preview')
+  .option('--name <name>', 'Display name for the workspace')
+  .option('--scenario <preset>', 'Scenario preset (creator-growth | product-launch | executive-ppt | educator-course)', 'creator-growth')
+  .option('--locale <locale>', 'Default locale (zh-CN | en | ja | ko)', 'zh-CN')
+  .option('--no-preview', 'Skip rendering exports/first-preview.html')
+  .option('--no-byoa-skills', 'Skip installing the 3 core BYOA skills')
+  .option('--json', 'Emit machine-readable CLI v2 JSON envelope')
+  .action(
+    async (
+      dir: string | undefined,
+      opts: {
+        name?: string;
+        scenario: WorkspaceScenarioPreset;
+        locale: SupportedLocale;
+        preview?: boolean;
+        byoaSkills?: boolean;
+        json?: boolean;
+      }
+    ) => {
+      try {
+        const res = await onboardWorkspace({
+          workspaceDir: dir,
+          name: opts.name,
+          scenario: opts.scenario,
+          locale: opts.locale,
+          cliPath: path.join(REPO_ROOT, 'dist', 'cli.js'),
+          renderPreview: opts.preview !== false,
+          installCoreByoaSkills: opts.byoaSkills !== false,
+        });
+        const humanLines = [
+          `Aimake v${releaseVersion} Onboard Complete`,
+          `  Workspace    : ${res.workspaceDir}`,
+          `  Preset Skills: ${res.presetSkillsSynced} synced (.agents/skills/)`,
+          `  Claude Bridge: ${res.claudeBridgeSymlink} (.claude/skills -> ../.agents/skills)`,
+          `  BYOA Skills  : ${res.byoaSkillsInstalled.join(', ') || 'none'} (verified=${res.byoaSkillsVerified})`,
+          ...(res.previewHtmlPath ? [`  First Preview: ${res.previewHtmlPath}`] : []),
+          `  Studio Cmd   : ${res.studioCommand}`,
+          '',
+          'How to use with your AI:',
+          ...res.humanGuide.map((line, i) => `  ${i + 1}. ${line}`),
+        ];
+        emitCliEnvelope(
+          okEnvelope(res, {
+            command: 'onboard',
+            warnings: res.warnings,
+            next: res.next,
+          }),
+          opts.json,
+          humanLines.join('\n'),
+          { printResult, CliError }
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        emitCliEnvelope(
+          errEnvelope('ONBOARD_FAILED', message, EXIT_CODES.INVALID_ARGUMENTS, {
+            command: 'onboard',
+            next: ['aimake onboard ~/aimake-workspace --json'],
+          }),
+          opts.json,
+          '',
+          { printResult, CliError }
+        );
+      }
+    }
+  );
 
 program
   .command('init')

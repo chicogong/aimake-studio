@@ -20,6 +20,12 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 ## Get started
 
+**Zero-click setup with your AI (recommended).** You don't even need to download the desktop app first—copy this prompt into Claude Code, Codex, Gemini, Cursor, or OpenCode, and your AI will install Aimake, initialize a clean workspace, generate your first previewable piece, and walk you through how to use it:
+
+> Install Aimake Studio (`npm install -g aimake-studio@latest`), run `aimake onboard --locale en --json` (do not touch my global home directory), open the generated `previewHtmlPath` for me to review, and explain in 3 short bullets how I can send you files or ideas to create and review deliverables going forward.
+
+(Advanced multi-repo mounting & git hygiene: [AI Setup Guide](./docs/guides/AI_SETUP_GUIDE.md).)
+
 **Try it in the browser.** Open a sample in the [web playground](https://aimake.cc/playground/), edit one page, and export the finished work.
 
 **macOS app.** Download the DMG or ZIP from [Releases](https://github.com/chicogong/aimake-studio/releases/latest), then open Aimake. The v2.3 Apple Silicon installer includes Node.js and supports macOS 14 or later. Files marked Preview use an ad-hoc signature and may be blocked on first launch by Gatekeeper. The CLI below also opens a local workspace. Create a workspace in a folder you can write to, or open one with a `.deck.md` file. See [desktop export dependencies](#export-formats) and the [packaging issue](https://github.com/chicogong/aimake-studio/issues/53) if an export fails.
