@@ -4766,6 +4766,7 @@ async function refreshByoaChannels(syncCalendar = true) {
       if (!state.channelSelectedEditionId && state.channelEditions.length > 0) {
         state.channelSelectedEditionId = state.channelEditions[0].editionId;
       }
+      renderRail();
       if (state.channelSelectedEditionId) {
         const prev = await api("/api/v3/byoa/channels/preview", {
           method: "POST",
@@ -5455,9 +5456,12 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
+const v3TabFreshAt = { handoff: 0, channels: 0, calTl: 0 };
+const V3_TAB_SWR_MS = 3000;
 document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
   btn.onclick = () => {
     if (btn.dataset.view !== state.view && !confirmDiscardUnsavedDraft()) return;
+    const nowMs = Date.now();
     state.view = btn.dataset.view;
     document.body.classList.remove("v3-rail-open");
     syncWorkUrl(state.selectedWorkId, state.view);
@@ -5476,19 +5480,28 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
         void loadSourceItems().then(() => { if (state.view === "sources") renderSources(); }).catch(() => {});
       }
     } else if (state.view === "handoff") {
-      refreshByoaHandoff().then(() => { if (state.view === "handoff") render(); }).catch(() => {});
+      if (nowMs - v3TabFreshAt.handoff > V3_TAB_SWR_MS) {
+        v3TabFreshAt.handoff = nowMs;
+        refreshByoaHandoff().then(() => { if (state.view === "handoff") render(); }).catch(() => {});
+      }
     } else if (state.view === "channels") {
-      refreshByoaChannels(true).then(() => { if (state.view === "channels") render(); }).catch(() => {});
+      if (nowMs - v3TabFreshAt.channels > V3_TAB_SWR_MS) {
+        v3TabFreshAt.channels = nowMs;
+        refreshByoaChannels(true).then(() => { if (state.view === "channels") render(); }).catch(() => {});
+      }
     } else if (state.view === "calendar" || state.view === "timeline" || state.view === "insights") {
-      refreshCalendarAndTimeline().then(() => {
-        if (state.view === "calendar" || state.view === "timeline" || state.view === "insights") {
-          renderRail();
-          renderTopbar();
-          if (state.view === "calendar") renderCalendar();
-          else if (state.view === "timeline") renderTimeline();
-          else renderInsights();
-        }
-      }).catch(() => {});
+      if (nowMs - v3TabFreshAt.calTl > V3_TAB_SWR_MS) {
+        v3TabFreshAt.calTl = nowMs;
+        refreshCalendarAndTimeline().then(() => {
+          if (state.view === "calendar" || state.view === "timeline" || state.view === "insights") {
+            renderRail();
+            renderTopbar();
+            if (state.view === "calendar") renderCalendar();
+            else if (state.view === "timeline") renderTimeline();
+            else renderInsights();
+          }
+        }).catch(() => {});
+      }
     }
   };
 });

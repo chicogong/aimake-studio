@@ -385,22 +385,82 @@ async function readImportedEvents(workspaceDir: string): Promise<ImportedEventRe
   }
 }
 
+interface WorkRelationsCacheEntry {
+  dirMtimeMs: number;
+  dirCtimeMs: number;
+  manifestUpdatedAt: string;
+  records: WorkRelationRecord[];
+}
+
+const workRelationsCache = new Map<string, WorkRelationsCacheEntry>();
+const workRelationsInflight = new Map<string, Promise<WorkRelationRecord[]>>();
+
+export function invalidateWorkRelationsCache(workspaceDir?: string): void {
+  if (!workspaceDir) {
+    workRelationsCache.clear();
+    identifiedIndexCache.clear();
+    return;
+  }
+  const abs = path.resolve(workspaceDir);
+  workRelationsCache.delete(abs);
+  identifiedIndexCache.delete(abs);
+}
+
 export async function listWorkRelations(workspaceDir: string): Promise<WorkRelationRecord[]> {
-  const manifest = await loadWorkspaceIdentityManifest(workspaceDir);
+  const absWs = path.resolve(workspaceDir);
+  const manifest = await loadWorkspaceIdentityManifest(absWs);
   if (manifest.readModelEnabled === false) return [];
-  const dir = worksMetaDir(workspaceDir);
+  const dir = worksMetaDir(absWs);
+  let dirStat: { mtimeMs: number; ctimeMs: number };
   try {
-    const entries = await fs.readdir(dir);
-    const out: WorkRelationRecord[] = [];
-    for (const name of entries) {
-      if (!name.endsWith('.json')) continue;
-      const rec = await readJsonSafe<WorkRelationRecord>(path.join(dir, name));
-      if (rec && rec.workId) out.push(rec);
-    }
-    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    dirStat = await fs.stat(dir);
   } catch {
+    workRelationsCache.delete(absWs);
     return [];
   }
+  const cached = workRelationsCache.get(absWs);
+  if (
+    cached &&
+    cached.dirMtimeMs === dirStat.mtimeMs &&
+    cached.dirCtimeMs === dirStat.ctimeMs &&
+    cached.manifestUpdatedAt === manifest.updatedAt
+  ) {
+    return cached.records;
+  }
+  const inflight = workRelationsInflight.get(absWs);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<WorkRelationRecord[]> => {
+    try {
+      const entries = (await fs.readdir(dir)).filter((name) => name.endsWith('.json'));
+      const out: WorkRelationRecord[] = [];
+      const BATCH_SIZE = 64;
+      for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+        const chunk = entries.slice(i, i + BATCH_SIZE);
+        const recs = await Promise.all(
+          chunk.map((name) => readJsonSafe<WorkRelationRecord>(path.join(dir, name)))
+        );
+        for (const rec of recs) {
+          if (rec && rec.workId) out.push(rec);
+        }
+      }
+      out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      workRelationsCache.set(absWs, {
+        dirMtimeMs: dirStat.mtimeMs,
+        dirCtimeMs: dirStat.ctimeMs,
+        manifestUpdatedAt: manifest.updatedAt,
+        records: out,
+      });
+      return out;
+    } catch {
+      return [];
+    } finally {
+      workRelationsInflight.delete(absWs);
+    }
+  })();
+
+  workRelationsInflight.set(absWs, task);
+  return task;
 }
 
 export async function resolveWorkIdentity(
@@ -521,6 +581,7 @@ export async function registerWorkInManifest(
   await atomicWriteJson(path.join(worksMetaDir(absWs), `${workId}.json`), record);
   await atomicWriteJson(manifestFilePath(absWs), manifest);
   await atomicWriteJson(deviceMapFilePath(absWs), deviceMap);
+  invalidateWorkRelationsCache(absWs);
   return record;
   });
 }
@@ -861,6 +922,7 @@ export async function applyWorkspaceMigration(options: {
     };
 
     await atomicWriteJson(path.join(worksMetaDir(absWs), `${workId}.json`), record);
+    invalidateWorkRelationsCache(absWs);
     manifest.slugToWorkId[c.partitionedSlug] = workId;
     if (c.linkedAssetId) manifest.assetToWorkId[c.linkedAssetId] = workId;
     const legacyList = new Set(manifest.legacySlugIndex[c.legacySlug] || []);
@@ -1016,81 +1078,127 @@ export async function rollbackWorkIdentityReadModel(
 
 // Use the source and relative path recorded during migration. A display slug
 // is an alias, never sufficient to identify a work in a multi-root workspace.
+interface IdentifiedIndexCacheEntry {
+  manifestUpdatedAt: string;
+  deviceUpdatedAt: string;
+  relationsRef: WorkRelationRecord[];
+  byExactPath: Map<string, Set<string>>;
+  byRelDir: Map<string, Set<string>>;
+}
+
+const identifiedIndexCache = new Map<string, IdentifiedIndexCacheEntry>();
+
 export async function identifyScannedWorks<T extends { dirPath: string; workId: string }>(
   workspaceDir: string,
   works: T[],
 ) {
+  const absWs = path.resolve(workspaceDir);
   const [manifest, device, relations] = await Promise.all([
-    loadWorkspaceIdentityManifest(workspaceDir),
-    loadDeviceSourceMap(workspaceDir),
-    listWorkRelations(workspaceDir),
+    loadWorkspaceIdentityManifest(absWs),
+    loadDeviceSourceMap(absWs),
+    listWorkRelations(absWs),
   ]);
-  const realCache = new Map<string, string>();
-  const normPath = async (p: string): Promise<string> => {
-    const resolved = path.resolve(p);
-    const cached = realCache.get(resolved);
-    if (cached) return cached;
-    const real = await fs.realpath(resolved).catch(() => resolved);
-    realCache.set(resolved, real);
-    return real;
-  };
-  const register = (map: Map<string, Set<string>>, key: string, id: string) => {
-    let set = map.get(key);
-    if (!set) {
-      set = new Set<string>();
-      map.set(key, set);
+
+  let cachedIdx = identifiedIndexCache.get(absWs);
+  if (
+    !cachedIdx ||
+    cachedIdx.manifestUpdatedAt !== manifest.updatedAt ||
+    cachedIdx.deviceUpdatedAt !== device.updatedAt ||
+    cachedIdx.relationsRef !== relations
+  ) {
+    const rootRealCache = new Map<string, string>();
+    const normRoot = async (p: string): Promise<string> => {
+      const resolved = path.resolve(p);
+      const hit = rootRealCache.get(resolved);
+      if (hit) return hit;
+      const real = await fs.realpath(resolved).catch(() => resolved);
+      rootRealCache.set(resolved, real);
+      return real;
+    };
+    const register = (map: Map<string, Set<string>>, key: string, id: string) => {
+      let set = map.get(key);
+      if (!set) {
+        set = new Set<string>();
+        map.set(key, set);
+      }
+      set.add(id);
+    };
+
+    const byExactPath = new Map<string, Set<string>>();
+    const byRelDir = new Map<string, Set<string>>();
+    if (manifest.readModelEnabled !== false) {
+      await Promise.all(
+        Object.values(device.roots)
+          .filter(Boolean)
+          .map((root) => normRoot(root))
+      );
+
+      for (const rel of relations) {
+        if (!rel.workId || !rel.sourceId || !rel.relativePath) continue;
+        const root = device.roots[rel.sourceId];
+        if (!root) continue;
+        const resolvedRoot = path.resolve(root);
+        const realRoot = rootRealCache.get(resolvedRoot) || resolvedRoot;
+        const fullRel = path.resolve(resolvedRoot, rel.relativePath);
+        const realRel = path.resolve(realRoot, rel.relativePath);
+        register(byExactPath, fullRel, rel.workId);
+        register(byExactPath, realRel, rel.workId);
+        const relDir = path.dirname(fullRel);
+        const realRelDir = path.dirname(realRel);
+        if (relDir !== resolvedRoot) {
+          register(byRelDir, relDir, rel.workId);
+        }
+        if (realRelDir !== realRoot) {
+          register(byRelDir, realRelDir, rel.workId);
+        }
+      }
+      for (const [key, id] of Object.entries(manifest.slugToWorkId)) {
+        const sep = key.indexOf(':');
+        if (sep <= 0) continue;
+        const root = device.roots[key.slice(0, sep)];
+        if (!root) continue;
+        const resolvedRoot = path.resolve(root);
+        const realRoot = rootRealCache.get(resolvedRoot) || resolvedRoot;
+        const relPart = key.slice(sep + 1);
+        register(byExactPath, path.resolve(resolvedRoot, relPart), id);
+        register(byExactPath, path.resolve(realRoot, relPart), id);
+      }
     }
-    set.add(id);
-  };
+    cachedIdx = {
+      manifestUpdatedAt: manifest.updatedAt,
+      deviceUpdatedAt: device.updatedAt,
+      relationsRef: relations,
+      byExactPath,
+      byRelDir,
+    };
+    identifiedIndexCache.set(absWs, cachedIdx);
+  }
+
+  const { byExactPath, byRelDir } = cachedIdx;
   const getUnique = (map: Map<string, Set<string>>, key: string): string | undefined => {
     const set = map.get(key);
     return set && set.size === 1 ? set.values().next().value : undefined;
   };
-
-  const byExactPath = new Map<string, Set<string>>();
-  const byRelDir = new Map<string, Set<string>>();
-  if (manifest.readModelEnabled !== false) {
-    // Resolve explicit WorkRelationRecord entries (handles src_workspace + works/<slug>/manuscript.md
-    // as well as historical derived works without guessing by folder name).
-    for (const rel of relations) {
-      if (!rel.workId || !rel.sourceId || !rel.relativePath) continue;
-      const root = device.roots[rel.sourceId];
-      if (!root) continue;
-      const resolvedRoot = path.resolve(root);
-      const realRoot = await normPath(resolvedRoot);
-      const fullRel = path.resolve(resolvedRoot, rel.relativePath);
-      const realRel = await normPath(fullRel);
-      register(byExactPath, fullRel, rel.workId);
-      register(byExactPath, realRel, rel.workId);
-      const relDir = path.dirname(fullRel);
-      const realRelDir = path.dirname(realRel);
-      if (relDir !== resolvedRoot) {
-        register(byRelDir, relDir, rel.workId);
-      }
-      if (realRelDir !== realRoot) {
-        register(byRelDir, realRelDir, rel.workId);
-      }
-    }
-    for (const [key, id] of Object.entries(manifest.slugToWorkId)) {
-      const sep = key.indexOf(':');
-      if (sep <= 0) continue;
-      const root = device.roots[key.slice(0, sep)];
-      if (!root) continue;
-      const fullKey = path.resolve(root, key.slice(sep + 1));
-      const realKey = await normPath(fullKey);
-      register(byExactPath, fullKey, id);
-      register(byExactPath, realKey, id);
-    }
-  }
+  const workRealCache = new Map<string, string>();
+  const normWork = async (p: string): Promise<string> => {
+    const resolved = path.resolve(p);
+    const hit = workRealCache.get(resolved);
+    if (hit) return hit;
+    const real = await fs.realpath(resolved).catch(() => resolved);
+    workRealCache.set(resolved, real);
+    return real;
+  };
   const names = new Map<string, number>();
   for (const work of works) {
     const name = path.basename(work.dirPath);
     names.set(name, (names.get(name) || 0) + 1);
   }
+  const realFulls = await Promise.all(works.map((work) => normWork(work.dirPath)));
   const results = [];
-  for (const work of works) {
+  for (let i = 0; i < works.length; i++) {
+    const work = works[i];
     const full = path.resolve(work.dirPath);
-    const realFull = await normPath(full);
+    const realFull = realFulls[i];
     const name = path.basename(full);
     const known = manifest.readModelEnabled !== false && manifest.legacySlugIndex[name]?.length;
     const ambiguous = names.get(name)! > 1 || (known && known > 1);

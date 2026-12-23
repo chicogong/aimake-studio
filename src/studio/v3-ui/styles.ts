@@ -420,6 +420,8 @@ button { cursor: pointer; }
   gap: 8px;
   cursor: pointer;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: 240px;
 }
 .v3-thumb {
   position: relative;
@@ -1016,6 +1018,8 @@ button { cursor: pointer; }
   flex-direction: column;
   gap: 5px;
   transition: border-color 120ms, background 120ms;
+  content-visibility: auto;
+  contain-intrinsic-size: 68px;
 }
 .v3-work-item:hover { background: var(--surface-hover); border-color: var(--border); }
 .v3-work-item.active {
@@ -1540,6 +1544,8 @@ button { cursor: pointer; }
   flex-direction: column;
   gap: 4px;
   text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: 78px;
 }
 .v3-source-item.active {
   border-color: var(--border-strong);

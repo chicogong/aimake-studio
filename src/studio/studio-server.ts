@@ -159,6 +159,7 @@ import { readHandoffPage } from '../workspace/draft-handoff.js';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -363,9 +364,25 @@ function applySecurityHeaders(res: http.ServerResponse): void {
   res.setHeader('Cache-Control', 'no-store');
 }
 
+let cachedV3Html: { raw: string; gzip: Buffer; etag: string } | null = null;
+function getV3StudioPayload(): { raw: string; gzip: Buffer; etag: string } {
+  if (!cachedV3Html) {
+    const raw = renderV3StudioHtml();
+    const buf = Buffer.from(raw, 'utf8');
+    const gzip = zlib.gzipSync(buf, { level: zlib.constants.Z_BEST_SPEED });
+    const etag = `"v3-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
+    cachedV3Html = { raw, gzip, etag };
+  }
+  return cachedV3Html;
+}
+
 function sendJson(res: http.ServerResponse, statusCode: number, payload: unknown): void {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(payload));
+  const buf = Buffer.from(JSON.stringify(payload), 'utf8');
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(buf.length),
+  });
+  res.end(buf);
 }
 
 export function isAllowedHostHeader(hostHeader: string | undefined, port: number): boolean {
@@ -4687,8 +4704,27 @@ export async function startStudioServer(
       }
 
       if (req.method === 'GET' && (url.pathname === '/v3' || url.pathname === '/v3/')) {
+        const payload = getV3StudioPayload();
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('ETag', payload.etag);
+        if (req.headers['if-none-match'] === payload.etag) {
+          res.writeHead(304);
+          res.end();
+          return;
+        }
+        const acceptEnc = String(req.headers['accept-encoding'] || '');
+        if (/\bgzip\b/i.test(acceptEnc)) {
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Encoding': 'gzip',
+            'Vary': 'Accept-Encoding',
+            'Content-Length': String(payload.gzip.length),
+          });
+          res.end(payload.gzip);
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(renderV3StudioHtml());
+        res.end(payload.raw);
         return;
       }
 
