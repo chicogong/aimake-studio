@@ -238,4 +238,31 @@ describe('Local Office (.docx / .xlsx) & PDF (.pdf) Intake', () => {
     expect(pdfRes.sourceType).toBe('document-pdf');
     expect(pdfRes.markdown).toContain('Aimake Studio PDF Intake');
   });
+
+  it('safely skips oversized FlateDecode streams exceeding MAX_PDF_INFLATE_BYTES', async () => {
+    const bombStream = zlib.deflateSync(Buffer.alloc(11 * 1024 * 1024, 0x20));
+    const safeStream = zlib.deflateSync(
+      Buffer.from('BT /F1 12 Tf 72 720 Td (Safe Stream After Bomb) Tj ET', 'latin1')
+    );
+    const pdf = Buffer.concat([
+      Buffer.from(
+        `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n` +
+          `2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n` +
+          `3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R] >>\nendobj\n` +
+          `4 0 obj\n<< /Filter /FlateDecode /Length ${bombStream.length} >>\nstream\n`,
+        'latin1'
+      ),
+      bombStream,
+      Buffer.from(
+        `\nendstream\nendobj\n5 0 obj\n<< /Filter /FlateDecode /Length ${safeStream.length} >>\nstream\n`,
+        'latin1'
+      ),
+      safeStream,
+      Buffer.from('\nendstream\nendobj\n%%EOF\n', 'latin1'),
+    ]);
+
+    const res = await parsePdfBufferToMarkdown(pdf, 'bomb-guarded.pdf');
+    expect(res.sourceType).toBe('document-pdf');
+    expect(res.markdown).toContain('Safe Stream After Bomb');
+  });
 });

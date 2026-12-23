@@ -8,6 +8,9 @@ import type { IntakeMetric, IntakeOptions, NormalizedSource } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
+/** Cap uncompressed PDF FlateDecode stream output (10 MiB) to defend against decompression bombs. */
+export const MAX_PDF_INFLATE_BYTES = 10 * 1024 * 1024;
+
 export function isPdfFile(filePathOrExt: string): boolean {
   return /\.pdf$/i.test(filePathOrExt);
 }
@@ -523,10 +526,10 @@ function extractPdfTextPureNode(buffer: Buffer): { text: string; pageCount: numb
     let contentStr = '';
     if (/\/FlateDecode\b/.test(dict)) {
       try {
-        contentStr = zlib.inflateSync(rawStream).toString('latin1');
+        contentStr = zlib.inflateSync(rawStream, { maxOutputLength: MAX_PDF_INFLATE_BYTES }).toString('latin1');
       } catch {
         try {
-          contentStr = zlib.inflateRawSync(rawStream).toString('latin1');
+          contentStr = zlib.inflateRawSync(rawStream, { maxOutputLength: MAX_PDF_INFLATE_BYTES }).toString('latin1');
         } catch {
           continue;
         }

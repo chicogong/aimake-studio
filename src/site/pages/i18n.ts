@@ -340,6 +340,13 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     terminalSub: '不用背 CLI 参数。复制下面任意一句指令贴给 Claude Code、Codex、Grok Build 或 Antigravity，它会自动启动 Aimake 画布并完成排版导出。',
     aiPromptScenarios: [
       {
+        id: 'onboard',
+        label: '一句启动（零配置）',
+        prompt: '帮我安装并初始化 Aimake Studio：先执行 npm install -g aimake-studio@latest，再在当前目录运行 aimake onboard --locale zh-CN --json。完成后帮我打开返回的 previewHtmlPath 预览示例作品，并用 3 条要点教我怎么用它开始创作。',
+        bestFor: '首次上手（Claude Code / Codex / Grok Build / OpenCode / Antigravity），无需先装桌面端',
+        autoSteps: 'AI 自动执行：全局安装 CLI → aimake onboard --json（初始化工作区 + 写入 MCP/SKILL.md + 编译首份预览）',
+      },
+      {
         id: 'create',
         label: '创建图刊',
         prompt: '用 Aimake 在当前目录围绕 [你的主题] 生成一份 6 页 3:4 杂志风格 .deck.md 图刊，并打开 Aimake Studio 画布让我实时审稿。',
@@ -359,13 +366,6 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         prompt: '把当前 .deck.md 一次编译为 3x 高清 PNG 图卡、公众号 HTML、可编辑 PPTX 与带镜头焦点的短视频工程，并附各平台标题标签。',
         bestFor: '一稿同步分发到小红书、公众号、X、演示汇报与短视频',
         autoSteps: 'AI 自动执行：aimake render 多格式编译 → aimake publish 生成发布包与校验回执',
-      },
-      {
-        id: 'connect',
-        label: '接入 AI 工具',
-        prompt: '帮我安装或升级 aimake-studio，为当前 AI 工具写入 Aimake MCP 与 SKILL.md 配置，验证 aimake_studio_open 后打开示例图刊。',
-        bestFor: '首次接入 Claude Code、Codex、Grok Build、OpenCode 或 Antigravity',
-        autoSteps: 'AI 自动执行：aimake workspace agents --configure → 注册标准 MCP → 健康检查并打开画布',
       },
     ],
     aiToolGuideHeading: '用什么 AI 工具搭配 Aimake 最好？',
@@ -592,6 +592,13 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     terminalSub: 'No CLI flags to memorize. Paste any prompt below into Claude Code, Codex, Grok Build, or Antigravity to launch the live canvas and export deliverables.',
     aiPromptScenarios: [
       {
+        id: 'onboard',
+        label: 'Zero-click start',
+        prompt: 'Install and initialize Aimake Studio for me: run npm install -g aimake-studio@latest, then run aimake onboard --locale en --json in this directory. Open the returned previewHtmlPath so I can inspect the starter work, and explain how to create my first deck in 3 bullets.',
+        bestFor: 'First-time setup in Claude Code, Codex, Grok Build, OpenCode, or Antigravity — no desktop app needed first',
+        autoSteps: 'AI runs automatically: install CLI → aimake onboard --json (init workspace + configure MCP/SKILL.md + render preview)',
+      },
+      {
         id: 'create',
         label: 'Create a journal',
         prompt: 'Use Aimake here to draft a 6-slide 3:4 editorial .deck.md about [your topic], then open Aimake Studio so I can review it live.',
@@ -611,13 +618,6 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         prompt: 'Compile this .deck.md into 3x PNG social cards, inline blog HTML, editable PPTX slides, and a video draft, plus platform-ready titles and captions.',
         bestFor: 'Shipping one manuscript to X, newsletters, decks, and short video at once',
         autoSteps: 'AI runs automatically: aimake render multi-format build → aimake publish bundle & receipt',
-      },
-      {
-        id: 'connect',
-        label: 'Connect AI tool',
-        prompt: 'Install or update aimake-studio, configure the Aimake MCP server and SKILL.md for my current AI tool, verify aimake_studio_open, and open a sample.',
-        bestFor: 'First-time setup with Claude Code, Codex, Grok Build, OpenCode, or Antigravity',
-        autoSteps: 'AI runs automatically: aimake workspace agents --configure → register MCP bridge → health check',
       },
     ],
     aiToolGuideHeading: 'Which AI tool pairs best with Aimake?',
@@ -836,6 +836,13 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     terminalSub: 'コマンド暗記は不要です。下のプロンプトを Claude Code / Codex / Grok Build / Antigravity に貼るだけで、Aimake Studio が起動し編集から書き出しまで完了します。',
     aiPromptScenarios: [
       {
+        id: 'onboard',
+        label: '1行で自動導入',
+        prompt: 'Aimake Studio を導入して初期化してください。まず npm install -g aimake-studio@latest を実行し、次に現在のフォルダで aimake onboard --locale ja --json を実行して、返された previewHtmlPath を開いてから使い方を3点にまとめて教えてください。',
+        bestFor: 'Claude Code・Codex・Grok Build・OpenCode・Antigravity での初回導入（デスクトップ事前導入不要）',
+        autoSteps: 'AI が自動実行：CLI 導入 → aimake onboard --json（ワークスペース初期化・MCP/SKILL.md 設定・初回プレビュー生成）',
+      },
+      {
         id: 'create',
         label: '技術誌を作成',
         prompt: 'Aimake を使って [テーマ] に関する 6 ページの 3:4 雑誌スタイル .deck.md を作成し、Aimake Studio を開いてライブ確認させてください。',
@@ -855,13 +862,6 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         prompt: '現在の .deck.md を 3x PNG カード、編集可能な PPTX、記事用 HTML、動画プロジェクトに一括書き出しし、各 SNS 向け本文も整えてください。',
         bestFor: '1 つの原稿から複数メディア向け成果物を同時に生成する場面に最適',
         autoSteps: 'AI が自動実行：aimake render 一括ビルド → aimake publish 公開キット生成',
-      },
-      {
-        id: 'connect',
-        label: 'AI ツール連携',
-        prompt: 'aimake-studio を導入または更新し、現在の AI ツールに Aimake MCP と SKILL.md を設定してサンプル技術誌を開いてください。',
-        bestFor: 'Claude Code・Codex・Grok Build・OpenCode・Antigravity の初回接続に最適',
-        autoSteps: 'AI が自動実行：aimake workspace agents --configure → MCP 登録 → 接続確認',
       },
     ],
     aiToolGuideHeading: 'どの AI ツールと Aimake を組み合わせるべきか',
@@ -1080,6 +1080,13 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     terminalSub: '명령어를 외울 필요가 없습니다. 아래 프롬프트를 Claude Code, Codex, Grok Build, Antigravity에 붙여 넣으면 Aimake Studio가 자동 실행되고 실시간 편집부터 내보내기까지 완료됩니다.',
     aiPromptScenarios: [
       {
+        id: 'onboard',
+        label: '한 줄 자동 시작',
+        prompt: 'Aimake Studio를 설치하고 초기화해줘: 먼저 npm install -g aimake-studio@latest를 실행하고, 현재 폴더에서 aimake onboard --locale ko --json을 실행한 뒤 반환된 previewHtmlPath를 열어 보여주고 사용법을 3가지 핵심으로 알려줘.',
+        bestFor: 'Claude Code, Codex, Grok Build, OpenCode, Antigravity 최초 도입 (데스크톱 앱 사전 설치 불필요)',
+        autoSteps: 'AI 자동 실행: CLI 설치 → aimake onboard --json (워크스페이스 초기화 · MCP/SKILL.md 설정 · 첫 미리보기 렌더)',
+      },
+      {
         id: 'create',
         label: '저널 만들기',
         prompt: 'Aimake로 [주제]에 대한 6페이지 3:4 매거진 스타일 .deck.md를 만들고, Aimake Studio 캔버스를 열어 실시간 검수하게 해줘.',
@@ -1099,13 +1106,6 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         prompt: '현재 .deck.md를 3x PNG 카드, 편집 가능한 PPTX, 블로그 HTML, 영상 프로젝트로 한 번에 내보내고 채널별 제목과 본문도 정리해줘.',
         bestFor: '원고 하나로 여러 채널용 결과물을 동시에 배포할 때 적합',
         autoSteps: 'AI 자동 실행: aimake render 일괄 컴파일 → aimake publish 배포 패키지 생성',
-      },
-      {
-        id: 'connect',
-        label: 'AI 도구 연결',
-        prompt: 'aimake-studio를 설치 또는 업데이트하고 현재 AI 도구에 Aimake MCP와 SKILL.md를 자동 설정한 뒤 샘플 저널을 열어줘.',
-        bestFor: 'Claude Code, Codex, Grok Build, OpenCode, Antigravity 최초 연동에 적합',
-        autoSteps: 'AI 자동 실행: aimake workspace agents --configure → MCP 등록 → 연결 점검',
       },
     ],
     aiToolGuideHeading: '어떤 AI 도구와 Aimake를 함께 쓰면 좋을까요?',
