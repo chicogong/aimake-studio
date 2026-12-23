@@ -340,23 +340,103 @@ function sha256(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
+const JSONL_CACHE = new Map<string, { sig: string; rows: unknown[] }>();
+const DASHBOARD_CACHE = new Map<string, { sig: string; dashboard: ByoaInsightsDashboard }>();
+
+async function fileStatSig(filePath: string): Promise<string> {
+  try {
+    const st = await fs.stat(filePath);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return 'ENOENT';
+    throw err;
+  }
+}
+
 async function readJsonl<T>(filePath: string): Promise<T[]> {
+  const sig = await fileStatSig(filePath);
+  if (sig === 'ENOENT') {
+    JSONL_CACHE.delete(filePath);
+    return [];
+  }
+  const cached = JSONL_CACHE.get(filePath);
+  if (cached && cached.sig === sig) {
+    return cached.rows as T[];
+  }
   try {
     const raw = await fs.readFile(filePath, 'utf8');
-    return raw
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as T);
+    const rows: T[] = [];
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed) rows.push(JSON.parse(trimmed) as T);
+    }
+    if (JSONL_CACHE.size >= 64) JSONL_CACHE.clear();
+    JSONL_CACHE.set(filePath, { sig, rows });
+    return rows;
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
     throw err;
   }
 }
 
-async function appendJsonl(filePath: string, item: unknown): Promise<void> {
+async function appendJsonlBatch(filePath: string, items: unknown[]): Promise<void> {
+  if (items.length === 0) return;
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.appendFile(filePath, `${JSON.stringify(item)}\n`, 'utf8');
+  const payload = items.map((item) => JSON.stringify(item)).join('\n') + '\n';
+  await fs.appendFile(filePath, payload, 'utf8');
+  JSONL_CACHE.delete(filePath);
+  DASHBOARD_CACHE.clear();
+}
+
+async function appendJsonl(filePath: string, item: unknown): Promise<void> {
+  await appendJsonlBatch(filePath, [item]);
+}
+
+function normalizeSnapshotWindow(raw: unknown): SnapshotWindow | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (v === '24h' || v === 'T+24h' || v === 't+24h') return '24h';
+  if (v === '7d' || v === 'T+7d' || v === 't+7d') return '7d';
+  if (v === '30d' || v === 'T+30d' || v === 't+30d') return '30d';
+  if (v === 'quarterly') return 'quarterly';
+  return null;
+}
+
+function computeSaveRateFast(snap: StoredMetricSnapshot): number | null {
+  const dict = PLATFORM_METRIC_DICTIONARY[snap.platform] || PLATFORM_METRIC_DICTIONARY.default;
+  if (dict.saveRateDenominator !== 'views') return null;
+  return snap.views !== null && snap.views > 0 && snap.saves !== null ? snap.saves / snap.views : null;
+}
+
+function medianOfSorted(sorted: number[]): number | null {
+  const n = sorted.length;
+  if (n === 0) return null;
+  const mid = n >> 1;
+  return (n & 1) === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function leaveOneOutMedian(sorted: number[], excludedRate: number): number | null {
+  const n = sorted.length;
+  const k = n - 1;
+  if (k <= 0) return null;
+  // Binary search for excludedRate in sorted array
+  let lo = 0;
+  let hi = n - 1;
+  let pos = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const v = sorted[mid];
+    if (v === excludedRate) {
+      pos = mid;
+      break;
+    }
+    if (v < excludedRate) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  if (pos === -1) return medianOfSorted(sorted);
+  const at = (j: number) => sorted[j < pos ? j : j + 1];
+  const mid = k >> 1;
+  return (k & 1) === 1 ? at(mid) : (at(mid - 1) + at(mid)) / 2;
 }
 
 function isSimulatedOrLocalUrl(url?: string): boolean {
@@ -576,6 +656,17 @@ export async function importMetricSnapshots(options: {
   let filteredBotOrSelfTest = 0;
   const errors: Array<{ index: number; code: string; message: string }> = [];
   const written: StoredMetricSnapshot[] = [];
+  const batchImportedAtUtc = new Date().toISOString();
+  const parsedTimeCache = new Map<string, ReturnType<typeof parseScheduledDateTime>>();
+  const parseTimeMemo = (raw: string, tz: string) => {
+    const k = `${tz}|${raw}`;
+    let res = parsedTimeCache.get(k);
+    if (!res) {
+      res = parseScheduledDateTime(raw, tz);
+      parsedTimeCache.set(k, res);
+    }
+    return res;
+  };
 
   for (let i = 0; i < options.items.length; i += 1) {
     const item = options.items[i];
@@ -609,8 +700,18 @@ export async function importMetricSnapshots(options: {
       continue;
     }
 
+    const normalizedWindow = normalizeSnapshotWindow(item.window);
+    if (!normalizedWindow) {
+      errors.push({
+        index: i,
+        code: 'INVALID_WINDOW',
+        message: `无效的采样窗口「${String(item.window)}」，仅支持 24h / 7d / 30d / quarterly。`,
+      });
+      continue;
+    }
+
     const tz = (item.timezone || options.defaultTimezone || 'Asia/Shanghai').trim();
-    const parsedCap = parseScheduledDateTime(item.capturedAt, tz);
+    const parsedCap = parseTimeMemo(item.capturedAt, tz);
     if (!parsedCap.ok) {
       errors.push({ index: i, code: parsedCap.code, message: `采样时间无效：${parsedCap.message}` });
       continue;
@@ -618,10 +719,10 @@ export async function importMetricSnapshots(options: {
     let publishedAtUtc: string | undefined;
     let samplingSkewMinutes: number | undefined;
     if (item.publishedAt && item.publishedAt.trim()) {
-      const parsedPub = parseScheduledDateTime(item.publishedAt, tz);
+      const parsedPub = parseTimeMemo(item.publishedAt, tz);
       if (parsedPub.ok) {
         publishedAtUtc = parsedPub.utcIso;
-        const expectedMs = Date.parse(publishedAtUtc) + WINDOW_HOURS[item.window] * 3_600_000;
+        const expectedMs = Date.parse(publishedAtUtc) + WINDOW_HOURS[normalizedWindow] * 3_600_000;
         samplingSkewMinutes = Math.round((Date.parse(parsedCap.utcIso) - expectedMs) / 60_000);
       }
     }
@@ -653,7 +754,7 @@ export async function importMetricSnapshots(options: {
       account,
       externalPostId,
       capturedAtUtc: parsedCap.utcIso,
-      window: item.window,
+      window: normalizedWindow,
       metricDefinitionVersion,
       source,
     });
@@ -680,7 +781,7 @@ export async function importMetricSnapshots(options: {
       originalTimezone: tz,
       displayLocalTime: parsedCap.local.display,
       samplingSkewMinutes,
-      window: item.window,
+      window: normalizedWindow,
       metricDefinitionVersion,
       seriesBreak: Boolean(item.seriesBreak),
       backfill: Boolean(item.backfill),
@@ -710,7 +811,7 @@ export async function importMetricSnapshots(options: {
       cost: normalizeNumberOrNull(item.cost),
       revenue: normalizeNumberOrNull(item.revenue),
       metricStatuses,
-      importedAtUtc: new Date().toISOString(),
+      importedAtUtc: batchImportedAtUtc,
     };
 
     const prev = latestByDedupeKey.get(dedupeKey);
@@ -737,9 +838,12 @@ export async function importMetricSnapshots(options: {
       imported += 1;
     }
 
-    await appendJsonl(filePath, candidate);
     latestByDedupeKey.set(dedupeKey, candidate);
     written.push(candidate);
+  }
+
+  if (written.length > 0) {
+    await appendJsonlBatch(filePath, written);
   }
 
   return {
@@ -992,14 +1096,35 @@ export async function buildByoaInsightsDashboard(options: {
   };
 }): Promise<ByoaInsightsDashboard> {
   const absWs = path.resolve(options.workspaceDir);
-  const allRaw = await readJsonl<StoredMetricSnapshot>(snapshotsPath(absWs));
-  const learnings = await listLearningCards(absWs);
-  const feedbackLog = await readJsonl<{
-    fingerprint: string;
-    title: string;
-    targetWorkdeckDir: string;
-    sentAtUtc: string;
-  }>(feedbackLogPath(absWs));
+  const f = options.filters || {};
+  const snapFile = snapshotsPath(absWs);
+  const learnFile = learningsPath(absWs);
+  const fbFile = feedbackLogPath(absWs);
+  const legacyFile = path.join(absWs, '.aimake', 'analytics', 'ledger.jsonl');
+  const [snapSig, learnSig, fbSig, legacySig] = await Promise.all([
+    fileStatSig(snapFile),
+    fileStatSig(learnFile),
+    fileStatSig(fbFile),
+    fileStatSig(legacyFile),
+  ]);
+  const filterKey = `${f.platform || 'all'}|${f.account || 'all'}|${f.source || 'all'}|${f.window || 'all'}|${f.cohortDays ?? 90}`;
+  const cacheKey = `${absWs}::${filterKey}`;
+  const combinedSig = `${snapSig}|${learnSig}|${fbSig}|${legacySig}`;
+  const cachedDash = DASHBOARD_CACHE.get(cacheKey);
+  if (cachedDash && cachedDash.sig === combinedSig) {
+    return cachedDash.dashboard;
+  }
+
+  const [allRaw, learnings, feedbackLog] = await Promise.all([
+    readJsonl<StoredMetricSnapshot>(snapFile),
+    listLearningCards(absWs),
+    readJsonl<{
+      fingerprint: string;
+      title: string;
+      targetWorkdeckDir: string;
+      sentAtUtc: string;
+    }>(fbFile),
+  ]);
 
   // Dedupe revisions: keep latest revision per dedupeKey, count revisions
   const latestByDedupeKey = new Map<string, StoredMetricSnapshot>();
@@ -1010,7 +1135,14 @@ export async function buildByoaInsightsDashboard(options: {
     if (!prev || s.revision >= prev.revision) latestByDedupeKey.set(s.dedupeKey, s);
   }
 
+  const simulationBlockedCount = allRaw.filter((s) => s.simulated).length;
   const importedLatest = [...latestByDedupeKey.values()].filter((s) => !s.simulated);
+  const importedWorkWindowKeys = new Set<string>();
+  for (const s of importedLatest) {
+    if (s.sourceWorkId) {
+      importedWorkWindowKeys.add(`${s.platform}::${s.sourceWorkId}::${s.window}`);
+    }
+  }
 
   // Merge legacy .aimake/analytics/ledger.jsonl entries (non-simulated only)
   let legacyRaw: Awaited<ReturnType<typeof readAnalyticsLedger>> = [];
@@ -1032,6 +1164,10 @@ export async function buildByoaInsightsDashboard(options: {
             : null;
     if (!mappedWindow) continue;
     const platform = String(entry.channel || 'wechat').toLowerCase();
+    // Skip legacy ledger row if an imported/manual snapshot already covers the same (platform, sourceWorkId, window)
+    if (entry.contentId && importedWorkWindowKeys.has(`${platform}::${entry.contentId}::${mappedWindow}`)) {
+      continue;
+    }
     const account = 'legacy-ledger';
     const externalPostId = entry.jobId || entry.contentId || entry.key;
     const capturedAtUtc = entry.capturedAt && Number.isFinite(Date.parse(entry.capturedAt))
@@ -1111,9 +1247,6 @@ export async function buildByoaInsightsDashboard(options: {
       bestByPostWindow.set(pwKey, s);
     }
   }
-  const allLatest = [...importedLatest, ...legacyMapped];
-
-  const f = options.filters || {};
   const postMap = new Map<string, PostInsightSeries>();
 
   for (const snap of bestByPostWindow.values()) {
@@ -1184,24 +1317,36 @@ export async function buildByoaInsightsDashboard(options: {
     series.orderedPoints = pts;
   }
 
-  // Cohort baselines across ALL unqualified-filtered latest snapshots within cohortDays (default 90d)
+  // Cohort baselines across ALL latest snapshots within cohortDays (default 90d)
+  // Pre-sort each cohort ONCE (O(M log M)) and compute exact leave-one-out median in O(log M)
   const cohortDays = f.cohortDays ?? 90;
-  const maxRefMs = allLatest.reduce((mx, s) => Math.max(mx, Date.parse(s.capturedAtUtc) || 0), 0);
+  let maxRefMs = 0;
+  const capturedMsCache = new Map<StoredMetricSnapshot, number>();
+  for (const snap of bestByPostWindow.values()) {
+    const ms = Date.parse(snap.capturedAtUtc) || 0;
+    capturedMsCache.set(snap, ms);
+    if (ms > maxRefMs) maxRefMs = ms;
+  }
   const cutoffMs = maxRefMs > 0 ? maxRefMs - cohortDays * 86_400_000 : 0;
 
-  const cohortGroups = new Map<string, Array<{ postKey: string; saveRate: number }>>();
+  const cohortGroups = new Map<string, { rates: number[]; memberRates: Map<string, number> }>();
   for (const snap of bestByPostWindow.values()) {
-    if (Date.parse(snap.capturedAtUtc) < cutoffMs) continue;
+    if ((capturedMsCache.get(snap) || 0) < cutoffMs) continue;
     if (snap.seriesBreak) continue;
-    const derived = deriveWindowMetrics(snap, null);
-    if (derived.saveRate === null) continue;
+    const sr = computeSaveRateFast(snap);
+    if (sr === null) continue;
     const cohortKey = `${snap.platform}|${snap.account}|${snap.language}|${snap.format}|${snap.trafficType}|${snap.window}|${snap.metricDefinitionVersion}`;
-    const list = cohortGroups.get(cohortKey) || [];
-    list.push({
-      postKey: `${snap.platform}::${snap.account}::${snap.externalPostId}`,
-      saveRate: derived.saveRate,
-    });
-    cohortGroups.set(cohortKey, list);
+    let group = cohortGroups.get(cohortKey);
+    if (!group) {
+      group = { rates: [], memberRates: new Map<string, number>() };
+      cohortGroups.set(cohortKey, group);
+    }
+    const pk = `${snap.platform}::${snap.account}::${snap.externalPostId}`;
+    group.rates.push(sr);
+    group.memberRates.set(pk, sr);
+  }
+  for (const group of cohortGroups.values()) {
+    group.rates.sort((a, b) => a - b);
   }
 
   const baselines: CohortBaselineComparison[] = [];
@@ -1210,11 +1355,20 @@ export async function buildByoaInsightsDashboard(options: {
       const wm = series.windows[w];
       if (!wm) continue;
       const cohortKey = `${series.platform}|${series.account}|${series.language}|${series.format}|${series.trafficType}|${w}|${wm.snapshot.metricDefinitionVersion}`;
-      const group = cohortGroups.get(cohortKey) || [];
+      const group = cohortGroups.get(cohortKey);
       // Always exclude self from peer cohort baseline
-      const peerRates = group.filter((g) => g.postKey !== series.postKey).map((g) => g.saveRate);
-      const sampleSize = peerRates.length;
-      const medianRate = sampleSize > 0 ? computeMedian(peerRates) : null;
+      let sampleSize = 0;
+      let medianRate: number | null = null;
+      if (group) {
+        const selfRate = group.memberRates.get(series.postKey);
+        if (selfRate !== undefined) {
+          sampleSize = group.rates.length - 1;
+          medianRate = leaveOneOutMedian(group.rates, selfRate);
+        } else {
+          sampleSize = group.rates.length;
+          medianRate = medianOfSorted(group.rates);
+        }
+      }
       const canRecommend = sampleSize >= 5 && wm.saveRate !== null && medianRate !== null && !wm.snapshot.seriesBreak;
       const diffPctPoints =
         sampleSize > 0 && wm.saveRate !== null && medianRate !== null && !wm.snapshot.seriesBreak
@@ -1283,16 +1437,17 @@ export async function buildByoaInsightsDashboard(options: {
     ? `7天中位收藏率 ${formatPct(sevenDayMedian)}（${sevenDayRates.length} 篇）`
     : '暂无 7 天完整样本';
 
-  return {
+  const filteredSampleCount = posts.reduce((sum, p) => sum + p.orderedPoints.length, 0);
+  const dashboard: ByoaInsightsDashboard = {
     generatedAtUtc: new Date().toISOString(),
     timersEnabled: false,
     timerNotice: '默认不开启任何后台定时抓取或提醒任务',
-    simulationBlockedCount: 0,
+    simulationBlockedCount,
     botOrSelfTestFilteredCount: 0,
     filtersApplied: f,
     totalSnapshots: bestByPostWindow.size,
     validPostCount: posts.length,
-    sampleCount: bestByPostWindow.size,
+    sampleCount: filteredSampleCount,
     legacyLedgerCount: legacyMapped.length,
     importedCount: importedLatest.length,
     best7dSummary,
@@ -1305,6 +1460,9 @@ export async function buildByoaInsightsDashboard(options: {
     feedbackLog,
     emptyNotice: posts.length === 0 ? '尚未导入任何非模拟流量快照。请通过手动粘贴或 CSV/JSON 导入真实数据。' : null,
   };
+  if (DASHBOARD_CACHE.size >= 32) DASHBOARD_CACHE.clear();
+  DASHBOARD_CACHE.set(cacheKey, { sig: combinedSig, dashboard });
+  return dashboard;
 }
 
 function resolveExistingRealPath(targetPath: string): string {
@@ -1328,7 +1486,7 @@ export function validateIsolatedWorkdeckTarget(targetDir: string): {
   reason: string;
 } {
   const resolvedDir = resolveExistingRealPath(targetDir);
-  const homeReal = resolveExistingRealPath(path.join(process.env.HOME || '', 'Github', '.workdeck'));
+  const homeReal = resolveExistingRealPath(path.join(process.env.HOME || os.homedir(), 'Github', '.workdeck'));
   if (resolvedDir === homeReal || isStrictlyInside(resolvedDir, homeReal)) {
     return {
       allowed: false,

@@ -520,4 +520,86 @@ describe('BYOA G insights: snapshots, cohort baselines, learning cards & isolate
       await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
     }
   });
+
+  it('dedupes manual entry against legacy ledger, syncs filtered sampleCount & validates window names', async () => {
+    const ws = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-g-review-fixes-'));
+    try {
+      // 1. Legacy ledger + manual snapshot for same (platform, sourceWorkId, window) must NOT double-count
+      const legacyDir = path.join(ws, '.aimake', 'analytics');
+      await fs.mkdir(legacyDir, { recursive: true });
+      await fs.writeFile(
+        path.join(legacyDir, 'ledger.jsonl'),
+        JSON.stringify({
+          key: 'leg_1',
+          contentId: 'work_manual_1',
+          channel: 'xhs',
+          window: 'T+7d',
+          views: 500,
+          saves: 25,
+          likes: 10,
+          source: 'manual',
+          capturedAt: '2026-12-08T02:00:00.000Z',
+        }) + '\n',
+        'utf8',
+      );
+      const res = await importMetricSnapshots({
+        workspaceDir: ws,
+        items: [
+          {
+            platform: 'xhs',
+            account: 'manual-entry',
+            externalPostId: 'work_manual_1',
+            sourceWorkId: 'work_manual_1',
+            title: '手工录入作品',
+            capturedAt: '2026-12-08T10:00:00+08:00',
+            timezone: 'Asia/Shanghai',
+            window: 'T+7d' as unknown as '7d',
+            views: 500,
+            saves: 25,
+            source: 'manual',
+          },
+          {
+            platform: 'wechat',
+            account: 'acct_wx',
+            externalPostId: 'wx_1',
+            title: '公众号样本',
+            capturedAt: '2026-12-08T10:00:00+08:00',
+            timezone: 'Asia/Shanghai',
+            window: '7d',
+            views: 1000,
+            saves: 50,
+            source: 'json',
+          },
+          {
+            platform: 'wechat',
+            account: 'acct_wx',
+            externalPostId: 'wx_bad',
+            capturedAt: '2026-12-08T10:00:00+08:00',
+            timezone: 'Asia/Shanghai',
+            window: 'invalid_win' as unknown as '7d',
+            views: 100,
+            saves: 5,
+            source: 'json',
+          },
+        ],
+      });
+      expect(res.imported).toBe(2);
+      expect(res.errors.some((e) => e.code === 'INVALID_WINDOW')).toBe(true);
+
+      const allDash = await buildByoaInsightsDashboard({ workspaceDir: ws });
+      expect(allDash.validPostCount).toBe(2);
+      expect(allDash.sampleCount).toBe(2);
+
+      // 2. Dynamic filter must sync BOTH validPostCount and sampleCount
+      const wxDash = await buildByoaInsightsDashboard({
+        workspaceDir: ws,
+        filters: { platform: 'wechat' },
+      });
+      expect(wxDash.validPostCount).toBe(1);
+      expect(wxDash.sampleCount).toBe(1);
+      expect(wxDash.totalSnapshots).toBe(2);
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true }).catch(() => {});
+    }
+  });
 });

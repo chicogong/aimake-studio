@@ -2789,6 +2789,13 @@ function renderInsights() {
       renderInsights();
     };
   }
+  const refreshGView = async () => {
+    await refreshCalendarAndTimeline();
+    renderRail();
+    renderTopbar();
+    renderInsights();
+  };
+
   const btnSaveLearn = $("#btn-g-save-learning");
   if (btnSaveLearn) {
     btnSaveLearn.onclick = async () => {
@@ -2803,44 +2810,42 @@ function renderInsights() {
       const gPosts = (state.byoaInsights && state.byoaInsights.posts) || [];
       const sel = gPosts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || gPosts[0] || null;
       const bl = sel && sel.baselines ? (sel.baselines["7d"] || sel.baselines["24h"] || Object.values(sel.baselines)[0] || null) : null;
-      await api("/api/v3/byoa/insights/learnings", {
-        method: "POST",
-        body: JSON.stringify({
-          conclusion,
-          hypothesis,
-          scope,
-          brandId,
-          projectId,
-          expiresAt,
-          nextVariableTest,
-          platform: sel ? sel.platform : undefined,
-          sourceWorkId: sel ? sel.sourceWorkId : undefined,
-          sourcePostKey: sel ? sel.postKey : undefined,
-          sampleSize: bl ? bl.sampleSize : undefined,
-          baselineSaveRateDisplay: bl ? bl.medianSaveRateDisplay : undefined,
-          supportingEvidence: sel ? [{ summary: sel.title + " (" + sel.postKey + ")", postKey: sel.postKey, sourceWorkId: sel.sourceWorkId, sourceBaseRev: sel.sourceBaseRev }] : [],
-        }),
-      });
-      state.byoaInsightsLearningFormOpen = false;
-      await refreshCalendarAndTimeline();
-      renderRail();
-      renderTopbar();
-      renderInsights();
-      toast("已新建待确认经验卡");
+      try {
+        await api("/api/v3/byoa/insights/learnings", {
+          method: "POST",
+          body: JSON.stringify({
+            conclusion,
+            hypothesis,
+            scope,
+            brandId,
+            projectId,
+            expiresAt,
+            nextVariableTest,
+            platform: sel ? sel.platform : undefined,
+            sourceWorkId: sel ? sel.sourceWorkId : undefined,
+            sourcePostKey: sel ? sel.postKey : undefined,
+            sampleSize: bl ? bl.sampleSize : undefined,
+            baselineSaveRateDisplay: bl ? bl.medianSaveRateDisplay : undefined,
+            supportingEvidence: sel ? [{ summary: sel.title + " (" + sel.postKey + ")", postKey: sel.postKey, sourceWorkId: sel.sourceWorkId, sourceBaseRev: sel.sourceBaseRev }] : [],
+          }),
+        });
+        state.byoaInsightsLearningFormOpen = false;
+        await refreshGView();
+        toast("已新建待确认经验卡");
+      } catch (e) { toast("保存失败：" + (e.message || e)); }
     };
   }
 
   c.querySelectorAll("[data-g-confirm]").forEach((btn) => {
     btn.onclick = async () => {
-      await api("/api/v3/byoa/insights/learnings/confirm", {
-        method: "POST",
-        body: JSON.stringify({ cardId: btn.dataset.gConfirm, actor: "author" }),
-      });
-      await refreshCalendarAndTimeline();
-      renderRail();
-      renderTopbar();
-      renderInsights();
-      toast("已确认并载入下轮复盘");
+      try {
+        await api("/api/v3/byoa/insights/learnings/confirm", {
+          method: "POST",
+          body: JSON.stringify({ cardId: btn.dataset.gConfirm, actor: "author" }),
+        });
+        await refreshGView();
+        toast("已确认并载入下轮复盘");
+      } catch (e) { toast("确认失败：" + (e.message || e)); }
     };
   });
   c.querySelectorAll("[data-g-counter]").forEach((btn) => {
@@ -2862,48 +2867,48 @@ function renderInsights() {
       const inp = c.querySelector('[data-g-counter-input="' + cid + '"]');
       const summary = inp ? String(inp.value || "").trim() : "";
       if (!summary) { toast("请输入反例说明"); return; }
-      await api("/api/v3/byoa/insights/learnings/counter", {
-        method: "POST",
-        body: JSON.stringify({ cardId: cid, summary }),
-      });
-      state.byoaInsightsCounterCardId = "";
-      await refreshCalendarAndTimeline();
-      renderRail();
-      renderTopbar();
-      renderInsights();
-      toast("已添加反例并降级经验卡");
+      try {
+        await api("/api/v3/byoa/insights/learnings/counter", {
+          method: "POST",
+          body: JSON.stringify({ cardId: cid, summary }),
+        });
+        state.byoaInsightsCounterCardId = "";
+        await refreshGView();
+        toast("已添加反例并降级经验卡");
+      } catch (e) { toast("提交反例失败：" + (e.message || e)); }
     };
   });
   c.querySelectorAll("[data-g-revoke]").forEach((btn) => {
     btn.onclick = async () => {
-      await api("/api/v3/byoa/insights/learnings/revoke", {
-        method: "POST",
-        body: JSON.stringify({ cardId: btn.dataset.gRevoke, actor: "author", reason: "作者撤销" }),
-      });
-      await refreshCalendarAndTimeline();
-      renderRail();
-      renderTopbar();
-      renderInsights();
-      toast("已撤销经验卡");
+      try {
+        await api("/api/v3/byoa/insights/learnings/revoke", {
+          method: "POST",
+          body: JSON.stringify({ cardId: btn.dataset.gRevoke, actor: "author", reason: "作者撤销" }),
+        });
+        await refreshGView();
+        toast("已撤销经验卡");
+      } catch (e) { toast("撤销失败：" + (e.message || e)); }
     };
   });
   c.querySelectorAll("[data-g-feedback]").forEach((btn) => {
     btn.onclick = async () => {
       const lc = ((state.byoaInsights && state.byoaInsights.learnings) || []).find((x) => x.id === btn.dataset.gFeedback);
       if (!lc) return;
-      const out = await api("/api/v3/byoa/insights/feedback", {
-        method: "POST",
-        body: JSON.stringify({
-          title: lc.conclusion,
-          hypothesis: lc.hypothesis,
-          platform: lc.platform,
-          sourceWorkId: lc.sourceWorkId,
-          learningCardId: lc.id,
-        }),
-      });
-      state.byoaInsightsFeedbackPreview = out.result || null;
-      renderInsights();
-      toast((out.result && out.result.reason) || "已预览选题回流");
+      try {
+        const out = await api("/api/v3/byoa/insights/feedback", {
+          method: "POST",
+          body: JSON.stringify({
+            title: lc.conclusion,
+            hypothesis: lc.hypothesis,
+            platform: lc.platform,
+            sourceWorkId: lc.sourceWorkId,
+            learningCardId: lc.id,
+          }),
+        });
+        state.byoaInsightsFeedbackPreview = out.result || null;
+        renderInsights();
+        toast((out.result && out.result.reason) || "已预览选题回流");
+      } catch (e) { toast("回流预览失败：" + (e.message || e)); }
     };
   });
 }

@@ -1252,39 +1252,64 @@ function formatOffsetLabel(offsetMs: number): string {
   return `${sign}${pad2(hh)}:${pad2(mm)}`;
 }
 
+const IANA_TZ_VALID_CACHE = new Map<string, boolean>();
+const WALL_PARTS_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function getWallPartsFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = WALL_PARTS_FMT_CACHE.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    if (WALL_PARTS_FMT_CACHE.size > 128) WALL_PARTS_FMT_CACHE.clear();
+    WALL_PARTS_FMT_CACHE.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 function isValidIanaTimeZone(tz: string): boolean {
   if (!tz || typeof tz !== 'string' || !tz.trim()) return false;
+  const cached = IANA_TZ_VALID_CACHE.get(tz);
+  if (cached !== undefined) return cached;
+  let ok = false;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
+    getWallPartsFormatter(tz);
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  if (IANA_TZ_VALID_CACHE.size > 256) IANA_TZ_VALID_CACHE.clear();
+  IANA_TZ_VALID_CACHE.set(tz, ok);
+  return ok;
 }
 
 function getWallPartsInZone(utcMs: number, timeZone: string): WallParts {
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const map: Record<string, string> = {};
-  for (const part of fmt.formatToParts(new Date(utcMs))) {
-    if (part.type !== 'literal') map[part.type] = part.value;
+  const fmt = getWallPartsFormatter(timeZone);
+  let year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+  for (const part of fmt.formatToParts(utcMs)) {
+    switch (part.type) {
+      case 'year': year = Number(part.value); break;
+      case 'month': month = Number(part.value); break;
+      case 'day': day = Number(part.value); break;
+      case 'hour': hour = Number(part.value); break;
+      case 'minute': minute = Number(part.value); break;
+      case 'second': second = Number(part.value); break;
+    }
   }
-  const hourRaw = Number(map.hour);
   return {
-    year: Number(map.year),
-    month: Number(map.month),
-    day: Number(map.day),
-    hour: hourRaw === 24 ? 0 : hourRaw,
-    minute: Number(map.minute),
-    second: Number(map.second),
+    year,
+    month,
+    day,
+    hour: hour === 24 ? 0 : hour,
+    minute,
+    second,
   };
 }
 
@@ -1310,11 +1335,10 @@ export function formatLocalDateTime(
   utcIso: string,
   timezone: string,
 ): { display: string; dateYmd: string; localIso: string; offset: string } {
-  const dt = new Date(utcIso);
-  const utcMs = dt.getTime();
+  const utcMs = Date.parse(utcIso);
   const tz = isValidIanaTimeZone(timezone) ? timezone : 'UTC';
   const p = getWallPartsInZone(utcMs, tz);
-  const offsetMs = getZoneOffsetMsAt(utcMs, tz);
+  const offsetMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(utcMs / 1000) * 1000;
   const offset = formatOffsetLabel(offsetMs);
   const dateYmd = `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
   const timeHm = `${pad2(p.hour)}:${pad2(p.minute)}`;
