@@ -86,6 +86,9 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     const swiftSrc = await fs.readFile(path.resolve(process.cwd(), 'desktop/macos/AimakeApp.swift'), 'utf8');
     expect(swiftSrc).toContain('let studioPath = "/v3"');
     expect(swiftSrc).not.toContain('options.deckPath = file.path');
+    expect(swiftSrc).toContain('#selector(NSText.paste(_:))');
+    expect(swiftSrc).toContain('#selector(NSText.copy(_:))');
+    expect(swiftSrc).toContain('#selector(NSText.selectAll(_:))');
   });
 
   it('keeps decks/, templates/xhs-neon-tech, examples/trending, and playground free of stale news', async () => {

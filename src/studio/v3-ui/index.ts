@@ -246,7 +246,7 @@ export function renderV3StudioHtml(): string {
           <textarea class="v3-textarea" id="md-body" rows="5" placeholder="直接撰写或粘贴 Markdown 内容..."></textarea>
         </div>
         <div class="v3-field">
-          <label>可选：从本地 Markdown 文件复制导入（仅只读读取源文件）</label>
+          <label>可选：从本地 Markdown 文件复制导入（只读导入，不改动源文件）</label>
           <input class="v3-input" id="md-source-path" placeholder="/path/to/existing.md（留空则直接用上方内容创建）" />
         </div>
         <div class="v3-modal-foot">
