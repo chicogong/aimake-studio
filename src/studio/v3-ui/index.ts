@@ -5462,7 +5462,20 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     document.body.classList.remove("v3-rail-open");
     syncWorkUrl(state.selectedWorkId, state.view);
     render();
-    if (state.view === "handoff") {
+    if (state.view === "sources") {
+      if (
+        state.sourceItemsResp &&
+        state.sourceItemsResp.mode !== "media" &&
+        !state.selectedSourceWorkId &&
+        Array.isArray(state.sourceItemsResp.items) &&
+        state.sourceItemsResp.items.length > 0 &&
+        state.sourceItemsResp.items[0].workId
+      ) {
+        void openSourceItemContent(state.sourceItemsResp.items[0].workId, null);
+      } else if (!state.sourceItemsResp) {
+        void loadSourceItems().then(() => { if (state.view === "sources") renderSources(); }).catch(() => {});
+      }
+    } else if (state.view === "handoff") {
       refreshByoaHandoff().then(() => { if (state.view === "handoff") render(); }).catch(() => {});
     } else if (state.view === "channels") {
       refreshByoaChannels(true).then(() => { if (state.view === "channels") render(); }).catch(() => {});

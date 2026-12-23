@@ -3240,6 +3240,7 @@ export async function startStudioServer(
             const rel = relById.get(w.workId);
             return {
               ...w,
+              ...(rel?.title ? { title: rel.title } : {}),
               manuscriptState: rel?.manuscriptState || 'draft',
               ...(rel?.projectId ? { projectId: rel.projectId } : {}),
               ...(rel?.brandId ? { brandId: rel.brandId } : {}),

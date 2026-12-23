@@ -356,7 +356,17 @@ export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> 
       store = parsed;
     }
   } catch {
-    // fall through to defaults
+    // Fall back to .aimake/brand-kit.json written by `aimake workspace init`
+    try {
+      const bkRaw = await fs.readFile(path.join(workspaceDir, '.aimake', 'brand-kit.json'), 'utf-8');
+      const bk = JSON.parse(bkRaw) as { brandName?: string; author?: string; handle?: string };
+      const name = String(bk.brandName || bk.author || '').trim();
+      const handle = String(bk.handle || '').trim();
+      if (name) store.creator.name = name;
+      if (handle) store.creator.handle = handle;
+    } catch {
+      // fall through to defaults
+    }
   }
   const mergedSources = Array.from(
     new Set([

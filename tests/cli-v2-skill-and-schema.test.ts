@@ -140,6 +140,7 @@ describe('Aimake CLI v2 — 9-domain schema, --fields projection & skill package
       expect(listRes.exitCode).toBe(0);
       const listJson = JSON.parse(listRes.stdout);
       expect(listJson.data.installedCount).toBe(1);
+      expect(listJson.data.presetSkills?.totalPresetSkills).toBeGreaterThanOrEqual(7);
       const brief = listJson.data.skills.find((s: any) => s.id === 'aimake-evidence-brief');
       expect(brief).toEqual({ id: 'aimake-evidence-brief', installed: true });
 

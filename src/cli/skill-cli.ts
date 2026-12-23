@@ -8,6 +8,7 @@ import {
   rollbackWorkspaceSkill,
   verifyWorkspaceSkills,
 } from '../workspace/byoa-skills.js';
+import { inspectWorkspaceSkills as inspectWorkspacePresetSkills } from '../workspace/preset-skills.js';
 import {
   CLI_EXIT_CODES,
   emitCliEnvelope,
@@ -33,14 +34,30 @@ export function registerSkillCommands(
     .option('--json', 'Emit machine-readable JSON envelope')
     .action(async (opts: { workspace: string; fields?: string; json?: boolean }) => {
       const ws = path.resolve(opts.workspace);
-      const catalog = await listWorkspaceSkillsCatalog(ws);
+      const [catalog, presetInspection] = await Promise.all([
+        listWorkspaceSkillsCatalog(ws),
+        inspectWorkspacePresetSkills(ws).catch(() => null),
+      ]);
       const skillsOut = opts.fields ? projectFields(catalog.skills, opts.fields) : catalog.skills;
+      const presetSkillsSummary = presetInspection
+        ? {
+            presetVersion: presetInspection.presetVersion,
+            totalPresetSkills: presetInspection.totalPresetSkills,
+            allSynced: presetInspection.allSynced,
+            skills: presetInspection.skills.map((s) => ({
+              name: s.name,
+              status: s.status,
+              hasSymlink: s.hasSymlink,
+            })),
+          }
+        : null;
       const payload = {
         workspaceDir: ws,
         lockfilePath: catalog.lockfilePath,
         installedCount: catalog.skills.filter((s) => s.installed).length,
         totalSkills: catalog.skills.length,
         skills: skillsOut,
+        ...(presetSkillsSummary ? { presetSkills: presetSkillsSummary } : {}),
         creatorActions: catalog.actions,
         externalCandidates: catalog.externalCandidates,
       };
@@ -50,6 +67,15 @@ export function registerSkillCommands(
           (s) =>
             `  • ${s.id.padEnd(26)} [${s.installed ? (s.locallyModified ? '已安装·本地已改' : '已安装') : '未安装'}] ${s.title}`
         ),
+        ...(presetSkillsSummary
+          ? [
+              '',
+              `工作区预设技能 (Workspace Presets · v${presetSkillsSummary.presetVersion} · ${presetSkillsSummary.skills.filter((s) => s.status !== 'missing').length}/${presetSkillsSummary.totalPresetSkills} 已就绪):`,
+              ...presetSkillsSummary.skills.map(
+                (s) => `  • ${s.name.padEnd(26)} [${s.status}]`
+              ),
+            ]
+          : []),
       ];
       emitCliEnvelope(
         okEnvelope(payload, {
