@@ -23,6 +23,11 @@ aimake studio --workspace ./my-course
 # Marp/Slidev 가져오기 및 렌더링
 aimake import ./slides.md -o ./converted.deck.md
 aimake render examples/ko-cardnews-guide.deck.md -f png -o ./out/cardnews
+
+# CLI v2 계약 및 스킬 관리 (v2.3.0+)
+aimake schema --json
+aimake skill list --json
+aimake work list --json
 ```
 
 ## 5종 스타터 워크스페이스

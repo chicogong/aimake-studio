@@ -360,4 +360,26 @@ describe('Seller Closed-Loop Phase 1: Unified Publish Router, Promo Media & MCP 
     expect(liItem?.copy.pinnedComment).toContain('Compiled locally with');
     expect(xItem?.copy.pinnedComment).not.toContain('本组图文使用');
   });
+
+  it('uses job.json locale inside renderJob() when draft.deck.md omits frontmatter locale (#171)', async () => {
+    const ws = await makeTempWorkspace();
+    const { jobDir } = await initJob('RenderJob Locale Deck', {
+      workspaceDir: ws,
+      channels: ['x', 'linkedin'],
+      locale: 'en',
+    });
+    await fs.writeFile(
+      path.join(jobDir, 'draft.deck.md'),
+      '---\ntitle: "RenderJob Locale Deck"\n---\n\n# Slide 1\nBody text\n',
+      'utf8'
+    );
+    await renderJob(jobDir, { formats: ['html', 'wechat'] });
+    // Bundle without --campaign / --target-url so renderJob()'s pinnedComment is preserved verbatim
+    const bundled = await attachPromoMediaToHandoff(jobDir, { channels: ['x', 'linkedin'] });
+    const xItem = bundled.handoff.items.find((i) => i.channel === 'x');
+    const liItem = bundled.handoff.items.find((i) => i.channel === 'linkedin');
+    expect(xItem?.copy.pinnedComment).toContain('Compiled locally with');
+    expect(liItem?.copy.pinnedComment).toContain('Compiled locally with');
+    expect(xItem?.copy.pinnedComment).not.toContain('本组图文使用');
+  });
 });

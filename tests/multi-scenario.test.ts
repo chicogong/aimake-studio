@@ -88,4 +88,15 @@ describe('multi-scenario onboarding', () => {
     expect(getTemplateScenario(byId.get('poster-risograph')!)).toBe('brand');
     expect(getTemplateScenario(byId.get('en-substack-digest')!)).toBe('news');
   });
+
+  it('preserves existing empty directory inode and mode when initializing a starter (#170)', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-inode-keep-'));
+    tempDirs.push(dir);
+    await fs.chmod(dir, 0o755);
+    const before = await fs.stat(dir);
+    await initWorkspace(dir, { starter: 'course-notes', registerRecent: false });
+    const after = await fs.stat(dir);
+    expect(after.ino).toBe(before.ino);
+    expect(after.mode & 0o777).toBe(0o755);
+  });
 });

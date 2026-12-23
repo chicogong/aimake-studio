@@ -22,7 +22,7 @@
 
 **在线试做。** 在[在线工坊](https://aimake.cc/playground/)打开一份样稿，改一页，再导出成品。
 
-**macOS 桌面端。** 从 [Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 DMG 或 ZIP 后打开 Aimake。v2.2 的 Apple Silicon 安装包适用于 macOS 14 及以上，内置 Node.js。文件名带 Preview 的体验包使用本地签名，macOS 默认安全设置可能拦截首次打开。也可以通过下面的 CLI 打开本地工作区。先选择有写入权限的文件夹作为工作区，再创建或打开 `.deck.md` 作品。遇到导出失败，可以查看[导出依赖](#导出格式)和[安装包问题](https://github.com/chicogong/aimake-studio/issues/53)。
+**macOS 桌面端。** 从 [Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 DMG 或 ZIP 后打开 Aimake。v2.3 的 Apple Silicon 安装包适用于 macOS 14 及以上，内置 Node.js。文件名带 Preview 的体验包使用本地签名，macOS 默认安全设置可能拦截首次打开。也可以通过下面的 CLI 打开本地工作区。先选择有写入权限的文件夹作为工作区，再创建或打开 `.deck.md` 作品。遇到导出失败，可以查看[导出依赖](#导出格式)和[安装包问题](https://github.com/chicogong/aimake-studio/issues/53)。
 
 从 2.1.2 起，安装在「应用程序」中的 Aimake 会自动检查并下载已签名的桌面更新，也可以在应用菜单选「检查更新…」。2.1.1 及更早版本需要先安装一次新版。开发版可以单独启用主分支同步。[开发版安装与更新](./docs/guides/DEVELOPMENT_WORKFLOW.zh-CN.md)
 
@@ -70,9 +70,17 @@ aimake publish ./my-article.md --target wechat,zhihu,juejin,xiaohongshu
 
 创作工作区支持在工坊关闭后持续采集订阅，并将新闻摘要整理成带来源的知识卡。[后台订阅与 AI 研读](./docs/guides/FEED_WATCH.zh-CN.md)
 
-## 接入 AI 工具
+## 接入 AI 工具与 CLI v2
 
-可用 `aimake mcp` 为支持 stdio 的宿主启动服务，或在本机代理中使用 [Aimake 技能](./skills/aimake/SKILL.md)。工作台也可以携带工作区上下文启动 OpenCode，改稿前可查看[当前写入行为](https://github.com/chicogong/aimake-studio/issues/41)。
+可用 `aimake mcp` 为支持 stdio 的宿主启动服务，或在本机代理中使用 [Aimake 技能](./skills/aimake/SKILL.md)。v2.3 新增 **`/v3` 创作者控制面**（只读资料源、纸面编辑器与证据检索、BYOA 交接任务、渠道独立稿、排期日历、上线时间线与多时间窗复盘，详见[创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md)）以及 9 大资源域 CLI v2（统一 Envelope v1 与 `--fields` 裁剪）：
+
+```bash
+aimake schema --json          # 9 大资源域契约、权限与语义退出码
+aimake skill list --json      # 工作区 BYOA 技能与 7 个预设技能状态
+aimake work list --json       # 列出托管作品（支持筛选与 --fields 裁剪）
+```
+
+工作台也可以携带工作区上下文启动 OpenCode，改稿前可查看[当前写入行为](https://github.com/chicogong/aimake-studio/issues/41)。
 
 ## 构建与贡献
 

@@ -23,6 +23,11 @@ aimake studio --workspace ./my-course
 # 既存の Marp/Slidev 取り込み・出力
 aimake import ./slides.md -o ./converted.deck.md
 aimake render examples/ja-zukai-blueprint.deck.md -f png -o ./out/zukai
+
+# CLI v2 コントラクト & スキル管理（v2.3.0+）
+aimake schema --json
+aimake skill list --json
+aimake work list --json
 ```
 
 ## 5種類のスターターワークスペース

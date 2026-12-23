@@ -571,11 +571,33 @@ export async function initWorkspace(
     }, target);
     if (options.starter === 'tech-journal') await populateJournalStarter(staging);
     else if (isScenarioStarter(options.starter)) await populateScenarioStarter(staging, options.starter);
-    // rename publishes only into a missing or still-empty destination on the same volume.
-    await fs.rename(staging, target).catch((error: NodeJS.ErrnoException) => {
-      if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code || '')) throw new WorkspaceStarterConflict();
-      throw error;
-    });
+    if (entry) {
+      // Preserve an existing empty directory's inode & permissions (critical for `workspace init .`).
+      if ((await fs.readdir(target)).length > 0) throw new WorkspaceStarterConflict();
+      const names = await fs.readdir(staging);
+      const moved: string[] = [];
+      try {
+        for (const name of names) {
+          const from = path.join(staging, name);
+          const to = path.join(target, name);
+          await fs.rename(from, to);
+          moved.push(name);
+        }
+      } catch (error) {
+        for (const name of moved.reverse()) {
+          await fs.rename(path.join(target, name), path.join(staging, name)).catch(() => {});
+        }
+        const code = (error as NodeJS.ErrnoException).code || '';
+        if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(code)) throw new WorkspaceStarterConflict();
+        throw error;
+      }
+    } else {
+      // rename publishes only into a missing destination on the same volume.
+      await fs.rename(staging, target).catch((error: NodeJS.ErrnoException) => {
+        if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code || '')) throw new WorkspaceStarterConflict();
+        throw error;
+      });
+    }
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }
