@@ -1,7 +1,7 @@
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { loadStudioUserConfig } from './works-hub.js';
+import { expandHomePath, loadStudioUserConfig } from './works-hub.js';
 
 const ensuredBrandDirs = new Set<string>();
 const brandsFileCache = new Map<string, { sig: string; store: V3BrandStore }>();
@@ -209,7 +209,7 @@ export async function scanPromoStudio(promoDir: string): Promise<{
   assets: StudioAsset[];
   discoveredProductIds: string[];
 }> {
-  const resolvedDir = path.resolve(promoDir);
+  const resolvedDir = expandHomePath(promoDir);
   const assets: StudioAsset[] = [];
   const productIds = new Set<string>();
   const now = new Date().toISOString();
