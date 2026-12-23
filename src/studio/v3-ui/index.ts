@@ -3592,7 +3592,7 @@ function renderEditorKbPanel() {
   const brandOpts = Array.from(brandSet);
   const res = state.kbResult;
   const hitsHtml = !res
-    ? '<div style="font-size:12px;opacity:0.7;margin-top:8px;">仅按后端授权范围检索已挂载资料；支持按 accessTier、品牌与版本追溯。</div>'
+    ? '<div style="font-size:12.5px;color:var(--ink-muted);margin-top:8px;line-height:1.6;">仅在已授权的本地资料范围内检索，支持按权限范围、品牌与版本追溯。</div>'
     : (res.missingEvidence
         ? '<div style="margin-top:8px;padding:8px;border:1px solid var(--warn,#d97706);border-radius:8px;font-size:12px;"><strong>缺证据提示：</strong>' + esc((res.evidenceGaps || []).join("；") || "当前授权范围内未找到可引用的证据。") + '</div>'
         : '') +
@@ -3600,21 +3600,22 @@ function renderEditorKbPanel() {
         ? '<div style="margin-top:6px;padding:8px;border:1px solid var(--danger,#dc2626);border-radius:8px;font-size:12px;"><strong>检测到 ' + res.contradictions.length + ' 处来源表述冲突，请核对版本。</strong></div>'
         : '') +
       (res.hits || []).map((h) =>
-        '<div style="margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:12px;">' +
-          '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc((h.chunk && h.chunk.title) || h.sourceRef.relativePath) + '</strong><span class="v3-source-badge">' + esc((h.chunk && h.chunk.accessTier) || "") + '</span></div>' +
-          '<div style="font-size:11px;opacity:0.75;margin:3px 0;"><code>' + esc(h.sourceRef.sourceId + ":" + h.sourceRef.relativePath) + '</code>' + (h.sourceRef.lineStart ? ' · L' + h.sourceRef.lineStart : '') + '</div>' +
-          '<div style="white-space:pre-wrap;line-height:1.45;">' + esc(((h.chunk && h.chunk.text) || "").slice(0, 220)) + '</div>' +
-          '<div style="font-size:11px;opacity:0.7;margin-top:4px;">命中理由：' + esc((h.hitReasons || []).join(" · ")) + '</div>' +
+        '<div style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface);">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong>' + esc((h.chunk && h.chunk.title) || h.sourceRef.relativePath) + '</strong><span class="v3-source-badge">' + esc(byoaTierLabel(h.chunk && h.chunk.accessTier)) + '</span></div>' +
+          '<div style="font-size:12px;color:var(--ink-muted);margin:4px 0 6px;">' + esc(h.sourceRef.relativePath) + (h.sourceRef.lineStart ? ' · 第 ' + h.sourceRef.lineStart + ' 行' : '') + '</div>' +
+          '<div style="white-space:pre-wrap;line-height:1.6;color:var(--ink-secondary);">' + esc(((h.chunk && h.chunk.text) || "").slice(0, 220)) + '</div>' +
+          '<div style="font-size:11.5px;color:var(--ink-muted);margin-top:6px;">命中理由：' + esc((h.hitReasons || []).join(" · ")) + '</div>' +
+          '<details class="v3-tech-details"><summary>技术详情 ▾</summary><code>' + esc(h.sourceRef.sourceId + ":" + h.sourceRef.relativePath) + (h.sourceRef.lineStart ? ' · L' + h.sourceRef.lineStart : '') + ' · ' + esc((h.chunk && h.chunk.accessTier) || "") + '</code></details>' +
         '</div>'
       ).join("");
   return '<div style="display:flex;flex-direction:column;gap:8px;">' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
       '<input id="ed-kb-query" class="v3-input" style="flex:1;min-width:120px;" placeholder="检索授权资料与产品证据..." value="' + esc(state.kbQuery) + '" />' +
       '<select id="ed-kb-tier" class="v3-select" aria-label="授权层级">' +
-        '<option value="index_only" ' + (state.kbRequiredTier === "index_only" ? "selected" : "") + '>index_only</option>' +
-        '<option value="local_agent" ' + (state.kbRequiredTier === "local_agent" ? "selected" : "") + '>local_agent</option>' +
-        '<option value="external_service" ' + (state.kbRequiredTier === "external_service" ? "selected" : "") + '>external_service</option>' +
-        '<option value="public_quote" ' + (state.kbRequiredTier === "public_quote" ? "selected" : "") + '>public_quote</option>' +
+        '<option value="index_only" ' + (state.kbRequiredTier === "index_only" ? "selected" : "") + '>仅检索</option>' +
+        '<option value="local_agent" ' + (state.kbRequiredTier === "local_agent" ? "selected" : "") + '>本机助手可用</option>' +
+        '<option value="external_service" ' + (state.kbRequiredTier === "external_service" ? "selected" : "") + '>可交外部服务</option>' +
+        '<option value="public_quote" ' + (state.kbRequiredTier === "public_quote" ? "selected" : "") + '>可公开引用</option>' +
       '</select>' +
     '</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -3776,7 +3777,7 @@ function renderWorkUnifiedEditor(work, list) {
                     list.map((w) => '<option value="' + esc(w.workId) + '" ' + (w.workId === work.workId ? "selected" : "") + '>' + esc(w.title || w.workId) + '</option>').join("") +
                   '</select>'
                 : '<strong style="font-size:14px;">' + esc(ed.title) + '</strong>') +
-              (ed.derivedFrom ? '<span class="v3-pill">衍生自只读原件 · ' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '</span>' : '<span class="v3-pill">工作区原稿</span>') +
+              (ed.derivedFrom ? '<span class="v3-pill" title="衍生自只读原件：' + esc(ed.derivedFrom.chapterPath || ed.derivedFrom.relativePath) + '">只读原件派生</span>' : '<span class="v3-pill">工作区原稿</span>') +
               '<span class="v3-source-badge warn" id="ed-dirty-badge" style="display:' + (state.workEditorDraft !== ed.content ? "inline-flex" : "none") + ';">未保存修改</span>' +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
