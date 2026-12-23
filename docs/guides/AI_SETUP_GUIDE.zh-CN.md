@@ -6,9 +6,17 @@
 
 ---
 
-## 1. 直接复制给 AI 的一键配置提示词
+## 1. 直接复制给 AI 的零点击启动提示词（推荐）
 
-把 `<工作区目录>` 和 `<已有内容目录列表>` 换成你自己的路径，直接发给 AI：
+无需提前安装或打开桌面端，直接把下面这段零占位符提示词发给任意本地 AI：
+
+> 帮我安装 Aimake Studio（`npm install -g aimake-studio@latest`），运行 `aimake onboard --locale zh-CN --json`（保持工作区隔离、不要污染用户主目录），打开生成的 `previewHtmlPath` 给我预览审查，并用 3 句话告诉我以后如何直接发文件或想法让你帮我创作和交付。
+
+`aimake onboard` 会一次性幂等完成：初始化 `~/aimake-workspace`、建立 `.claude/skills -> ../.agents/skills` 单源软链、安装并核验 3 个核心 BYOA 技能、生成便携 `.aimake/v3-brands.json`，并离线编译 `exports/first-preview.html` 首稿预览。
+
+### 进阶：自定义路径 + 只读挂载已有内容仓
+
+如果你已经有一批博客、书稿或视频仓库，把 `<工作区目录>` 和 `<已有内容目录列表>` 换成你的路径再发给 AI：
 
 > 请帮我以「工作区隔离、零全局污染」的方式配置 Aimake Studio：
 >
