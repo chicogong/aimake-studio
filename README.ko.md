@@ -4,7 +4,7 @@
 
 **강의 노트, 여행·로컬 가이드, 브랜드 신상품, 독서 노트, 업무 보고서, 테크 저널까지 폭넓게 지원합니다. 37개 템플릿(시나리오·비율 필터 포함)과 5종 스타터 워크스페이스를 내장해 하나의 Markdown으로 카드뉴스(`keep-all`), PDF 캐러셀, 편집 가능한 `.pptx`, HTML 리더, 60fps 영상(`MP4`)을 100% 로컬에서 생성합니다.**
 
-[웹 플레이그라운드](https://aimake.cc/playground/) · [macOS 다운로드 (v2.2.0)](https://github.com/chicogong/aimake-studio/releases/latest) · [문서](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
+[웹 플레이그라운드](https://aimake.cc/playground/) · [macOS 다운로드 (v2.3.0)](https://github.com/chicogong/aimake-studio/releases/latest) · [문서](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
 ![Aimake Studio macOS 스테이지의 Open Bench 에디토리얼 예시](./docs/assets/desktop-open-bench.jpg)
 

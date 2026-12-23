@@ -5,7 +5,7 @@ cli-hub:
   spec_version: "1.0.0"
   standard: "HKUDS/CLI-Anything"
   binary: "aimake"
-  version: "2.2.0"
+  version: "2.3.0"
   license: "MIT"
   runtime: "node>=18"
   flags:
