@@ -434,6 +434,8 @@ const state = {
   byoaInsights: null,
   byoaInsightsFilters: { platform: "all", source: "all", window: "all" },
   byoaInsightsSelectedPostKey: "",
+  byoaInsightsSearchQuery: "",
+  byoaInsightsPageLimit: 30,
   byoaInsightsFeedbackPreview: null,
   byoaInsightsLearningFormOpen: false,
   byoaInsightsCounterCardId: "",
@@ -2349,6 +2351,84 @@ function renderByoaInsightsSvg(post) {
   '</svg>';
 }
 
+function renderByoaPostListItemsHtml(visiblePosts, activePost) {
+  let out = "";
+  for (const post of visiblePosts) {
+    const isSel = activePost && activePost.postKey === post.postKey;
+    const latestPt = (post.orderedPoints || [])[post.orderedPoints.length - 1] || null;
+    const latestViews = latestPt && latestPt.snapshot && latestPt.snapshot.views !== null ? latestPt.snapshot.views : "缺测";
+    const latestRate = latestPt ? latestPt.saveRateDisplay : "不可算";
+    out += '<button type="button" class="g-post-item' + (isSel ? ' active' : '') + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" data-g-select-post="' + esc(post.postKey) + '">' +
+      '<span class="g-post-item-title">' + esc(post.title) + '</span>' +
+      '<span class="g-post-item-meta"><span>' + esc(post.platform) + ' · ' + esc(post.account) + '</span><span class="tabular">阅 ' + esc(String(latestViews)) + ' · 藏率 ' + esc(latestRate) + '</span></span>' +
+    '</button>';
+  }
+  return out || '<div class="v3-meta-inline" style="padding:8px;">无匹配帖子</div>';
+}
+
+function renderByoaSelectedPostInnerHtml(post) {
+  return '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
+    '<div><strong>' + esc(post.title) + '</strong> <span class="v3-meta-inline">' + esc(post.platform) + ' · ' + esc(post.account) + ' · ' + esc(post.format) + '</span></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      (post.seriesBreaks && post.seriesBreaks.length ? '<span class="v3-ch-badge v3-ch-lock">口径断开: ' + esc(post.seriesBreaks.join(",")) + '</span>' : '') +
+      (post.backfillWindows && post.backfillWindows.length ? '<span class="v3-ch-badge v3-ch-cua">补录: ' + esc(post.backfillWindows.join(",")) + '</span>' : '') +
+      (post.sourceWorkId ? '<button class="v3-btn" data-g-open-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
+      (post.liveUrl ? '<a class="v3-btn" href="' + esc(post.liveUrl) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
+    '</div>' +
+  '</div>' +
+  renderByoaInsightsSvg(post) +
+  '<div class="g-desktop-table"><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+    '<thead><tr style="text-align:left;border-bottom:1px solid var(--border,#e2e8f0);"><th>窗口</th><th>阅读</th><th>收藏</th><th>收藏率</th><th>增量</th><th>来源/时区</th><th>状态/缺测</th><th>同类基线</th></tr></thead>' +
+    '<tbody>' +
+      (post.orderedPoints || []).map((pt) => {
+        const s = pt.snapshot;
+        const bl = post.baselines && post.baselines[pt.window];
+        const deltaTxt = pt.deltaBlockedReason ? "口径断开，不算增量" : ((pt.viewsDeltaFromPrev !== null ? ((pt.viewsDeltaFromPrev >= 0 ? "+" : "") + pt.viewsDeltaFromPrev + " 阅") : "-") + " / " + (pt.savesDeltaFromPrev !== null ? ((pt.savesDeltaFromPrev >= 0 ? "+" : "") + pt.savesDeltaFromPrev + " 藏") : "-"));
+        const flags = [];
+        if (pt.missingFields && pt.missingFields.length) flags.push("缺测:" + pt.missingFields.join(","));
+        if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见:" + pt.unavailableFields.join(","));
+        if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零:" + pt.zeroFields.join(","));
+        if (s.authExpired) flags.push("授权过期");
+        if (s.revision > 1) flags.push("修订 v" + s.revision);
+        return '<tr style="border-bottom:1px solid var(--border,#f1f5f9);">' +
+          '<td><strong>' + esc(pt.window) + '</strong></td>' +
+          '<td class="tabular">' + (s.views === null ? "缺测" : esc(String(s.views))) + '</td>' +
+          '<td class="tabular">' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</td>' +
+          '<td class="tabular">' + esc(pt.saveRateDisplay) + '</td>' +
+          '<td class="tabular">' + esc(deltaTxt) + '</td>' +
+          '<td>' + esc(s.source) + ' · ' + esc(s.displayLocalTime || s.capturedAtUtc) + '</td>' +
+          '<td><details><summary style="cursor:pointer;">' + esc(flags.length ? ("共 " + flags.length + " 项提醒") : "完整") + '</summary><div style="padding-top:4px;font-size:11px;color:var(--text-2);">' + esc(flags.length ? flags.join(" / ") : "无缺测") + ' · ' + esc(pt.roiDisplay) + '</div></details></td>' +
+          '<td>' + (bl ? esc(bl.sampleSize === 0 ? bl.diffDisplay : (bl.diffDisplay + "（同类 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）"))) : "-") + '</td>' +
+        '</tr>';
+      }).join("") +
+    '</tbody></table></div>' +
+  '<div class="g-mobile-cards">' +
+    (post.orderedPoints || []).map((pt) => {
+      const s = pt.snapshot;
+      const bl = post.baselines && post.baselines[pt.window];
+      const flags = [];
+      if (pt.missingFields && pt.missingFields.length) flags.push("缺测：" + pt.missingFields.join("、"));
+      if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见：" + pt.unavailableFields.join("、"));
+      if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零：" + pt.zeroFields.join("、"));
+      if (s.authExpired) flags.push("授权过期");
+      return '<div class="g-win-card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>窗口 ' + esc(pt.window) + '</strong><span class="v3-meta-inline">' + esc(s.source) + '</span></div>' +
+        '<div class="g-win-card-grid">' +
+          '<div class="g-win-card-kv"><small>阅读</small><b>' + (s.views === null ? "缺测" : esc(String(s.views))) + '</b></div>' +
+          '<div class="g-win-card-kv"><small>收藏</small><b>' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</b></div>' +
+          '<div class="g-win-card-kv"><small>收藏率</small><b>' + esc(pt.saveRateDisplay) + '</b></div>' +
+          '<div class="g-win-card-kv"><small>同类基线</small><b>' + (bl ? esc(bl.diffDisplay) : "—") + '</b></div>' +
+        '</div>' +
+        '<details><summary style="cursor:pointer;font-size:11.5px;color:var(--text-2);">缺测与口径明细</summary><div style="margin-top:4px;font-size:11px;color:var(--text-2);">' +
+          '时区：' + esc(s.displayLocalTime || s.capturedAtUtc) + '<br>' +
+          (bl ? ('样本 n=' + bl.sampleSize + (bl.canRecommendAllocation ? '' : '（仅描述）') + '<br>') : '') +
+          esc(flags.length ? flags.join("；") : "字段完整") + ' · ' + esc(pt.roiDisplay) +
+        '</div></details>' +
+      '</div>';
+    }).join("") +
+  '</div>';
+}
+
 function renderByoaInsightsSection() {
   const g = state.byoaInsights || {
     generatedAtUtc: "",
@@ -2421,87 +2501,30 @@ function renderByoaInsightsSection() {
     '</div>' +
   '</details>';
 
-  // Empty state or Compact selectable post list + SINGLE selected post detail
+  // Empty state or Compact selectable post list (with client search + pagination) + SINGLE selected post detail
   if (!posts.length) {
     h += '<div style="padding:12px;border:1px dashed var(--border,#cbd5e1);border-radius:8px;font-size:12.5px;color:var(--text-2);">' + esc(g.emptyNotice || "尚未导入任何非模拟流量快照。") + '</div>';
   } else {
-    h += '<div class="g-post-list" id="g-post-list">';
-    for (const post of posts) {
-      const isSel = selectedPost && selectedPost.postKey === post.postKey;
-      const latestPt = (post.orderedPoints || [])[post.orderedPoints.length - 1] || null;
-      const latestViews = latestPt && latestPt.snapshot && latestPt.snapshot.views !== null ? latestPt.snapshot.views : "缺测";
-      const latestRate = latestPt ? latestPt.saveRateDisplay : "不可算";
-      h += '<button type="button" class="g-post-item' + (isSel ? ' active' : '') + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" data-g-select-post="' + esc(post.postKey) + '">' +
-        '<span class="g-post-item-title">' + esc(post.title) + '</span>' +
-        '<span class="g-post-item-meta"><span>' + esc(post.platform) + ' · ' + esc(post.account) + '</span><span class="tabular">阅 ' + esc(String(latestViews)) + ' · 藏率 ' + esc(latestRate) + '</span></span>' +
-      '</button>';
-    }
-    h += '</div>';
+    const q = (state.byoaInsightsSearchQuery || "").trim().toLowerCase();
+    const matchedPosts = q
+      ? posts.filter((p) => (p.title + " " + p.account + " " + p.externalPostId + " " + p.platform).toLowerCase().includes(q))
+      : posts;
+    const limit = state.byoaInsightsPageLimit || 30;
+    const visiblePosts = matchedPosts.slice(0, limit);
+    const activePost = matchedPosts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || visiblePosts[0] || selectedPost;
 
-    if (selectedPost) {
-      const post = selectedPost;
-      h += '<div id="g-selected-detail" style="border:1px solid #2563eb;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
-          '<div><strong>' + esc(post.title) + '</strong> <span class="v3-meta-inline">' + esc(post.platform) + ' · ' + esc(post.account) + ' · ' + esc(post.format) + '</span></div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            (post.seriesBreaks && post.seriesBreaks.length ? '<span class="v3-ch-badge v3-ch-lock">口径断开: ' + esc(post.seriesBreaks.join(",")) + '</span>' : '') +
-            (post.backfillWindows && post.backfillWindows.length ? '<span class="v3-ch-badge v3-ch-cua">补录: ' + esc(post.backfillWindows.join(",")) + '</span>' : '') +
-            (post.sourceWorkId ? '<button class="v3-btn" data-g-open-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
-            (post.liveUrl ? '<a class="v3-btn" href="' + esc(post.liveUrl) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
-          '</div>' +
-        '</div>' +
-        renderByoaInsightsSvg(post) +
-        '<div class="g-desktop-table" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
-          '<thead><tr style="text-align:left;border-bottom:1px solid var(--border,#e2e8f0);"><th>窗口</th><th>阅读</th><th>收藏</th><th>收藏率</th><th>增量</th><th>来源/时区</th><th>状态/缺测</th><th>同类基线</th></tr></thead>' +
-          '<tbody>' +
-            (post.orderedPoints || []).map((pt) => {
-              const s = pt.snapshot;
-              const bl = post.baselines && post.baselines[pt.window];
-              const deltaTxt = pt.deltaBlockedReason ? "口径断开，不算增量" : ((pt.viewsDeltaFromPrev !== null ? ((pt.viewsDeltaFromPrev >= 0 ? "+" : "") + pt.viewsDeltaFromPrev + " 阅") : "-") + " / " + (pt.savesDeltaFromPrev !== null ? ((pt.savesDeltaFromPrev >= 0 ? "+" : "") + pt.savesDeltaFromPrev + " 藏") : "-"));
-              const flags = [];
-              if (pt.missingFields && pt.missingFields.length) flags.push("缺测:" + pt.missingFields.join(","));
-              if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见:" + pt.unavailableFields.join(","));
-              if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零:" + pt.zeroFields.join(","));
-              if (s.authExpired) flags.push("授权过期");
-              if (s.revision > 1) flags.push("修订 v" + s.revision);
-              return '<tr style="border-bottom:1px solid var(--border,#f1f5f9);">' +
-                '<td><strong>' + esc(pt.window) + '</strong></td>' +
-                '<td class="tabular">' + (s.views === null ? "缺测" : esc(String(s.views))) + '</td>' +
-                '<td class="tabular">' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</td>' +
-                '<td class="tabular">' + esc(pt.saveRateDisplay) + '</td>' +
-                '<td class="tabular">' + esc(deltaTxt) + '</td>' +
-                '<td>' + esc(s.source) + ' · ' + esc(s.displayLocalTime || s.capturedAtUtc) + '</td>' +
-                '<td><details><summary style="cursor:pointer;">' + esc(flags.length ? ("共 " + flags.length + " 项提醒") : "完整") + '</summary><div style="padding-top:4px;font-size:11px;color:var(--text-2);">' + esc(flags.length ? flags.join(" / ") : "无缺测") + ' · ' + esc(pt.roiDisplay) + '</div></details></td>' +
-                '<td>' + (bl ? esc(bl.sampleSize === 0 ? bl.diffDisplay : (bl.diffDisplay + "（同类 n=" + bl.sampleSize + (bl.canRecommendAllocation ? "）" : "，仅描述）"))) : "-") + '</td>' +
-              '</tr>';
-            }).join("") +
-          '</tbody></table></div>' +
-        '<div class="g-mobile-cards">' +
-          (post.orderedPoints || []).map((pt) => {
-            const s = pt.snapshot;
-            const bl = post.baselines && post.baselines[pt.window];
-            const flags = [];
-            if (pt.missingFields && pt.missingFields.length) flags.push("缺测：" + pt.missingFields.join("、"));
-            if (pt.unavailableFields && pt.unavailableFields.length) flags.push("不可见：" + pt.unavailableFields.join("、"));
-            if (pt.zeroFields && pt.zeroFields.length) flags.push("真实零：" + pt.zeroFields.join("、"));
-            if (s.authExpired) flags.push("授权过期");
-            return '<div class="g-win-card">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>窗口 ' + esc(pt.window) + '</strong><span class="v3-meta-inline">' + esc(s.source) + '</span></div>' +
-              '<div class="g-win-card-grid">' +
-                '<div class="g-win-card-kv"><small>阅读</small><b>' + (s.views === null ? "缺测" : esc(String(s.views))) + '</b></div>' +
-                '<div class="g-win-card-kv"><small>收藏</small><b>' + (s.saves === null ? "缺测" : esc(String(s.saves))) + '</b></div>' +
-                '<div class="g-win-card-kv"><small>收藏率</small><b>' + esc(pt.saveRateDisplay) + '</b></div>' +
-                '<div class="g-win-card-kv"><small>同类基线</small><b>' + (bl ? esc(bl.diffDisplay) : "—") + '</b></div>' +
-              '</div>' +
-              '<details><summary style="cursor:pointer;font-size:11.5px;color:var(--text-2);">缺测与口径明细</summary><div style="margin-top:4px;font-size:11px;color:var(--text-2);">' +
-                '时区：' + esc(s.displayLocalTime || s.capturedAtUtc) + '<br>' +
-                (bl ? ('样本 n=' + bl.sampleSize + (bl.canRecommendAllocation ? '' : '（仅描述）') + '<br>') : '') +
-                esc(flags.length ? flags.join("；") : "字段完整") + ' · ' + esc(pt.roiDisplay) +
-              '</div></details>' +
-            '</div>';
-          }).join("") +
-        '</div>' +
+    if (posts.length > 6 || q) {
+      h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+        '<input type="search" id="g-post-search" class="v3-p2-input" style="flex:1;min-width:160px;" placeholder="快速筛选帖子标题 / 账号…" value="' + esc(state.byoaInsightsSearchQuery || "") + '" />' +
+        '<span class="v3-meta-inline tabular" id="g-post-search-count">显示 ' + visiblePosts.length + ' / ' + matchedPosts.length + ' 篇</span>' +
       '</div>';
+    }
+    h += '<div class="g-post-list" id="g-post-list">' + renderByoaPostListItemsHtml(visiblePosts, activePost) + '</div>';
+    if (matchedPosts.length > visiblePosts.length) {
+      h += '<div style="display:flex;justify-content:center;"><button type="button" class="v3-btn" id="btn-g-load-more" style="height:26px;font-size:11.5px;">展开更多（剩余 ' + (matchedPosts.length - visiblePosts.length) + ' 篇）</button></div>';
+    }
+    if (activePost) {
+      h += '<div id="g-selected-detail" style="border:1px solid #2563eb;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;">' + renderByoaSelectedPostInnerHtml(activePost) + '</div>';
     }
   }
 
@@ -2753,19 +2776,61 @@ function renderInsights() {
   bindGFilter("#g-filter-source", "source");
   bindGFilter("#g-filter-window", "window");
 
+  const selectPostInPlace = (postKey) => {
+    state.byoaInsightsSelectedPostKey = postKey || "";
+    const gPosts = (state.byoaInsights && state.byoaInsights.posts) || [];
+    const target = gPosts.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || gPosts[0] || null;
+    if (!target) return;
+    c.querySelectorAll("[data-g-select-post]").forEach((el) => {
+      const active = el.dataset.gSelectPost === target.postKey;
+      el.classList.toggle("active", active);
+      el.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const detailEl = $("#g-selected-detail");
+    if (detailEl) {
+      detailEl.innerHTML = renderByoaSelectedPostInnerHtml(target);
+      detailEl.querySelectorAll("[data-g-open-work]").forEach((b) => { b.onclick = () => openWork(b.dataset.gOpenWork); });
+      detailEl.querySelectorAll("[data-g-drill-post]").forEach((dot) => { dot.onclick = () => selectPostInPlace(dot.dataset.gDrillPost || ""); });
+    }
+  };
+  const bindPostListClicks = () => {
+    c.querySelectorAll("[data-g-select-post]").forEach((btn) => {
+      btn.onclick = () => selectPostInPlace(btn.dataset.gSelectPost || "");
+    });
+  };
   c.querySelectorAll("[data-g-drill-post]").forEach((dot) => {
-    dot.onclick = () => {
-      state.byoaInsightsSelectedPostKey = dot.dataset.gDrillPost || "";
-      renderInsights();
-    };
+    dot.onclick = () => selectPostInPlace(dot.dataset.gDrillPost || "");
   });
+  bindPostListClicks();
 
-  c.querySelectorAll("[data-g-select-post]").forEach((btn) => {
-    btn.onclick = () => {
-      state.byoaInsightsSelectedPostKey = btn.dataset.gSelectPost || "";
+  const searchInp = $("#g-post-search");
+  if (searchInp) {
+    searchInp.oninput = () => {
+      state.byoaInsightsSearchQuery = searchInp.value;
+      const gPosts = (state.byoaInsights && state.byoaInsights.posts) || [];
+      const q = searchInp.value.trim().toLowerCase();
+      const matched = q
+        ? gPosts.filter((p) => (p.title + " " + p.account + " " + p.externalPostId + " " + p.platform).toLowerCase().includes(q))
+        : gPosts;
+      const visible = matched.slice(0, state.byoaInsightsPageLimit || 30);
+      const active = matched.find((x) => x.postKey === state.byoaInsightsSelectedPostKey) || visible[0] || null;
+      const listEl = $("#g-post-list");
+      if (listEl) {
+        listEl.innerHTML = renderByoaPostListItemsHtml(visible, active);
+        bindPostListClicks();
+      }
+      const cntEl = $("#g-post-search-count");
+      if (cntEl) cntEl.textContent = "显示 " + visible.length + " / " + matched.length + " 篇";
+      if (active) selectPostInPlace(active.postKey);
+    };
+  }
+  const btnLoadMore = $("#btn-g-load-more");
+  if (btnLoadMore) {
+    btnLoadMore.onclick = () => {
+      state.byoaInsightsPageLimit = (state.byoaInsightsPageLimit || 30) + 30;
       renderInsights();
     };
-  });
+  }
 
   const btnGImport = $("#btn-g-import");
   if (btnGImport) {
