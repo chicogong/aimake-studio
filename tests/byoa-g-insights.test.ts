@@ -313,8 +313,17 @@ describe('BYOA G insights: snapshots, cohort baselines, learning cards & isolate
       expect(realBlocked.mode).toBe('preview_only');
       expect(realBlocked.reason).toContain('已拦截');
 
-      // Isolated temp WorkDeck write + idempotent dedupe
-      const wdBin = process.env.WORKDECK_BIN || '/opt/homebrew/bin/workdeck';
+      // Isolated temp WorkDeck write + idempotent dedupe (falls back to mock CLI when host lacks workdeck, e.g. Linux CI)
+      let wdBin = process.env.WORKDECK_BIN || '/opt/homebrew/bin/workdeck';
+      const hasWdBin = await fs.access(wdBin).then(() => true, () => false);
+      if (!hasWdBin) {
+        wdBin = path.join(tempWd, 'mock-workdeck.mjs');
+        await fs.writeFile(
+          wdBin,
+          '#!/usr/bin/env node\nconsole.log(JSON.stringify({ ok: true, args: process.argv.slice(2) }));\n',
+          { mode: 0o755 },
+        );
+      }
       await execFileAsync(wdBin, ['--dir', tempWd, 'init']);
       const written = await submitTopicFeedbackToWorkdeck({
         workspaceDir: ws,
