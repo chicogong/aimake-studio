@@ -12,9 +12,9 @@ export function renderV3StudioHtml(): string {
 .v3-ch-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.35);color:var(--ink,#1e293b);font-size:13px;margin-bottom:14px;flex-wrap:wrap;}
 [data-theme="dark"] .v3-ch-banner{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fde68a;}
 .v3-ch-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
-.v3-ch-tab{padding:7px 14px;border-radius:999px;border:1px solid var(--border,#cbd5e1);background:var(--surface,#fff);color:var(--ink,#0f172a);font-size:13px;cursor:pointer;}
-.v3-ch-tab.active{background:var(--accent,#0f172a);color:#fff;border-color:var(--accent,#0f172a);}
-[data-theme="dark"] .v3-ch-tab.active{background:#38bdf8;color:#0f172a;border-color:#38bdf8;}
+.v3-ch-tab{padding:7px 13px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--ink-secondary);font-size:13px;font-weight:500;cursor:pointer;transition:background 120ms,color 120ms,border-color 120ms;}
+.v3-ch-tab:hover{background:var(--surface-hover);color:var(--ink);}
+.v3-ch-tab.active{background:var(--btn-primary-bg);color:var(--btn-primary-ink);border-color:transparent;font-weight:600;}
 .v3-ch-grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start;}
 .v3-ch-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:14px;min-width:0;}
 .v3-ch-cap-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px;}
@@ -22,7 +22,7 @@ export function renderV3StudioHtml(): string {
 .v3-ch-field label{font-size:12px;color:var(--muted,#64748b);}
 .v3-ch-input,.v3-ch-textarea,.v3-ch-select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;background:var(--bg,#fff);color:var(--ink,#0f172a);font-size:13px;font-family:inherit;}
 .v3-ch-textarea{min-height:110px;resize:vertical;line-height:1.5;}
-.v3-ch-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border,#cbd5e1);white-space:nowrap;}
+.v3-ch-pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:5px;font-size:11px;border:1px solid var(--border);white-space:nowrap;}
 .v3-ch-pill.ok{background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.4);color:#047857;}
 .v3-ch-pill.warn{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.45);color:#b45309;}
 .v3-ch-pill.err{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.4);color:#b91c1c;}
@@ -43,9 +43,9 @@ export function renderV3StudioHtml(): string {
 #content{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
 .g-post-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:2px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;}
 .g-post-item{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0;touch-action:manipulation;transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease,transform .08s ease;}
-.g-post-item:hover{border-color:#93c5fd;background:var(--surface-2,#f8fafc);}
+.g-post-item:hover{border-color:var(--border-strong);background:var(--surface-hover);}
 .g-post-item:active{transform:scale(0.99);}
-.g-post-item.active{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb;background:rgba(37,99,235,0.04);}
+.g-post-item.active{border-color:var(--border-strong);box-shadow:0 1px 2px rgba(0,0,0,0.04);background:var(--surface-active);}
 .g-desktop-table{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
 #byoa-g-panel button{touch-action:manipulation;transition:opacity .15s ease,transform .08s ease,border-color .15s ease;}
 #byoa-g-panel button:active:not(:disabled){transform:scale(0.98);}
@@ -58,7 +58,7 @@ export function renderV3StudioHtml(): string {
 .g-win-card-kv{display:flex;flex-direction:column;gap:2px;background:var(--surface-2,#f8fafc);border-radius:6px;padding:6px 8px;}
 .g-win-card-kv small{font-size:10.5px;color:var(--text-2,#64748b);}
 .g-win-card-kv b{font-size:12.5px;font-variant-numeric:tabular-nums;}
-.g-learn-form{border:1px solid #2563eb;border-radius:8px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;}
+.g-learn-form{border:1px solid var(--border-strong);border-radius:8px;padding:12px;background:var(--surface);display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;}
 .g-learn-form label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--text-2,#64748b);}
 .g-learn-form-full{grid-column:1 / -1;}
 @media (max-width: 720px){
@@ -67,6 +67,17 @@ export function renderV3StudioHtml(): string {
   .g-post-list{grid-template-columns:1fr;}
 }
 
+.v3-cmd-trigger{width:100%;height:32px;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--input-bg);color:var(--ink-muted);font-size:12.5px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:border-color 120ms,color 120ms;}
+.v3-cmd-trigger:hover{border-color:var(--border-strong);color:var(--ink-secondary);}
+.v3-kbd{font-family:var(--font-mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--ink-muted);}
+.v3-cmd-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,0.36);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;}
+.v3-cmd-backdrop.open{display:flex;}
+.v3-cmd-box{width:min(520px,92vw);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,0.22);overflow:hidden;}
+.v3-cmd-input{width:100%;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);padding:13px 16px;font-size:14px;outline:none;}
+.v3-cmd-list{max-height:300px;overflow-y:auto;padding:6px;}
+.v3-cmd-item{width:100%;border:0;background:transparent;color:var(--ink);padding:9px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;font-size:13px;cursor:pointer;text-align:left;}
+.v3-cmd-item:hover,.v3-cmd-item.active{background:var(--surface-active);}
+.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);}
 </style>
 </head>
 <body>
@@ -84,6 +95,11 @@ export function renderV3StudioHtml(): string {
         </div>
         <span class="v3-ver">v3</span>
       </div>
+
+      <button class="v3-cmd-trigger" id="btn-open-cmd" type="button" title="快速跳转或搜索（⌘K）">
+        <span>快速跳转...</span>
+        <span class="v3-kbd">⌘K</span>
+      </button>
 
       <nav class="v3-nav">
         <div class="v3-nav-group-label">创作</div>
@@ -177,6 +193,12 @@ export function renderV3StudioHtml(): string {
       </div>
     </aside>
     <div class="v3-rail-backdrop" id="rail-backdrop"></div>
+    <div class="v3-cmd-backdrop" id="v3-cmd-modal" role="dialog" aria-label="快速跳转">
+      <div class="v3-cmd-box">
+        <input class="v3-cmd-input" id="v3-cmd-input" placeholder="搜索视图、作品或快捷操作..." autocomplete="off" />
+        <div class="v3-cmd-list" id="v3-cmd-list"></div>
+      </div>
+    </div>
 
     <main class="v3-main">
       <header class="v3-topbar" id="topbar"></header>
@@ -3186,7 +3208,7 @@ function renderSourceWizard() {
         '<p>确认将目录以<strong>只读索引</strong>方式挂载到当前工作区：</p>' +
         '<ul>' +
           '<li>逻辑来源 ID：<code>' + esc(w.preview ? w.preview.sourceId : "") + '</code>（绝对路径仅保存在本机设备映射）</li>' +
-          '<li>授权分级：<strong>' + esc(w.accessTier) + '</strong></li>' +
+          '<li>授权分级：<strong title="' + esc(w.accessTier) + '">' + esc(byoaTierLabel(w.accessTier)) + '</strong></li>' +
           '<li>绝不写入原目录、不注入技能、不执行 MDX 代码</li>' +
         '</ul>' +
       '</div>' +
@@ -3277,7 +3299,7 @@ function renderSources() {
     srcs.map((s) =>
       '<div class="v3-source-chip ' + (state.sourceFilterId === s.sourceId ? "active" : "") + ' ' + (s.status === "offline" ? "offline" : "") + '" data-src-select="' + esc(s.sourceId) + '">' +
         '<span><strong>' + esc(s.label) + '</strong> (' + s.counts.worksTotal + ' 作品 / ' + s.counts.mediaTotal + ' 媒体)</span>' +
-        '<span class="v3-source-badge">' + esc(s.accessTier) + '</span>' +
+        '<span class="v3-source-badge" title="' + esc(s.accessTier) + '">' + esc(byoaTierLabel(s.accessTier)) + '</span>' +
         (s.status === "offline" ? '<span class="v3-source-badge warn">离线快照 ' + esc((s.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
         (s.status === "detached" ? '<span class="v3-source-badge warn">已断开</span>' : '') +
         (s.status !== "detached" ? '<button class="v3-btn v3-btn-ghost" style="padding:2px 6px;font-size:11px;" data-src-rescan="' + esc(s.sourceId) + '">重扫</button>' : '') +
@@ -3342,7 +3364,7 @@ function renderSources() {
           '<h3 style="margin:0;font-size:15px;">' + esc(rw.title) + '</h3>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
             '<button class="v3-btn v3-btn-primary" id="btn-derive-from-source" data-source-work-id="' + esc(rw.workId) + '">基于此稿创作</button>' +
-            '<span class="v3-source-badge">只读 · ' + esc(reader.accessTier) + '</span>' +
+            '<span class="v3-source-badge" title="' + esc(reader.accessTier) + '">只读 · ' + esc(byoaTierLabel(reader.accessTier)) + '</span>' +
             (reader.format === "mdx-static" ? '<span class="v3-source-badge">静态预览 · 未执行 MDX</span>' : '') +
             (reader.offlineSnapshot ? '<span class="v3-source-badge warn">离线快照 ' + esc((reader.snapshotAt || "").slice(0, 16)) + '</span>' : '') +
             (rw.externalModified ? '<span class="v3-source-badge warn">源文件已在外部修改</span>' : '') +
@@ -5537,6 +5559,86 @@ const shotModal = $("#shot-modal");
 if (shotModal) shotModal.onclick = (e) => { if (e.target === shotModal) shotModal.classList.remove("open"); };
 
 refreshAll();
+
+// Quiet Monochrome ⌘K Command Palette
+(function initCmdPalette() {
+  const modal = document.getElementById("v3-cmd-modal");
+  const input = document.getElementById("v3-cmd-input");
+  const listEl = document.getElementById("v3-cmd-list");
+  const trigger = document.getElementById("btn-open-cmd");
+  if (!modal || !input || !listEl) return;
+
+  function getItems(q) {
+    const query = (q || "").trim().toLowerCase();
+    const views = [
+      { label: "作品预览与原稿编辑", sub: "创作", run: () => { state.view = "works"; render(); } },
+      { label: "资产库", sub: "创作", run: () => { state.view = "library"; render(); } },
+      { label: "预览与发布", sub: "创作", run: () => { state.view = "studio"; render(); } },
+      { label: "资料库", sub: "素材与协作", run: () => { state.view = "sources"; render(); } },
+      { label: "交接与能力", sub: "素材与协作", run: () => { state.view = "handoff"; render(); } },
+      { label: "渠道与排期", sub: "排期与复盘", run: () => { state.view = "channels"; render(); } },
+      { label: "发布排期", sub: "排期与复盘", run: () => { state.view = "calendar"; render(); } },
+      { label: "上线时间线", sub: "排期与复盘", run: () => { state.view = "timeline"; render(); } },
+      { label: "热度与建议", sub: "排期与复盘", run: () => { state.view = "insights"; render(); } },
+      { label: "发布台", sub: "排期与复盘", run: () => { state.view = "publish"; render(); } },
+      { label: "切换深浅色主题", sub: "外观", run: () => { applyTheme(isEffectiveDarkTheme() ? "light" : "dark"); renderTopbar(); } },
+      { label: "品牌与设置", sub: "设置", run: () => { const b = document.getElementById("btn-open-brands"); if (b) b.click(); } }
+    ];
+    const works = (state.works || []).slice(0, 12).map((w) => ({
+      label: w.title || w.workId,
+      sub: "作品",
+      run: () => { state.view = "works"; state.selectedWorkId = w.workId; state.worksSubMode = "editor"; loadWorkEditor(w.workId).then(() => render()); }
+    }));
+    const all = [...works, ...views];
+    return query ? all.filter((it) => (it.label + " " + it.sub).toLowerCase().includes(query)) : all;
+  }
+
+  let activeIdx = 0;
+  let currentItems = [];
+
+  function renderCmdList() {
+    currentItems = getItems(input.value);
+    if (activeIdx >= currentItems.length) activeIdx = 0;
+    listEl.innerHTML = currentItems.length
+      ? currentItems.map((it, i) => '<button type="button" class="v3-cmd-item' + (i === activeIdx ? ' active' : '') + '" data-cmd-idx="' + i + '"><span>' + esc(it.label) + '</span><small>' + esc(it.sub) + '</small></button>').join("")
+      : '<div style="padding:14px;font-size:12.5px;color:var(--ink-muted);text-align:center;">没有匹配项</div>';
+    listEl.querySelectorAll(".v3-cmd-item").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute("data-cmd-idx"));
+        closeCmd();
+        if (currentItems[idx]) currentItems[idx].run();
+      };
+    });
+  }
+
+  function openCmd() {
+    modal.classList.add("open");
+    input.value = "";
+    activeIdx = 0;
+    renderCmdList();
+    setTimeout(() => input.focus(), 10);
+  }
+  function closeCmd() { modal.classList.remove("open"); }
+
+  if (trigger) trigger.onclick = openCmd;
+  modal.onclick = (e) => { if (e.target === modal) closeCmd(); };
+  input.oninput = () => { activeIdx = 0; renderCmdList(); };
+  input.onkeydown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); }
+    else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
+  };
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      modal.classList.contains("open") ? closeCmd() : openCmd();
+    } else if (e.key === "Escape" && modal.classList.contains("open")) {
+      closeCmd();
+    }
+  });
+})();
+
 </script>
 </body>
 </html>`;
