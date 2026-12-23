@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -95,5 +95,23 @@ describe('v3-media-hub', () => {
     expect(html).toContain('/api/v3/media/stream');
     expect(html).toContain('/api/v3/assets/import');
     expect(html).toContain('/capture-cover');
+  });
+
+  it('expands ~/ paths in scanPromoStudio so portable v3-brands.json configs scan assets cleanly', async () => {
+    const fakeHome = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-promo-home-'));
+    const promoDir = path.join(fakeHome, 'promo-studio');
+    const voDir = path.join(promoDir, 'inbox-vo');
+    const spy = vi.spyOn(os, 'homedir').mockReturnValue(fakeHome);
+    try {
+      await fs.mkdir(voDir, { recursive: true });
+      await fs.writeFile(path.join(voDir, 'demo_promo_vo_v1.wav'), 'RIFF', 'utf8');
+      const res = await scanPromoStudio('~/promo-studio');
+      expect(res.assets.length).toBe(1);
+      expect(res.assets[0].filePath).toBe(path.join(voDir, 'demo_promo_vo_v1.wav'));
+      expect(await scanPromoStudio('   ')).toEqual({ assets: [], discoveredProductIds: [] });
+    } finally {
+      spy.mockRestore();
+      await fs.rm(fakeHome, { recursive: true, force: true });
+    }
   });
 });
