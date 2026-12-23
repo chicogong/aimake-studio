@@ -5,6 +5,15 @@ import { isTwitterUrl, scrapeTwitterPost } from './x-scraper.js';
 import { scrapeWebArticle } from './web-scraper.js';
 import { isTableFile, parseTableToMarkdown } from './table-scraper.js';
 import { isTranscriptFile, parseTranscriptToMarkdown } from './transcript-scraper.js';
+import {
+  isDocxFile,
+  isOfficeOrPdfFile,
+  isPdfFile,
+  isXlsxFile,
+  parseDocxBufferToMarkdown,
+  parsePdfBufferToMarkdown,
+  parseXlsxBufferToMarkdown,
+} from './office-scraper.js';
 import type { NormalizedSource, IntakeOptions } from './types.js';
 
 export * from './types.js';
@@ -12,11 +21,12 @@ export * from './x-scraper.js';
 export * from './web-scraper.js';
 export * from './table-scraper.js';
 export * from './transcript-scraper.js';
+export * from './office-scraper.js';
 
 /**
  * Universal source normalizer:
- * Ingests X (Twitter) URLs, WeChat articles, Zhihu answers, Web URLs, CSV tables,
- * and audio transcripts into standardized facts and Markdown with provenance.
+ * Ingests X (Twitter) URLs, WeChat articles, Zhihu answers, Web URLs, CSV/XLSX tables,
+ * DOCX/PDF documents, and audio transcripts into standardized facts and Markdown with provenance.
  */
 export async function normalizeSource(
   input: string,
@@ -36,6 +46,21 @@ export async function normalizeSource(
   const absPath = path.resolve(process.cwd(), trimmed);
   const ext = path.extname(absPath).toLowerCase();
   const fileName = path.basename(absPath);
+
+  // Binary Office & PDF documents (must be read as Buffer before UTF-8 decoding)
+  if (isOfficeOrPdfFile(ext)) {
+    const buffer = await fs.readFile(absPath);
+    if (isDocxFile(ext)) {
+      return parseDocxBufferToMarkdown(buffer, fileName, options);
+    }
+    if (isXlsxFile(ext)) {
+      return parseXlsxBufferToMarkdown(buffer, fileName, options);
+    }
+    if (isPdfFile(ext)) {
+      return parsePdfBufferToMarkdown(buffer, fileName, { ...options, filePath: absPath });
+    }
+  }
+
   const rawText = await fs.readFile(absPath, 'utf8');
 
   // CSV / TSV tabular spreadsheet

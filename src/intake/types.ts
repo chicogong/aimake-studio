@@ -4,6 +4,9 @@ export type IntakeSourceType =
   | 'zhihu'
   | 'web'
   | 'table-csv'
+  | 'table-xlsx'
+  | 'document-docx'
+  | 'document-pdf'
   | 'transcript'
   | 'document'
   | 'note';

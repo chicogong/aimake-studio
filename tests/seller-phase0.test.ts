@@ -6,8 +6,11 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildPlgPinnedComment,
+  buildCrossSiteUtmContent,
+  buildCrossSiteUtmUrl,
   buildUtmParams,
   injectUtmParams,
+  parseCrossSiteUtmContent,
   analyticsLedgerPath,
   logJobMetrics,
   normalizeJobMetrics,
@@ -345,5 +348,42 @@ describe('Seller Closed-Loop Phase 0: Handoff v2, UTM, Metrics v2 & Ledger', () 
     expect(ledgerOut.count).toBe(1);
     expect(ledgerOut.totals).toEqual({ views: 3200, likes: 85, saves: 42 });
     expect(ledgerOut.entries[0].hookStyle).toBe('demo-first');
+  });
+
+  it('builds and parses unified 4-site cross-site utm_content and attribution URLs', () => {
+    const cases = [
+      { site: 'blog', slot: 'inline-cta', slug: 'builder-seller-loop', variant: 'v1' },
+      { site: 'books', slot: 'chapter-footer', slug: 'ch03-agent-loop' },
+      { site: 'products', slot: 'hero-card', slug: 'aimake-studio' },
+      { site: 'aimake', slot: 'playground-export', slug: 'editorial-card', variant: 'xhs-3x4' },
+    ] as const;
+
+    for (const c of cases) {
+      const token = buildCrossSiteUtmContent(c);
+      const parsed = parseCrossSiteUtmContent(token);
+      expect(parsed).toEqual(c);
+    }
+
+    const built = buildCrossSiteUtmUrl({
+      site: 'blog',
+      slot: 'Inline CTA!',
+      slug: 'Builder__Seller Loop',
+      variant: 'v2',
+      targetUrl: ['https:', '', 'example.com', 'studio?lang=zh#install'].join('/'),
+    });
+    expect(built.params).toEqual({
+      utm_source: 'blog',
+      utm_medium: 'referral',
+      utm_campaign: 'cross-site-organic',
+      utm_content: 'blog__inline-cta__builder-seller-loop__v2',
+    });
+    const u = new URL(built.url);
+    expect(u.searchParams.get('lang')).toBe('zh');
+    expect(u.searchParams.get('utm_content')).toBe('blog__inline-cta__builder-seller-loop__v2');
+    expect(u.hash).toBe('#install');
+
+    // Legacy 2-segment job__template token returns null for cross-site parser
+    expect(parseCrossSiteUtmContent('2026-12-17-job__xhs-warm-magazine')).toBeNull();
+    expect(parseCrossSiteUtmContent('')).toBeNull();
   });
 });

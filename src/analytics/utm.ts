@@ -101,3 +101,94 @@ export function buildPlgPinnedComment(input: BuildPinnedCommentInput): string {
   const linkPart = input.targetUrl ? ` Source & template: ${input.targetUrl}` : '';
   return `Compiled locally with ${handle} (template: ${input.template}).${linkPart}`.trim();
 }
+
+export type AimakeSiteKey = 'aimake' | 'blog' | 'books' | 'products' | (string & {});
+
+export interface CrossSiteUtmContentInput {
+  /** Source site key, e.g. 'aimake', 'blog', 'books', 'products' */
+  site: AimakeSiteKey;
+  /** Placement slot on the page, e.g. 'hero-cta', 'inline-cta', 'chapter-footer' */
+  slot: string;
+  /** Page or content slug, e.g. 'builder-seller-loop', 'ch03-agent-loop' */
+  slug: string;
+  /** Optional experiment variant or template id */
+  variant?: string;
+}
+
+export interface ParsedCrossSiteUtmContent {
+  site: string;
+  slot: string;
+  slug: string;
+  variant?: string;
+}
+
+export interface BuildCrossSiteUtmUrlInput extends CrossSiteUtmContentInput {
+  /** Destination URL to receive attribution query parameters */
+  targetUrl: string;
+  /** Optional utm_source override (defaults to sanitized site) */
+  source?: string;
+  /** Optional utm_medium override (defaults to 'referral') */
+  medium?: string;
+  /** Optional utm_campaign override (defaults to 'cross-site-organic') */
+  campaign?: string;
+}
+
+function sanitizeCrossSiteSegment(raw: string, fallback: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\-一-龥]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return cleaned || fallback;
+}
+
+/**
+ * Build a unified cross-site `utm_content` token:
+ * `{site}__{slot}__{slug}` or `{site}__{slot}__{slug}__{variant}`.
+ */
+export function buildCrossSiteUtmContent(input: CrossSiteUtmContentInput): string {
+  const site = sanitizeCrossSiteSegment(input.site, 'site');
+  const slot = sanitizeCrossSiteSegment(input.slot, 'link');
+  const slug = sanitizeCrossSiteSegment(input.slug, 'home');
+  const parts = [site, slot, slug];
+  if (input.variant && input.variant.trim()) {
+    parts.push(sanitizeCrossSiteSegment(input.variant, 'default'));
+  }
+  return parts.join('__');
+}
+
+/**
+ * Parse a unified cross-site `utm_content` token back into structured fields.
+ * Returns `null` if the string does not follow the 3- or 4-segment convention.
+ */
+export function parseCrossSiteUtmContent(raw: string): ParsedCrossSiteUtmContent | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split('__').filter(Boolean);
+  if (parts.length < 3 || parts.length > 4) return null;
+  const [site, slot, slug, variant] = parts;
+  if (!site || !slot || !slug) return null;
+  return variant ? { site, slot, slug, variant } : { site, slot, slug };
+}
+
+/**
+ * Build full cross-site UTM params and inject them into `targetUrl`.
+ */
+export function buildCrossSiteUtmUrl(input: BuildCrossSiteUtmUrlInput): {
+  url: string;
+  params: UtmParams;
+} {
+  const site = sanitizeCrossSiteSegment(input.site, 'site');
+  const params: UtmParams = {
+    utm_source: sanitizeUtmToken(input.source || site, site),
+    utm_medium: sanitizeUtmToken(input.medium || 'referral', 'referral'),
+    utm_campaign: sanitizeUtmToken(input.campaign || 'cross-site-organic', 'cross-site-organic'),
+    utm_content: buildCrossSiteUtmContent(input),
+  };
+  return {
+    url: injectUtmParams(input.targetUrl, params),
+    params,
+  };
+}
