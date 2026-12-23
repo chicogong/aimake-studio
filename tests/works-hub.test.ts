@@ -240,6 +240,11 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       expect(gitignore).toContain('exports/');
       expect(gitignore).toContain('imports/*.mp4');
       expect(gitignore).toContain('.aimake/v3-assets.json');
+      expect(gitignore).toContain('.aimake/studio-runtime.json');
+      expect(gitignore).toContain('.aimake/feed-history/');
+      expect(gitignore).toContain('.aimake/works/');
+      expect(gitignore).toContain('.aimake/workspace-manifest.json');
+      expect(gitignore).toContain('.aimake/kb-index.json');
 
       const starterMd = await fs.readFile(
         path.join(repoRoot, 'works', '00-hello-aimake', 'POST-PACK.md'),

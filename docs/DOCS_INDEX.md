@@ -19,6 +19,7 @@
 - [首次体验记录](./qa/2026-11-30-first-use.md)和[修复与 GitHub 事项核对](./qa/2026-11-30-first-use-follow-up.md)。
 - [外部 AI 协作与上下文](./guides/AI_COLLABORATION_CONTEXT.zh-CN.md)说明 CLI、MCP、ACP、工作区记忆和 Wiki 注入的实际行为。
 - [创作者控制面指南（v2.3 `/v3`）](./guides/CREATOR_CONTROL_PLANE.zh-CN.md)说明只读内容源、统一编辑器、渠道独立稿、排期时间线与复盘闭环。
+- [AI 一键配置指南（EN](./guides/AI_SETUP_GUIDE.md) / [简体中文）](./guides/AI_SETUP_GUIDE.zh-CN.md)提供复制即用的 AI 提示词、工作区隔离、单源 `.agents/skills/`、只读挂载与 `.aimake/v3-brands.json` 配置模板。
 - [UI 渐进式单色打磨记录](./design/UI_REDESIGN_2026_12.zh-CN.md)记录 v2.3 导航轻分组、纸面编辑、技术详情折叠与 `⌘K` 面板。
 - [采集与分发方案](https://github.com/chicogong/aimake-studio/discussions/58)跟踪定时采集、分平台草稿与发布回执的规划。[项目看板](https://github.com/users/chicogong/projects/3)
 

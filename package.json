@@ -66,6 +66,8 @@
     "docs/guides/FEED_WATCH.zh-CN.md",
     "docs/guides/CHANNEL_DRAFTS.zh-CN.md",
     "docs/guides/WORKSPACE_RESOURCES.zh-CN.md",
+    "docs/guides/AI_SETUP_GUIDE.md",
+    "docs/guides/AI_SETUP_GUIDE.zh-CN.md",
     ".claude-plugin",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
