@@ -1796,7 +1796,21 @@ program
   .option('--workspace <dir>', 'Workspace directory')
   .option('--json', 'Emit machine-readable JSON')
   .action(async (deckPath: string | undefined, opts: { workspace?: string; json?: boolean }) => {
-    const appBin = path.join(REPO_ROOT, 'dist-desktop', 'Aimake.app', 'Contents', 'MacOS', 'Aimake');
+    const desktopCandidates = [
+      path.join(REPO_ROOT, 'dist-desktop', 'Aimake.app', 'Contents', 'MacOS', 'Aimake'),
+      '/Applications/Aimake.app/Contents/MacOS/Aimake',
+      path.join(os.homedir(), 'Applications', 'Aimake.app', 'Contents', 'MacOS', 'Aimake'),
+    ];
+    const appBin = desktopCandidates.find((p) => fsSync.existsSync(p));
+    if (!appBin) {
+      printResult(
+        { ok: false, error: 'Aimake.app not found', searched: desktopCandidates },
+        opts.json,
+        `Aimake.app not found. Install it into /Applications/Aimake.app or run \`pnpm desktop:dmg\` first.`
+      );
+      process.exitCode = 1;
+      return;
+    }
     const cliPath = path.join(REPO_ROOT, 'dist', 'cli.js');
     const targetDeck = path.resolve(deckPath || path.join(REPO_ROOT, 'examples', 'zh-creator-flywheel.deck.md'));
     const workspaceDir = path.resolve(opts.workspace || path.dirname(targetDeck));

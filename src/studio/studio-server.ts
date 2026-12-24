@@ -1104,6 +1104,7 @@ export async function startStudioServer(
       if (url.pathname.startsWith('/api/v3/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           invalidateV3ReadCache(workspaceDir);
+          res.once('finish', () => invalidateV3ReadCache(workspaceDir));
         }
         const resolveV3Context = async (explicitDir?: string) => {
           const brands = await loadV3Brands(workspaceDir);

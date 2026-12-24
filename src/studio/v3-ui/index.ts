@@ -399,20 +399,63 @@ export function renderV3StudioHtml(): string {
 window.__aimakePrepareToQuit = async () => ({ ready: true });
 function revealPathInFinder(targetPath) {
   if (!targetPath) return;
-  try {
-    if (window.webkit?.messageHandlers?.aimakeDesktop) {
-      window.webkit.messageHandlers.aimakeDesktop.postMessage({
-        id: "v3-" + Date.now(),
-        type: "revealInFinder",
-        payload: { path: targetPath },
+  if (typeof window.__aimakeInvokeNative === "function") {
+    window.__aimakeInvokeNative("revealInFinder", { path: targetPath })
+      .then(() => toast("已在 Finder 中打开目录"))
+      .catch(() => {
+        navigator.clipboard?.writeText(targetPath).catch(() => {});
+        toast("已复制目录路径：" + targetPath);
       });
-      toast("已在 Finder 中打开目录");
-      return;
-    }
-  } catch {}
+    return;
+  }
   navigator.clipboard?.writeText(targetPath).catch(() => {});
   toast("已复制目录路径：" + targetPath);
 }
+window.addEventListener("aimake:deeplink", (ev) => {
+  const url = String(ev?.detail?.url || "");
+  if (!url.startsWith("aimake://")) return;
+  if (url === "aimake://pane/settings") {
+    const btn = $("#btn-brand-settings");
+    if (btn) btn.click();
+    return;
+  }
+  if (url === "aimake://action/quick-clip") {
+    const btn = $("#btn-open-import");
+    if (btn) btn.click();
+    return;
+  }
+  if (url === "aimake://step/intake" || url === "aimake://pane/wiki") {
+    state.view = "sources";
+    render();
+    return;
+  }
+  if (url === "aimake://step/author" || url === "aimake://pane/canvas") {
+    state.view = "works";
+    state.worksSubMode = "editor";
+    render();
+    return;
+  }
+  if (url === "aimake://step/stage" || url === "aimake://pane/media") {
+    state.view = "library";
+    render();
+    return;
+  }
+  if (url === "aimake://step/deliver") {
+    state.view = "publish";
+    render();
+    return;
+  }
+  if (url === "aimake://pane/ai" || url === "aimake://pane/radar") {
+    state.view = "byoa";
+    render();
+    return;
+  }
+  if (url.startsWith("aimake://export/")) {
+    state.view = "publish";
+    render();
+    toast("已切至一键发布台，可直接导出发布包");
+  }
+});
 function readCopyVal(asset, ch) {
   const pc = asset.publishCopies || {};
   const legacy = asset.copy || asset.socialCopy || {};
@@ -561,6 +604,9 @@ function applyTheme(pref) {
   document.querySelectorAll("[data-theme-pref]").forEach((b) => {
     b.classList.toggle("active", b.dataset.themePref === state.themePref);
   });
+  if (typeof window.__aimakeInvokeNative === "function") {
+    window.__aimakeInvokeNative("setAppearance", { mode: state.themePref }).catch(() => {});
+  }
 }
 try {
   const saved = localStorage.getItem("aimake_v3_theme_pref");
@@ -840,6 +886,17 @@ function renderRail() {
         const countEl = $("#topbar .v3-meta-inline");
         if (titleEl) titleEl.textContent = prodName;
         if (countEl) countEl.textContent = filteredAssets().length + " 项";
+        const scoped = nextProd === "all" ? state.assets : state.assets.filter((a) => a.productId === nextProd);
+        const kindCounts = {
+          all: scoped.length,
+          video: scoped.filter((a) => a.kind === "video").length,
+          deck: scoped.filter((a) => a.kind === "deck").length,
+          voiceover: scoped.filter((a) => a.kind === "voiceover").length,
+        };
+        document.querySelectorAll("[data-kind]").forEach((b) => {
+          const sp = b.querySelector(".v3-count");
+          if (sp && b.dataset.kind in kindCounts) sp.textContent = String(kindCounts[b.dataset.kind]);
+        });
         renderLibraryBody();
         return;
       }
@@ -914,8 +971,10 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular" title="仅限本机 127.0.0.1 本地预览">' + state.works.length + ' 个作品包 · 本地工作区</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn ' + (state.worksSubMode === "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
-        '<button class="v3-btn ' + (state.worksSubMode !== "editor" ? "v3-btn-primary" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
+        '<div class="v3-mode-seg" role="tablist" aria-label="视图模式">' +
+          '<button class="v3-mode-seg-btn ' + (state.worksSubMode === "editor" ? "active" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
+          '<button class="v3-mode-seg-btn ' + (state.worksSubMode !== "editor" ? "active" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
+        '</div>' +
         '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<input class="v3-search" id="works-search-input" placeholder="搜索作品或平台..." value="' + esc(state.workSearch) + '" />' +
         '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
@@ -1660,7 +1719,7 @@ function renderPublish() {
         };
         const hasAny = Boolean(cp.x || cp.xhs || cp.wechat || cp.youtube);
         const thumb = a.kind === "video"
-          ? \`<img loading="lazy" decoding="async" src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />\`
+          ? \`<img loading="lazy" decoding="async" src="/api/v3/media/stream?assetId=\${encodeURIComponent(a.id)}&part=cover" alt="" onerror="this.hidden=true" />\`
           : \`<svg class="v3-ico" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>\`;
         return \`
           <div class="v3-pub-row">
@@ -3851,11 +3910,19 @@ function renderSafeChannelPreview(content) {
       out.push('<div class="v3-mdx-placeholder"><strong>MDX 静态占位 · &lt;' + esc(tag) + '&gt;</strong>（未执行代码）<pre style="margin:4px 0 0;font-size:11px;white-space:pre-wrap;">' + esc(raw) + '</pre></div>');
       continue;
     }
-    if (t.startsWith("# ")) out.push('<h2 style="margin:10px 0 6px;font-size:18px;">' + esc(t.slice(2)) + '</h2>');
-    else if (t.startsWith("## ")) out.push('<h3 style="margin:10px 0 6px;font-size:15px;">' + esc(t.slice(3)) + '</h3>');
-    else if (t.startsWith("### ")) out.push('<h4 style="margin:8px 0 4px;font-size:14px;">' + esc(t.slice(4)) + '</h4>');
+    const tickRe = new RegExp(String.fromCharCode(96) + "([^" + String.fromCharCode(96) + "]+)" + String.fromCharCode(96), "g");
+    const boldRe = /\\*\\*([^*]+)\\*\\*/g;
+    const fmtInline = (s) => renderEditorLine(s)
+      .replace(tickRe, "<code>$1</code>")
+      .replace(boldRe, "<strong>$1</strong>");
+    if (t.startsWith("# ")) out.push('<h2 style="margin:10px 0 6px;font-size:18px;">' + fmtInline(cleanTitle(t.slice(2))) + '</h2>');
+    else if (t.startsWith("## ")) out.push('<h3 style="margin:12px 0 6px;font-size:15px;">' + fmtInline(cleanTitle(t.slice(3))) + '</h3>');
+    else if (t.startsWith("### ")) out.push('<h4 style="margin:10px 0 4px;font-size:14px;">' + fmtInline(cleanTitle(t.slice(4))) + '</h4>');
+    else if (t === "---" || t === "***" || t === "___") out.push('<hr />');
+    else if (t.startsWith("> ")) out.push('<blockquote>' + fmtInline(t.slice(2).replace(/^[-*]\s+/, "• ")) + '</blockquote>');
+    else if (t.startsWith("- ") || t.startsWith("* ")) out.push('<div class="v3-preview-li">' + fmtInline(t.slice(2)) + '</div>');
     else if (t === "") out.push('<div style="height:6px;"></div>');
-    else out.push('<p style="margin:4px 0;">' + renderEditorLine(raw) + '</p>');
+    else out.push('<p style="margin:4px 0;">' + fmtInline(raw) + '</p>');
   }
   return out.join("");
 }
@@ -3915,7 +3982,7 @@ function renderEditorKbPanel() {
     '</div>' +
     '<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">' +
       '<button class="v3-btn" id="btn-ed-kb-rebuild" style="padding:4px 10px;font-size:12px;">重建索引</button>' +
-      '<button class="v3-btn v3-btn-primary" id="btn-ed-kb-search" style="padding:4px 12px;font-size:12px;">检索证据</button>' +
+      '<button class="v3-btn" id="btn-ed-kb-search" style="padding:4px 12px;font-size:12px;">检索证据</button>' +
     '</div>' +
     hitsHtml +
   '</div>';
@@ -3978,7 +4045,7 @@ function renderWorkUnifiedEditor(work, list) {
   const outlineHtml = (ed.outline || []).length
     ? ed.outline.map((o) =>
         '<button class="v3-outline-item ' + (state.workEditorSelectedPara === o.paragraphId ? "active" : "") + '" data-jump-para="' + esc(o.paragraphId) + '" style="padding-left:' + (8 + (o.level - 1) * 10) + 'px;">' +
-          '<span>' + esc(o.title) + '</span><span style="opacity:0.6;">L' + o.startLine + '</span>' +
+          '<span>' + esc(cleanTitle(o.title)) + '</span><span style="opacity:0.6;">L' + o.startLine + '</span>' +
         '</button>'
       ).join("")
     : (ed.paragraphs || []).slice(0, 20).map((p, idx) =>
@@ -4044,7 +4111,7 @@ function renderWorkUnifiedEditor(work, list) {
         '<button class="v3-btn ' + (state.workEditorMobileTab === "qa" ? "v3-btn-primary" : "") + '" data-ed-mob="qa">质检</button>' +
         '<button class="v3-btn" id="btn-ed-mob-outline">大纲</button>' +
       '</div>' +
-      '<div class="v3-editor-shell" data-mobile-tab="' + esc(state.workEditorMobileTab) + '">' +
+      '<div class="v3-editor-shell ' + (state.workEditorOutlineOpen ? "outline-open" : "") + '" data-mobile-tab="' + esc(state.workEditorMobileTab) + '">' +
         '<aside class="v3-editor-pane v3-editor-outline-pane ' + (state.workEditorOutlineOpen ? "drawer-open" : "") + '" aria-label="章节与段落大纲">' +
           '<div class="v3-editor-pane-head">' +
             '<strong style="font-size:13px;">章节与段落</strong>' +
@@ -4068,8 +4135,8 @@ function renderWorkUnifiedEditor(work, list) {
               '<span class="v3-source-badge warn" id="ed-dirty-badge" style="flex-shrink:0;display:' + (state.workEditorDraft !== ed.content ? "inline-flex" : "none") + ';">未保存修改</span>' +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-shrink:0;">' +
-              '<button class="v3-btn" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
-              '<button class="v3-btn v3-btn-primary" id="btn-ed-save">保存原稿</button>' +
+              '<button class="v3-btn v3-btn-sm" id="btn-ed-undo" ' + (ed.undoDepth <= 0 ? "disabled" : "") + '>撤销 (' + ed.undoDepth + ')</button>' +
+              '<button class="v3-btn v3-btn-sm ' + (state.workEditorDraft !== ed.content ? "v3-btn-primary" : "v3-btn-ghost") + '" id="btn-ed-save" ' + (state.workEditorDraft !== ed.content ? "" : "disabled") + '>' + (state.workEditorDraft !== ed.content ? "保存原稿" : "已保存") + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="v3-editor-pane-body">' +
@@ -4083,15 +4150,15 @@ function renderWorkUnifiedEditor(work, list) {
         '</section>' +
         '<section class="v3-editor-pane v3-editor-preview-pane">' +
           '<div class="v3-editor-pane-head">' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-              '<button class="v3-btn ' + (state.workEditorRightTab === "preview" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-preview" style="padding:3px 8px;font-size:11px;">渠道预览</button>' +
-              '<button class="v3-btn ' + (state.workEditorRightTab === "kb" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-kb" style="padding:3px 8px;font-size:11px;">证据检索</button>' +
-              '<button class="v3-btn ' + (state.workEditorRightTab === "handbooks" ? "v3-btn-primary" : "") + '" id="btn-ed-rtab-handbooks" style="padding:3px 8px;font-size:11px;">四本手册</button>' +
+            '<div class="v3-ins-tab-group">' +
+              '<button class="v3-ins-tab ' + (state.workEditorRightTab === "preview" ? "active" : "") + '" id="btn-ed-rtab-preview">渠道预览</button>' +
+              '<button class="v3-ins-tab ' + (state.workEditorRightTab === "kb" ? "active" : "") + '" id="btn-ed-rtab-kb">证据检索</button>' +
+              '<button class="v3-ins-tab ' + (state.workEditorRightTab === "handbooks" ? "active" : "") + '" id="btn-ed-rtab-handbooks">四本手册</button>' +
             '</div>' +
             (state.workEditorRightTab === "preview"
-              ? '<div style="display:flex;gap:4px;">' +
-                  '<button class="v3-btn ' + (state.workEditorPreviewWidth === "mobile" ? "v3-btn-primary" : "") + '" id="btn-ed-w-mobile" style="padding:3px 8px;font-size:11px;">手机宽度</button>' +
-                  '<button class="v3-btn ' + (state.workEditorPreviewWidth === "wide" ? "v3-btn-primary" : "") + '" id="btn-ed-w-wide" style="padding:3px 8px;font-size:11px;">博客宽栏</button>' +
+              ? '<div class="v3-mode-seg v3-mode-seg-sm">' +
+                  '<button class="v3-mode-seg-btn ' + (state.workEditorPreviewWidth === "mobile" ? "active" : "") + '" id="btn-ed-w-mobile">手机</button>' +
+                  '<button class="v3-mode-seg-btn ' + (state.workEditorPreviewWidth === "wide" ? "active" : "") + '" id="btn-ed-w-wide">宽栏</button>' +
                 '</div>'
               : '') +
           '</div>' +
@@ -4112,8 +4179,16 @@ function renderWorkUnifiedEditor(work, list) {
   if (ta) {
     ta.oninput = (e) => {
       state.workEditorDraft = e.target.value;
+      const isDirtyNow = state.workEditorDraft !== ed.content;
       const dirtyBadge = $("#ed-dirty-badge");
-      if (dirtyBadge) dirtyBadge.style.display = state.workEditorDraft !== ed.content ? "inline-flex" : "none";
+      if (dirtyBadge) dirtyBadge.style.display = isDirtyNow ? "inline-flex" : "none";
+      const saveBtn = $("#btn-ed-save");
+      if (saveBtn) {
+        saveBtn.disabled = !isDirtyNow;
+        saveBtn.textContent = isDirtyNow ? "保存原稿" : "已保存";
+        saveBtn.classList.toggle("v3-btn-primary", isDirtyNow);
+        saveBtn.classList.toggle("v3-btn-ghost", !isDirtyNow);
+      }
       const pf = c.querySelector(".v3-preview-frame");
       if (pf) pf.innerHTML = renderSafeChannelPreview(state.workEditorDraft);
     };

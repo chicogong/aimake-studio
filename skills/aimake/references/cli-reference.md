@@ -35,7 +35,7 @@ Every high-leverage piece of content flows through four deterministic, local sta
    - Discover dated items with source links. Keep reported engagement separate from evidence for the story. Import the original research, transcripts, or CSV metrics into the workspace.
 2. **Stage ② 萃取 Distill (`aimake distill` / `aimake wiki` / `aimake persona`)**:
    - Distills raw facts into grounded Karpathy LLM Wiki cards ($\le 3,000$ tokens budget) and structured briefs in `briefs/` with strict `cite:` coordinates.
-3. **Stage ③ 创作 Create (`aimake create` / `aimake new` / `aimake studio`)**:
+3. **Stage ③ 创作 Create (`aimake deck create` / `aimake studio`)**:
    - Compiles distilled facts into 36 parametric design templates (Bento Grid, Swiss Grid, Risograph, Tech Keynote), with conversational diff iteration and real-time live preview in Studio.
 4. **Stage ④ 交付 Publish & Render (`aimake render` / `aimake publish` / `aimake share`)**:
    - Compiles `.deck.md` into 6 native formats: **CapCut / 剪映 6-track video drafts**, 3x Retina PNG cards, WeChat inline rich articles, PDF carousels, native editable PPTX, and MP4 video.
@@ -241,12 +241,12 @@ aimake status [dir] --json
 
 ---
 
-### 3.4 `aimake new [topicOrPrompt]` / `aimake create [topicOrPrompt]`
+### 3.4 `aimake deck create [topicOrPrompt]`
 Creates a new grounded multimodal `.deck.md` storyboard from a natural language topic, prompt, or recipe.
 
 **Syntax**:
 ```bash
-aimake new [topicOrPrompt] [options] --json
+aimake deck create [topicOrPrompt] [options] --json
 # or
 aimake create [topicOrPrompt] [options] --json
 ```
