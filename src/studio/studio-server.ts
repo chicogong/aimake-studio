@@ -598,6 +598,7 @@ function mimeTypeForFile(filePath: string): string {
   }
   if (lower.endsWith('.html')) return 'text/html; charset=utf-8';
   if (lower.endsWith('.srt')) return 'text/plain; charset=utf-8';
+  if (lower.endsWith('.vtt')) return 'text/vtt; charset=utf-8';
   if (lower.endsWith('.wav')) return 'audio/wav';
   if (lower.endsWith('.mp3')) return 'audio/mpeg';
   if (lower.endsWith('.m4a')) return 'audio/mp4';
