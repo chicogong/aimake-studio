@@ -995,7 +995,7 @@ function renderTopbar() {
         <button class="v3-btn v3-btn-primary" id="btn-go-publish">一键发布台</button>
       </div>
     \`;
-    $("#btn-back-lib").onclick = () => { state.view = "library"; render(); };
+    $("#btn-back-lib").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
     $("#btn-toggle-panel").onclick = () => { state.showRightPanel = !state.showRightPanel; render(); };
     $("#btn-go-publish").onclick = () => { state.view = "publish"; render(); };
   } else if (state.view === "works") {
@@ -6000,7 +6000,7 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     const nowMs = Date.now();
     state.view = btn.dataset.view;
     document.body.classList.remove("v3-rail-open");
-    syncWorkUrl(state.selectedWorkId, state.view);
+    if (state.view === "library") syncLibraryUrl(); else syncWorkUrl(state.selectedWorkId, state.view);
     render();
     if (state.view === "sources") {
       if (
