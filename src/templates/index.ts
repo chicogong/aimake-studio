@@ -301,7 +301,7 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
         "gridLine": "rgba(0, 0, 0, 0.06)"
       }
     },
-    "sampleDeckMd": "---\ntitle: 本地视觉编译引擎：确定性渲染架构与性能实测\ntemplate: xhs-neon-tech\nlocale: zh-CN\naspect: 3:4\ntheme: dark\nauthor: Aimake Studio\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - Visual-Compiler\n  - Architecture\n  - Local-First\n---\n\n<!-- scene: hook | layout: metrics | eyebrow: ENGINE BENCHMARK -->\n\n# 毫秒级确定性渲染：告别抽卡式 AI 排版\n\n## 同一份 Markdown 原稿，稳定编译出像素级锐利的多端物料\n\n```metric\n- 编译延迟: < 120ms (纯本地渲染引擎)\n- 导出规格: 3x Retina PNG / 矢量 PDF / 原生 PPTX\n- 数据主权: 100% 本地硬盘零云端锁定\n```\n\n- **确定性布局**：设计系统参数化约束，彻底消除字号漂移与裁切错位\n- **自由二次编辑**：导出原生 PPTX 文本框与矢量图层，交付后随时微调\n\n---\n\n<!-- scene: code | layout: code | eyebrow: CLI WORKFLOW -->\n\n# 一行命令完成全平台物料编译\n\n- 支持与 Claude Code、Codex、Cursor 等任意本地 Agent 协作\n- 原稿、素材与发布回执全部沉淀在本地工作区\n\n```bash\naimake render decks/visual-compiler-keynote.deck.md \\\n  -f png,pptx,wechat -o exports/release/\n```\n"
+    "sampleDeckMd": "---\ntitle: 2026 大模型评测：DeepSeek-R1 与开源权重推理革命\ntemplate: xhs-neon-tech\nlocale: zh-CN\naspect: 3:4\ntheme: dark\nauthor: Aimake 架构实测\nhandle: \"@aimake.cc\"\nwatermark: true\nfps: 30\nsecondsPerSlide: 3\ntags:\n  - 2026-Trending\n  - DeepSeek-R1\n  - Benchmark\n  - Open-Weights\n---\n\n<!-- scene: hook | layout: metrics | eyebrow: BENCHMARK 2026 | cite: DeepSeek AI & OpenWeights 2026 -->\n\n# 2026 推理成本暴降 99%：开源权重正面迎战顶尖闭源\n\n## DeepSeek-R1 / V3 架构突破，彻底颠覆「高算力高溢价」神话\n\n```metric\n- 百万输入 Token: $0.14 (-99% vs 旗舰 API)\n- MATH-500 准确率: 97.3% (超越 o1-preview 96.4%)\n- AIME 2024 竞赛分: 79.8% (与顶尖闭源推理对齐)\n```\n\n- **开源推理平权**：顶级逻辑链推理不再是封闭巨头的专属特权\n- **本地化部署自由**：从 7B 蒸馏小钢炮到 671B 满血权重，自主掌控隐私\n\n::: speech\n暗黑极客科技风，专为大模型跑分横评、代码审查与架构拆解打造。\n:::\n\n---\n\n<!-- scene: code | layout: code | eyebrow: LOCAL INFERENCE -->\n\n# 一行命令启动本地满血推理引擎\n\n- 采用 vLLM + Speculative Decoding 架构，首字延迟 < 500ms\n- 纯本地运行，配合 Aimake 实现 100% 隐私资产编译\n\n```bash\nvllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-32B \\\n  --tensor-parallel-size 1 \\\n  --gpu-memory-utilization 0.92 \\\n  --max-model-len 16384 \\\n  --quantization fp8\n```\n"
   },
   {
     "manifest": {
@@ -3183,6 +3183,82 @@ export const BUILTIN_TEMPLATES: readonly TemplateDefinition[] = [
       }
     },
     "sampleDeckMd": "---\ntitle: Brand video cover\ntemplate: video-brand-cover\nlocale: zh-CN\naspect: \"16:9\"\n---\n\n# 品牌视频封面\n\n## 横版预览\n\n---\n\n# 章节标题\n\n## 编辑副标题\n"
+  },
+  {
+    "manifest": {
+      "id": "xhs-pastel-carousel",
+      "name": {
+        "zh": "粉彩透视轮播卡片 (3:4)",
+        "en": "Pastel Perspective Carousel (3:4)",
+        "ja": "パステル遠近カルーセル (3:4)",
+        "ko": "파스텔 원근 캐러셀 (3:4)"
+      },
+      "description": {
+        "zh": "受 Google DESIGN.md 与粉彩设计展台启发的 3:4 卡片轮播模板：顶部自动分类胶囊页签、大圆角主卡片配两侧倾斜相邻卡透视、内置数据与代码展台，以及底部波浪星芒进度线。",
+        "en": "Pastel perspective card carousel (3:4) inspired by editorial design skill showcases: auto-derived category pill tabs, large rounded center card flanked by tilted prev/next peek cards, visual showcase stage, and wavy star progress line.",
+        "ja": "カテゴリピルタブ、傾斜サイドプレビューカード、波形スター進捗ラインを備えた3:4パステルカルーセルテンプレート。",
+        "ko": "카테고리 필 탭, 기울어진 측면 미리보기 카드, 물결 별 진행선이 포함된 3:4 파스텔 캐러셀 템플릿."
+      },
+      "category": "xiaohongshu",
+      "defaultLocale": "zh-CN",
+      "aspect": "3:4",
+      "width": 1080,
+      "height": 1440,
+      "supportedFormats": [
+        "png",
+        "html",
+        "pdf",
+        "mp4"
+      ],
+      "supportsMotion": true,
+      "contributor": {
+        "name": "Aimake Core",
+        "handle": "@chicogong",
+        "url": "https://aimake.cc"
+      },
+      "tags": [
+        "xiaohongshu",
+        "carousel",
+        "pastel",
+        "cards",
+        "design-system",
+        "editorial",
+        "3x4",
+        "flagship"
+      ]
+    },
+    "theme": {
+      "bg": "#EEF2FF",
+      "surface": "#FFFFFF",
+      "ink": "#111827",
+      "muted": "#526074",
+      "accent": "#4F46E5",
+      "accentSoft": "#E0E7FF",
+      "border": "#C7D2FE",
+      "borderWidth": "1.5px",
+      "radius": "36px",
+      "fontStack": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif",
+      "styleVariant": "xhs-pastel-carousel",
+      "dark": {
+        "bg": "#0E111B",
+        "surface": "#181C2C",
+        "ink": "#F8FAFC",
+        "muted": "#94A3B8",
+        "accent": "#818CF8",
+        "accentSoft": "#252B4A",
+        "border": "#2E3654"
+      },
+      "light": {
+        "bg": "#EEF2FF",
+        "surface": "#FFFFFF",
+        "ink": "#111827",
+        "muted": "#526074",
+        "accent": "#4F46E5",
+        "accentSoft": "#E0E7FF",
+        "border": "#C7D2FE"
+      }
+    },
+    "sampleDeckMd": "---\ntitle: 粉彩透视卡片 · 设计系统速览\nauthor: Aimake Studio\nhandle: \"@chicogong\"\ntemplate: xhs-pastel-carousel\ntheme: light\nwatermark: true\n---\n\n# 粉彩透视卡片轮播系统\n> layout: cover\n> eyebrow: 设计规范 · 01\n> cite: Aimake Studio · xhs-pastel-carousel\n\n专为知识干货、产品拆解与设计规范打造的高辨识度 3:4 轮播卡片。\n\n- **自动分类胶囊**：从每页 eyebrow 提取页签，当前页高亮联动\n- **两侧倾斜透视卡**：自然露出上一张与下一张卡片，制造杂志翻页感\n- **波浪星芒进度线**：底部正弦波随页码推进，强化完整阅读体验\n\n> “好模板不该像廉价 PPT，而应该像一套值得收藏的实体设计图鉴。” — Aimake Studio\n\n---\n\n# 一套代码，多端零误差输出\n> layout: metrics\n> eyebrow: 工程底座 · 02\n> cite: Aimake Visual Compiler\n\n| 3:4 | 6 色系 | 100% |\n| --- | --- | --- |\n| 小红书黄金比例 | 每页自动轮转粉彩 | 所见即所得导出 |\n\n- 纯 Markdown 编写内容，自动编译为 HTML / PNG / PDF / MP4\n- 溢出自适应缩放算法，杜绝文字截断与重叠\n\n> “把审美固化进模板，把注意力还给内容本身。” — @chicogong\n\n---\n\n# 明暗双主题与结构化展台\n> layout: compare\n> eyebrow: 展台组件 · 03\n> cite: DESIGN.md Ready\n\n::left::\n### 数据与对比展台\n- 自动识别 KPI 指标卡片\n- 支持双栏方案优劣对照\n- 高亮引用栏承载金句结论\n\n::right::\n### 代码与规范展台\n- macOS 风格高对比代码窗\n- 内联等宽字标突出配置项\n- 适配浅色粉彩与暗夜绒面\n"
   }
 ] as const;
 
@@ -3204,6 +3280,7 @@ export function getTemplatesByAspect(aspect: AspectRatio): TemplateDefinition[] 
 
 export function getTrendingTemplates(): TemplateDefinition[] {
   const trendingIds = new Set([
+    'xhs-pastel-carousel',
     'apple-bento-launch',
     'xhs-swiss-grid',
     'xhs-neon-tech',
