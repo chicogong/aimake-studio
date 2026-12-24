@@ -1232,11 +1232,15 @@ export async function startStudioServer(
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/assets/scan-promo') {
           const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}));
-          const promoDir = typeof body.promoDir === 'string' && body.promoDir.trim() ? body.promoDir.trim() : undefined;
+          const rawDir = typeof body.mediaDir === 'string' ? body.mediaDir : typeof body.promoDir === 'string' ? body.promoDir : '';
+          const promoDir = rawDir.trim() ? rawDir.trim() : undefined;
           const result = await scanAndMergePromoStudio(workspaceDir, promoDir);
           sendJson(res, 200, {
             ok: true,
             scannedCount: result.scannedCount,
+            addedCount: result.addedCount,
+            configured: result.configured,
+            mediaDir: result.mediaDir,
             productsCount: result.brands.products.length,
             assetsCount: result.assets.assets.length,
             lastPromoScanAt: result.assets.lastPromoScanAt,
@@ -1279,12 +1283,18 @@ export async function startStudioServer(
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/media/stream') {
           const assetId = url.searchParams.get('assetId') || '';
           const part = url.searchParams.get('part') || 'file';
+          const variantParam = url.searchParams.get('variant') || '';
           const asset = assetId ? await getV3AssetById(workspaceDir, assetId) : null;
           if (!asset) {
             sendJson(res, 404, { ok: false, error: 'Asset not found' });
             return;
           }
-          let targetPath = part === 'cover' ? asset.coverPath : asset.filePath;
+          let targetPath =
+            part === 'cover'
+              ? asset.coverPath
+              : variantParam && asset.variants && variantParam in asset.variants
+                ? asset.variants[variantParam as keyof typeof asset.variants]
+                : asset.filePath;
           // Lazily extract and cache a real video frame thumbnail when coverPath is not yet set
           if (part === 'cover' && !targetPath && asset.kind === 'video' && asset.filePath) {
             const coversDir = path.join(workspaceDir, '.aimake', 'covers');
@@ -1648,7 +1658,7 @@ export async function startStudioServer(
             const terms = Array.isArray(body.forbiddenTerms) ? body.forbiddenTerms.map(String) : [];
             const bundle = await buildV3PublishBundle(workspaceDir, asset, brands, terms);
             const updated = await patchV3Asset(workspaceDir, assetId, { publishCopies: bundle.publishCopies });
-            sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, asset: updated });
+            sendJson(res, 200, { ok: true, bundleDir: bundle.bundleDir, files: bundle.files, platformRouting: bundle.platformRouting, asset: updated });
           } catch (err) {
             if (err instanceof BundlePreflightError) {
               sendJson(res, 422, { ok: false, error: err.message });

@@ -77,6 +77,43 @@ export type AssetSourcePlatform =
   | 'cosyvoice'
   | 'local';
 
+export type MediaVariantKey = '4k' | '2k' | '1080p' | 'srt' | 'vtt';
+export type StudioAssetVariants = Partial<Record<MediaVariantKey, string>>;
+
+export interface MediaManifestItemV1 {
+  id?: string;
+  kind?: 'video' | 'voiceover' | 'deck';
+  productId?: string;
+  version?: string;
+  projectId?: string;
+  title: string;
+  locale?: 'zh-CN' | 'en' | 'bilingual';
+  aspectRatio?: '16:9' | '9:16' | '3:4' | '4:5' | '1:1';
+  durationSec?: number;
+  posterSec?: number;
+  voicePersona?: string;
+  previewPath: string;
+  coverPath?: string;
+  variants?: StudioAssetVariants;
+  notes?: string;
+  status?: 'draft' | 'review' | 'published';
+}
+
+export interface MediaManifestV1 {
+  schemaVersion?: string;
+  source?: string;
+  generatedAt?: string;
+  items: MediaManifestItemV1[];
+}
+
+export interface PlatformVariantSelection {
+  platform: string;
+  variantKey: MediaVariantKey | 'source';
+  filePath: string;
+  subtitles: { srt?: string; vtt?: string };
+  note: string;
+}
+
 export interface StudioAsset {
   id: string;
   kind: 'deck' | 'video' | 'voiceover';
@@ -92,6 +129,8 @@ export interface StudioAsset {
   voicePersona?: string;
   filePath: string;
   coverPath?: string;
+  variants?: StudioAssetVariants;
+  notes?: string;
   linkedVoiceoverId?: string;
   scriptPath?: string;
   status: 'draft' | 'review' | 'published';
@@ -205,6 +244,217 @@ async function exists(target: string): Promise<boolean> {
   }
 }
 
+const HD_FIRST_PLATFORMS = new Set(['youtube', 'bilibili']);
+
+export function selectAssetVariantForPlatform(
+  asset: StudioAsset,
+  platform: string
+): PlatformVariantSelection {
+  const normPlatform = String(platform || '').trim().toLowerCase();
+  const variants = asset.variants || {};
+  const subtitles: { srt?: string; vtt?: string } = {};
+  if (variants.srt) subtitles.srt = variants.srt;
+  if (variants.vtt) subtitles.vtt = variants.vtt;
+
+  if (HD_FIRST_PLATFORMS.has(normPlatform)) {
+    if (variants['4k']) {
+      return {
+        platform: normPlatform,
+        variantKey: '4k',
+        filePath: variants['4k'],
+        subtitles,
+        note: '优先 4K 母版（高码率抗二压）',
+      };
+    }
+    if (variants['2k']) {
+      return {
+        platform: normPlatform,
+        variantKey: '2k',
+        filePath: variants['2k'],
+        subtitles,
+        note: '优先 2K 母版（高码率抗二压）',
+      };
+    }
+    if (variants['1080p']) {
+      return {
+        platform: normPlatform,
+        variantKey: '1080p',
+        filePath: variants['1080p'],
+        subtitles,
+        note: '回退 1080p 网播版',
+      };
+    }
+  } else {
+    if (variants['1080p']) {
+      return {
+        platform: normPlatform,
+        variantKey: '1080p',
+        filePath: variants['1080p'],
+        subtitles,
+        note: '1080p H.264 轻量防二压档',
+      };
+    }
+    if (asset.filePath) {
+      return {
+        platform: normPlatform,
+        variantKey: 'source',
+        filePath: asset.filePath,
+        subtitles,
+        note: '默认预览/源文件',
+      };
+    }
+    if (variants['2k']) {
+      return {
+        platform: normPlatform,
+        variantKey: '2k',
+        filePath: variants['2k'],
+        subtitles,
+        note: '回退 2K 变体',
+      };
+    }
+    if (variants['4k']) {
+      return {
+        platform: normPlatform,
+        variantKey: '4k',
+        filePath: variants['4k'],
+        subtitles,
+        note: '回退 4K 变体',
+      };
+    }
+  }
+
+  return {
+    platform: normPlatform,
+    variantKey: 'source',
+    filePath: asset.filePath,
+    subtitles,
+    note: '默认源文件',
+  };
+}
+
+export function resolvePlatformMediaRouting(
+  asset: StudioAsset,
+  platforms: string[] = ['youtube', 'bilibili', 'x', 'xhs', 'wechat', 'douyin']
+): Record<string, PlatformVariantSelection> {
+  const routing: Record<string, PlatformVariantSelection> = {};
+  for (const p of platforms) {
+    routing[p] = selectAssetVariantForPlatform(asset, p);
+  }
+  return routing;
+}
+
+function resolveRelativeToBase(baseDir: string, rawPath?: string): string | undefined {
+  const trimmed = String(rawPath || '').trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('~')) {
+    const expanded = expandHomePath(trimmed);
+    return expanded ? path.resolve(expanded) : undefined;
+  }
+  return path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(baseDir, trimmed);
+}
+
+function normalizeSourcePlatform(raw?: string): AssetSourcePlatform {
+  const known: AssetSourcePlatform[] = [
+    'aimake', 'promo-studio', 'veo', 'sora', 'kling', 'runway', 'heygen', 'cosyvoice', 'local',
+  ];
+  const lower = String(raw || '').trim().toLowerCase() as AssetSourcePlatform;
+  return known.includes(lower) ? lower : 'local';
+}
+
+export async function scanMediaManifest(manifestOrDir: string): Promise<{
+  assets: StudioAsset[];
+  discoveredProductIds: string[];
+  manifestPath: string | null;
+  source: string;
+}> {
+  const resolvedInput = expandHomePath(manifestOrDir);
+  if (!resolvedInput) {
+    return { assets: [], discoveredProductIds: [], manifestPath: null, source: 'local' };
+  }
+  let manifestPath = resolvedInput;
+  const st = await fs.stat(resolvedInput).catch(() => null);
+  if (st?.isDirectory()) {
+    manifestPath = path.join(resolvedInput, 'media-manifest.json');
+  }
+  if (!(await exists(manifestPath))) {
+    return { assets: [], discoveredProductIds: [], manifestPath: null, source: 'local' };
+  }
+
+  let parsed: MediaManifestV1;
+  try {
+    parsed = JSON.parse(await fs.readFile(manifestPath, 'utf-8')) as MediaManifestV1;
+  } catch {
+    return { assets: [], discoveredProductIds: [], manifestPath: null, source: 'local' };
+  }
+  if (!parsed || !Array.isArray(parsed.items)) {
+    return { assets: [], discoveredProductIds: [], manifestPath: null, source: 'local' };
+  }
+
+  const baseDir = path.dirname(manifestPath);
+  const source = String(parsed.source || 'local').trim() || 'local';
+  const sourcePlatform = normalizeSourcePlatform(source);
+  const now = new Date().toISOString();
+  const assets: StudioAsset[] = [];
+  const productIds = new Set<string>();
+
+  for (let idx = 0; idx < parsed.items.length; idx++) {
+    const item = parsed.items[idx];
+    if (!item || typeof item !== 'object') continue;
+    const previewPath = resolveRelativeToBase(baseDir, item.previewPath);
+    if (!previewPath) continue;
+
+    const rawProduct = String(item.productId || 'default').trim();
+    const productId = normalizeProductId(rawProduct);
+    productIds.add(productId);
+
+    const coverPath = resolveRelativeToBase(baseDir, item.coverPath);
+    const variants: StudioAssetVariants = {};
+    if (item.variants && typeof item.variants === 'object') {
+      const keys: MediaVariantKey[] = ['4k', '2k', '1080p', 'srt', 'vtt'];
+      for (const k of keys) {
+        const resolved = resolveRelativeToBase(baseDir, item.variants[k]);
+        if (resolved) variants[k] = resolved;
+      }
+    }
+    if (!variants['1080p'] && (item.kind || 'video') === 'video') {
+      variants['1080p'] = previewPath;
+    }
+
+    const version = String(item.version || item.projectId || `item-${idx + 1}`).trim();
+    const id = String(item.id || `media:${productId}:${version}`).trim();
+    const kind: StudioAsset['kind'] =
+      item.kind === 'deck' || item.kind === 'voiceover' ? item.kind : 'video';
+    const locale: StudioAsset['locale'] =
+      item.locale === 'en' || item.locale === 'bilingual' ? item.locale : 'zh-CN';
+    const aspectRatio = item.aspectRatio || (kind === 'video' ? '16:9' : undefined);
+    const stat = await fs.stat(previewPath).catch(() => null);
+
+    assets.push({
+      id,
+      kind,
+      title: String(item.title || `${productId} ${version}`).trim(),
+      productId,
+      projectId: version || undefined,
+      sourcePlatform,
+      locale,
+      aspectRatio,
+      durationSec: typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) ? item.durationSec : undefined,
+      posterSec: typeof item.posterSec === 'number' && Number.isFinite(item.posterSec) ? item.posterSec : undefined,
+      voicePersona: item.voicePersona ? String(item.voicePersona).trim() : undefined,
+      filePath: previewPath,
+      coverPath,
+      variants: Object.keys(variants).length ? variants : undefined,
+      notes: item.notes ? String(item.notes).trim() : undefined,
+      status: item.status === 'draft' || item.status === 'published' ? item.status : 'review',
+      publishCopies: {},
+      receipts: [],
+      updatedAt: stat ? stat.mtime.toISOString() : now,
+    });
+  }
+
+  return { assets, discoveredProductIds: Array.from(productIds), manifestPath, source };
+}
+
 export async function scanPromoStudio(promoDir: string): Promise<{
   assets: StudioAsset[];
   discoveredProductIds: string[];
@@ -212,6 +462,10 @@ export async function scanPromoStudio(promoDir: string): Promise<{
   const resolvedDir = expandHomePath(promoDir);
   if (!resolvedDir) {
     return { assets: [], discoveredProductIds: [] };
+  }
+  const manifestRes = await scanMediaManifest(resolvedDir);
+  if (manifestRes.manifestPath) {
+    return { assets: manifestRes.assets, discoveredProductIds: manifestRes.discoveredProductIds };
   }
   const assets: StudioAsset[] = [];
   const productIds = new Set<string>();
@@ -270,8 +524,11 @@ export async function scanPromoStudio(promoDir: string): Promise<{
       const voRegex = voGlob ? globToRegex(voGlob) : null;
       const matchedVo = voRegex ? voFiles.find((v) => voRegex.test(v.name)) : undefined;
 
-      // Resolve actual rendered video path if present in dist-cdn/videos/<slug>/<ver>/promo.mp4 or products/<slug>/<ver>/
+      // Resolve actual rendered video path if present in products/<slug>/renders/<ver>/ or dist-cdn/
+      const renderDir = path.join(resolvedDir, 'products', slug, 'renders', ver);
       const candidatePaths = [
+        path.join(renderDir, 'promo-web.mp4'),
+        path.join(renderDir, 'promo.mp4'),
         path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'promo.mp4'),
         path.join(resolvedDir, 'products', slug, ver, 'promo.mp4'),
         path.join(resolvedDir, 'products', slug, ver, `${slug}-${ver}.mp4`),
@@ -304,6 +561,17 @@ export async function scanPromoStudio(promoDir: string): Promise<{
         }
       }
 
+      const variants: StudioAssetVariants = {};
+      if (await exists(filePath)) variants['1080p'] = filePath;
+      const hd4k = path.join(renderDir, 'promo-4k.mp4');
+      const hd2k = path.join(renderDir, 'promo-2k.mp4');
+      const srtPath = path.join(renderDir, `${slug}-${ver}.srt`);
+      const vttPath = path.join(renderDir, `${slug}-${ver}.vtt`);
+      if (await exists(hd4k)) variants['4k'] = hd4k;
+      if (await exists(hd2k)) variants['2k'] = hd2k;
+      if (await exists(srtPath)) variants['srt'] = srtPath;
+      if (await exists(vttPath)) variants['vtt'] = vttPath;
+
       assets.push({
         id: `promo:${slug}:${ver}`,
         kind: 'video',
@@ -317,6 +585,7 @@ export async function scanPromoStudio(promoDir: string): Promise<{
         posterSec: Number.isFinite(Number(posterSecRaw)) ? Number(posterSecRaw) : undefined,
         filePath,
         coverPath,
+        variants: Object.keys(variants).length ? variants : undefined,
         linkedVoiceoverId: matchedVo?.id,
         status: 'review',
         publishCopies: {},
@@ -495,10 +764,51 @@ export async function saveV3Assets(workspaceDir: string, store: V3AssetStore): P
 export async function scanAndMergePromoStudio(
   workspaceDir: string,
   explicitPromoDir?: string
-): Promise<{ brands: V3BrandStore; assets: V3AssetStore; scannedCount: number }> {
+): Promise<{
+  brands: V3BrandStore;
+  assets: V3AssetStore;
+  scannedCount: number;
+  addedCount: number;
+  configured: boolean;
+  mediaDir: string;
+}> {
   const brands = await loadV3Brands(workspaceDir);
-  const promoDir = explicitPromoDir || brands.promoStudioDir || '';
-  const { assets: scanned, discoveredProductIds } = await scanPromoStudio(promoDir);
+  let promoDir = (explicitPromoDir || brands.promoStudioDir || '').trim();
+
+  // Auto-discover media-manifest.json or promo.registry.tsv from mounted contentSources when promoStudioDir is unset
+  const candidateDirs: string[] = [];
+  if (promoDir) {
+    candidateDirs.push(promoDir);
+  } else {
+    for (const src of brands.contentSources || []) {
+      const expanded = expandHomePath(src);
+      if (!expanded) continue;
+      if (
+        (await exists(path.join(expanded, 'media-manifest.json'))) ||
+        (await exists(path.join(expanded, 'promo.registry.tsv')))
+      ) {
+        candidateDirs.push(src);
+      }
+    }
+    if (candidateDirs.length > 0) {
+      promoDir = candidateDirs[0];
+    }
+  }
+
+  const configured = candidateDirs.length > 0;
+  const scanned: StudioAsset[] = [];
+  const discoveredProductIds = new Set<string>();
+  const seenIds = new Set<string>();
+  for (const dir of candidateDirs) {
+    const res = await scanPromoStudio(dir);
+    for (const pid of res.discoveredProductIds) discoveredProductIds.add(pid);
+    for (const asset of res.assets) {
+      if (!seenIds.has(asset.id)) {
+        seenIds.add(asset.id);
+        scanned.push(asset);
+      }
+    }
+  }
 
   const existingBrandIds = new Set(brands.products.map((p) => p.id));
   for (const pid of discoveredProductIds) {
@@ -507,11 +817,14 @@ export async function scanAndMergePromoStudio(
       existingBrandIds.add(pid);
     }
   }
-  brands.promoStudioDir = promoDir;
+  if (promoDir) {
+    brands.promoStudioDir = promoDir;
+  }
   const savedBrands = await saveV3Brands(workspaceDir, brands);
 
   const currentAssets = await loadV3Assets(workspaceDir);
   const byId = new Map<string, StudioAsset>(currentAssets.assets.map((a) => [a.id, a]));
+  let addedCount = 0;
   for (const item of scanned) {
     const prev = byId.get(item.id);
     if (prev) {
@@ -520,12 +833,15 @@ export async function scanAndMergePromoStudio(
         title: prev.title || item.title,
         productId: prev.productId || item.productId,
         projectId: prev.projectId || item.projectId,
+        variants: item.variants || prev.variants,
+        notes: item.notes ?? prev.notes,
         status: prev.status,
         publishCopies: prev.publishCopies,
         receipts: prev.receipts,
       });
     } else {
       byId.set(item.id, item);
+      addedCount += 1;
     }
   }
   const savedAssets = await saveV3Assets(workspaceDir, {
@@ -533,13 +849,20 @@ export async function scanAndMergePromoStudio(
     lastPromoScanAt: new Date().toISOString(),
   });
 
-  return { brands: savedBrands, assets: savedAssets, scannedCount: scanned.length };
+  return {
+    brands: savedBrands,
+    assets: savedAssets,
+    scannedCount: scanned.length,
+    addedCount,
+    configured,
+    mediaDir: promoDir,
+  };
 }
 
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);
