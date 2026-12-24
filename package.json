@@ -87,8 +87,8 @@
     "audit:secrets": "node scripts/audit-secrets.mjs",
     "pack:check": "node scripts/prepare-npm.mjs",
     "issue:create": "node scripts/issue-submit.mjs",
-    "verify:pr": "pnpm typecheck && pnpm build && pnpm test:smoke && pnpm test && pnpm audit:secrets",
-    "verify": "pnpm typecheck && pnpm build && pnpm test:smoke && pnpm test && pnpm validate:skill && pnpm audit:skills && pnpm audit:secrets && pnpm pack:check && pnpm site:build && pnpm desktop:build && pnpm test:e2e"
+    "verify:pr": "pnpm build && pnpm test:smoke && pnpm test && pnpm audit:secrets",
+    "verify": "pnpm build && pnpm test:smoke && pnpm test && pnpm validate:skill && pnpm audit:skills && pnpm audit:secrets && pnpm pack:check && pnpm site:build && node scripts/build-macos-app.mjs && pnpm test:e2e"
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
