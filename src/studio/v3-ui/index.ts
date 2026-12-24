@@ -799,7 +799,9 @@ function filteredAssets() {
     return true;
   }).sort((a, b) => {
     const ord = { deck: 0, video: 1, voiceover: 2 };
-    return (ord[a.kind] ?? 3) - (ord[b.kind] ?? 3);
+    const ko = (ord[a.kind] ?? 3) - (ord[b.kind] ?? 3);
+    if (ko !== 0) return ko;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   });
 }
 
@@ -1220,6 +1222,7 @@ function renderCardThumb(a, prod) {
       <div class="v3-play-hover" style="z-index:2">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </div>
+      \${(a.variants && (a.variants["4k"] || a.variants["2k"])) ? \`<span class="v3-thumb-dur" style="z-index:2;left:8px;right:auto;background:rgba(15,23,42,.82);letter-spacing:.04em;">\${a.variants["4k"] ? "4K" : "2K"}</span>\` : ""}
       \${a.durationSec ? \`<span class="v3-thumb-dur" style="z-index:2">\${fmtDur(a.durationSec)}</span>\` : ""}
     \`;
   }
@@ -1423,7 +1426,7 @@ function renderStudio() {
     stageHtml = \`<video class="v3-stage-video" controls preload="metadata" poster="\${cover}" src="\${src}"></video>\`;
     dockHtml = \`
       <div class="v3-stage-dock">
-        <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}</span>
+        <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}\${(asset.variants && (asset.variants["4k"] || asset.variants["2k"])) ? (" · " + (asset.variants["4k"] ? "4K 母版" : "2K 母版")) : ""}</span>
         <div class="v3-dock-sep"></div>
         <button class="v3-dock-btn" id="btn-capture-cover">截当前帧做封面</button>
         <button class="v3-dock-btn" id="btn-dock-bundle">导出发布包</button>
