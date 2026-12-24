@@ -271,38 +271,97 @@ function sendJson(res: http.ServerResponse, statusCode: number, payload: unknown
   res.end(buf);
 }
 
-function sendJsonCached(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  payload: unknown,
-  etagPrefix = 'v3j',
-): void {
+interface V3CachedJsonEntry {
+  raw: Buffer;
+  gzip: Buffer | null;
+  etag: string;
+  expiresAt: number;
+  epoch: number;
+}
+const V3_READ_CACHE_MAX = 128;
+const v3ReadCache = new Map<string, V3CachedJsonEntry>();
+const v3CacheEpochs = new Map<string, number>();
+
+export function invalidateV3ReadCache(workspaceDir?: string): void {
+  if (!workspaceDir) {
+    v3ReadCache.clear();
+    v3CacheEpochs.clear();
+    return;
+  }
+  const prev = v3CacheEpochs.get(workspaceDir) || 0;
+  v3CacheEpochs.set(workspaceDir, prev + 1);
+  const prefix = workspaceDir + '\0';
+  for (const key of v3ReadCache.keys()) {
+    if (key.startsWith(prefix)) v3ReadCache.delete(key);
+  }
+}
+
+export async function getV3CachedPayload(
+  workspaceDir: string,
+  cacheKey: string,
+  ttlMs: number,
+  loader: () => Promise<unknown>,
+  etagPrefix = 'v3c',
+  bypass = false,
+): Promise<{ raw: Buffer; gzip: Buffer | null; etag: string; cacheHit: boolean }> {
+  const fullKey = `${workspaceDir}\0${cacheKey}`;
+  const epoch = v3CacheEpochs.get(workspaceDir) || 0;
+  const now = Date.now();
+  if (!bypass) {
+    const hit = v3ReadCache.get(fullKey);
+    if (hit && hit.epoch === epoch && hit.expiresAt > now) {
+      v3ReadCache.delete(fullKey);
+      v3ReadCache.set(fullKey, hit);
+      return { raw: hit.raw, gzip: hit.gzip, etag: hit.etag, cacheHit: true };
+    }
+  }
+  const payload = await loader();
   const raw = Buffer.from(JSON.stringify(payload), 'utf8');
   const etag = `"${etagPrefix}-${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
+  const gzip = raw.length > 1024 ? zlib.gzipSync(raw, { level: zlib.constants.Z_BEST_SPEED }) : null;
+  if (v3ReadCache.size >= V3_READ_CACHE_MAX) {
+    const oldest = v3ReadCache.keys().next().value;
+    if (oldest) v3ReadCache.delete(oldest);
+  }
+  v3ReadCache.set(fullKey, { raw, gzip, etag, expiresAt: now + ttlMs, epoch });
+  return { raw, gzip, etag, cacheHit: false };
+}
+
+async function serveV3Cached(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  workspaceDir: string,
+  cacheKey: string,
+  ttlMs: number,
+  loader: () => Promise<unknown>,
+  etagPrefix = 'v3c',
+  bypass = false,
+): Promise<void> {
+  const entry = await getV3CachedPayload(workspaceDir, cacheKey, ttlMs, loader, etagPrefix, bypass);
   res.setHeader('Cache-Control', 'no-cache');
-  res.setHeader('ETag', etag);
-  if (req.headers['if-none-match'] === etag) {
+  res.setHeader('ETag', entry.etag);
+  res.setHeader('X-Cache', entry.cacheHit ? 'HIT' : 'MISS');
+  if (req.headers['if-none-match'] === entry.etag) {
     res.writeHead(304);
     res.end();
     return;
   }
   const acceptEnc = String(req.headers['accept-encoding'] || '');
-  if (raw.length > 1024 && /\bgzip\b/i.test(acceptEnc)) {
-    const gz = zlib.gzipSync(raw, { level: zlib.constants.Z_BEST_SPEED });
+  if (entry.gzip && /\bgzip\b/i.test(acceptEnc)) {
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Encoding': 'gzip',
       'Vary': 'Accept-Encoding',
-      'Content-Length': String(gz.length),
+      'Content-Length': String(entry.gzip.length),
     });
-    res.end(gz);
+    res.end(entry.gzip);
     return;
   }
   res.writeHead(200, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': String(raw.length),
+    'Content-Length': String(entry.raw.length),
   });
-  res.end(raw);
+  res.end(entry.raw);
 }
 
 export function isAllowedHostHeader(hostHeader: string | undefined, port: number): boolean {
@@ -1043,6 +1102,10 @@ export async function startStudioServer(
       }
 
       if (url.pathname.startsWith('/api/v3/')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          invalidateV3ReadCache(workspaceDir);
+          res.once('finish', () => invalidateV3ReadCache(workspaceDir));
+        }
         const resolveV3Context = async (explicitDir?: string) => {
           const brands = await loadV3Brands(workspaceDir);
           const socialWorksDir = explicitDir?.trim()
@@ -1070,36 +1133,36 @@ export async function startStudioServer(
           return identified.find(w => w.workId === idOrSlug || w.legacySlug === idOrSlug);
         };
         if (req.method === 'GET' && url.pathname === '/api/v3/bootstrap') {
-          const [layout, brands, assetsStore] = await Promise.all([
-            ensureV3WorkspaceLayout(workspaceDir).catch(() => null),
-            loadV3Brands(workspaceDir),
-            loadV3Assets(workspaceDir),
-          ]);
-          const analytics = computeV3Analytics(assetsStore.assets);
-          sendJsonCached(
-            req,
-            res,
-            {
+          await serveV3Cached(req, res, workspaceDir, 'bootstrap', 15_000, async () => {
+            const [layout, brands, assetsStore] = await Promise.all([
+              ensureV3WorkspaceLayout(workspaceDir).catch(() => null),
+              loadV3Brands(workspaceDir),
+              loadV3Assets(workspaceDir),
+            ]);
+            return {
               ok: true,
               workspace: layout ? { ok: true, ...layout } : null,
               brands,
               assets: assetsStore.assets,
               totalAssets: assetsStore.assets.length,
               templates: V3_FLAGSHIP_TEMPLATES,
-              analytics,
-            },
-            'v3boot',
-          );
+              analytics: computeV3Analytics(assetsStore.assets),
+            };
+          }, 'v3boot');
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/workspace') {
-          const layout = await ensureV3WorkspaceLayout(workspaceDir);
-          sendJson(res, 200, { ok: true, ...layout });
+          await serveV3Cached(req, res, workspaceDir, 'workspace', 30_000, async () => ({
+            ok: true,
+            ...(await ensureV3WorkspaceLayout(workspaceDir)),
+          }), 'v3ws');
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/brands') {
-          const brands = await loadV3Brands(workspaceDir);
-          sendJson(res, 200, { ok: true, ...brands });
+          await serveV3Cached(req, res, workspaceDir, 'brands', 30_000, async () => ({
+            ok: true,
+            ...(await loadV3Brands(workspaceDir)),
+          }), 'v3br');
           return;
         }
         if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/v3/brands') {
@@ -1132,27 +1195,29 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/assets') {
-          const store = await loadV3Assets(workspaceDir);
-          const productId = url.searchParams.get('productId') || '';
-          const kind = url.searchParams.get('kind') || '';
-          const locale = url.searchParams.get('locale') || '';
-          const sourcePlatform = url.searchParams.get('sourcePlatform') || '';
-          const status = url.searchParams.get('status') || '';
-          const filtered = store.assets.filter((item) => {
-            if (productId && productId !== 'all' && item.productId !== productId) return false;
-            if (kind && kind !== 'all' && item.kind !== kind) return false;
-            if (locale && locale !== 'all' && item.locale !== locale) return false;
-            if (sourcePlatform && sourcePlatform !== 'all' && item.sourcePlatform !== sourcePlatform) return false;
-            if (status && status !== 'all' && item.status !== status) return false;
-            return true;
-          });
-          sendJson(res, 200, {
-            ok: true,
-            count: filtered.length,
-            total: store.assets.length,
-            lastPromoScanAt: store.lastPromoScanAt,
-            assets: filtered,
-          });
+          await serveV3Cached(req, res, workspaceDir, `assets:${url.search}`, 15_000, async () => {
+            const store = await loadV3Assets(workspaceDir);
+            const productId = url.searchParams.get('productId') || '';
+            const kind = url.searchParams.get('kind') || '';
+            const locale = url.searchParams.get('locale') || '';
+            const sourcePlatform = url.searchParams.get('sourcePlatform') || '';
+            const status = url.searchParams.get('status') || '';
+            const filtered = store.assets.filter((item) => {
+              if (productId && productId !== 'all' && item.productId !== productId) return false;
+              if (kind && kind !== 'all' && item.kind !== kind) return false;
+              if (locale && locale !== 'all' && item.locale !== locale) return false;
+              if (sourcePlatform && sourcePlatform !== 'all' && item.sourcePlatform !== sourcePlatform) return false;
+              if (status && status !== 'all' && item.status !== status) return false;
+              return true;
+            });
+            return {
+              ok: true,
+              count: filtered.length,
+              total: store.assets.length,
+              lastPromoScanAt: store.lastPromoScanAt,
+              assets: filtered,
+            };
+          }, 'v3as');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/assets/scan-promo') {
@@ -1514,8 +1579,10 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/analytics') {
-          const store = await loadV3Assets(workspaceDir);
-          sendJson(res, 200, { ok: true, analytics: computeV3Analytics(store.assets) });
+          await serveV3Cached(req, res, workspaceDir, 'analytics', 15_000, async () => {
+            const store = await loadV3Assets(workspaceDir);
+            return { ok: true, analytics: computeV3Analytics(store.assets) };
+          }, 'v3an');
           return;
         }
         if (
@@ -1867,8 +1934,7 @@ export async function startStudioServer(
         }
         // Aimake BYOA B: Read-only Local & GitHub Content Source Mount, Preview, Pagination & Static Content Inspector
         if (req.method === 'GET' && url.pathname === '/api/v3/sources') {
-          const listed = await listMountedSources(workspaceDir);
-          sendJson(res, 200, listed);
+          await serveV3Cached(req, res, workspaceDir, 'sources', 15_000, () => listMountedSources(workspaceDir), 'v3src');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/sources/preview') {
@@ -2392,8 +2458,7 @@ export async function startStudioServer(
           }
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/byoa/skills') {
-          const catalog = await listWorkspaceSkillsCatalog(workspaceDir);
-          sendJson(res, 200, catalog);
+          await serveV3Cached(req, res, workspaceDir, 'byoa-skills', 30_000, () => listWorkspaceSkillsCatalog(workspaceDir), 'v3sk');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/skills/eval') {
@@ -2406,9 +2471,10 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/byoa/channels') {
-          const { ledgerPath } = await resolveV3Context(url.searchParams.get('socialWorksDir') || '');
-          const data = await getUnifiedChannelWorkspace({ workspaceDir, ledgerPath });
-          sendJson(res, 200, { ok: true, ...data });
+          await serveV3Cached(req, res, workspaceDir, `byoa-channels:${url.search}`, 15_000, async () => {
+            const { ledgerPath } = await resolveV3Context(url.searchParams.get('socialWorksDir') || '');
+            return { ok: true, ...(await getUnifiedChannelWorkspace({ workspaceDir, ledgerPath })) };
+          }, 'v3ch');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/channels/import-from-e') {
@@ -2613,26 +2679,24 @@ export async function startStudioServer(
         }
         // ---- BYOA G: Insights snapshots, cohort baselines, learning cards & isolated WorkDeck feedback ----
         if (req.method === 'GET' && url.pathname === '/api/v3/byoa/insights') {
-          const platform = url.searchParams.get('platform') || undefined;
-          const account = url.searchParams.get('account') || undefined;
-          const source = url.searchParams.get('source') || undefined;
-          const rawWindow = url.searchParams.get('window') || undefined;
-          const win = rawWindow && ['all', '24h', '7d', '30d', 'quarterly'].includes(rawWindow)
-            ? (rawWindow as SnapshotWindow | 'all')
-            : undefined;
-          const cohortDaysRaw = url.searchParams.get('cohortDays');
-          const cohortDays = cohortDaysRaw ? Number(cohortDaysRaw) : undefined;
-          const dashboard = await buildByoaInsightsDashboard({
-            workspaceDir,
-            filters: {
-              platform,
-              account,
-              source,
-              window: win,
-              cohortDays: cohortDays && Number.isFinite(cohortDays) ? cohortDays : undefined,
-            },
-          });
-          sendJson(res, 200, { ok: true, dashboard });
+          await serveV3Cached(req, res, workspaceDir, `byoa-insights:${url.search}`, 15_000, async () => {
+            const rawWindow = url.searchParams.get('window') || undefined;
+            const win = rawWindow && ['all', '24h', '7d', '30d', 'quarterly'].includes(rawWindow)
+              ? (rawWindow as SnapshotWindow | 'all')
+              : undefined;
+            const cohortDays = Number(url.searchParams.get('cohortDays') || '');
+            const dashboard = await buildByoaInsightsDashboard({
+              workspaceDir,
+              filters: {
+                platform: url.searchParams.get('platform') || undefined,
+                account: url.searchParams.get('account') || undefined,
+                source: url.searchParams.get('source') || undefined,
+                window: win,
+                cohortDays: cohortDays && Number.isFinite(cohortDays) ? cohortDays : undefined,
+              },
+            });
+            return { ok: true, dashboard };
+          }, 'v3bi');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/byoa/insights/import') {
@@ -2781,52 +2845,44 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/works') {
-          const queryDir = url.searchParams.get('socialWorksDir') || '';
-          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
-          const forbiddenRaw = url.searchParams.get('forbidden') || '';
-          const forbiddenTerms = forbiddenRaw
-            .split(/[,，\n]/)
-            .map((s) => s.trim())
-            .filter(Boolean);
-          const scanned = await scanCreatorWorks({
-            workspaceDir,
-            socialWorksDir,
-            contentSources: brands.contentSources,
-            forbiddenTerms,
-            bypassCache: url.searchParams.get('refresh') === '1',
-          });
-          const identified = await identifyScannedWorks(workspaceDir, scanned.works);
-          const relations = await listWorkRelations(workspaceDir);
-          const relById = new Map(relations.map((rel) => [rel.workId, rel]));
-          const enrichedWorks = identified.map((w) => {
-            const rel = relById.get(w.workId);
+          const bypass = url.searchParams.get('refresh') === '1';
+          await serveV3Cached(req, res, workspaceDir, `works:${url.search}`, 15_000, async () => {
+            const queryDir = url.searchParams.get('socialWorksDir') || '';
+            const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
+            const forbiddenRaw = url.searchParams.get('forbidden') || '';
+            const forbiddenTerms = forbiddenRaw.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
+            const [scanned, relations, assetStore, ledgerEvents] = await Promise.all([
+              scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms, bypassCache: bypass }),
+              listWorkRelations(workspaceDir),
+              loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] })),
+              readLedgerEvents(ledgerPath).catch(() => []),
+            ]);
+            const identified = await identifyScannedWorks(workspaceDir, scanned.works);
+            const relById = new Map(relations.map((rel) => [rel.workId, rel]));
+            const enrichedWorks = identified.map((w) => {
+              const rel = relById.get(w.workId);
+              return {
+                ...w,
+                ...(rel?.title ? { title: rel.title } : {}),
+                manuscriptState: rel?.manuscriptState || 'draft',
+                ...(rel?.projectId ? { projectId: rel.projectId } : {}),
+                ...(rel?.brandId ? { brandId: rel.brandId } : {}),
+                ...(rel?.productId ? { productId: rel.productId } : {}),
+              };
+            });
+            const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
             return {
-              ...w,
-              ...(rel?.title ? { title: rel.title } : {}),
-              manuscriptState: rel?.manuscriptState || 'draft',
-              ...(rel?.projectId ? { projectId: rel.projectId } : {}),
-              ...(rel?.brandId ? { brandId: rel.brandId } : {}),
-              ...(rel?.productId ? { productId: rel.productId } : {}),
+              ok: true,
+              socialWorksDir: scanned.socialWorksDir,
+              contentDirs: scanned.contentDirs,
+              jobsDir: scanned.jobsDir,
+              ledgerPath,
+              count: enrichedWorks.length,
+              counts: { assetCount: assetStore.assets.length, workCount: enrichedWorks.length, channelTaskCount },
+              works: enrichedWorks,
+              platforms: WORK_PLATFORM_META,
             };
-          });
-          const assetStore = await loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] }));
-          const ledgerEvents = await readLedgerEvents(ledgerPath).catch(() => []);
-          const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
-          sendJson(res, 200, {
-            ok: true,
-            socialWorksDir: scanned.socialWorksDir,
-            contentDirs: scanned.contentDirs,
-            jobsDir: scanned.jobsDir,
-            ledgerPath,
-            count: enrichedWorks.length,
-            counts: {
-              assetCount: assetStore.assets.length,
-              workCount: enrichedWorks.length,
-              channelTaskCount,
-            },
-            works: enrichedWorks,
-            platforms: WORK_PLATFORM_META,
-          });
+          }, 'v3wk', bypass);
           return;
         }
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {
@@ -2969,16 +3025,20 @@ export async function startStudioServer(
         }
 
         if (req.method === 'GET' && url.pathname === '/api/v3/calendar') {
-          const customDir = url.searchParams.get('dir')?.trim();
-          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
-          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
-          const events = await readLedgerEvents(ledgerPath);
-          const plan = buildCalendarPlan(ledgerPath, events, await identifyScannedWorks(workspaceDir, scanned.works));
-          sendJson(res, 200, {
-            ok: true,
-            postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
-            ...plan,
-          });
+          await serveV3Cached(req, res, workspaceDir, `calendar:${url.search}`, 15_000, async () => {
+            const customDir = url.searchParams.get('dir')?.trim();
+            const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+            const [scanned, events] = await Promise.all([
+              scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
+              readLedgerEvents(ledgerPath),
+            ]);
+            const plan = buildCalendarPlan(ledgerPath, events, await identifyScannedWorks(workspaceDir, scanned.works));
+            return {
+              ok: true,
+              postizConfigured: Boolean(process.env.POSTIZ_API_KEY && process.env.POSTIZ_API_KEY.trim()),
+              ...plan,
+            };
+          }, 'v3cal');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/calendar/schedule') {
@@ -3005,12 +3065,16 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/timeline') {
-          const customDir = url.searchParams.get('dir')?.trim();
-          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
-          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
-          const events = await readLedgerEvents(ledgerPath);
-          const timeline = buildPublishedTimeline(events, await identifyScannedWorks(workspaceDir, scanned.works));
-          sendJson(res, 200, { ok: true, ledgerPath, ...timeline });
+          await serveV3Cached(req, res, workspaceDir, `timeline:${url.search}`, 15_000, async () => {
+            const customDir = url.searchParams.get('dir')?.trim();
+            const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+            const [scanned, events] = await Promise.all([
+              scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
+              readLedgerEvents(ledgerPath),
+            ]);
+            const timeline = buildPublishedTimeline(events, await identifyScannedWorks(workspaceDir, scanned.works));
+            return { ok: true, ledgerPath, ...timeline };
+          }, 'v3tl');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/receipts') {
@@ -3104,15 +3168,19 @@ export async function startStudioServer(
         }
 
         if (req.method === 'GET' && url.pathname === '/api/v3/insights') {
-          const customDir = url.searchParams.get('dir')?.trim();
-          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
-          const scanned = await scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources });
-          const events = await readLedgerEvents(ledgerPath);
-          const report = buildCreatorInsightsReport(events, await identifyScannedWorks(workspaceDir, scanned.works));
-          const snapshots = events.filter(e => e.type === 'metrics' && e.window && e.metrics)
-            .map(({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}) =>
-              ({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}));
-          sendJson(res, 200, { ok: true, ledgerPath, report, snapshots });
+          await serveV3Cached(req, res, workspaceDir, `insights:${url.search}`, 15_000, async () => {
+            const customDir = url.searchParams.get('dir')?.trim();
+            const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+            const [scanned, events] = await Promise.all([
+              scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
+              readLedgerEvents(ledgerPath),
+            ]);
+            const report = buildCreatorInsightsReport(events, await identifyScannedWorks(workspaceDir, scanned.works));
+            const snapshots = events.filter(e => e.type === 'metrics' && e.window && e.metrics)
+              .map(({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}) =>
+                ({workId, workTitle, platform, window, account, postId, postUrl, ts, metrics}));
+            return { ok: true, ledgerPath, report, snapshots };
+          }, 'v3ins');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/metrics') {
@@ -3186,12 +3254,14 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/git/status') {
-          const { primaryWorksDir } = await resolveV3Context();
-          let status = await getCreatorGitStatus(primaryWorksDir);
-          if (!status.isGitRepo) {
-            status = await getCreatorGitStatus(workspaceDir);
-          }
-          sendJson(res, 200, { ok: true, ...status });
+          await serveV3Cached(req, res, workspaceDir, 'git-status', 5_000, async () => {
+            const { primaryWorksDir } = await resolveV3Context();
+            let status = await getCreatorGitStatus(primaryWorksDir);
+            if (!status.isGitRepo) {
+              status = await getCreatorGitStatus(workspaceDir);
+            }
+            return { ok: true, ...status };
+          }, 'v3git');
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/git/snapshot') {

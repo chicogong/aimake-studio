@@ -41,7 +41,7 @@ test('BYOA E handoff view renders cleanly in #content, auto-selects single work,
     // 1. Navigate to sources first, then switch to handoff tab (catches #main vs #content regression)
     await page.goto(`${studio.url}/v3?view=sources`);
     await page.locator('.v3-nav-btn[data-view="handoff"]').click();
-    await expect(page.getByRole('heading', { name: '交接与能力' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Agent 交接' })).toBeVisible();
     await expect(page.locator('#byoa-work-select')).toBeVisible();
 
     // 2. Reload directly on ?view=handoff and verify no page errors

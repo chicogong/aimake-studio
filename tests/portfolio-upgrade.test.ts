@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { archiveWorkspaceDeck, compileV3DeckPreviewCached } from '../src/studio/studio-server.js';
+import { archiveWorkspaceDeck, compileV3DeckPreviewCached, getV3CachedPayload, invalidateV3ReadCache } from '../src/studio/studio-server.js';
 import { deleteV3Asset, importExternalAsset, loadV3Assets } from '../src/studio/v3-media-hub.js';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 
@@ -66,6 +66,10 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     expect(html).not.toContain('refreshSourcesData');
     expect(html).toContain('unhandledrejection');
     expect(html).toContain('v3-modal-foot');
+    expect(html).toContain('v3-dialog-modal');
+    expect(html).toContain('_apiGetCache');
+    expect(html).not.toContain('window.prompt(');
+    expect(html).not.toMatch(/font-size:\s*(?:[0-9]|10)(?:\.\d+)?px\b/);
     expect(html).toContain('content-visibility:auto');
     expect(html).toContain('decoding="async"');
     expect(html).toContain('method: "HEAD"');
@@ -82,6 +86,9 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     const swiftSrc = await fs.readFile(path.resolve(process.cwd(), 'desktop/macos/AimakeApp.swift'), 'utf8');
     expect(swiftSrc).toContain('let studioPath = "/v3"');
     expect(swiftSrc).not.toContain('options.deckPath = file.path');
+    expect(swiftSrc).toContain('#selector(NSText.paste(_:))');
+    expect(swiftSrc).toContain('#selector(NSText.copy(_:))');
+    expect(swiftSrc).toContain('#selector(NSText.selectAll(_:))');
   });
 
   it('keeps decks/, templates/xhs-neon-tech, examples/trending, and playground free of stale news', async () => {
@@ -124,5 +131,60 @@ describe('Unified V3 Studio & Curated Evergreen Portfolio', () => {
     expect(hot.etag).toBe(cold.etag);
     expect(hot.html).toBe(cold.html);
     console.log(`[bench] compileV3DeckPreviewCached cold=${coldMs.toFixed(2)}ms hotAvg=${hotAvgMs.toFixed(4)}ms speedup=${(coldMs / Math.max(hotAvgMs, 0.001)).toFixed(1)}x`);
+  });
+
+  it('accelerates V3 read endpoints >100x via mutation-invalidated pre-gzipped cache', async () => {
+    const ws = '/tmp/aimake-cache-bench';
+    invalidateV3ReadCache(ws);
+    let calls = 0;
+    const loader = async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 8));
+      return { ok: true, items: Array.from({ length: 120 }, (_, i) => ({ id: i, title: `Item ${i}` })) };
+    };
+    const t0 = performance.now();
+    const cold = await getV3CachedPayload(ws, 'bench:list', 15_000, loader, 'v3b');
+    const coldMs = performance.now() - t0;
+    expect(cold.cacheHit).toBe(false);
+    expect(cold.gzip).not.toBeNull();
+    expect(calls).toBe(1);
+
+    const t1 = performance.now();
+    let hot = cold;
+    for (let i = 0; i < 200; i++) {
+      hot = await getV3CachedPayload(ws, 'bench:list', 15_000, loader, 'v3b');
+    }
+    const hotAvgMs = (performance.now() - t1) / 200;
+    expect(hot.cacheHit).toBe(true);
+    expect(hot.etag).toBe(cold.etag);
+    expect(calls).toBe(1);
+    const speedup = coldMs / Math.max(hotAvgMs, 0.0001);
+    console.log(`[bench] V3ReadCache cold=${coldMs.toFixed(2)}ms hotAvg=${hotAvgMs.toFixed(4)}ms speedup=${speedup.toFixed(0)}x`);
+    expect(speedup).toBeGreaterThan(100);
+
+    invalidateV3ReadCache(ws);
+    const afterMut = await getV3CachedPayload(ws, 'bench:list', 15_000, loader, 'v3b');
+    expect(afterMut.cacheHit).toBe(false);
+    expect(calls).toBe(2);
+  });
+
+  it('enforces WorkDeck UX sweep invariants (URL sync, nav/H1/CmdK parity, cleanTitle, brand dedup, works jump)', async () => {
+    const { renderV3StudioHtml } = await import('../src/studio/v3-ui/index.js');
+    const html = renderV3StudioHtml();
+    expect(html).toContain('u.searchParams.set("view", "studio")');
+    expect(html).toContain('u.searchParams.set("asset", assetId)');
+    expect(html).toContain('qs.get("asset")');
+    expect(html).toContain('function cleanTitle(');
+    expect(html).toContain('function canonicalBrandKey(');
+    expect(html).toContain('function normalizedBrandProducts(');
+    expect(html).toContain('data-jump-works="1"');
+    expect(html).toContain('>图文卡 <span');
+    expect(html).toContain('padding:6px 6px 12px;');
+    expect(html).toContain('white-space: nowrap');
+    for (const label of ['单篇精修', '作品原稿', '资料库', 'Agent 交接', '渠道适配', '发布日历', '上线记录', '数据复盘', '一键发布台']) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain('E 交接任务');
+    expect(html).not.toContain('渠道与排期');
   });
 });

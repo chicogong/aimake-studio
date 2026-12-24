@@ -157,7 +157,7 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
   it('renders /v3 Studio HTML with Works preview tab and syntactically valid client script', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('data-view="works"');
-    expect(html).toContain('作品预览');
+    expect(html).toContain('作品原稿');
     const match = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(match).not.toBeNull();
     expect(() => new Function(match![1])).not.toThrow();

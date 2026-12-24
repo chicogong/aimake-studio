@@ -83,7 +83,7 @@ describe('creator-insights (Creator Control Plane Phase 3)', () => {
   it('renders /v3 Studio HTML with Insights tab and syntactically valid client script', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('data-view="insights"');
-    expect(html).toContain('热度与建议');
+    expect(html).toContain('数据复盘');
     const match = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(match).not.toBeNull();
     expect(() => new Function(match![1])).not.toThrow();

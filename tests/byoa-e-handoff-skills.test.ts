@@ -529,7 +529,7 @@ describe('BYOA E: Handoff, Evidence Brief, Channel Adapt & Recovery', () => {
   it('renders creator-first handoff view into #content with dropdown/checkbox controls, Chinese tier labels, and valid inline script syntax', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('data-view="handoff"');
-    expect(html).toContain('交接与能力');
+    expect(html).toContain('Agent 交接');
     expect(html).toContain('复制交接指令');
     expect(html).toContain('仅装入当前工作区');
     expect(html).toContain('未做外部模型盲测');
