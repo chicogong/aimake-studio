@@ -18,7 +18,7 @@ on:
 
 concurrency:
   group: macos-build-${{ startsWith(github.ref, 'refs/tags/v') && 'release' || github.ref }}
-  queue: max
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 permissions:
   contents: read
@@ -39,7 +39,16 @@ jobs:
         shell: bash
         run: |
           # Compare the actual PR merge tree to its base parent, including deletions and renames.
-          if git diff --quiet --no-ext-diff HEAD^1 HEAD -- . ':(top,glob,exclude)docs/**' ':(top,glob,exclude)README*.md'; then
+          if git diff --quiet --no-ext-diff HEAD^1 HEAD -- . \
+            ':(top,glob,exclude)docs/**' \
+            ':(top,glob,exclude)README*.md' \
+            ':(top,glob,exclude)CHANGELOG.md' \
+            ':(top,glob,exclude)skills/**' \
+            ':(top,glob,exclude)src/site/**' \
+            ':(top,glob,exclude)scripts/audit-skills.ts' \
+            ':(top,glob,exclude)tests/e2e/playground-*.spec.ts' \
+            ':(top,glob,exclude)tests/e2e/chat-and-playground.spec.ts' \
+            ':(top,glob,exclude)tests/e2e/byoa-*.spec.ts'; then
             echo 'verify=false' >> "$GITHUB_OUTPUT"
           else
             status=$?
