@@ -75,7 +75,7 @@ export function renderV3StudioHtml(): string {
   .g-post-list{grid-template-columns:1fr;}
 }
 
-.v3-cmd-trigger{width:100%;height:32px;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--input-bg);color:var(--ink-muted);font-size:12.5px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:border-color 120ms,color 120ms;}
+.v3-cmd-trigger{width:100%;height:30px;flex-shrink:0;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--input-bg);color:var(--ink-muted);font-size:12.5px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:border-color 120ms,color 120ms;}
 .v3-cmd-trigger:hover{border-color:var(--border-strong);color:var(--ink-secondary);}
 .v3-kbd{font-family:var(--font-mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--ink-muted);}
 .v3-cmd-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,0.36);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;}
@@ -109,6 +109,7 @@ export function renderV3StudioHtml(): string {
         <span class="v3-kbd">⌘K</span>
       </button>
 
+      <div class="v3-rail-scroll">
       <nav class="v3-nav">
         <div class="v3-nav-group-label">创作</div>
         <button class="v3-nav-btn active" data-view="library">
@@ -185,9 +186,10 @@ export function renderV3StudioHtml(): string {
         </button>
       </nav>
 
-      <div style="flex:1;min-height:0;display:flex;flex-direction:column;">
+      <div class="v3-rail-section">
         <div class="v3-rail-section-title">项目目录</div>
         <div class="v3-product-list" id="product-list"></div>
+      </div>
       </div>
 
       <div class="v3-rail-footer">
