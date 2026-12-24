@@ -313,7 +313,7 @@ async function auditTrendingWorks(): Promise<AuditIssue[]> {
     const requiredPatterns = [
       { id: '2026-ai-agents-shift', topic: 'Bento Grid Showcase & Agent Shift' },
       { id: '2026-physical-ai-robotics', topic: 'Physical AI & Embodied Intelligence' },
-      { id: '2026-deepseek-openweights-benchmark', topic: 'DeepSeek / OpenWeights Benchmark Deck' },
+      { id: '2026-models-showdown', topic: '2026 Model Showdown & Creator Routing Deck' },
       { id: '2026-swiss-typography-grid', topic: 'Minimalist Swiss Typography' },
     ];
 
@@ -417,7 +417,7 @@ async function main() {
   console.log(`  - All 37 templates compliant with schema & dark/light theme contract`);
   console.log(`  - Every template has manifest.json, template.html, and sample.deck.md`);
   console.log(`  - All 7 workspace preset skills and core SKILL.md validated`);
-  console.log(`  - 2026 Trending works (Bento Grid, Physical AI, DeepSeek benchmark, Swiss Grid) verified`);
+  console.log(`  - 2026 Trending works (Bento Grid, Physical AI, Model Showdown, Swiss Grid) verified`);
 }
 
 main().catch((err) => {

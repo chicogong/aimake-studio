@@ -150,7 +150,7 @@ describe('Aimake v3.0 M3 — 8 Flagship Templates, Conversational Creation & Bra
 
   it('renders v3 Control Room HTML with M3 Smart Confirm, Deck Mode, and 4-channel copy controls', () => {
     const html = renderV3StudioHtml();
-    expect(html).toContain('/api/v3/templates');
+    expect(html).toContain('/api/v3/bootstrap');
     expect(html).toContain('/api/v3/plan');
     expect(html).toContain('/api/v3/create');
     expect(html).toContain('/api/v3/decks/preview');

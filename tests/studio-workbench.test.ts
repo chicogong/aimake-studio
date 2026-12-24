@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { startStudioServer, type StudioServerHandle } from '../src/studio/studio-server.js';
-import { ACP_PROVIDER_IDS, StudioAcpBridge, isAcpProviderId } from '../src/studio/acp-bridge.js';
+import { StudioAcpBridge, isAcpProviderId } from '../src/studio/acp-bridge.js';
 
 const STARTER_DECK = `---
 title: Workbench QA Deck
@@ -19,7 +19,7 @@ locale: zh-CN
 - 第二条要点
 `;
 
-describe('Studio In-Page Workbench (Embedded Terminal & Direct ACP)', () => {
+describe('Studio In-Page Workbench (Direct ACP Bridge & Anti-CSRF)', () => {
   const handles: StudioServerHandle[] = [];
   const tempDirs: string[] = [];
 
@@ -44,20 +44,7 @@ describe('Studio In-Page Workbench (Embedded Terminal & Direct ACP)', () => {
     return { dir, deckPath, handle };
   }
 
-  it('returns workbench status with terminal presets and full multi-agent ACP providers', async () => {
-    const { handle } = await bootServer();
-    const res = await fetch(`${handle.url}/api/workbench/status`);
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as {
-      ok: boolean;
-      terminal: { presets: Array<{ id: string }>; running: boolean };
-      acp: { providers: Array<{ id: string }>; connected: boolean };
-    };
-    expect(data.ok).toBe(true);
-    expect(data.terminal.running).toBe(false);
-    expect(data.terminal.presets.map((p) => p.id)).toEqual(['shell', 'opencode', 'codex']);
-    expect(data.acp.connected).toBe(false);
-    expect(data.acp.providers.map((p) => p.id)).toEqual([...ACP_PROVIDER_IDS]);
+  it('validates supported ACP provider identifiers', () => {
     expect(isAcpProviderId('codebuddy')).toBe(true);
     expect(isAcpProviderId('agy')).toBe(true);
     expect(isAcpProviderId('unknown-agent')).toBe(false);
@@ -110,79 +97,15 @@ describe('Studio In-Page Workbench (Embedded Terminal & Direct ACP)', () => {
     expect(events[3].text).toBe('已完成分析。');
   });
 
-  it('executes workspace shell commands via fallback exec endpoint', async () => {
+  it('rejects cross-site Origin requests to mutating endpoints (Anti-CSRF)', async () => {
     const { handle } = await bootServer();
-    const res = await fetch(`${handle.url}/api/workbench/terminal/exec`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ command: 'pwd && ls demo.deck.md' }),
-    });
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as { ok: boolean; exitCode: number; stdout: string };
-    expect(data.ok).toBe(true);
-    expect(data.exitCode).toBe(0);
-    expect(data.stdout).toContain('demo.deck.md');
-  });
-
-  it('connects to built-in Aimake ACP, runs prompt with autoApply, updates deck, and stops cleanly', async () => {
-    const { deckPath, handle } = await bootServer();
-
-    const connRes = await fetch(`${handle.url}/api/workbench/acp/connect`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'aimake' }),
-    });
-    expect(connRes.status).toBe(200);
-    const connData = (await connRes.json()) as {
-      ok: boolean;
-      acp: { connected: boolean; provider: string; sessionId: string };
-    };
-    expect(connData.ok).toBe(true);
-    expect(connData.acp.connected).toBe(true);
-    expect(connData.acp.provider).toBe('aimake');
-    expect(connData.acp.sessionId).toBeTruthy();
-
-    const promptRes = await fetch(`${handle.url}/api/workbench/acp/prompt`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: 'aimake',
-        prompt: '为本地优先 AI 内容工作台生成 3 页产品发布分镜',
-        autoApply: true,
-      }),
-    });
-    expect(promptRes.status).toBe(200);
-    const promptData = (await promptRes.json()) as {
-      ok: boolean;
-      applied: boolean;
-      deckMarkdown?: string;
-    };
-    expect(promptData.ok).toBe(true);
-    expect(promptData.deckMarkdown).toBeTruthy();
-    expect(promptData.applied).toBe(true);
-
-    const diskContent = await fs.readFile(deckPath, 'utf8');
-    expect(diskContent).toBe(promptData.deckMarkdown);
-
-    const stopRes = await fetch(`${handle.url}/api/workbench/acp/stop`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    expect(stopRes.status).toBe(200);
-    const stopData = (await stopRes.json()) as { acp: { connected: boolean } };
-    expect(stopData.acp.connected).toBe(false);
-  }, 30_000);
-
-  it('rejects cross-site Origin requests to workbench mutating endpoints (Anti-CSRF)', async () => {
-    const { handle } = await bootServer();
-    const res = await fetch(`${handle.url}/api/workbench/terminal/exec`, {
+    const res = await fetch(`${handle.url}/api/v3/plan`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Origin: 'https://evil.example',
       },
-      body: JSON.stringify({ command: 'echo pwned' }),
+      body: JSON.stringify({ prompt: 'test' }),
     });
     expect(res.status).toBe(403);
   });

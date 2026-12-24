@@ -415,7 +415,7 @@ window.addEventListener("aimake:deeplink", (ev) => {
   const url = String(ev?.detail?.url || "");
   if (!url.startsWith("aimake://")) return;
   if (url === "aimake://pane/settings") {
-    const btn = $("#btn-brand-settings");
+    const btn = $("#btn-open-brands");
     if (btn) btn.click();
     return;
   }
@@ -446,7 +446,7 @@ window.addEventListener("aimake:deeplink", (ev) => {
     return;
   }
   if (url === "aimake://pane/ai" || url === "aimake://pane/radar") {
-    state.view = "byoa";
+    state.view = "handoff";
     render();
     return;
   }

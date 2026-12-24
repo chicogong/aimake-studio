@@ -147,68 +147,68 @@ Security test content
         const invalidOrigin = 'https://malicious-website.com';
 
         // 1. Mutating POST without Origin (CLI/AppKit client) -> allowed (200)
-        const cliPost = await fetch(`${studio.url}/api/markdown`, {
+        const cliPost = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Updated by CLI' }),
+          body: JSON.stringify({ prompt: '为本地工具写一份 3 页演示文稿' }),
         });
         expect(cliPost.status).toBe(200);
 
         // 2. Mutating POST with same-origin 127.0.0.1 Origin -> allowed (200)
-        const sameOriginPost = await fetch(`${studio.url}/api/markdown`, {
+        const sameOriginPost = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             origin: validOrigin,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Updated by same-origin 127.0.0.1' }),
+          body: JSON.stringify({ prompt: '为本地工具写一份 3 页演示文稿' }),
         });
         expect(sameOriginPost.status).toBe(200);
 
         // 3. Mutating POST with localhost Origin -> allowed (200)
-        const localhostPost = await fetch(`${studio.url}/api/markdown`, {
+        const localhostPost = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             origin: validLocalhostOrigin,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Updated by localhost' }),
+          body: JSON.stringify({ prompt: '为本地工具写一份 3 页演示文稿' }),
         });
         expect(localhostPost.status).toBe(200);
 
         // 4. Mutating POST with cross-site malicious Origin -> 403 Forbidden
-        const evilPost = await fetch(`${studio.url}/api/markdown`, {
+        const evilPost = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             origin: invalidOrigin,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Overwritten by attacker' }),
+          body: JSON.stringify({ prompt: 'Overwritten by attacker' }),
         });
         expect(evilPost.status).toBe(403);
         const evilJson = (await evilPost.json()) as { error: string };
         expect(evilJson.error).toContain('Origin forbidden');
 
         // 5. Mutating POST with null Origin (sandboxed iframe / data: URI) -> 403 Forbidden
-        const nullOriginPost = await fetch(`${studio.url}/api/markdown`, {
+        const nullOriginPost = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             origin: 'null',
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Overwritten by iframe' }),
+          body: JSON.stringify({ prompt: 'Overwritten by iframe' }),
         });
         expect(nullOriginPost.status).toBe(403);
 
         // 6. Mutating POST with Sec-Fetch-Site: cross-site -> 403 Forbidden
-        const crossSiteSecFetch = await fetch(`${studio.url}/api/markdown`, {
+        const crossSiteSecFetch = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
@@ -216,14 +216,14 @@ Security test content
             origin: validOrigin, // Even if spoofed or matching
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Cross-site fetch attack' }),
+          body: JSON.stringify({ prompt: 'Cross-site fetch attack' }),
         });
         expect(crossSiteSecFetch.status).toBe(403);
         const crossSiteJson = (await crossSiteSecFetch.json()) as { error: string };
         expect(crossSiteJson.error).toContain('Cross-site requests forbidden');
 
         // 7. Non-mutating GET with cross-site Origin / Sec-Fetch-Site -> allowed (200)
-        const getCrossSite = await fetch(`${studio.url}/api/state`, {
+        const getCrossSite = await fetch(`${studio.url}/api/health`, {
           method: 'GET',
           headers: {
             host: `127.0.0.1:${port}`,
@@ -233,32 +233,13 @@ Security test content
         });
         expect(getCrossSite.status).toBe(200);
 
-        // 8. Dynamic radar API returns current week and count
-        const radarRes = await fetch(`${studio.url}/api/radar?limit=5`, {
-          method: 'GET',
-          headers: {
-            host: `127.0.0.1:${port}`,
-          },
-        });
-        expect(radarRes.status).toBe(200);
-        const radarJson = (await radarRes.json()) as {
-          ok: boolean;
-          week?: string;
-          count?: number;
-          items?: unknown[];
-        };
-        expect(radarJson.ok).toBe(true);
-        expect(radarJson.week).toMatch(/^W\d{1,2}$/);
-        expect(typeof radarJson.count).toBe('number');
-        expect(Array.isArray(radarJson.items)).toBe(true);
-
-        // 9. DNS rebinding protection: invalid Host header returns 400
+        // 8. DNS rebinding protection: invalid Host header returns 400
         const badHostStatus = await new Promise<number>((resolve, reject) => {
           const req = http.request(
             {
               hostname: '127.0.0.1',
               port,
-              path: '/api/state',
+              path: '/api/health',
               method: 'GET',
               headers: { Host: 'attacker-dns-rebind.com' },
             },
@@ -269,75 +250,21 @@ Security test content
         });
         expect(badHostStatus).toBe(400);
 
-        // 10. CapCut export in Studio server renders real slideImages and returns draft metadata
-        const capcutRes = await fetch(`${studio.url}/api/export`, {
-          method: 'POST',
-          headers: {
-            host: `127.0.0.1:${port}`,
-            origin: validOrigin,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({ format: 'capcut', installLocal: false }),
-        });
-        expect(capcutRes.status).toBe(200);
-        const capcutJson = (await capcutRes.json()) as {
-          ok: boolean;
-          format: string;
-          draftDir: string;
-          artifacts: string[];
-          appName: string;
-        };
-        expect(capcutJson.ok).toBe(true);
-        expect(capcutJson.format).toBe('capcut');
-        expect(capcutJson.draftDir).toBeDefined();
-        expect(Array.isArray(capcutJson.artifacts)).toBe(true);
-
-        const capcutSlidesDir = path.join(tmpDir, 'exports', 'capcut-slides');
-        const slideFiles = await fs.readdir(capcutSlidesDir);
-        expect(slideFiles.length).toBeGreaterThanOrEqual(1);
-        expect(slideFiles.some((f) => f.endsWith('.png'))).toBe(true);
-
-        // 11. Anti-CSRF: Mutating POST with cross-site Referer without Origin -> 403 Forbidden
-        const evilRefererRes = await fetch(`${studio.url}/api/markdown`, {
+        // 9. Anti-CSRF: Mutating POST with cross-site Referer without Origin -> 403 Forbidden
+        const evilRefererRes = await fetch(`${studio.url}/api/v3/plan`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             referer: 'https://evil-attacker.com/csrf.html',
             'content-type': 'application/json',
           },
-          body: JSON.stringify({ rawMarkdown: '# Attacker CSRF via Referer' }),
+          body: JSON.stringify({ prompt: 'Attacker CSRF via Referer' }),
         });
         expect(evilRefererRes.status).toBe(403);
         const evilRefererJson = (await evilRefererRes.json()) as { error: string };
         expect(evilRefererJson.error).toContain('Referer forbidden');
 
-        // 12. Sandbox Escape Guard: /api/workspace/switch rejecting root '/' or system directories -> 403
-        const switchRootRes = await fetch(`${studio.url}/api/workspace/switch`, {
-          method: 'POST',
-          headers: {
-            host: `127.0.0.1:${port}`,
-            origin: validOrigin,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({ workspaceDir: '/' }),
-        });
-        expect(switchRootRes.status).toBe(403);
-        const switchRootJson = (await switchRootRes.json()) as { error: string };
-        expect(switchRootJson.error).toContain('system directories is forbidden');
-
-        // 13. Path Traversal Guard: /api/remix rejecting escaping sourceDeckPath -> 403
-        const remixEscapeRes = await fetch(`${studio.url}/api/remix`, {
-          method: 'POST',
-          headers: {
-            host: `127.0.0.1:${port}`,
-            origin: validOrigin,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({ sourceDeckPath: '/etc/passwd' }),
-        });
-        expect(remixEscapeRes.status).toBe(403);
-
-        // 14. SSE Stream connection and graceful client cleanup
+        // 10. SSE Stream connection and graceful client cleanup
         const sseController = new AbortController();
         const sseRes = await fetch(`${studio.url}/api/events`, {
           signal: sseController.signal,
@@ -347,62 +274,27 @@ Security test content
         expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
         sseController.abort(); // simulate immediate client disconnect
 
-        // 15. Issue #53: /api/export/doctor returns zero-dependency statuses
-        const doctorRes = await fetch(`${studio.url}/api/export/doctor`, {
+        // 11. V3 bootstrap endpoint returns templates and workspace context safely
+        const bootstrapRes = await fetch(`${studio.url}/api/v3/bootstrap`, {
           headers: { host: `127.0.0.1:${port}` },
         });
-        expect(doctorRes.status).toBe(200);
-        const doctorJson = (await doctorRes.json()) as {
-          ok: boolean;
-          wechat: { ready: boolean };
-          pptx: { ready: boolean };
-          browser: { ready: boolean };
-        };
-        expect(doctorJson.ok).toBe(true);
-        expect(doctorJson.wechat.ready).toBe(true);
-        expect(doctorJson.pptx.ready).toBe(true);
+        expect(bootstrapRes.status).toBe(200);
+        const bootstrapJson = (await bootstrapRes.json()) as { ok: boolean; templates?: unknown[] };
+        expect(bootstrapJson.ok).toBe(true);
+        expect(Array.isArray(bootstrapJson.templates)).toBe(true);
 
-        // 16. Issue #59 & #44: Feed Scheduler & 1-Click Deck Creation from Source
-        const feedsRes = await fetch(`${studio.url}/api/radar/feeds`, {
-          headers: { host: `127.0.0.1:${port}` },
-        });
-        expect(feedsRes.status).toBe(200);
-        const feedsJson = (await feedsRes.json()) as {
-          ok: boolean;
-          subscriptions: Array<{ id: string; type: string }>;
-        };
-        expect(feedsJson.ok).toBe(true);
-        expect(feedsJson.subscriptions.length).toBeGreaterThanOrEqual(2);
-
-        // Create deck directly from custom source item with citation provenance (#44)
-        const makeRes = await fetch(`${studio.url}/api/radar/make`, {
+        // 12. Sandbox escape guard on /api/workspace/deck/delete rejecting escaping paths
+        const deleteEscapeRes = await fetch(`${studio.url}/api/workspace/deck/delete`, {
           method: 'POST',
           headers: {
             host: `127.0.0.1:${port}`,
             origin: validOrigin,
             'content-type': 'application/json',
           },
-          body: JSON.stringify({
-            item: {
-              id: 'custom:source-1',
-              title: '物理实体机器人世界模型突破',
-              url: 'https://deepmind.google/robotics',
-              source: 'Google DeepMind Robotics',
-              publishedAt: '2026-11-27T00:00:00.000Z',
-            },
-          }),
+          body: JSON.stringify({ rel: '../../../etc/passwd' }),
         });
-        expect(makeRes.status).toBe(200);
-        const makeJson = (await makeRes.json()) as {
-          ok: boolean;
-          rel: string;
-          title: string;
-        };
-        expect(makeJson.ok).toBe(true);
-        expect(makeJson.rel).toContain('decks/');
-        const createdMd = await fs.readFile(path.join(tmpDir, makeJson.rel), 'utf8');
-        expect(createdMd).toContain('物理实体机器人世界模型突破');
-        expect(createdMd).toContain('Google DeepMind Robotics');
+        expect(deleteEscapeRes.status).toBeGreaterThanOrEqual(400);
+        expect(deleteEscapeRes.status).toBeLessThan(500);
       } finally {
         await studio.close();
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});

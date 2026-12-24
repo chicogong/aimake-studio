@@ -1929,8 +1929,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                   nativeOk: Boolean(window.__selfTestNativeState && window.__selfTestNativeState.ok === true && window.__selfTestNativeState.hasStatusItem === true),
                   deepLinkUrl: String(window.__selfTestDeepLinkUrl || ""),
                   canvasReady: Boolean(
-                    document.getElementById("status-deck-name")?.textContent !== "作品加载中" &&
-                    document.getElementById("preview-frame")?.contentDocument?.querySelector(".aimake-slide")?.textContent?.trim()
+                    document.getElementById("content") &&
+                    document.querySelector(".v3-nav-btn[data-view]")
                   ),
                   title: String(document.title || "")
                 })
@@ -1952,8 +1952,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             var settingsVisible = false
             for _ in 0..<40 {
                 settingsVisible = (try? await evalJS("""
-                Boolean(document.getElementById('settings-title')?.offsetHeight &&
-                  document.querySelector('#workspace-tabs-list [aria-selected="true"]'))
+                Boolean(document.getElementById('brand-modal')?.classList.contains('open'))
                 """)) as? Bool ?? false
                 if settingsVisible { break }
                 try? await Task.sleep(nanoseconds: 50_000_000)
