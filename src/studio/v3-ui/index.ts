@@ -463,6 +463,23 @@ window.addEventListener("aimake:deeplink", (ev) => {
     if (btn) btn.click();
     return;
   }
+  if (url === "aimake://action/toggle-immersive") {
+    toggleImmersiveMode();
+    return;
+  }
+  if (url === "aimake://action/prev-item") {
+    stepActiveItem(-1);
+    return;
+  }
+  if (url === "aimake://action/next-item") {
+    stepActiveItem(1);
+    return;
+  }
+  if (url === "aimake://action/reset-layout") {
+    resetAllLayoutWidths();
+    toast("已恢复默认侧栏宽度");
+    return;
+  }
   if (url === "aimake://action/quick-clip") {
     const btn = $("#btn-open-import");
     if (btn) btn.click();
@@ -777,6 +794,35 @@ function v3Dialog(opts = {}) {
 document.addEventListener("keydown", (ev) => {
   const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
   const typing = tag === "input" || tag === "textarea" || (ev.target && ev.target.isContentEditable);
+  if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (ev.key === "f" || ev.key === "F") {
+      if (state.view === "works" || state.view === "studio" || state.view === "library") {
+        ev.preventDefault();
+        toggleImmersiveMode();
+        return;
+      }
+    }
+    if (state.view === "studio") {
+      if (ev.key === "ArrowUp" || ev.key === "k" || ev.key === "[") {
+        ev.preventDefault(); stepStudioAsset(-1); return;
+      }
+      if (ev.key === "ArrowDown" || ev.key === "j" || ev.key === "]") {
+        ev.preventDefault(); stepStudioAsset(1); return;
+      }
+      if (ev.key === " ") {
+        const v = document.querySelector(".v3-stage-video");
+        if (v) { ev.preventDefault(); if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
+      }
+    }
+    if (state.view === "works" && !state.workLightboxOpen) {
+      if (ev.key === "ArrowUp" || ev.key === "k" || ev.key === "[") {
+        ev.preventDefault(); stepWorkItem(-1); return;
+      }
+      if (ev.key === "ArrowDown" || ev.key === "j" || ev.key === "]") {
+        ev.preventDefault(); stepWorkItem(1); return;
+      }
+    }
+  }
   if (state.view === "works" && !typing) {
     if (ev.key === "Escape" && state.workLightboxOpen) {
       ev.preventDefault();
@@ -1147,6 +1193,68 @@ function ensureImmersiveTopbarBtn() {
   left.appendChild(b);
 }
 applySavedLayoutWidths();
+function resetAllLayoutWidths() {
+  const r = document.documentElement;
+  r.style.setProperty("--rail-w", "224px");
+  r.style.setProperty("--works-list-w", "248px");
+  r.style.setProperty("--works-qa-w", "308px");
+  r.style.setProperty("--inspector-w", "348px");
+  try { localStorage.removeItem("aimake_v3_layout_widths"); } catch {}
+}
+function getCurrentVisibleWorks() {
+  const q = (state.workSearch || "").trim().toLowerCase();
+  const tierFilter = state.workTierFilter || "all";
+  let list = (state.works || []).filter((w) => {
+    if (tierFilter === "recent_new" && !isRecentNew(w.updatedAt)) return false;
+    if (tierFilter === "ai_ready" && !(w.rating && w.rating.readyToPublish)) return false;
+    if (tierFilter === "priority" && w.publishTier !== "priority") return false;
+    if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
+    if (!q) return true;
+    const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
+    return hay.includes(q);
+  });
+  if (state.workSort === "weight") {
+    const pubCnt = (w) => Object.values(w.channels || {}).filter((ch) => ch && ch.status === "published").length;
+    list = [...list].sort((a, b) => {
+      const pa = pubCnt(a) > 0 ? 1 : 0, pb = pubCnt(b) > 0 ? 1 : 0;
+      if (pb !== pa) return pb - pa;
+      const ra = (a.rating && a.rating.readyToPublish) ? 1 : 0, rb = (b.rating && b.rating.readyToPublish) ? 1 : 0;
+      if (rb !== ra) return rb - ra;
+      const wa = typeof a.publishWeight === "number" ? a.publishWeight : -1;
+      const wb = typeof b.publishWeight === "number" ? b.publishWeight : -1;
+      if (wb !== wa) return wb - wa;
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    });
+  }
+  return list;
+}
+function stepStudioAsset(delta) {
+  const list = filteredAssets();
+  if (!list.length) return;
+  const idx = list.findIndex((a) => a.id === state.selectedAssetId);
+  const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
+  const next = list[nextIdx];
+  if (next && next.id !== state.selectedAssetId) {
+    openAssetInStudio(next.id);
+    toast((nextIdx + 1) + " / " + list.length + " · " + cleanTitle(next.title, 28));
+  }
+}
+function stepWorkItem(delta) {
+  const list = getCurrentVisibleWorks();
+  if (!list.length) return;
+  const idx = list.findIndex((w) => w.workId === state.selectedWorkId);
+  const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
+  const next = list[nextIdx];
+  if (next && next.workId !== state.selectedWorkId) {
+    state.workRatingDraft = null;
+    openWork(next.workId, "works");
+    toast((nextIdx + 1) + " / " + list.length + " · " + cleanTitle(next.title, 28));
+  }
+}
+function stepActiveItem(delta) {
+  if (state.view === "studio") return stepStudioAsset(delta);
+  if (state.view === "works") return stepWorkItem(delta);
+}
 function renderTopbar() {
   const tb = $("#topbar");
   if (state.view === "library") {
@@ -1772,6 +1880,14 @@ function renderStudio() {
   c.innerHTML = \`
     <div class="v3-studio-split \${state.showRightPanel ? "" : "panel-hidden"}">
       <div class="v3-stage-pane">
+        \${(() => {
+          const fl = filteredAssets();
+          const fidx = fl.findIndex((x) => x.id === asset.id);
+          if (fl.length <= 1) return "";
+          return '<button type="button" class="v3-stage-nav-arrow prev" id="btn-studio-prev-asset" title="上一个素材 / 视频 (↑ / K / ⌘[)">‹</button>' +
+            '<button type="button" class="v3-stage-nav-arrow next" id="btn-studio-next-asset" title="下一个素材 / 视频 (↓ / J / ⌘])">›</button>' +
+            '<span class="v3-carousel-badge" style="position:absolute;top:14px;left:16px;z-index:20;">' + (fidx + 1) + ' / ' + fl.length + ' · ↑/↓ 切换</span>';
+        })()}
         \${stageHtml}
         \${dockHtml}
       </div>
@@ -1824,6 +1940,8 @@ function renderStudio() {
       } catch (e) { toast("状态保存失败：" + e.message, true); }
     };
   }
+  if ($("#btn-studio-prev-asset")) $("#btn-studio-prev-asset").onclick = () => stepStudioAsset(-1);
+  if ($("#btn-studio-next-asset")) $("#btn-studio-next-asset").onclick = () => stepStudioAsset(1);
   ensureImmersiveTopbarBtn();
   attachPanelResizers();
   if ($("#btn-dock-fav")) {
@@ -2590,6 +2708,13 @@ function renderWorks() {
         '<div class="v3-stage-bar">' +
           '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
           '<div class="v3-stage-jumps">' +
+            (list.length > 1
+              ? '<div class="v3-item-stepper">' +
+                  '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-prev-item" title="上一篇作品 (↑ / K / ⌘[)">‹ 上一篇</button>' +
+                  '<span class="v3-step-pos">' + (list.findIndex((x) => x.workId === work.workId) + 1) + ' / ' + list.length + '</span>' +
+                  '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-next-item" title="下一篇作品 (↓ / J / ⌘])">下一篇 ›</button>' +
+                '</div>'
+              : '') +
             '<button type="button" class="v3-btn v3-btn-sm v3-work-ready-btn ' + (work.rating && work.rating.readyToPublish ? "active" : "") + '" id="btn-work-ready-toggle" title="告诉 AI：这篇作品已审定，可在合适时机发布">' + (work.rating && work.rating.readyToPublish ? "✅ 已标可发布（AI 待发）" : "🚀 标为可发布") + '</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
@@ -3035,6 +3160,8 @@ function renderWorks() {
       } catch (e) { toast("保存失败：" + e.message, true); }
     };
   }
+  if ($("#btn-work-prev-item")) $("#btn-work-prev-item").onclick = () => stepWorkItem(-1);
+  if ($("#btn-work-next-item")) $("#btn-work-next-item").onclick = () => stepWorkItem(1);
   if ($("#btn-work-to-cal")) $("#btn-work-to-cal").onclick = () => openWork(work.workId, "calendar");
   ensureImmersiveTopbarBtn();
   attachPanelResizers();

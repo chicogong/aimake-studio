@@ -372,6 +372,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         viewMenu.addItem(deliverItem)
 
         viewMenu.addItem(.separator())
+        let immersiveItem = NSMenuItem(title: "沉浸模式 (收起/恢复侧栏)", action: #selector(toggleImmersiveModeMenu(_:)), keyEquivalent: "\\")
+        immersiveItem.keyEquivalentModifierMask = [.command]
+        immersiveItem.target = self
+        viewMenu.addItem(immersiveItem)
+
+        let prevItem = NSMenuItem(title: "上一个作品 / 视频", action: #selector(prevStudioItemMenu(_:)), keyEquivalent: "[")
+        prevItem.keyEquivalentModifierMask = [.command]
+        prevItem.target = self
+        viewMenu.addItem(prevItem)
+
+        let nextItem = NSMenuItem(title: "下一个作品 / 视频", action: #selector(nextStudioItemMenu(_:)), keyEquivalent: "]")
+        nextItem.keyEquivalentModifierMask = [.command]
+        nextItem.target = self
+        viewMenu.addItem(nextItem)
+
+        let resetLayoutItem = NSMenuItem(title: "恢复默认侧栏宽度", action: #selector(resetLayoutWidthsMenu(_:)), keyEquivalent: "0")
+        resetLayoutItem.keyEquivalentModifierMask = [.command, .option]
+        resetLayoutItem.target = self
+        viewMenu.addItem(resetLayoutItem)
+
+        viewMenu.addItem(.separator())
         let fullScreenItem = NSMenuItem(
             title: "Toggle Full Screen",
             action: #selector(NSWindow.toggleFullScreen(_:)),
@@ -982,7 +1003,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         dispatchDeepLink("aimake://step/stage")
     }
 
-    @objc private func switchStepDeliver(_ sender: Any?) {
+        @objc private func toggleImmersiveModeMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/toggle-immersive")
+    }
+
+    @objc private func prevStudioItemMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/prev-item")
+    }
+
+    @objc private func nextStudioItemMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/next-item")
+    }
+
+    @objc private func resetLayoutWidthsMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/reset-layout")
+    }
+
+@objc private func switchStepDeliver(_ sender: Any?) {
         dispatchDeepLink("aimake://step/deliver")
     }
 
