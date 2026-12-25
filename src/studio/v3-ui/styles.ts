@@ -21,6 +21,7 @@ button { cursor: pointer; }
 .v3-brand-svg { width: 22px; height: 22px; border-radius: 5px; flex-shrink: 0; }
 .v3-ver { font-size: 11px; font-family: var(--font-mono); color: var(--ink-muted); }
 .v3-rail-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; margin-right: -2px; }
+.v3-rail-scroll > * { flex-shrink: 0; }
 .v3-nav { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
 .v3-nav-group-label { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--ink-muted); padding: 10px 10px 4px; flex-shrink: 0; }
 .v3-nav-group-label:first-child { padding-top: 2px; }
@@ -167,6 +168,7 @@ button { cursor: pointer; }
 .v3-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.56); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
 .v3-modal-backdrop.open { display: flex; }
 .v3-modal { width: 100%; max-width: 520px; max-height: 86vh; overflow-y: auto; background: var(--rail-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 18px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 14px; }
+.v3-modal > * { flex-shrink: 0; }
 .v3-modal-head { display: flex; align-items: center; justify-content: space-between; }
 .v3-modal-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .v3-modal-foot { position: sticky; bottom: -18px; background: var(--rail-bg); display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--border); margin-top: 4px; z-index: 2; }
@@ -354,15 +356,17 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 .v3-sources-toolbar .v3-select { width: auto; max-width: 240px; }
 .v3-sources-split { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 14px; flex: 1; min-height: 420px; }
 .v3-sources-list-pane { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); overflow: hidden; min-height: 0; }
-.v3-sources-list-body { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.v3-sources-list-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.v3-sources-list-body > * { flex-shrink: 0; }
 .v3-source-item { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-base); cursor: pointer; display: flex; flex-direction: column; gap: 4px; text-align: left; content-visibility: auto; contain-intrinsic-size: 78px; }
 .v3-source-item.active { border-color: var(--border-strong); background: var(--surface-active); }
 .v3-sources-pager { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--border); font-size: 12px; }
-.v3-sources-reader { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); overflow: hidden; min-width: 0; }
+.v3-sources-reader { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); overflow: hidden; min-width: 0; min-height: 0; }
 .v3-sources-reader-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .v3-sources-reader-grid { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); flex: 1; min-height: 0; }
 .v3-sources-reader-grid.single-col { grid-template-columns: minmax(0, 1fr); }
-.v3-chapter-tree { border-right: 1px solid var(--border); overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--bg-subtle); }
+.v3-chapter-tree { border-right: 1px solid var(--border); min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--bg-subtle); }
+.v3-chapter-tree > * { flex-shrink: 0; }
 .v3-chapter-btn { text-align: left; padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .v3-chapter-btn.active { border-color: var(--border-strong); background: var(--surface-active); font-weight: 600; }
 .v3-chapter-part { font-size: 11px; font-weight: 700; opacity: 0.7; padding: 8px 6px 2px; text-transform: uppercase; }

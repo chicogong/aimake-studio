@@ -551,7 +551,7 @@ const state = {
   workPlatform: "xhs",
   workImageIndex: 0,
   workSearch: "",
-  workSort: "updated",
+  workSort: "weight",
   workTierFilter: "all",
   workRatingDraft: null,
   workForbidden: (() => { try { return localStorage.getItem("aimake_v3_forbidden_terms") || ""; } catch { return ""; } })(),
@@ -814,6 +814,9 @@ function filteredAssets() {
     }
     return true;
   }).sort((a, b) => {
+    const statusOrd = { published: 0, review: 1, draft: 2, archived: 3 };
+    const so = (statusOrd[a.status] ?? 2) - (statusOrd[b.status] ?? 2);
+    if (so !== 0) return so;
     const ord = { deck: 0, video: 1, voiceover: 2 };
     const ko = (ord[a.kind] ?? 3) - (ord[b.kind] ?? 3);
     if (ko !== 0) return ko;
@@ -2068,8 +2071,15 @@ function renderWorks() {
     const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
     return hay.includes(q);
   });
+  const getWorkPublishedCount = (w) => {
+    const chs = Object.values(w.channels || {});
+    return chs.filter((ch) => ch && ch.status === "published").length;
+  };
   if (state.workSort === "weight") {
     list = [...list].sort((a, b) => {
+      const pa = getWorkPublishedCount(a) > 0 ? 1 : 0;
+      const pb = getWorkPublishedCount(b) > 0 ? 1 : 0;
+      if (pb !== pa) return pb - pa;
       const wa = typeof a.publishWeight === "number" ? a.publishWeight : -1;
       const wb = typeof b.publishWeight === "number" ? b.publishWeight : -1;
       if (wb !== wa) return wb - wa;
@@ -2186,8 +2196,8 @@ function renderWorks() {
   const listControlsHtml =
     '<div class="v3-works-controls">' +
       '<div class="v3-seg-bar" role="group" aria-label="排序方式">' +
-        '<button type="button" class="v3-seg-btn ' + (state.workSort === "updated" ? "active" : "") + '" data-work-sort="updated">最新</button>' +
         '<button type="button" class="v3-seg-btn ' + (state.workSort === "weight" ? "active" : "") + '" data-work-sort="weight">按权重</button>' +
+        '<button type="button" class="v3-seg-btn ' + (state.workSort === "updated" ? "active" : "") + '" data-work-sort="updated">最新</button>' +
       '</div>' +
       '<div class="v3-filter-chips" role="group" aria-label="发布权重筛选">' +
         '<button type="button" class="v3-chip ' + (tierFilter === "all" ? "active" : "") + '" data-work-tier="all">全部</button>' +
