@@ -619,7 +619,7 @@ function applyTheme(pref) {
   document.querySelectorAll("[data-theme-pref]").forEach((b) => {
     b.classList.toggle("active", b.dataset.themePref === state.themePref);
   });
-  const themeBtn = $("#btn-theme-toggle");
+  const themeBtn = $("#btn-theme-toggle") || (typeof cachedThemeToggleBtn !== "undefined" ? cachedThemeToggleBtn : null);
   if (themeBtn) {
     const darkNow = isEffectiveDarkTheme();
     themeBtn.setAttribute("aria-pressed", String(darkNow));
@@ -3744,6 +3744,24 @@ function renderInsights() {
   });
 }
 
+let cachedThemeToggleBtn = null;
+function syncThemeTogglePlacement() {
+  if (!cachedThemeToggleBtn) cachedThemeToggleBtn = $("#btn-theme-toggle");
+  if (!cachedThemeToggleBtn) return;
+  if (!cachedThemeToggleBtn.onclick) {
+    cachedThemeToggleBtn.onclick = () => {
+      applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+      renderTopbar();
+    };
+  }
+  const isMobile = window.innerWidth <= 799;
+  const target = isMobile ? $("#topbar .v3-topbar-right") : $(".v3-rail-footer-row");
+  if (target && cachedThemeToggleBtn.parentElement !== target) {
+    target.appendChild(cachedThemeToggleBtn);
+  }
+}
+window.addEventListener("resize", syncThemeTogglePlacement);
+
 function injectResponsiveTopbarControls() {
   const left = $("#topbar .v3-topbar-left");
   if (left && !$("#btn-toggle-rail")) {
@@ -3767,6 +3785,7 @@ function injectResponsiveTopbarControls() {
     resumeBtn.onclick = () => openWork(lastId, "works");
     right.prepend(resumeBtn);
   }
+  syncThemeTogglePlacement();
 }
 
 

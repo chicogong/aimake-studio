@@ -75,4 +75,11 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
     expect(src).toContain("function formatDevicePreviewBody(");
     expect(src).toContain("formatDevicePreviewBody(ch.body");
   });
+
+  it("reparents the single #btn-theme-toggle into mobile topbar when viewport <= 799px so mobile users and E2E can toggle theme without opening the off-canvas rail", () => {
+    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+    expect(src).toContain("function syncThemeTogglePlacement()");
+    expect(src).toContain("window.innerWidth <= 799");
+    expect(src).toContain('window.addEventListener("resize", syncThemeTogglePlacement)');
+  });
 });
