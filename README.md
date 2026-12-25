@@ -15,8 +15,10 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 | 3:4 Warm-Paper Editorial Magazine | 16:9 Visual Storytelling |
 | --- | --- |
 | ![3:4 warm-paper editorial card with source radar and export list](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 Bento visual story deck](./docs/assets/desktop-desk-lighting.jpg) |
-| **Multi-Modal Local Delivery** | **BYOA AI Copilot & Inline Diff** |
-| ![Multi-modal export drawer for WeChat HTML, 3x PNG, PDF, PPTX, MP4, and CapCut](./docs/assets/desktop-open-bench-export.jpg) | ![Local AI copilot inline diff and one-click apply](./docs/assets/desktop-portrait-review-ai-result.jpg) |
+| **V3 Reviewer Mode (Audit, Comments & Shortcuts)** | **Multi-Modal Local Delivery** |
+| ![V3 Reviewer Mode with silent video audit, comment-resolve loop, and keyboard shortcuts](./docs/assets/studio-v3-reviewer-mode.jpg) | ![Multi-modal export drawer for WeChat HTML, 3x PNG, PDF, PPTX, MP4, and CapCut](./docs/assets/desktop-open-bench-export.jpg) |
+| **BYOA AI Copilot & Inline Diff** | **Creator Control Plane** |
+| ![Local AI copilot inline diff and one-click apply](./docs/assets/desktop-portrait-review-ai-result.jpg) | Local-first asset review queue (`GET /api/v3/review-queue`), silent-video audio audit, draggable split panes, and keyboard review shortcuts (`←`/`→`, `1`–`5`, `L`, `P`, `C`, `R`). See [Creator Control Plane Guide](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md). |
 
 ## Get started
 

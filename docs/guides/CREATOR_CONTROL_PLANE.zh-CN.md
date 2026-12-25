@@ -86,6 +86,18 @@ English or bilingual post copy...
 3. **上线时间线（Published Timeline）**：按时间轴聚合 `ledger.jsonl` 中的全部已发布链接与截图，每条回执均支持一键复制 T+24h / T+7d / T+30d 巡检指令。
 4. **热度复盘（Decision-First Insights）**：将多平台互动数据归一化为 0–100 Heat Score，识别爆发型与长尾型曲线，输出可执行建议与评论反哺。
 
+## 4.5 V3 审查审批流（Reviewer Mode）
+
+针对「AI 负责批量出稿与修复，人只负责看片、打分、提意见和放行」的高频审片场景，Aimake Studio V3 资产库提供极简审查审批工作台：
+
+![Aimake Studio V3 审查审批模式](../assets/studio-v3-reviewer-mode.jpg)
+
+1. **人机所有权边界**：评分（`rating`）、收藏（`favorite`）与可发布标记（`readyToPublish`）严格归属人工审查，AI 与扫描器永不自动打星或自动勾选发布。
+2. **静音视频自动审计**：自动检测视频音轨，缺少有效人声/配音的成片会在卡片与右侧审批栏标红提示 `🔇 静音 · 需配音`，并支持工具栏一键筛选 `🔇 缺配音`。
+3. **评论 → AI 优化 → ✓ 打勾闭环**：审查者直接输入修改意见，AI 通过 `GET /api/v3/review-queue` 拉取全部未解决评论（或一键复制给 AI 指令），修复完成后在评论右侧点击 `✓` 标记已解决；工具栏支持 `💬 待改` 筛选。
+4. **键盘极速审片与播放优化**：支持 `←`/`→` 切作品、`1`–`5`/`0` 评分、`L` 收藏、`P` 可发布、`C` 聚焦评论、`R` 触发重做、`Space` 播放/暂停、`F` 全屏；视频流启用 `Cache-Control` + `ETag` 与下一条预加载，彻底消除切换卡顿。
+5. **可拖拽双侧栏与协议深链**：左右侧栏支持拖拽调宽或折叠以获得沉浸式画布；支持 `aimake://` 协议深链直达指定作品与模块。
+
 ## 5. 桌面端与网页端边界
 
 - **macOS 桌面端（`desktop/macos/AimakeApp.swift`）**：原生 Swift WKWebView + Sparkle 自动更新，体积极小；启动时自动拉起本地 `127.0.0.1` 引擎，并通过 `window.__aimakeInvokeNative("pickFolder")` 提供原生文件夹选择与 Finder 联动。
