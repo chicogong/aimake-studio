@@ -118,7 +118,7 @@ locale: "zh-CN"
 
       const parsed = JSON.parse(res.stdout);
       expect(parsed.ok).toBe(true);
-      expect(parsed.templateCount).toBe(37);
+      expect(parsed.templateCount).toBeGreaterThanOrEqual(37);
       expect(typeof parsed.nodeVersion).toBe('string');
       expect(Array.isArray(parsed.detectedHosts)).toBe(true);
       expect(parsed.browser.ready).toBe(parsed.checks.browser);

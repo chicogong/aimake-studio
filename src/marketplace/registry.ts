@@ -486,6 +486,7 @@ export const CURATED_TEMPLATE_PACKS: readonly TemplatePack[] = [
       'xhs-apple-notes',
       'xhs-morandi-cream',
       'xhs-liquid-glass',
+      'xhs-pastel-carousel',
       'xhs-pro-vs-con',
       'xhs-quote-card',
       'wechat-deep-report',
