@@ -4,7 +4,7 @@
 
 **講義ノート・街歩きガイド・ブランド新作案内・読書メモ・業務スライド・テック図刊まで対応。37種類のテンプレート（用途・画角フィルタ付き）と5種類のスターターワークスペースを内蔵し、1つのMarkdownからX図解（Zukai）・PDFカルーセル・編集可能なPowerPoint (`.pptx`)・HTMLリーダー・60fps動画 (`MP4`) をローカルで生成します。**
 
-[Webプレイグラウンド](https://aimake.cc/playground/) · [macOS ダウンロード (v2.3.0)](https://github.com/chicogong/aimake-studio/releases/latest) · [ドキュメント](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
+[Webプレイグラウンド](https://aimake.cc/playground/) · [macOS ダウンロード (v2.3.1)](https://github.com/chicogong/aimake-studio/releases/latest) · [ドキュメント](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
 ![Aimake Studio macOS ステージの Open Bench 作品例](./docs/assets/desktop-open-bench.jpg)
 
