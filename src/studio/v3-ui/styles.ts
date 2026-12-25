@@ -22,13 +22,19 @@ button { cursor: pointer; }
 .v3-ver { font-size: 11px; font-family: var(--font-mono); color: var(--ink-muted); }
 .v3-rail-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; margin-right: -2px; }
 .v3-nav { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
-.v3-nav-group-label { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--ink-muted); padding: 8px 10px 3px; flex-shrink: 0; }
+.v3-nav-group-label { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--ink-muted); padding: 10px 10px 4px; flex-shrink: 0; }
 .v3-nav-group-label:first-child { padding-top: 2px; }
 .v3-nav-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding: 0 10px; border: 0; background: transparent; border-radius: var(--radius-sm); font-weight: 500; font-size: 13px; color: var(--ink-secondary); flex-shrink: 0; transition: background 120ms, color 120ms; }
 .v3-nav-btn-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v3-nav-btn .v3-ico { opacity: 0.72; transition: opacity 120ms; }
 .v3-nav-btn:hover { background: var(--surface-hover); color: var(--ink); }
-.v3-nav-btn.active { background: var(--surface-active); color: var(--ink); }
-.v3-count { font-size: 11px; font-family: var(--font-mono); color: var(--ink-muted); }
+.v3-nav-btn:hover .v3-ico, .v3-nav-btn.active .v3-ico { opacity: 1; }
+.v3-nav-btn.active { background: var(--surface-active); color: var(--ink); font-weight: 600; }
+.v3-count { font-size: 11.5px; font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-weight: 500; line-height: 1; color: var(--ink-muted); flex-shrink: 0; }
+.v3-nav-btn.active .v3-count, .v3-prod-item.active .v3-count { color: var(--ink-secondary); }
+.v3-count.is-zero { display: none; }
+.v3-count-tag { font-size: 11px; font-weight: 500; line-height: 1; padding: 2px 6px; border-radius: 999px; background: var(--surface-active); color: var(--ink-secondary); }
+.v3-count-tag:empty { display: none; }
 .v3-rail-section { display: flex; flex-direction: column; flex-shrink: 0; border-top: 1px solid var(--border); padding-top: 8px; }
 .v3-rail-section-title { font-size: 11px; font-weight: 500; color: var(--ink-muted); padding: 0 8px 4px; flex-shrink: 0; }
 .v3-product-list { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }

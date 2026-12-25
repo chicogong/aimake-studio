@@ -117,21 +117,21 @@ export function renderV3StudioHtml(): string {
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             <span>资产库</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-all">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-all" aria-hidden="true">0</span>
         </button>
         <button class="v3-nav-btn" data-view="studio">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
             <span>单篇精修</span>
           </span>
-          <span class="v3-count" id="nav-studio-tag"></span>
+          <span class="v3-count v3-count-tag is-zero" id="nav-studio-tag" aria-hidden="true"></span>
         </button>
         <button class="v3-nav-btn" data-view="works">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             <span>作品原稿</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-works">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-works" aria-hidden="true">0</span>
         </button>
         <div class="v3-nav-group-label">素材与协作</div>
         <button class="v3-nav-btn" data-view="sources">
@@ -139,14 +139,14 @@ export function renderV3StudioHtml(): string {
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <span>资料库</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-sources">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-sources" aria-hidden="true">0</span>
         </button>
         <button class="v3-nav-btn" data-view="handoff">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
             <span>Agent 交接</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-handoff">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-handoff" aria-hidden="true">0</span>
         </button>
         <div class="v3-nav-group-label">分发与复盘</div>
         <button class="v3-nav-btn" data-view="channels">
@@ -154,35 +154,35 @@ export function renderV3StudioHtml(): string {
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
             <span>渠道适配</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-channels">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-channels" aria-hidden="true">0</span>
         </button>
         <button class="v3-nav-btn" data-view="calendar">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <span>发布日历</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-calendar">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-calendar" aria-hidden="true">0</span>
         </button>
         <button class="v3-nav-btn" data-view="timeline">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
             <span>上线记录</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-timeline">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-timeline" aria-hidden="true">0</span>
         </button>
         <button class="v3-nav-btn" data-view="insights">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
             <span>数据复盘</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-insights">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-insights" aria-hidden="true">0</span>
         </button>
-        <button class="v3-nav-btn" data-view="publish">
+        <button class="v3-nav-btn" data-view="publish" title="批量检查并分发作品与素材">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
             <span>一键发布台</span>
           </span>
-          <span class="v3-count tabular" id="nav-count-pub">0</span>
+          <span class="v3-count tabular is-zero" id="nav-count-pub" aria-hidden="true"></span>
         </button>
       </nav>
 
@@ -870,34 +870,54 @@ function getLastWorkId() {
   try { return localStorage.getItem("aimake_v3_last_work_id") || ""; } catch { return ""; }
 }
 
+function setNavCount(selector, count, tooltipFn) {
+  const el = $(selector);
+  if (!el) return;
+  const n = Math.max(0, Number(count) || 0);
+  el.textContent = String(n);
+  const isZero = n <= 0;
+  el.classList.toggle("is-zero", isZero);
+  el.setAttribute("aria-hidden", isZero ? "true" : "false");
+  const tip = !isZero && typeof tooltipFn === "function" ? tooltipFn(n) : "";
+  if (tip) el.setAttribute("title", tip);
+  else el.removeAttribute("title");
+}
+
 function renderRail() {
-  $("#nav-count-all").textContent = String(state.assets.length);
-  const worksCountEl = $("#nav-count-works");
-  if (worksCountEl) worksCountEl.textContent = String(state.works.length);
-  const calEl = $("#nav-count-calendar");
-  if (calEl) {
-    const chScheduled = (state.channelCalendarSlots || []).filter((x) => x.status === "scheduled").length;
-    const baseScheduled = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter((x) => x.status === "scheduled").length : 0);
-    calEl.textContent = String(Math.max(baseScheduled, chScheduled));
+  setNavCount("#nav-count-all", state.assets.length, (n) => "共 " + n + " 项素材资产");
+  setNavCount("#nav-count-works", state.works.length, (n) => "共 " + n + " 篇作品原稿");
+  const chScheduled = (state.channelCalendarSlots || []).filter((x) => x.status === "scheduled").length;
+  const baseScheduled = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter((x) => x.status === "scheduled").length : 0);
+  setNavCount("#nav-count-calendar", Math.max(baseScheduled, chScheduled), (n) => n + " 条待发布排期");
+  const timelineCount = (state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0);
+  setNavCount("#nav-count-timeline", timelineCount, (n) => "已记录 " + n + " 条上线回执");
+  const gIns = state.byoaInsights;
+  const gCnt = gIns && typeof gIns.validPostCount === "number" ? gIns.validPostCount : (gIns && Array.isArray(gIns.posts) ? gIns.posts.length : null);
+  const insightsCount = gCnt !== null ? gCnt : (state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0);
+  setNavCount("#nav-count-insights", insightsCount, (n) => n + " 条有效复盘样本");
+  const activeSourcesCount = (state.mountedSources || []).filter((s) => s.status !== "detached").length;
+  setNavCount("#nav-count-sources", activeSourcesCount, (n) => "已挂载 " + n + " 份参考资料");
+  const allJobs = state.byoaJobs || [];
+  const activeJobs = allJobs.filter((j) => j.state !== "completed" && j.state !== "aborted").length;
+  setNavCount("#nav-count-handoff", allJobs.length, (n) => activeJobs > 0 ? (n + " 条 Agent 交接任务（进行中 " + activeJobs + "）") : ("共 " + n + " 条 Agent 交接任务"));
+  setNavCount("#nav-count-channels", (state.channelEditions || []).length, (n) => "已生成 " + n + " 份渠道适配版");
+  const pubEl = $("#nav-count-pub");
+  if (pubEl) {
+    pubEl.textContent = "";
+    pubEl.classList.add("is-zero");
+    pubEl.setAttribute("aria-hidden", "true");
+    pubEl.removeAttribute("title");
   }
-  const tlEl = $("#nav-count-timeline");
-  if (tlEl) tlEl.textContent = String((state.timelineData && state.timelineData.totalPublished ? state.timelineData.totalPublished : 0));
-  const insEl = $("#nav-count-insights");
-  if (insEl) {
-    const gIns = state.byoaInsights;
-    const gCnt = gIns && typeof gIns.validPostCount === "number" ? gIns.validPostCount : (gIns && Array.isArray(gIns.posts) ? gIns.posts.length : null);
-    insEl.textContent = String(gCnt !== null ? gCnt : (state.insightsReport && state.insightsReport.kpis && !state.insightsReport.lowConfidence ? state.insightsReport.kpis.pendingDecisionsCount : 0));
-  }
-  const srcNavEl = $("#nav-count-sources");
-  if (srcNavEl) srcNavEl.textContent = String((state.mountedSources || []).filter((s) => s.status !== "detached").length);
-  const hoNavEl = $("#nav-count-handoff");
-  if (hoNavEl) hoNavEl.textContent = String((state.byoaJobs || []).length);
-  const chNavEl = $("#nav-count-channels");
-  if (chNavEl) chNavEl.textContent = String((state.channelEditions || []).length);
-    const pubCount = state.works.length + state.assets.filter((a) => a.kind !== "voiceover").length;
-  $("#nav-count-pub").textContent = String(pubCount);
   const cur = state.assets.find((a) => a.id === state.selectedAssetId);
-  $("#nav-studio-tag").textContent = cur ? kindLabel(cur.kind) : "";
+  const studioTagEl = $("#nav-studio-tag");
+  if (studioTagEl) {
+    const tagText = cur ? kindLabel(cur.kind) : "";
+    studioTagEl.textContent = tagText;
+    studioTagEl.classList.toggle("is-zero", !tagText);
+    studioTagEl.setAttribute("aria-hidden", tagText ? "false" : "true");
+    if (tagText) studioTagEl.setAttribute("title", "当前精修：" + tagText);
+    else studioTagEl.removeAttribute("title");
+  }
 
   document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === state.view);
@@ -913,7 +933,7 @@ function renderRail() {
     <button class="v3-prod-item \${state.productFilter === r.id ? "active" : ""}" data-prod="\${esc(r.id)}">
       <span class="v3-dot" style="background:\${esc(r.color)}"></span>
       <span class="v3-prod-name">\${esc(r.name)}</span>
-      <span class="v3-count tabular">\${r.count}</span>
+      <span class="v3-count tabular\${r.count <= 0 ? " is-zero" : ""}"\${r.count <= 0 ? ' aria-hidden="true"' : ' title="共 ' + r.count + ' 项素材"'}>\${r.count}</span>
     </button>
   \`).join("");
   document.querySelectorAll("[data-prod]").forEach((el) => {
