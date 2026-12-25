@@ -10,7 +10,7 @@ export interface WorkRatingDimensions {
   hook?: number;
 }
 
-export interface WorkQualityRating {
+export interface WorkQualityRatingSnapshot {
   workId: string;
   stars: number;
   userScore: number;
@@ -22,6 +22,10 @@ export interface WorkQualityRating {
   updatedAt: string;
 }
 
+export interface WorkQualityRating extends WorkQualityRatingSnapshot {
+  previous?: WorkQualityRatingSnapshot | null;
+}
+
 export interface WorkRatingInput {
   stars?: number;
   userScore?: number;
@@ -29,6 +33,37 @@ export interface WorkRatingInput {
   dimensions?: WorkRatingDimensions;
   note?: string;
 }
+
+export interface WorkRatingAdjustmentInput extends WorkRatingInput {
+  delta?: number;
+  tier?: PublishTier;
+  aboveUserScore?: number;
+  appendNote?: string;
+}
+
+export interface StudioViewContextItem {
+  rank: number;
+  workId: string;
+  title?: string;
+}
+
+export interface StudioViewContext {
+  activeView: string;
+  focusedWorkId?: string | null;
+  workSort?: string;
+  workTierFilter?: string;
+  workSearch?: string;
+  visibleWorks: StudioViewContextItem[];
+  updatedAt: string;
+}
+
+export const DEFAULT_UNRATED_BASE_SCORE = 70;
+
+export const TIER_DEFAULT_USER_SCORE: Record<PublishTier, number> = {
+  priority: 90,
+  ready: 75,
+  polish: 58,
+};
 
 export const PUBLISH_TIER_META: Record<
   PublishTier,
@@ -80,6 +115,15 @@ export function getWorkRatingFilePath(workspaceDir: string, workId: string): str
     safeRatingDirSegment(workId),
     'rating.json'
   );
+}
+
+export function getStudioContextFilePath(workspaceDir: string): string {
+  return path.join(path.resolve(workspaceDir), '.aimake', 'studio-context.json');
+}
+
+export function stripRatingPrevious(rating: WorkQualityRating): WorkQualityRatingSnapshot {
+  const { previous: _ignored, ...snapshot } = rating;
+  return snapshot;
 }
 
 export function computeAutoPreflightScore(preflight?: WorkPreflightSummary | null): number {
@@ -165,7 +209,8 @@ export function normalizeWorkRatingInput(input: WorkRatingInput): {
 export function buildWorkQualityRating(
   workId: string,
   input: WorkRatingInput,
-  preflight?: WorkPreflightSummary | null
+  preflight?: WorkPreflightSummary | null,
+  previous?: WorkQualityRatingSnapshot | null
 ): WorkQualityRating {
   const normalized = normalizeWorkRatingInput(input);
   const autoPreflightScore = computeAutoPreflightScore(preflight);
@@ -181,6 +226,7 @@ export function buildWorkQualityRating(
     publishTier,
     ...(normalized.note ? { note: normalized.note } : {}),
     updatedAt: new Date().toISOString(),
+    ...(previous !== undefined ? { previous } : {}),
   };
 }
 
@@ -225,6 +271,33 @@ export function refreshRatingWithPreflight(
   };
 }
 
+function parseRatingSnapshot(parsed: Partial<WorkQualityRatingSnapshot>, fallbackWorkId: string): WorkQualityRatingSnapshot | null {
+  if (!parsed || typeof parsed.userScore !== 'number' || !Number.isFinite(parsed.userScore)) {
+    return null;
+  }
+  const autoPreflightScore =
+    typeof parsed.autoPreflightScore === 'number' && Number.isFinite(parsed.autoPreflightScore)
+      ? clampScore(parsed.autoPreflightScore)
+      : 100;
+  const userScore = clampScore(parsed.userScore);
+  const publishWeight = computePublishWeight(userScore, autoPreflightScore);
+  const publishTier = resolvePublishTier(publishWeight);
+  return {
+    workId: typeof parsed.workId === 'string' && parsed.workId.trim() ? parsed.workId : fallbackWorkId,
+    stars:
+      typeof parsed.stars === 'number' && Number.isFinite(parsed.stars)
+        ? clampStars(parsed.stars)
+        : clampStars(Math.max(1, Math.round(userScore / 20))),
+    userScore,
+    ...(parsed.dimensions && typeof parsed.dimensions === 'object' ? { dimensions: parsed.dimensions } : {}),
+    autoPreflightScore,
+    publishWeight,
+    publishTier,
+    ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
+    updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+  };
+}
+
 export async function readWorkRating(
   workspaceDir: string,
   workId: string
@@ -233,29 +306,17 @@ export async function readWorkRating(
   try {
     const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
-    if (typeof parsed.userScore !== 'number' || !Number.isFinite(parsed.userScore)) {
-      return null;
-    }
-    const autoPreflightScore =
-      typeof parsed.autoPreflightScore === 'number' && Number.isFinite(parsed.autoPreflightScore)
-        ? clampScore(parsed.autoPreflightScore)
-        : 100;
-    const userScore = clampScore(parsed.userScore);
-    const publishWeight = computePublishWeight(userScore, autoPreflightScore);
-    const publishTier = resolvePublishTier(publishWeight);
+    const base = parseRatingSnapshot(parsed, workId);
+    if (!base) return null;
+    const prev =
+      parsed.previous === null
+        ? null
+        : parsed.previous && typeof parsed.previous === 'object'
+          ? parseRatingSnapshot(parsed.previous, base.workId)
+          : undefined;
     return {
-      workId: typeof parsed.workId === 'string' && parsed.workId.trim() ? parsed.workId : workId,
-      stars:
-        typeof parsed.stars === 'number' && Number.isFinite(parsed.stars)
-          ? clampStars(parsed.stars)
-          : clampStars(Math.max(1, Math.round(userScore / 20))),
-      userScore,
-      ...(parsed.dimensions && typeof parsed.dimensions === 'object' ? { dimensions: parsed.dimensions } : {}),
-      autoPreflightScore,
-      publishWeight,
-      publishTier,
-      ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
-      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      ...base,
+      ...(prev !== undefined ? { previous: prev } : {}),
     };
   } catch {
     return null;
@@ -268,11 +329,211 @@ export async function writeWorkRating(
   input: WorkRatingInput,
   preflight?: WorkPreflightSummary | null
 ): Promise<WorkQualityRating> {
-  const rating = buildWorkQualityRating(workId, input, preflight);
+  const existing = await readWorkRating(workspaceDir, workId);
+  const previous = existing ? stripRatingPrevious(existing) : null;
+  const rating = buildWorkQualityRating(workId, input, preflight, previous);
   const filePath = getWorkRatingFilePath(workspaceDir, workId);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, JSON.stringify(rating, null, 2) + '\n', 'utf-8');
   return rating;
+}
+
+export async function adjustWorkRating(
+  workspaceDir: string,
+  workId: string,
+  adjustment: WorkRatingAdjustmentInput,
+  preflight?: WorkPreflightSummary | null
+): Promise<{ before: WorkQualityRatingSnapshot | null; rating: WorkQualityRating }> {
+  const existing = await readWorkRating(workspaceDir, workId);
+  const before = existing ? stripRatingPrevious(existing) : null;
+
+  const hasExplicitAbsolute =
+    adjustment.stars !== undefined ||
+    adjustment.userScore !== undefined ||
+    adjustment.score !== undefined ||
+    Boolean(adjustment.dimensions);
+  const hasDelta = typeof adjustment.delta === 'number' && Number.isFinite(adjustment.delta);
+  const hasTier =
+    adjustment.tier === 'priority' || adjustment.tier === 'ready' || adjustment.tier === 'polish';
+  const hasAbove =
+    typeof adjustment.aboveUserScore === 'number' && Number.isFinite(adjustment.aboveUserScore);
+  const hasAppendNote = typeof adjustment.appendNote === 'string' && adjustment.appendNote.trim().length > 0;
+
+  if (!hasExplicitAbsolute && !hasDelta && !hasTier && !hasAbove && !hasAppendNote) {
+    throw new Error('Adjustment requires delta, tier, aboveUserScore, appendNote, or absolute rating fields.');
+  }
+
+  let nextNote = adjustment.note !== undefined ? adjustment.note : existing?.note;
+  if (hasAppendNote) {
+    const addition = adjustment.appendNote!.trim();
+    nextNote = nextNote && nextNote.trim() ? `${nextNote.trim()}；${addition}` : addition;
+  }
+
+  let nextInput: WorkRatingInput;
+  if (hasExplicitAbsolute) {
+    nextInput = {
+      ...(adjustment.stars !== undefined ? { stars: adjustment.stars } : {}),
+      ...(adjustment.userScore !== undefined ? { userScore: adjustment.userScore } : {}),
+      ...(adjustment.score !== undefined ? { score: adjustment.score } : {}),
+      ...(adjustment.dimensions ? { dimensions: adjustment.dimensions } : {}),
+      ...(nextNote !== undefined ? { note: nextNote } : {}),
+    };
+  } else {
+    let targetUserScore = existing ? existing.userScore : DEFAULT_UNRATED_BASE_SCORE;
+    if (hasTier && adjustment.tier) {
+      targetUserScore = TIER_DEFAULT_USER_SCORE[adjustment.tier];
+    }
+    if (hasAbove && adjustment.aboveUserScore !== undefined) {
+      targetUserScore = clampScore(adjustment.aboveUserScore + 5);
+    }
+    if (hasDelta && adjustment.delta !== undefined) {
+      targetUserScore = clampScore(targetUserScore + adjustment.delta);
+    }
+    nextInput = {
+      userScore: targetUserScore,
+      ...(existing?.dimensions && !hasDelta && !hasTier && !hasAbove ? { dimensions: existing.dimensions } : {}),
+      ...(nextNote !== undefined ? { note: nextNote } : {}),
+    };
+  }
+
+  const rating = await writeWorkRating(workspaceDir, workId, nextInput, preflight);
+  return { before, rating };
+}
+
+export async function undoWorkRating(
+  workspaceDir: string,
+  workId: string,
+  preflight?: WorkPreflightSummary | null
+): Promise<{ before: WorkQualityRatingSnapshot; rating: WorkQualityRating | null; undone: boolean }> {
+  const existing = await readWorkRating(workspaceDir, workId);
+  if (!existing) {
+    throw new Error(`No rating exists for "${workId}" to undo`);
+  }
+  const before = stripRatingPrevious(existing);
+  const filePath = getWorkRatingFilePath(workspaceDir, workId);
+  if (existing.previous === undefined) {
+    throw new Error(`No previous rating snapshot recorded for "${workId}"`);
+  }
+  if (existing.previous === null) {
+    await fs.unlink(filePath).catch(() => undefined);
+    return { before, rating: null, undone: true };
+  }
+  const restored = refreshRatingWithPreflight(
+    {
+      ...existing.previous,
+      updatedAt: new Date().toISOString(),
+      previous: before,
+    },
+    preflight
+  );
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(restored, null, 2) + '\n', 'utf-8');
+  return { before, rating: restored, undone: true };
+}
+
+export async function readStudioViewContext(workspaceDir: string): Promise<StudioViewContext | null> {
+  const filePath = getStudioContextFilePath(workspaceDir);
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<StudioViewContext>;
+    const visibleWorks: StudioViewContextItem[] = Array.isArray(parsed.visibleWorks)
+      ? parsed.visibleWorks
+          .filter((item) => item && typeof item.workId === 'string' && item.workId.trim())
+          .map((item, idx) => ({
+            rank: typeof item.rank === 'number' && Number.isFinite(item.rank) ? Math.max(1, Math.round(item.rank)) : idx + 1,
+            workId: item.workId.trim(),
+            ...(typeof item.title === 'string' && item.title.trim() ? { title: item.title.trim() } : {}),
+          }))
+      : [];
+    return {
+      activeView: typeof parsed.activeView === 'string' && parsed.activeView.trim() ? parsed.activeView.trim() : 'works',
+      focusedWorkId: typeof parsed.focusedWorkId === 'string' && parsed.focusedWorkId.trim() ? parsed.focusedWorkId.trim() : null,
+      ...(typeof parsed.workSort === 'string' ? { workSort: parsed.workSort } : {}),
+      ...(typeof parsed.workTierFilter === 'string' ? { workTierFilter: parsed.workTierFilter } : {}),
+      ...(typeof parsed.workSearch === 'string' ? { workSearch: parsed.workSearch } : {}),
+      visibleWorks,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeStudioViewContext(
+  workspaceDir: string,
+  context: Omit<StudioViewContext, 'updatedAt'> & { updatedAt?: string }
+): Promise<StudioViewContext> {
+  const visibleWorks: StudioViewContextItem[] = Array.isArray(context.visibleWorks)
+    ? context.visibleWorks
+        .filter((item) => item && typeof item.workId === 'string' && item.workId.trim())
+        .map((item, idx) => ({
+          rank: typeof item.rank === 'number' && Number.isFinite(item.rank) ? Math.max(1, Math.round(item.rank)) : idx + 1,
+          workId: item.workId.trim(),
+          ...(typeof item.title === 'string' && item.title.trim() ? { title: item.title.trim() } : {}),
+        }))
+    : [];
+  const next: StudioViewContext = {
+    activeView: typeof context.activeView === 'string' && context.activeView.trim() ? context.activeView.trim() : 'works',
+    focusedWorkId: typeof context.focusedWorkId === 'string' && context.focusedWorkId.trim() ? context.focusedWorkId.trim() : null,
+    ...(typeof context.workSort === 'string' ? { workSort: context.workSort } : {}),
+    ...(typeof context.workTierFilter === 'string' ? { workTierFilter: context.workTierFilter } : {}),
+    ...(typeof context.workSearch === 'string' ? { workSearch: context.workSearch } : {}),
+    visibleWorks,
+    updatedAt: context.updatedAt || new Date().toISOString(),
+  };
+  const filePath = getStudioContextFilePath(workspaceDir);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(next, null, 2) + '\n', 'utf-8');
+  return next;
+}
+
+export function resolveWorkTarget<T extends { workId: string }>(
+  target: string,
+  works: T[],
+  context?: StudioViewContext | null
+): { work: T; resolvedFrom: 'id' | 'rank' | 'current'; rank?: number } | null {
+  const raw = String(target || '').trim();
+  if (!raw) return null;
+
+  const findById = (id: string) =>
+    works.find((w) => w.workId === id || w.workId.endsWith(`/${id}`));
+
+  const rankOf = (workId: string): number | undefined => {
+    if (context && context.visibleWorks.length > 0) {
+      const hit = context.visibleWorks.find((item) => item.workId === workId);
+      if (hit) return hit.rank;
+    }
+    const idx = works.findIndex((w) => w.workId === workId);
+    return idx >= 0 ? idx + 1 : undefined;
+  };
+
+  if (raw === '@current' || raw === 'current' || raw === '当前') {
+    const focused = context?.focusedWorkId;
+    if (!focused) return null;
+    const hit = findById(focused);
+    if (!hit) return null;
+    return { work: hit, resolvedFrom: 'current', rank: rankOf(hit.workId) };
+  }
+
+  const rankMatch = raw.match(/^#(\d+)$/);
+  if (rankMatch) {
+    const rank = Number(rankMatch[1]);
+    if (!Number.isInteger(rank) || rank < 1) return null;
+    if (context && context.visibleWorks.length > 0) {
+      const ctxItem = context.visibleWorks.find((item) => item.rank === rank) || context.visibleWorks[rank - 1];
+      if (ctxItem) {
+        const hit = findById(ctxItem.workId);
+        if (hit) return { work: hit, resolvedFrom: 'rank', rank };
+      }
+    }
+    const fallback = works[rank - 1];
+    if (!fallback) return null;
+    return { work: fallback, resolvedFrom: 'rank', rank };
+  }
+
+  const direct = findById(raw);
+  if (!direct) return null;
+  return { work: direct, resolvedFrom: 'id', rank: rankOf(direct.workId) };
 }
 
 export async function readAllWorkRatings(
@@ -289,30 +550,19 @@ export async function readAllWorkRatings(
         try {
           const raw = await fs.readFile(ratingPath, 'utf-8');
           const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
-          if (typeof parsed.userScore !== 'number' || !Number.isFinite(parsed.userScore)) return;
-          const workId = typeof parsed.workId === 'string' && parsed.workId.trim() ? parsed.workId : entry.name;
-          const autoPreflightScore =
-            typeof parsed.autoPreflightScore === 'number' && Number.isFinite(parsed.autoPreflightScore)
-              ? clampScore(parsed.autoPreflightScore)
-              : 100;
-          const userScore = clampScore(parsed.userScore);
-          const publishWeight = computePublishWeight(userScore, autoPreflightScore);
-          const publishTier = resolvePublishTier(publishWeight);
+          const base = parseRatingSnapshot(parsed, entry.name);
+          if (!base) return;
+          const prev =
+            parsed.previous === null
+              ? null
+              : parsed.previous && typeof parsed.previous === 'object'
+                ? parseRatingSnapshot(parsed.previous, base.workId)
+                : undefined;
           const record: WorkQualityRating = {
-            workId,
-            stars:
-              typeof parsed.stars === 'number' && Number.isFinite(parsed.stars)
-                ? clampStars(parsed.stars)
-                : clampStars(Math.max(1, Math.round(userScore / 20))),
-            userScore,
-            ...(parsed.dimensions && typeof parsed.dimensions === 'object' ? { dimensions: parsed.dimensions } : {}),
-            autoPreflightScore,
-            publishWeight,
-            publishTier,
-            ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
-            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+            ...base,
+            ...(prev !== undefined ? { previous: prev } : {}),
           };
-          map.set(workId, record);
+          map.set(base.workId, record);
           map.set(entry.name, record);
         } catch {
           // ignore missing or malformed rating.json

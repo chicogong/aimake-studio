@@ -194,12 +194,17 @@ export function renderV3StudioHtml(): string {
 
       <div class="v3-rail-footer">
         <div id="v3-git-bar" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-subtle);font-size:11.5px;"></div>
-        <button class="v3-nav-btn" id="btn-open-brands">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span>品牌与设置</span>
-          </span>
-        </button>
+        <div class="v3-rail-footer-row">
+          <button class="v3-nav-btn" id="btn-open-brands">
+            <span class="v3-nav-btn-left">
+              <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>品牌与设置</span>
+            </span>
+          </button>
+          <button type="button" class="v3-icon-btn" id="btn-theme-toggle" aria-label="切换深浅色主题" title="切换深浅色主题">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
     <div class="v3-rail-backdrop" id="rail-backdrop"></div>
@@ -614,14 +619,23 @@ function applyTheme(pref) {
   document.querySelectorAll("[data-theme-pref]").forEach((b) => {
     b.classList.toggle("active", b.dataset.themePref === state.themePref);
   });
+  const themeBtn = $("#btn-theme-toggle") || (typeof cachedThemeToggleBtn !== "undefined" ? cachedThemeToggleBtn : null);
+  if (themeBtn) {
+    const darkNow = isEffectiveDarkTheme();
+    themeBtn.setAttribute("aria-pressed", String(darkNow));
+    themeBtn.setAttribute("title", darkNow ? "切换到浅色主题" : "切换到深色主题");
+    themeBtn.innerHTML = darkNow
+      ? '<svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>'
+      : '<svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  }
   if (typeof window.__aimakeInvokeNative === "function") {
     window.__aimakeInvokeNative("setAppearance", { mode: state.themePref }).catch(() => {});
   }
 }
 try {
   const saved = localStorage.getItem("aimake_v3_theme_pref");
-  if (saved === "light" || saved === "dark" || saved === "system") applyTheme(saved);
-} catch {}
+  applyTheme((saved === "light" || saved === "dark" || saved === "system") ? saved : "system");
+} catch { applyTheme("system"); }
 
 function toast(msg) {
   const el = $("#toast");
@@ -968,7 +982,6 @@ function renderTopbar() {
       </div>
       <div class="v3-topbar-right">
         <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-sync-promo" title="从 promo-studio 与本地项目拉取最新视频、配音与知识">
           <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           <span>同步最新素材</span>
@@ -1012,7 +1025,6 @@ function renderTopbar() {
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
         <button class="v3-btn v3-btn-primary" id="btn-go-publish">一键发布台</button>
       </div>
@@ -1031,7 +1043,6 @@ function renderTopbar() {
           '<button class="v3-mode-seg-btn ' + (state.worksSubMode === "editor" ? "active" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
           '<button class="v3-mode-seg-btn ' + (state.worksSubMode !== "editor" ? "active" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
         '</div>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<input class="v3-search" id="works-search-input" placeholder="搜索作品或平台..." value="' + esc(state.workSearch) + '" />' +
         '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
       '</div>';
@@ -1050,12 +1061,6 @@ function renderTopbar() {
         render();
       };
     }
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     $("#btn-rescan-works").onclick = async () => {
       if (!confirmDiscardUnsavedDraft()) return;
       toast("正在扫描 social-works 与 jobs 目录...");
@@ -1072,15 +1077,8 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + activeSlotCount + ' 条排期</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-refresh-channels">刷新渠道</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     if ($("#btn-refresh-channels")) {
       $("#btn-refresh-channels").onclick = async () => {
         await refreshByoaChannels();
@@ -1096,15 +1094,8 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + (state.byoaJobs || []).length + ' 项任务（进行中 ' + activeCount + '）· 仅工作区按需安装</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-refresh-byoa">刷新状态</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     if ($("#btn-refresh-byoa")) {
       $("#btn-refresh-byoa").onclick = async () => {
         await refreshByoaHandoff();
@@ -1120,17 +1111,10 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + activeSrcs.length + ' 个已挂载来源 · 源目录零写入</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-export-source-registry">导出注册表</button>' +
         '<button class="v3-btn" id="btn-rescan-all-sources">全部重扫</button>' +
         '<button class="v3-btn v3-btn-primary" id="btn-open-source-wizard">+ 接入目录 / Git 仓</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     $("#btn-open-source-wizard").onclick = () => openSourceWizard();
     $("#btn-rescan-all-sources").onclick = async () => {
       toast("正在只读重扫已挂载内容源...");
@@ -1155,7 +1139,6 @@ function renderTopbar() {
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
         '<button class="v3-btn' + (state.calendarMode === "month" ? " v3-btn-primary" : "") + '" id="btn-cal-month">月视图</button>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-cal-refresh">刷新</button>' +
       '</div>';
     $("#btn-cal-week").onclick = () => { state.calendarMode = "week"; render(); };
@@ -1171,7 +1154,6 @@ function renderTopbar() {
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.timelineMode === "feed" ? " v3-btn-primary" : "") + '" id="btn-tl-feed">全局时间流</button>' +
         '<button class="v3-btn' + (state.timelineMode === "story" ? " v3-btn-primary" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-tl-refresh">刷新</button>' +
       '</div>';
     $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
@@ -1191,7 +1173,6 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular" id="g-topbar-summary">' + esc(metaText) + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
       '</div>';
     $("#btn-ins-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("热度分析已刷新"); };
@@ -1202,7 +1183,6 @@ function renderTopbar() {
         <span class="v3-meta-inline">多平台一键复制文案、导出发布包与记录回执</span>
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-pub-sync">同步最新</button>
         <button class="v3-btn v3-btn-ghost" id="btn-pub-back">← 返回资产库</button>
       </div>
@@ -1938,6 +1918,144 @@ function workMediaUrl(workId, absPath) {
   return "/api/v3/works/media?workId=" + encodeURIComponent(workId) + "&file=" + encodeURIComponent(name);
 }
 
+let studioContextSyncTimer = null;
+let lastStudioContextSig = "";
+function syncStudioViewContext(visibleList) {
+  const payload = {
+    activeView: state.view || "works",
+    focusedWorkId: state.selectedWorkId || null,
+    workSort: state.workSort || "updated",
+    workTierFilter: state.workTierFilter || "all",
+    workSearch: state.workSearch || "",
+    visibleWorks: (visibleList || []).map((w, idx) => ({
+      rank: idx + 1,
+      workId: w.workId,
+      title: cleanTitle(w.title),
+    })),
+  };
+  const sig = JSON.stringify(payload);
+  if (sig === lastStudioContextSig) return;
+  lastStudioContextSig = sig;
+  if (studioContextSyncTimer) clearTimeout(studioContextSyncTimer);
+  studioContextSyncTimer = setTimeout(() => {
+    fetch("/api/v3/studio-context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: sig,
+    }).catch(() => {});
+  }, 220);
+}
+
+let ratingPollInFlight = false;
+async function pollExternalWorkRatingUpdates() {
+  if (ratingPollInFlight || document.hidden || state.view !== "works" || state.worksSubMode === "editor") return;
+  ratingPollInFlight = true;
+  try {
+    const res = await fetch("/api/v3/works?freshRatings=1", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.works)) return;
+    const prevById = {};
+    for (const w of state.works || []) prevById[w.workId] = w;
+    const changed = [];
+    for (const nw of data.works) {
+      const pw = prevById[nw.workId];
+      if (!pw) continue;
+      const prevAt = pw.rating && pw.rating.updatedAt ? pw.rating.updatedAt : "";
+      const nextAt = nw.rating && nw.rating.updatedAt ? nw.rating.updatedAt : "";
+      const prevW = typeof pw.publishWeight === "number" ? pw.publishWeight : null;
+      const nextW = typeof nw.publishWeight === "number" ? nw.publishWeight : null;
+      if (prevAt !== nextAt || prevW !== nextW) {
+        changed.push({ work: nw, prevWeight: prevW, nextWeight: nextW });
+      }
+    }
+    if (changed.length > 0) {
+      state.works = data.works;
+      if (!state.pulsedWorkIds) state.pulsedWorkIds = {};
+      const expireAt = Date.now() + 1800;
+      for (const item of changed) {
+        state.pulsedWorkIds[item.work.workId] = expireAt;
+      }
+      renderWorks();
+      const first = changed[0];
+      const rankIdx = (state.works || []).findIndex((w) => w.workId === first.work.workId);
+      const rankTag = rankIdx >= 0 ? ("#" + (rankIdx + 1) + " ") : "";
+      const tLabel = first.work.publishTier === "priority" ? "优先" : first.work.publishTier === "ready" ? "可发" : first.work.publishTier === "polish" ? "打磨" : "未评分";
+      const deltaStr = first.nextWeight !== null
+        ? ((first.prevWeight !== null ? (first.prevWeight + " → ") : "") + first.nextWeight + "（" + tLabel + "）")
+        : "已撤销评分";
+      toast("Agent 已更新 " + rankTag + "权重：" + deltaStr);
+    }
+  } catch {
+    // ignore transient poll errors
+  } finally {
+    ratingPollInFlight = false;
+  }
+}
+if (!window.__aimakeRatingPollStarted) {
+  window.__aimakeRatingPollStarted = true;
+  setInterval(pollExternalWorkRatingUpdates, 2500);
+}
+
+function formatDevicePreviewInline(line) {
+  let s = esc(line);
+  s = s.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+  s = s.replace(/\\x60([^\\x60]+)\\x60/g, '<code class="v3-preview-code">$1</code>');
+  return s;
+}
+function formatDevicePreviewBody(raw, titleText) {
+  const text = String(raw || "").replace(/\\r\\n/g, "\\n").trim();
+  if (!text) return '<p class="v3-preview-p">（当前渠道暂无正文）</p>';
+  const normTitle = cleanTitle(titleText || "").trim();
+  const lines = text.split("\\n");
+  const out = [];
+  let skipNextTitleLine = false;
+  let inTagsSection = false;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      skipNextTitleLine = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(标题|title)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = true;
+      inTagsSection = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(正文|内容|body|摘要|summary)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = false;
+      inTagsSection = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(标签|话题|tags?)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = false;
+      inTagsSection = true;
+      continue;
+    }
+    if (skipNextTitleLine) {
+      skipNextTitleLine = false;
+      if (!/^#{1,4}\s/.test(trimmed)) {
+        continue;
+      }
+    }
+    if (inTagsSection && /^#\\S+/.test(trimmed)) {
+      continue;
+    }
+    const hMatch = trimmed.match(/^#{1,4}\\s+(.+)$/);
+    if (hMatch) {
+      out.push('<div class="v3-preview-h">' + formatDevicePreviewInline(hMatch[1]) + '</div>');
+      continue;
+    }
+    const liMatch = trimmed.match(/^[-*•]\\s+(.+)$/);
+    if (liMatch) {
+      out.push('<div class="v3-preview-li">• ' + formatDevicePreviewInline(liMatch[1]) + '</div>');
+      continue;
+    }
+    out.push('<p class="v3-preview-p">' + formatDevicePreviewInline(trimmed) + '</p>');
+  }
+  return out.length ? out.join("") : '<p class="v3-preview-p">' + esc(text) + '</p>';
+}
+
 function renderWorks() {
   const c = $("#content");
   c.classList.add("flush");
@@ -2056,30 +2174,37 @@ function renderWorks() {
   const tierLabel = (tier) => tier === "priority" ? "优先" : tier === "ready" ? "可发" : tier === "polish" ? "打磨" : "";
   const tierPillCls = (tier) => tier === "priority" ? "pass" : tier === "ready" ? "pass" : tier === "polish" ? "warn" : "";
   const listControlsHtml =
-    '<div style="display:flex;flex-direction:column;gap:6px;padding:0 0 8px 0;margin-bottom:6px;border-bottom:1px solid var(--border);">' +
-      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "updated" ? "v3-btn-primary" : "") + '" data-work-sort="updated">最新</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "weight" ? "v3-btn-primary" : "") + '" data-work-sort="weight">按权重排序</button>' +
+    '<div class="v3-works-controls">' +
+      '<div class="v3-seg-bar" role="group" aria-label="排序方式">' +
+        '<button type="button" class="v3-seg-btn ' + (state.workSort === "updated" ? "active" : "") + '" data-work-sort="updated">最新</button>' +
+        '<button type="button" class="v3-seg-btn ' + (state.workSort === "weight" ? "active" : "") + '" data-work-sort="weight">按权重</button>' +
       '</div>' +
-      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "all" ? "v3-btn-primary" : "") + '" data-work-tier="all">全部</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "publishable" ? "v3-btn-primary" : "") + '" data-work-tier="publishable">可发布 ≥70</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "priority" ? "v3-btn-primary" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
+      '<div class="v3-filter-chips" role="group" aria-label="发布权重筛选">' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "all" ? "active" : "") + '" data-work-tier="all">全部</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "publishable" ? "active" : "") + '" data-work-tier="publishable">可发 ≥70</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "priority" ? "active" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
       '</div>' +
     '</div>';
-  const listHtml = listControlsHtml + list.map((w) => {
+  syncStudioViewContext(list);
+  const nowTs = Date.now();
+  const listHtml = listControlsHtml + list.map((w, idx) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
+    const platLineText = plats.map((p) => (w.channels && w.channels[p] && w.channels[p].label) ? w.channels[p].label : p).join(" · ");
     const weightBadge = typeof w.publishWeight === "number"
-      ? '<span class="v3-pill ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
+      ? '<span class="v3-pill tabular ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
       : '';
-    return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + '" data-select-work="' + esc(w.workId) + '">' +
-      '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
+    const isPulsed = Boolean(state.pulsedWorkIds && state.pulsedWorkIds[w.workId] && state.pulsedWorkIds[w.workId] > nowTs);
+    return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + (isPulsed ? " v3-pulse" : "") + '" data-select-work="' + esc(w.workId) + '" data-work-rank="' + (idx + 1) + '">' +
+      '<div class="v3-work-item-head">' +
+        '<span class="v3-work-rank tabular" title="口语/CLI 序号：#' + (idx + 1) + '">#' + (idx + 1) + '</span>' +
+        '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
+      '</div>' +
       '<div class="v3-work-badges">' +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
         weightBadge +
-        plats.slice(0, 3).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
       '</div>' +
+      (platLineText ? '<div class="v3-work-plats-line">' + esc(platLineText) + '</div>' : '') +
     '</button>';
   }).join("");
 
@@ -2104,25 +2229,27 @@ function renderWorks() {
     '<div class="v3-works-layout">' +
       '<aside class="v3-works-list">' + listHtml + '</aside>' +
       '<section class="v3-works-stage">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div class="v3-stage-bar">' +
           '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<button class="v3-btn v3-btn-sm" id="btn-work-to-cal">去排期</button>' +
-            '<button class="v3-btn v3-btn-sm" id="btn-work-to-pub">去发布台</button>' +
+          '<div class="v3-stage-jumps">' +
+            '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →</button>' +
+            '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
           '</div>' +
         '</div>' +
-        '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
-          '<div class="v3-device-head">' +
-            '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
-            '<div>' + meterHtml + '</div>' +
-          '</div>' +
-          mediaHtml +
-          '<div class="v3-device-body">' +
-            '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
-            (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
-            '<div class="v3-device-text">' + esc(ch.body || "（当前渠道暂无正文）") + '</div>' +
-            tagsHtml +
-            (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+        '<div class="v3-stage-scroll">' +
+          '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
+            '<div class="v3-device-head">' +
+              '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+              '<div>' + meterHtml + '</div>' +
+            '</div>' +
+            mediaHtml +
+            '<div class="v3-device-body">' +
+              '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
+              (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
+              '<div class="v3-device-text">' + formatDevicePreviewBody(ch.body || "", ch.title || work.title) + '</div>' +
+              tagsHtml +
+              (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+            '</div>' +
           '</div>' +
         '</div>' +
       '</section>' +
@@ -2154,30 +2281,48 @@ function renderWorks() {
               };
           const wScore = typeof work.publishWeight === "number" ? work.publishWeight : null;
           const wTier = work.publishTier || null;
-          const tierText = wTier === "priority" ? "优先发布" : wTier === "ready" ? "可发布" : wTier === "polish" ? "建议打磨" : "未评分";
+          const tierText = wTier === "priority" ? "优先" : wTier === "ready" ? "可发" : wTier === "polish" ? "打磨" : "未评分";
           const tierCls = wTier === "priority" || wTier === "ready" ? "pass" : wTier === "polish" ? "warn" : "";
-          const starsHtml = [1, 2, 3, 4, 5].map((n) =>
-            '<button type="button" class="v3-btn v3-btn-sm ' + (curRating.stars >= n ? "v3-btn-primary" : "") + '" data-rate-star="' + n + '" style="padding:3px 8px;min-width:30px;">★' + n + '</button>'
+          const hasAnyDims = curRating.substance !== "" || curRating.visual !== "" || curRating.hook !== "";
+          const tierBtnsHtml = [
+            { id: "priority", label: "优先", title: "一键设为优先档（权重基准 90）" },
+            { id: "ready", label: "可发", title: "一键设为可发档（权重基准 75）" },
+            { id: "polish", label: "打磨", title: "一键设为打磨档（权重基准 58）" },
+          ].map((t) =>
+            '<button type="button" class="v3-tier-btn tier-' + t.id + (wTier === t.id ? " active" : "") + '" data-rate-tier="' + t.id + '" title="' + t.title + '">' + t.label + '</button>'
           ).join("");
+          const starsHtml = [1, 2, 3, 4, 5].map((n) =>
+            '<button type="button" class="v3-star-btn ' + (curRating.stars >= n ? "active" : "") + '" data-rate-star="' + n + '" aria-label="打 ' + n + ' 星" title="点击即时保存 ' + n + ' 星">★</button>'
+          ).join("");
+          const statusMsg = state.ratingSaveStatus && state.ratingSaveStatus.workId === work.workId
+            ? state.ratingSaveStatus.text
+            : (wScore !== null ? "点击即保存" : "选档位或星级即保存");
+          const statusCls = statusMsg.includes("已保存") ? " saved" : "";
           return '<div class="v3-qa-card" id="card-work-rating">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
-              '<strong style="font-size:13px;">作品评分与发布权重</strong>' +
-              '<span class="v3-pill ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
+              '<strong style="font-size:13px;" title="综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，<70 建议打磨）">作品评分与发布权重</strong>' +
+              '<span class="v3-pill tabular ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
             '</div>' +
-            '<div style="font-size:11px;color:var(--ink-muted);line-height:1.45;">综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，&lt;70 软提示打磨）</div>' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;justify-content:space-between;">' +
-              '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + starsHtml + '</div>' +
-              ((curRating.substance !== "" || curRating.visual !== "" || curRating.hook !== "")
-                ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-rate-dims" style="font-size:11px;padding:2px 6px;">清空维度</button>'
-                : '') +
+            '<div class="v3-tier-group" role="group" aria-label="快速分档">' + tierBtnsHtml + '</div>' +
+            '<div class="v3-star-row">' +
+              '<div class="v3-star-strip" role="group" aria-label="星级打分">' + starsHtml + '</div>' +
+              '<span class="v3-rating-status' + statusCls + '" id="work-rating-save-status">' + esc(statusMsg) + '</span>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
-              '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
-              '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
-              '<div class="v3-field"><label style="font-size:11px;">传播钩子</label><input class="v3-input" id="rate-dim-hook" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.hook)) + '" /></div>' +
-            '</div>' +
-            '<input class="v3-input" id="rate-note" placeholder="可选：记录本次打分理由或打磨点" value="' + esc(curRating.note) + '" style="font-size:12px;" />' +
-            '<button class="v3-btn v3-btn-primary v3-btn-sm" id="btn-save-work-rating">保存评分并计算权重</button>' +
+            '<input class="v3-input" id="rate-note" placeholder="一句话备注（回车或失焦自动保存）" value="' + esc(curRating.note) + '" style="font-size:12px;" />' +
+            '<details class="v3-rating-details"' + (hasAnyDims ? " open" : "") + '>' +
+              '<summary>细分维度（干货 / 视觉 / 钩子）</summary>' +
+              '<div class="v3-rating-details-body">' +
+                '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
+                  '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
+                  '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
+                  '<div class="v3-field"><label style="font-size:11px;">传播钩子</label><input class="v3-input" id="rate-dim-hook" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.hook)) + '" /></div>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<button type="button" class="v3-btn v3-btn-sm" id="btn-save-work-rating">应用维度分</button>' +
+                  (hasAnyDims ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-rate-dims" style="font-size:11px;">清空维度</button>' : '') +
+                '</div>' +
+              '</div>' +
+            '</details>' +
           '</div>';
         })() +
         '<div class="v3-qa-card">' +
@@ -2220,20 +2365,79 @@ function renderWorks() {
       openWork(el.dataset.selectWork, "works");
     };
   });
+  const submitWorkRating = async (payload, toastPrefix) => {
+    const statusEl = $("#work-rating-save-status");
+    if (statusEl) {
+      statusEl.textContent = "保存中…";
+      statusEl.classList.remove("saved");
+    }
+    try {
+      const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      state.workRatingDraft = null;
+      state.ratingSaveStatus = { workId: work.workId, text: "已保存" };
+      await refreshWorks();
+      renderWorks();
+      const tLabel = res.publishTier === "priority" ? "优先" : res.publishTier === "ready" ? "可发" : "打磨";
+      toast((toastPrefix || "已保存评分") + "：权重 " + res.publishWeight + "（" + tLabel + "）");
+    } catch (e) {
+      state.ratingSaveStatus = { workId: work.workId, text: "保存失败" };
+      if (statusEl) statusEl.textContent = "保存失败";
+      toast("保存评分失败：" + e.message);
+    }
+  };
+  c.querySelectorAll("[data-rate-tier]").forEach((el) => {
+    el.onclick = () => {
+      const tier = el.dataset.rateTier;
+      if (!tier) return;
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : (work.rating?.note || "");
+      submitWorkRating({ tier, note: noteVal }, "已切档");
+    };
+  });
   c.querySelectorAll("[data-rate-star]").forEach((el) => {
     el.onclick = () => {
       const n = Number(el.dataset.rateStar || 0);
-      state.workRatingDraft = {
-        workId: work.workId,
-        stars: n,
-        substance: $("#rate-dim-substance") ? $("#rate-dim-substance").value : "",
-        visual: $("#rate-dim-visual") ? $("#rate-dim-visual").value : "",
-        hook: $("#rate-dim-hook") ? $("#rate-dim-hook").value : "",
-        note: $("#rate-note") ? $("#rate-note").value : "",
-      };
-      renderWorks();
+      if (!n) return;
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : (work.rating?.note || "");
+      submitWorkRating({ stars: n, note: noteVal }, "已打 " + n + " 星");
     };
   });
+  if ($("#rate-note")) {
+    const saveNoteIfChanged = () => {
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : "";
+      const prevNote = (work.rating?.note || "").trim();
+      if (noteVal === prevNote) return;
+      if (work.rating && (typeof work.rating.userScore === "number" || work.rating.stars)) {
+        const payload = {
+          ...(typeof work.rating.userScore === "number" ? { userScore: work.rating.userScore } : {}),
+          ...(work.rating.stars ? { stars: work.rating.stars } : {}),
+          ...(work.rating.dimensions ? { dimensions: work.rating.dimensions } : {}),
+          note: noteVal,
+        };
+        submitWorkRating(payload, "已保存备注");
+      } else if (noteVal) {
+        state.workRatingDraft = {
+          workId: work.workId,
+          stars: 0,
+          substance: $("#rate-dim-substance") ? $("#rate-dim-substance").value : "",
+          visual: $("#rate-dim-visual") ? $("#rate-dim-visual").value : "",
+          hook: $("#rate-dim-hook") ? $("#rate-dim-hook").value : "",
+          note: noteVal,
+        };
+        const statusEl = $("#work-rating-save-status");
+        if (statusEl) statusEl.textContent = "选档位或星级后保存";
+      }
+    };
+    $("#rate-note").onblur = saveNoteIfChanged;
+    $("#rate-note").onkeydown = (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        $("#rate-note").blur();
+      }
+    };
+  }
   if ($("#btn-clear-rate-dims")) {
     $("#btn-clear-rate-dims").onclick = () => {
       state.workRatingDraft = {
@@ -2268,7 +2472,7 @@ function renderWorks() {
       const hasDims = Object.keys(dimensions).length > 0;
       const stars = draft.stars || 0;
       if (!stars && !hasDims) {
-        toast("请先点击 1-5 星，或填写至少一项维度分");
+        toast("请先填写至少一项维度分，或直接点击上方档位/星级");
         return;
       }
       const payload = {
@@ -2276,19 +2480,7 @@ function renderWorks() {
         ...(hasDims ? { dimensions } : {}),
         note: $("#rate-note") ? $("#rate-note").value.trim() : "",
       };
-      try {
-        const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        state.workRatingDraft = null;
-        await refreshWorks();
-        renderWorks();
-        const tLabel = res.publishTier === "priority" ? "优先发布" : res.publishTier === "ready" ? "可发布" : "建议打磨";
-        toast("已保存评分：权重 " + res.publishWeight + "/100（" + tLabel + "）");
-      } catch (e) {
-        toast("保存评分失败：" + e.message);
-      }
+      await submitWorkRating(payload, "已更新维度分");
     };
   }
   c.querySelectorAll("[data-work-plat]").forEach((el) => {
@@ -3572,6 +3764,24 @@ function renderInsights() {
   });
 }
 
+let cachedThemeToggleBtn = null;
+function syncThemeTogglePlacement() {
+  if (!cachedThemeToggleBtn) cachedThemeToggleBtn = $("#btn-theme-toggle");
+  if (!cachedThemeToggleBtn) return;
+  if (!cachedThemeToggleBtn.onclick) {
+    cachedThemeToggleBtn.onclick = () => {
+      applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
+      renderTopbar();
+    };
+  }
+  const isMobile = window.innerWidth <= 799;
+  const target = isMobile ? $("#topbar .v3-topbar-right") : $(".v3-rail-footer-row");
+  if (target && cachedThemeToggleBtn.parentElement !== target) {
+    target.appendChild(cachedThemeToggleBtn);
+  }
+}
+window.addEventListener("resize", syncThemeTogglePlacement);
+
 function injectResponsiveTopbarControls() {
   const left = $("#topbar .v3-topbar-left");
   if (left && !$("#btn-toggle-rail")) {
@@ -3595,6 +3805,7 @@ function injectResponsiveTopbarControls() {
     resumeBtn.onclick = () => openWork(lastId, "works");
     right.prepend(resumeBtn);
   }
+  syncThemeTogglePlacement();
 }
 
 
