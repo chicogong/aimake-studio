@@ -3185,6 +3185,9 @@ export async function startStudioServer(
               : {}),
             ...(typeof body.note === 'string' ? { note: body.note } : {}),
             ...(typeof body.readyToPublish === 'boolean' ? { readyToPublish: body.readyToPublish } : {}),
+            ...(typeof body.linkedWorkId === 'string' ? { linkedWorkId: body.linkedWorkId } : {}),
+            ...(typeof body.redoRequested === 'boolean' ? { redoRequested: body.redoRequested } : {}),
+            ...(typeof body.redoNote === 'string' ? { redoNote: body.redoNote } : {}),
           };
           const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
           invalidateWorksScanCache();
