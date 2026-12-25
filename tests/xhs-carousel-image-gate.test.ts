@@ -88,5 +88,8 @@ describe('Xiaohongshu carousel image gate', () => {
     expect(html).toContain('图 · 缺内页');
     expect(html).toContain('btn-copy-xhs-carousel-prompt');
     expect(html).toContain('复制小红书补图指令');
+    // Regression guard: prevent flex-column scroll containers from shrinking & clipping .v3-device-frame
+    expect(html).toContain('.v3-stage-scroll > * { flex-shrink: 0; }');
+    expect(html).toContain('.v3-device-frame { width: 100%; max-width: 420px; flex-shrink: 0;');
   });
 });
