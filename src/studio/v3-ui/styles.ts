@@ -33,7 +33,7 @@ button { cursor: pointer; }
 .v3-count { font-size: 11.5px; font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-weight: 500; line-height: 1; color: var(--ink-muted); flex-shrink: 0; }
 .v3-nav-btn.active .v3-count, .v3-prod-item.active .v3-count { color: var(--ink-secondary); }
 .v3-count.is-zero { display: none; }
-.v3-count-tag { font-size: 10.5px; font-weight: 500; line-height: 1; padding: 2px 6px; border-radius: 999px; background: var(--surface-active); color: var(--ink-secondary); }
+.v3-count-tag { font-size: 11px; font-weight: 500; line-height: 1; padding: 2px 6px; border-radius: 999px; background: var(--surface-active); color: var(--ink-secondary); }
 .v3-count-tag:empty { display: none; }
 .v3-rail-section { display: flex; flex-direction: column; flex-shrink: 0; border-top: 1px solid var(--border); padding-top: 8px; }
 .v3-rail-section-title { font-size: 11px; font-weight: 500; color: var(--ink-muted); padding: 0 8px 4px; flex-shrink: 0; }
