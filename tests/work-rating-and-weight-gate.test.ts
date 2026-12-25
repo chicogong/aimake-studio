@@ -111,6 +111,10 @@ describe('work-rating unit logic', () => {
     expect(fromStars.stars).toBe(4);
     expect(fromStars.userScore).toBe(80);
 
+    const fromScore = normalizeWorkRatingInput({ score: 78 });
+    expect(fromScore.userScore).toBe(78);
+    expect(fromScore.stars).toBe(4);
+
     const fromDims = normalizeWorkRatingInput({
       dimensions: { substance: 90, visual: 80, hook: 100 },
     });
@@ -233,6 +237,23 @@ describe('work-rating V3 UI & CLI integration', () => {
     ]);
     const listSorted = JSON.parse(listSortedOut);
     expect(listSorted.works.map((w: any) => w.workId)).toEqual(['work-alpha', 'work-beta']);
+
+    const { stdout: rateScoreOut } = await runCli(cliPath, [
+      'cua',
+      'rate',
+      'work-beta',
+      '--score',
+      '72',
+      '--dir',
+      socialWorksDir,
+      '--workspace',
+      ws,
+      '--json',
+    ]);
+    const scoreRes = JSON.parse(rateScoreOut);
+    expect(scoreRes.ok).toBe(true);
+    expect(scoreRes.rating.userScore).toBe(72);
+    expect(scoreRes.publishTier).toBe('ready');
 
     const { stdout: listPrioOut } = await runCli(cliPath, [
       'cua',
