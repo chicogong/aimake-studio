@@ -223,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if !isSelfTestMode {
+            showMainWindow(nil)
+        }
         for url in urls {
             dispatchDeepLink(url.absoluteString)
         }

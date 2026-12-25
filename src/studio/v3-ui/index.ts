@@ -425,6 +425,39 @@ function revealPathInFinder(targetPath) {
 window.addEventListener("aimake:deeplink", (ev) => {
   const url = String(ev?.detail?.url || "");
   if (!url.startsWith("aimake://")) return;
+  let cleaned = url.slice(9);
+  while (cleaned.startsWith("/")) cleaned = cleaned.slice(1);
+  const routePart = (cleaned.split("?")[0] || "");
+  const segs = routePart.split("/").filter(Boolean);
+  const head = (segs[0] || "").toLowerCase();
+  const rest = decodeURIComponent(segs.slice(1).join("/"));
+  if (head === "works") {
+    state.view = "works";
+    if (rest === "new") {
+      state.workTierFilter = "recent_new";
+    } else if (rest === "ready") {
+      state.workTierFilter = "ai_ready";
+    } else if (rest) {
+      state.selectedWorkId = rest;
+      state.workTierFilter = "all";
+    }
+    syncWorkUrl(state.selectedWorkId, "works");
+    render();
+    return;
+  }
+  if (head === "studio" && rest) {
+    openAssetInStudio(rest);
+    return;
+  }
+  if (head === "library") {
+    state.view = "library";
+    state.productFilter = "all";
+    state.newOnly = rest === "new";
+    state.readyOnly = rest === "ready";
+    syncLibraryUrl();
+    render();
+    return;
+  }
   if (url === "aimake://pane/settings") {
     const btn = $("#btn-open-brands");
     if (btn) btn.click();
