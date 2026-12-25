@@ -1185,6 +1185,7 @@
       if (existing) existing.remove();
       if (opts && (opts.singleSlideIndex !== null && opts.singleSlideIndex !== undefined)) return;
       if (window.self !== window.top) return;
+      if (navigator.webdriver) return;
       const slides = Array.from(document.querySelectorAll('.aimake-slide'));
       if (slides.length <= 1) return;
 
