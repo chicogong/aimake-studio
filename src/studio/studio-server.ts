@@ -43,9 +43,14 @@ import {
   PUBLISH_TIER_META,
   readAllWorkRatings,
   readWorkRating,
+  adjustWorkRating,
+  readStudioViewContext,
   refreshRatingWithPreflight,
-  writeWorkRating,
-  type WorkRatingInput,
+  resolveWorkTarget,
+  undoWorkRating,
+  writeStudioViewContext,
+  type PublishTier,
+  type WorkRatingAdjustmentInput,
 } from './work-rating.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import {
@@ -3009,6 +3014,24 @@ export async function startStudioServer(
           });
           return;
         }
+        if (url.pathname === '/api/v3/studio-context' && (req.method === 'GET' || req.method === 'POST')) {
+          if (req.method === 'GET') {
+            const context = await readStudioViewContext(workspaceDir);
+            sendJson(res, 200, { ok: true, context });
+            return;
+          }
+          const body = await readJsonBody(req);
+          const context = await writeStudioViewContext(workspaceDir, {
+            activeView: typeof body.activeView === 'string' ? body.activeView : 'works',
+            focusedWorkId: typeof body.focusedWorkId === 'string' ? body.focusedWorkId : null,
+            ...(typeof body.workSort === 'string' ? { workSort: body.workSort } : {}),
+            ...(typeof body.workTierFilter === 'string' ? { workTierFilter: body.workTierFilter } : {}),
+            ...(typeof body.workSearch === 'string' ? { workSearch: body.workSearch } : {}),
+            visibleWorks: Array.isArray(body.visibleWorks) ? body.visibleWorks : [],
+          });
+          sendJson(res, 200, { ok: true, context });
+          return;
+        }
         const workRatingMatch = url.pathname.match(/^\/api\/v3\/works\/([^/]+)\/rating$/);
         if (workRatingMatch && (req.method === 'GET' || req.method === 'POST')) {
           let rawWorkId = workRatingMatch[1] || '';
@@ -3023,12 +3046,16 @@ export async function startStudioServer(
           const { brands, socialWorksDir } = await resolveV3Context(
             typeof body.socialWorksDir === 'string' ? body.socialWorksDir : queryDir || undefined
           );
-          const scanned = await scanCreatorWorks({
-            workspaceDir,
-            socialWorksDir,
-            contentSources: brands.contentSources,
-          });
-          const work = await findWorkByIdOrSlug(scanned.works, rawWorkId);
+          const [scanned, studioCtx] = await Promise.all([
+            scanCreatorWorks({
+              workspaceDir,
+              socialWorksDir,
+              contentSources: brands.contentSources,
+            }),
+            readStudioViewContext(workspaceDir),
+          ]);
+          const resolvedTarget = resolveWorkTarget(rawWorkId, scanned.works, studioCtx);
+          const work = resolvedTarget ? resolvedTarget.work : await findWorkByIdOrSlug(scanned.works, rawWorkId);
           if (!work) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
@@ -3040,6 +3067,7 @@ export async function startStudioServer(
             sendJson(res, 200, {
               ok: true,
               workId: work.workId,
+              ...(resolvedTarget?.rank ? { rank: resolvedTarget.rank } : {}),
               rating,
               publishWeight: rating ? rating.publishWeight : null,
               publishTier: rating ? rating.publishTier : null,
@@ -3048,9 +3076,35 @@ export async function startStudioServer(
             });
             return;
           }
+          if (body.undo === true) {
+            try {
+              const undone = await undoWorkRating(workspaceDir, work.workId, work.preflight);
+              invalidateWorksScanCache();
+              const preflight = applyRatingToPreflight(work.preflight, undone.rating);
+              sendJson(res, 200, {
+                ok: true,
+                undone: true,
+                workId: work.workId,
+                ...(resolvedTarget?.rank ? { rank: resolvedTarget.rank } : {}),
+                before: undone.before,
+                rating: undone.rating,
+                publishWeight: undone.rating ? undone.rating.publishWeight : null,
+                publishTier: undone.rating ? undone.rating.publishTier : null,
+                preflight,
+                tierMeta: PUBLISH_TIER_META,
+              });
+            } catch (e) {
+              sendJson(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) });
+            }
+            return;
+          }
           const hasStars = typeof body.stars === 'number' && Number.isFinite(body.stars);
           const hasUserScore = typeof body.userScore === 'number' && Number.isFinite(body.userScore);
           const hasScore = typeof body.score === 'number' && Number.isFinite(body.score);
+          const hasDelta = typeof body.delta === 'number' && Number.isFinite(body.delta);
+          const rawTier = typeof body.tier === 'string' ? body.tier.trim().toLowerCase() : '';
+          const hasTier = rawTier === 'priority' || rawTier === 'ready' || rawTier === 'polish';
+          const hasAppendNote = typeof body.appendNote === 'string' && body.appendNote.trim().length > 0;
           const rawDims =
             body.dimensions && typeof body.dimensions === 'object'
               ? (body.dimensions as Record<string, unknown>)
@@ -3061,17 +3115,20 @@ export async function startStudioServer(
                 (k) => typeof rawDims[k] === 'number' && Number.isFinite(rawDims[k] as number)
               )
           );
-          if (!hasStars && !hasUserScore && !hasScore && !hasDims) {
+          if (!hasStars && !hasUserScore && !hasScore && !hasDims && !hasDelta && !hasTier && !hasAppendNote) {
             sendJson(res, 400, {
               ok: false,
-              error: 'At least one of stars (1-5), userScore/score (0-100), or dimensions is required',
+              error: 'At least one of stars (1-5), userScore/score (0-100), dimensions, delta, tier, or appendNote is required',
             });
             return;
           }
-          const ratingInput: WorkRatingInput = {
+          const adjInput: WorkRatingAdjustmentInput = {
             ...(hasStars ? { stars: Number(body.stars) } : {}),
             ...(hasUserScore ? { userScore: Number(body.userScore) } : {}),
             ...(hasScore ? { score: Number(body.score) } : {}),
+            ...(hasDelta ? { delta: Number(body.delta) } : {}),
+            ...(hasTier ? { tier: rawTier as PublishTier } : {}),
+            ...(hasAppendNote ? { appendNote: String(body.appendNote) } : {}),
             ...(hasDims && rawDims
               ? {
                   dimensions: {
@@ -3083,12 +3140,14 @@ export async function startStudioServer(
               : {}),
             ...(typeof body.note === 'string' ? { note: body.note } : {}),
           };
-          const rating = await writeWorkRating(workspaceDir, work.workId, ratingInput, work.preflight);
+          const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
           invalidateWorksScanCache();
           const preflight = applyRatingToPreflight(work.preflight, rating);
           sendJson(res, 200, {
             ok: true,
             workId: work.workId,
+            ...(resolvedTarget?.rank ? { rank: resolvedTarget.rank } : {}),
+            before,
             rating,
             publishWeight: rating.publishWeight,
             publishTier: rating.publishTier,

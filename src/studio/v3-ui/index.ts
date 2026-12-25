@@ -1918,6 +1918,85 @@ function workMediaUrl(workId, absPath) {
   return "/api/v3/works/media?workId=" + encodeURIComponent(workId) + "&file=" + encodeURIComponent(name);
 }
 
+let studioContextSyncTimer = null;
+let lastStudioContextSig = "";
+function syncStudioViewContext(visibleList) {
+  const payload = {
+    activeView: state.view || "works",
+    focusedWorkId: state.selectedWorkId || null,
+    workSort: state.workSort || "updated",
+    workTierFilter: state.workTierFilter || "all",
+    workSearch: state.workSearch || "",
+    visibleWorks: (visibleList || []).map((w, idx) => ({
+      rank: idx + 1,
+      workId: w.workId,
+      title: cleanTitle(w.title),
+    })),
+  };
+  const sig = JSON.stringify(payload);
+  if (sig === lastStudioContextSig) return;
+  lastStudioContextSig = sig;
+  if (studioContextSyncTimer) clearTimeout(studioContextSyncTimer);
+  studioContextSyncTimer = setTimeout(() => {
+    fetch("/api/v3/studio-context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: sig,
+    }).catch(() => {});
+  }, 220);
+}
+
+let ratingPollInFlight = false;
+async function pollExternalWorkRatingUpdates() {
+  if (ratingPollInFlight || document.hidden || state.view !== "works" || state.worksSubMode === "editor") return;
+  ratingPollInFlight = true;
+  try {
+    const res = await fetch("/api/v3/works");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.works)) return;
+    const prevById = {};
+    for (const w of state.works || []) prevById[w.workId] = w;
+    const changed = [];
+    for (const nw of data.works) {
+      const pw = prevById[nw.workId];
+      if (!pw) continue;
+      const prevAt = pw.rating && pw.rating.updatedAt ? pw.rating.updatedAt : "";
+      const nextAt = nw.rating && nw.rating.updatedAt ? nw.rating.updatedAt : "";
+      const prevW = typeof pw.publishWeight === "number" ? pw.publishWeight : null;
+      const nextW = typeof nw.publishWeight === "number" ? nw.publishWeight : null;
+      if (prevAt !== nextAt || prevW !== nextW) {
+        changed.push({ work: nw, prevWeight: prevW, nextWeight: nextW });
+      }
+    }
+    if (changed.length > 0) {
+      state.works = data.works;
+      if (!state.pulsedWorkIds) state.pulsedWorkIds = {};
+      const expireAt = Date.now() + 1800;
+      for (const item of changed) {
+        state.pulsedWorkIds[item.work.workId] = expireAt;
+      }
+      renderWorks();
+      const first = changed[0];
+      const rankIdx = (state.works || []).findIndex((w) => w.workId === first.work.workId);
+      const rankTag = rankIdx >= 0 ? ("#" + (rankIdx + 1) + " ") : "";
+      const tLabel = first.work.publishTier === "priority" ? "优先" : first.work.publishTier === "ready" ? "可发" : first.work.publishTier === "polish" ? "打磨" : "未评分";
+      const deltaStr = first.nextWeight !== null
+        ? ((first.prevWeight !== null ? (first.prevWeight + " → ") : "") + first.nextWeight + "（" + tLabel + "）")
+        : "已撤销评分";
+      toast("Agent 已更新 " + rankTag + "权重：" + deltaStr);
+    }
+  } catch {
+    // ignore transient poll errors
+  } finally {
+    ratingPollInFlight = false;
+  }
+}
+if (!window.__aimakeRatingPollStarted) {
+  window.__aimakeRatingPollStarted = true;
+  setInterval(pollExternalWorkRatingUpdates, 2500);
+}
+
 function renderWorks() {
   const c = $("#content");
   c.classList.add("flush");
@@ -2047,14 +2126,20 @@ function renderWorks() {
         '<button class="v3-btn v3-btn-sm ' + (tierFilter === "priority" ? "v3-btn-primary" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
       '</div>' +
     '</div>';
-  const listHtml = listControlsHtml + list.map((w) => {
+  syncStudioViewContext(list);
+  const nowTs = Date.now();
+  const listHtml = listControlsHtml + list.map((w, idx) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
     const weightBadge = typeof w.publishWeight === "number"
       ? '<span class="v3-pill ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
       : '';
-    return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + '" data-select-work="' + esc(w.workId) + '">' +
-      '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
+    const isPulsed = Boolean(state.pulsedWorkIds && state.pulsedWorkIds[w.workId] && state.pulsedWorkIds[w.workId] > nowTs);
+    return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + (isPulsed ? " v3-pulse" : "") + '" data-select-work="' + esc(w.workId) + '" data-work-rank="' + (idx + 1) + '">' +
+      '<div class="v3-work-item-head">' +
+        '<span class="v3-work-rank tabular" title="口语/CLI 序号：#' + (idx + 1) + '">#' + (idx + 1) + '</span>' +
+        '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
+      '</div>' +
       '<div class="v3-work-badges">' +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
         weightBadge +

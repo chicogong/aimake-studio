@@ -65,9 +65,15 @@ import {
   applyRatingToPreflight,
   PUBLISH_TIER_META,
   readAllWorkRatings,
+  adjustWorkRating,
+  DEFAULT_UNRATED_BASE_SCORE,
+  readStudioViewContext,
+  readWorkRating,
   refreshRatingWithPreflight,
-  writeWorkRating,
-  type WorkRatingInput,
+  resolveWorkTarget,
+  undoWorkRating,
+  type PublishTier,
+  type WorkRatingAdjustmentInput,
 } from './studio/work-rating.js';
 import {
   appendLedgerEvent,
@@ -2344,92 +2350,136 @@ const cuaCmd = program
 
 cuaCmd
   .command('list')
-  .description('List scanned creator works with parsed platforms, preflight redline status, and publish weights')
+  .description('List scanned creator works with rank (#1..#N), preflight redline status, and publish weights')
   .option('-d, --dir <socialWorksDir>', 'Social works root directory')
   .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
   .option('--sort <mode>', 'Sort order: updated | weight', 'updated')
   .option('--tier <tier>', 'Filter by publish tier: priority | ready | polish | publishable')
+  .option('--view-order', 'Match the exact #1..#N order currently displayed in Aimake Studio')
   .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
   .option('--json', 'Emit machine-readable JSON')
-  .action(async (opts: { dir?: string; workspace: string; sort?: string; tier?: string; forbidden?: string; json?: boolean }) => {
-    const workspaceDir = path.resolve(opts.workspace);
-    const forbiddenTerms = opts.forbidden
-      ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
-      : undefined;
-    const [scanned, ratingsMap] = await Promise.all([
-      scanCreatorWorks({
-        workspaceDir,
-        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
-        forbiddenTerms,
-      }),
-      readAllWorkRatings(workspaceDir),
-    ]);
-    let works = scanned.works.map((w) => {
-      const rawRating = ratingsMap.get(w.workId) || null;
-      const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
-      const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
-      return {
-        ...w,
-        preflight,
-        ...(rating
-          ? { rating, publishWeight: rating.publishWeight, publishTier: rating.publishTier }
-          : {}),
-      };
-    });
-    const tierFilter = (opts.tier || '').trim().toLowerCase();
-    if (tierFilter === 'priority' || tierFilter === 'ready' || tierFilter === 'polish') {
-      works = works.filter((w) => w.publishTier === tierFilter);
-    } else if (tierFilter === 'publishable') {
-      works = works.filter((w) => w.publishTier === 'priority' || w.publishTier === 'ready');
-    }
-    if ((opts.sort || '').trim().toLowerCase() === 'weight') {
-      works = [...works].sort((a, b) => {
-        const wa = typeof a.publishWeight === 'number' ? a.publishWeight : -1;
-        const wb = typeof b.publishWeight === 'number' ? b.publishWeight : -1;
-        if (wb !== wa) return wb - wa;
-        return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+  .action(
+    async (opts: {
+      dir?: string;
+      workspace: string;
+      sort?: string;
+      tier?: string;
+      viewOrder?: boolean;
+      forbidden?: string;
+      json?: boolean;
+    }) => {
+      const workspaceDir = path.resolve(opts.workspace);
+      const forbiddenTerms = opts.forbidden
+        ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+        : undefined;
+      const [scanned, ratingsMap, studioCtx] = await Promise.all([
+        scanCreatorWorks({
+          workspaceDir,
+          socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+          forbiddenTerms,
+        }),
+        readAllWorkRatings(workspaceDir),
+        opts.viewOrder ? readStudioViewContext(workspaceDir) : Promise.resolve(null),
+      ]);
+      let works = scanned.works.map((w) => {
+        const rawRating = ratingsMap.get(w.workId) || null;
+        const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
+        const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
+        return {
+          ...w,
+          preflight,
+          ...(rating
+            ? { rating, publishWeight: rating.publishWeight, publishTier: rating.publishTier }
+            : {}),
+        };
       });
+      const tierFilter = (opts.tier || '').trim().toLowerCase();
+      if (tierFilter === 'priority' || tierFilter === 'ready' || tierFilter === 'polish') {
+        works = works.filter((w) => w.publishTier === tierFilter);
+      } else if (tierFilter === 'publishable') {
+        works = works.filter((w) => w.publishTier === 'priority' || w.publishTier === 'ready');
+      }
+      if (opts.viewOrder && studioCtx && studioCtx.visibleWorks.length > 0) {
+        const rankMap = new Map<string, number>();
+        for (const item of studioCtx.visibleWorks) {
+          rankMap.set(item.workId, item.rank);
+        }
+        works = [...works].sort((a, b) => {
+          const ra = rankMap.get(a.workId) ?? Number.MAX_SAFE_INTEGER;
+          const rb = rankMap.get(b.workId) ?? Number.MAX_SAFE_INTEGER;
+          if (ra !== rb) return ra - rb;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        });
+      } else if ((opts.sort || '').trim().toLowerCase() === 'weight') {
+        works = [...works].sort((a, b) => {
+          const wa = typeof a.publishWeight === 'number' ? a.publishWeight : -1;
+          const wb = typeof b.publishWeight === 'number' ? b.publishWeight : -1;
+          if (wb !== wa) return wb - wa;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        });
+      }
+      const rankedWorks = works.map((w, idx) => ({
+        rank: idx + 1,
+        ...w,
+      }));
+      const lines = rankedWorks.map((w) => {
+        const plats = Object.keys(w.channels).join(',') || 'none';
+        const qa = w.preflight.ok
+          ? `QA PASS (${w.preflight.warnCount} warn)`
+          : `BLOCKED (${w.preflight.errorCount} err, ${w.preflight.warnCount} warn)`;
+        const weightText =
+          typeof w.publishWeight === 'number' && w.publishTier
+            ? ` | ★${w.rating?.stars ?? 0} W:${w.publishWeight} (${PUBLISH_TIER_META[w.publishTier].label})`
+            : '';
+        return `• #${w.rank} ${w.workId} [${w.sourceKind}] | ${qa}${weightText} | platforms: ${plats} — ${w.title}`;
+      });
+      printResult(
+        {
+          ok: true,
+          socialWorksDir: scanned.socialWorksDir,
+          jobsDir: scanned.jobsDir,
+          ...(studioCtx?.focusedWorkId ? { focusedWorkId: studioCtx.focusedWorkId } : {}),
+          count: rankedWorks.length,
+          works: rankedWorks,
+        },
+        opts.json,
+        lines.length ? lines.join('\n') : `No creator works found in ${scanned.socialWorksDir}`
+      );
     }
-    const lines = works.map((w) => {
-      const plats = Object.keys(w.channels).join(',') || 'none';
-      const qa = w.preflight.ok
-        ? `QA PASS (${w.preflight.warnCount} warn)`
-        : `BLOCKED (${w.preflight.errorCount} err, ${w.preflight.warnCount} warn)`;
-      const weightText =
-        typeof w.publishWeight === 'number' && w.publishTier
-          ? ` | ★${w.rating?.stars ?? 0} W:${w.publishWeight} (${PUBLISH_TIER_META[w.publishTier].label})`
-          : '';
-      return `• ${w.workId} [${w.sourceKind}] | ${qa}${weightText} | platforms: ${plats} — ${w.title}`;
-    });
-    printResult(
-      { ok: true, socialWorksDir: scanned.socialWorksDir, jobsDir: scanned.jobsDir, count: works.length, works },
-      opts.json,
-      lines.length ? lines.join('\n') : `No creator works found in ${scanned.socialWorksDir}`
-    );
-  });
+  );
 
 cuaCmd
-  .command('rate <workId>')
-  .description('Rate a creator work (1-5 stars or 0-100 score/dimensions) and compute its publish weight & tier')
+  .command('rate <target>')
+  .description('Rate or relatively adjust a work by workId, #rank (#1..#N), or @current (supports --delta, --tier, --above, --append-note, --undo)')
   .option('--stars <n>', 'Star rating from 1 to 5')
   .option('--score <n>', 'Overall user score from 0 to 100')
+  .option('--delta <n>', 'Relative score adjustment (e.g. -10 or +10)')
+  .option('--tier <tier>', 'Quick tier preset: priority | ready | polish')
+  .option('--above <refTarget>', 'Score this work higher than another workId, #rank, or @current')
   .option('--substance <n>', 'Content substance score (0-100)')
   .option('--visual <n>', 'Visual quality score (0-100)')
   .option('--hook <n>', 'Hook / shareability score (0-100)')
-  .option('--note <text>', 'Optional rating note')
+  .option('--note <text>', 'Set/replace rating note')
+  .option('--append-note <text>', 'Append to existing rating note without overwriting')
+  .option('--undo', 'Revert the last rating change for this work')
   .option('-d, --dir <socialWorksDir>', 'Social works root directory')
   .option('-w, --workspace <dir>', 'Workspace root directory', process.cwd())
   .option('--json', 'Emit machine-readable JSON')
   .action(
     async (
-      workId: string,
+      target: string,
       opts: {
         stars?: string;
         score?: string;
+        delta?: string;
+        tier?: string;
+        above?: string;
         substance?: string;
         visual?: string;
         hook?: string;
         note?: string;
+        appendNote?: string;
+        undo?: boolean;
         dir?: string;
         workspace: string;
         json?: boolean;
@@ -2442,26 +2492,93 @@ cuaCmd
         if (!Number.isFinite(n)) throw new CliError(`Invalid numeric value: ${raw}`, 2);
         return n;
       };
+      const [scanned, studioCtx] = await Promise.all([
+        scanCreatorWorks({
+          workspaceDir,
+          socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+        }),
+        readStudioViewContext(workspaceDir),
+      ]);
+      const resolved = resolveWorkTarget(target, scanned.works, studioCtx);
+      if (!resolved) {
+        throw new CliError(`Work target "${target}" not found`, 1);
+      }
+      const { work, resolvedFrom, rank } = resolved;
+
+      if (opts.undo) {
+        let undoneResult;
+        try {
+          undoneResult = await undoWorkRating(workspaceDir, work.workId, work.preflight);
+        } catch (err) {
+          throw new CliError(err instanceof Error ? err.message : String(err), 1);
+        }
+        const preflight = applyRatingToPreflight(work.preflight, undoneResult.rating);
+        const rankPrefix = rank ? `#${rank} ` : '';
+        const afterText = undoneResult.rating
+          ? `${undoneResult.rating.publishWeight}/100 [${PUBLISH_TIER_META[undoneResult.rating.publishTier].label}]`
+          : '未评分';
+        printResult(
+          {
+            ok: true,
+            undone: true,
+            workId: work.workId,
+            title: work.title,
+            ...(rank ? { rank } : {}),
+            resolvedFrom,
+            before: undoneResult.before,
+            rating: undoneResult.rating,
+            publishWeight: undoneResult.rating ? undoneResult.rating.publishWeight : null,
+            publishTier: undoneResult.rating ? undoneResult.rating.publishTier : null,
+            preflight,
+          },
+          opts.json,
+          `Undid ${rankPrefix}${work.workId}: publishWeight ${undoneResult.before.publishWeight}/100 -> ${afterText}`
+        );
+        return;
+      }
+
       const stars = parseOptNum(opts.stars);
       const score = parseOptNum(opts.score);
+      const delta = parseOptNum(opts.delta);
       const substance = parseOptNum(opts.substance);
       const visual = parseOptNum(opts.visual);
       const hook = parseOptNum(opts.hook);
+      const rawTier = (opts.tier || '').trim().toLowerCase();
+      if (rawTier && rawTier !== 'priority' && rawTier !== 'ready' && rawTier !== 'polish') {
+        throw new CliError(`Invalid --tier "${opts.tier}". Use priority | ready | polish.`, 2);
+      }
+      const tier = rawTier ? (rawTier as PublishTier) : undefined;
+      let aboveUserScore: number | undefined;
+      if (opts.above) {
+        const refResolved = resolveWorkTarget(opts.above, scanned.works, studioCtx);
+        if (!refResolved) {
+          throw new CliError(`Reference work "${opts.above}" for --above not found`, 1);
+        }
+        const refRating = await readWorkRating(workspaceDir, refResolved.work.workId);
+        aboveUserScore = refRating ? refRating.userScore : DEFAULT_UNRATED_BASE_SCORE;
+      }
       const hasDims = substance !== undefined || visual !== undefined || hook !== undefined;
-      if (stars === undefined && score === undefined && !hasDims) {
-        throw new CliError('Provide at least one of --stars (1-5), --score (0-100), --substance, --visual, or --hook', 2);
+      const hasAppendNote = Boolean(opts.appendNote && opts.appendNote.trim());
+      if (
+        stars === undefined &&
+        score === undefined &&
+        delta === undefined &&
+        tier === undefined &&
+        aboveUserScore === undefined &&
+        !hasDims &&
+        !hasAppendNote
+      ) {
+        throw new CliError(
+          'Provide at least one of --stars, --score, --delta, --tier, --above, --substance, --visual, --hook, --append-note, or --undo',
+          2
+        );
       }
-      const scanned = await scanCreatorWorks({
-        workspaceDir,
-        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
-      });
-      const work = scanned.works.find((w) => w.workId === workId || w.workId.endsWith(`/${workId}`));
-      if (!work) {
-        throw new CliError(`Work "${workId}" not found`, 1);
-      }
-      const input: WorkRatingInput = {
+      const adjInput: WorkRatingAdjustmentInput = {
         ...(stars !== undefined ? { stars } : {}),
         ...(score !== undefined ? { score } : {}),
+        ...(delta !== undefined ? { delta } : {}),
+        ...(tier !== undefined ? { tier } : {}),
+        ...(aboveUserScore !== undefined ? { aboveUserScore } : {}),
         ...(hasDims
           ? {
               dimensions: {
@@ -2471,22 +2588,29 @@ cuaCmd
               },
             }
           : {}),
-        ...(opts.note ? { note: opts.note } : {}),
+        ...(opts.note !== undefined ? { note: opts.note } : {}),
+        ...(hasAppendNote ? { appendNote: opts.appendNote } : {}),
       };
-      const rating = await writeWorkRating(workspaceDir, work.workId, input, work.preflight);
+      const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
       const preflight = applyRatingToPreflight(work.preflight, rating);
       const meta = PUBLISH_TIER_META[rating.publishTier];
+      const rankPrefix = rank ? `#${rank} ` : '';
+      const beforeText = before ? `${before.publishWeight} -> ` : '';
       printResult(
         {
           ok: true,
           workId: work.workId,
+          title: work.title,
+          ...(rank ? { rank } : {}),
+          resolvedFrom,
+          before,
           rating,
           publishWeight: rating.publishWeight,
           publishTier: rating.publishTier,
           preflight,
         },
         opts.json,
-        `Rated ${work.workId}: ★${rating.stars} (user ${rating.userScore}, preflight ${rating.autoPreflightScore}) -> publishWeight ${rating.publishWeight}/100 [${meta.label}]`
+        `Rated ${rankPrefix}${work.workId}: ★${rating.stars} (user ${rating.userScore}, preflight ${rating.autoPreflightScore}) -> publishWeight ${beforeText}${rating.publishWeight}/100 [${meta.label}]`
       );
     }
   );
