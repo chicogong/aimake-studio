@@ -131,17 +131,19 @@ export function computeAutoPreflightScore(preflight?: WorkPreflightSummary | nul
   const issues = Array.isArray(preflight.issues) ? preflight.issues : [];
   let errorCount = 0;
   let warnCount = 0;
+  let extraPenalty = 0;
   if (issues.length > 0) {
     for (const issue of issues) {
       if (issue.code === 'LOW_PUBLISH_WEIGHT') continue;
       if (issue.severity === 'error') errorCount += 1;
+      else if (issue.code === 'XHS_SINGLE_IMAGE') extraPenalty += 15;
       else warnCount += 1;
     }
   } else {
     errorCount = Math.max(0, Number(preflight.errorCount) || 0);
     warnCount = Math.max(0, Number(preflight.warnCount) || 0);
   }
-  return clampScore(100 - errorCount * 30 - warnCount * 8);
+  return clampScore(100 - errorCount * 30 - warnCount * 8 - extraPenalty);
 }
 
 export function computePublishWeight(userScore: number, autoPreflightScore: number): number {

@@ -535,7 +535,15 @@ export function parseMarkdownWorkPack(
     const body = extractBodyFromSection(part);
     const tags = extractTags(part);
     const referenced = extractReferencedAssets(part, allImages);
-    const assets = referenced.length > 0 ? referenced : coverImage ? [coverImage] : allImages.slice(0, 4);
+    const xhsFallbackImages = allImages.filter((f) => !/-en\.[a-z0-9]+$/i.test(f));
+    const assets =
+      referenced.length > 0
+        ? referenced
+        : platform === 'xhs' && xhsFallbackImages.length > 1
+          ? xhsFallbackImages.slice(0, 9)
+          : coverImage
+            ? [coverImage]
+            : allImages.slice(0, 4);
 
     channels[platform] = {
       platform,
@@ -587,7 +595,7 @@ export function getEnvForbiddenTerms(): string[] {
 }
 
 export async function runWorkPreflight(
-  work: Pick<CreatorWorkPack, 'workId' | 'title' | 'dirPath' | 'channels' | 'assets'>,
+  work: Pick<CreatorWorkPack, 'workId' | 'title' | 'dirPath' | 'channels' | 'assets'> & { videos?: string[] },
   opts?: {
     forbiddenTerms?: string[];
     checkFilesExist?: boolean;
@@ -705,6 +713,19 @@ export async function runWorkPreflight(
           channel: 'xhs',
           message: '[小红书] 缺少封面/配图，图文笔记至少需要 1 张图片。',
         });
+      } else {
+        const hasVideo = (work.videos && work.videos.length > 0) || ch.assets.some((f) => /\.(mp4|mov|webm)$/i.test(f));
+        const zhImages = ch.assets.filter(
+          (f) => /\.(png|jpe?g|webp|gif)$/i.test(f) && !/-en\.[a-z0-9]+$/i.test(f),
+        );
+        if (!hasVideo && zhImages.length === 1) {
+          issues.push({
+            severity: 'warn',
+            code: 'XHS_SINGLE_IMAGE',
+            channel: 'xhs',
+            message: '[小红书] 仅 1 张封面图，缺少内页轮播，建议补至 3–4 张再发。',
+          });
+        }
       }
       if (!ch.tags || ch.tags.length === 0) {
         issues.push({
@@ -917,7 +938,7 @@ async function scanSingleWorkDir(
 
   const stat = await fs.stat(primaryMd || packJsonPath || dirPath).catch(() => null);
   const preflight = await runWorkPreflight(
-    { workId, title, dirPath, channels, assets: images },
+    { workId, title, dirPath, channels, assets: images, videos },
     { forbiddenTerms }
   );
 

@@ -2156,10 +2156,20 @@ function renderWorks() {
   const carouselCls = state.workPlatform === "wechat" ? "wechat-cover" : isWide ? "wide-cover" : "";
   const titleLen = (ch.title || "").trim().length;
   const bodyLen = (ch.body || "").trim().length;
+  const xhsHasVideo = (Array.isArray(work.videos) && work.videos.length > 0) || imgs.some((f) => /\\.(mp4|mov|webm)$/i.test(f));
+  const xhsZhImgs = imgs.filter((f) => /\\.(png|jpe?g|webp|gif)$/i.test(f) && !/-en\\.[a-z0-9]+$/i.test(f));
+  const xhsImgCount = xhsZhImgs.length;
+  const xhsNeedsCarousel = state.workPlatform === "xhs" && !xhsHasVideo && xhsImgCount <= 1;
   let meterHtml = '<span class="v3-pill">' + bodyLen + ' 字</span>';
   if (state.workPlatform === "xhs") {
+    const xhsImgPill = xhsHasVideo
+      ? '<span class="v3-pill pass">视频</span>'
+      : xhsImgCount <= 1
+        ? '<span class="v3-pill warn">' + xhsImgCount + ' 图 · 缺内页</span>'
+        : '<span class="v3-pill pass">' + xhsImgCount + ' 图</span>';
     meterHtml = '<span class="v3-pill ' + (titleLen > 20 ? "err" : "pass") + '">标题 ' + titleLen + '/20</span> ' +
-      '<span class="v3-pill ' + (bodyLen > 1000 ? "err" : "pass") + '">正文 ' + bodyLen + '/1000</span>';
+      '<span class="v3-pill ' + (bodyLen > 1000 ? "err" : "pass") + '">正文 ' + bodyLen + '/1000</span> ' +
+      xhsImgPill;
   } else if (state.workPlatform === "wechat") {
     meterHtml = '<span class="v3-pill">2.35:1 头图</span> <span class="v3-pill">摘要 ' + (ch.summary || "").length + '/120</span>';
   } else if (state.workPlatform === "x") {
@@ -2260,6 +2270,9 @@ function renderWorks() {
             '<span class="v3-pill ' + (work.preflight?.ok ? "pass" : "err") + '">' + (work.preflight?.ok ? "PASS" : (work.preflight?.errorCount || 0) + " 阻断") + '</span>' +
           '</div>' +
           qaHtml +
+          (xhsNeedsCarousel
+            ? '<button type="button" class="v3-btn v3-btn-sm" id="btn-copy-xhs-carousel-prompt" style="align-self:flex-start">复制小红书补图指令</button>'
+            : '') +
           '<div class="v3-field" style="margin-top:4px;">' +
             '<label>自定义隐私红线词（逗号分隔，仅存本机浏览器）</label>' +
             '<div style="display:flex;gap:6px;">' +
@@ -2503,6 +2516,19 @@ function renderWorks() {
     renderWorks();
     toast("已完成隐私与红线复检");
   };
+  if ($("#btn-copy-xhs-carousel-prompt")) {
+    $("#btn-copy-xhs-carousel-prompt").onclick = async () => {
+      const coverName = xhsZhImgs[0] || imgs[0] || "01-cover.png";
+      const promptText = [
+        "请为小红书作品「" + cleanTitle(ch.title || work.title) + "」补齐 3 张 3:4（1080×1440）内页轮播图，延续现有封面 " + coverName + " 的视觉风格：",
+        "- 作品目录：" + (work.dirPath || work.workId),
+        "- 建议结构：P2 数据/核心结论卡 → P3 方法/清单卡 → P4 行动/收藏 CTA 卡",
+        "- 完成后请将 02-*.png、03-*.png、04-*.png 保存到该作品目录，并在 POST-PACK.md 配图行按顺序列出 4 张图。",
+      ].join("\\n");
+      await navigator.clipboard?.writeText(promptText).catch(() => {});
+      toast("已复制小红书补图指令，可直接发给 Agent 补齐 3–4 张轮播图");
+    };
+  }
   $("#btn-copy-work-body").onclick = async () => {
     await navigator.clipboard?.writeText(ch.body || "").catch(() => {});
     toast("已复制 " + (ch.label || state.workPlatform) + " 正文");
