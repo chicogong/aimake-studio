@@ -58,4 +58,21 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
     expect(src).toContain('class="v3-btn v3-btn-sm" id="btn-save-work-rating">应用维度分');
     expect(src).not.toContain('v3-btn-primary v3-btn-sm" id="btn-save-work-rating"');
   });
+
+  it("docks theme toggle in rail footer, aligns full-bleed stage bar, and renders clean device preview body", () => {
+    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+
+    // Theme toggle lives once inside .v3-rail-footer-row rather than repeated in view topbars
+    expect(src).toContain('class="v3-rail-footer-row"');
+    expect((src.match(/id="btn-theme-toggle"/g) || []).length).toBe(1);
+
+    // Stage bar sits above dedicated scroll container and is full-width docked in CSS
+    expect(src).toContain('class="v3-stage-scroll"');
+    expect(V3_STUDIO_STYLES).toMatch(/\.v3-stage-bar\s*\{[^}]*border-bottom:/);
+    expect(V3_STUDIO_STYLES).not.toMatch(/\.v3-stage-bar\s*\{[^}]*max-width:\s*640px/);
+
+    // Preview body strips markdown boilerplate via formatDevicePreviewBody
+    expect(src).toContain("function formatDevicePreviewBody(");
+    expect(src).toContain("formatDevicePreviewBody(ch.body");
+  });
 });

@@ -40,6 +40,9 @@
   - Instant-save 3-tier quick buttons (`优先 / 可发 / 打磨`) + compact 5-star strip (`#d97706` active amber) + single-line auto-save note (`Enter` / `blur`).
   - Optional 3-dimension numeric inputs (`内容干货 / 视觉质感 / 传播钩子`) stay folded inside a collapsible `<details class="v3-rating-details">` disclosure unless already populated.
 
+- **Stage sub-header & topbar hygiene**: Keep the global theme toggle (`#btn-theme-toggle`) docked as a compact icon button in `.v3-rail-footer` beside settings rather than repeating it in every view topbar. Dock `.v3-stage-bar` full-width across the top of `.v3-works-stage` above `.v3-stage-scroll` so platform tabs and lateral jumps never float misaligned above narrower device frames.
+- **WYSIWYG device preview**: Render `.v3-device-text` through `formatDevicePreviewBody()` so boilerplate `### 标题 / ### 正文 / ### 标签` section markers are stripped visually while preserving raw copy for `复制原稿正文`.
+
 ## 5. Typography, Numerals & Stable Contracts
 
 - **Font stack**: System sans (`--font-sans`) for all UI chrome and counts; monospace (`--font-mono`) strictly for code, CLI commands, and CUA prompt previews.

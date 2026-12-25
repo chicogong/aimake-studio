@@ -194,12 +194,17 @@ export function renderV3StudioHtml(): string {
 
       <div class="v3-rail-footer">
         <div id="v3-git-bar" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-subtle);font-size:11.5px;"></div>
-        <button class="v3-nav-btn" id="btn-open-brands">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span>品牌与设置</span>
-          </span>
-        </button>
+        <div class="v3-rail-footer-row">
+          <button class="v3-nav-btn" id="btn-open-brands">
+            <span class="v3-nav-btn-left">
+              <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>品牌与设置</span>
+            </span>
+          </button>
+          <button type="button" class="v3-icon-btn" id="btn-theme-toggle" aria-label="切换深浅色主题" title="切换深浅色主题">
+            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
     <div class="v3-rail-backdrop" id="rail-backdrop"></div>
@@ -614,14 +619,23 @@ function applyTheme(pref) {
   document.querySelectorAll("[data-theme-pref]").forEach((b) => {
     b.classList.toggle("active", b.dataset.themePref === state.themePref);
   });
+  const themeBtn = $("#btn-theme-toggle");
+  if (themeBtn) {
+    const darkNow = isEffectiveDarkTheme();
+    themeBtn.setAttribute("aria-pressed", String(darkNow));
+    themeBtn.setAttribute("title", darkNow ? "切换到浅色主题" : "切换到深色主题");
+    themeBtn.innerHTML = darkNow
+      ? '<svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>'
+      : '<svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  }
   if (typeof window.__aimakeInvokeNative === "function") {
     window.__aimakeInvokeNative("setAppearance", { mode: state.themePref }).catch(() => {});
   }
 }
 try {
   const saved = localStorage.getItem("aimake_v3_theme_pref");
-  if (saved === "light" || saved === "dark" || saved === "system") applyTheme(saved);
-} catch {}
+  applyTheme((saved === "light" || saved === "dark" || saved === "system") ? saved : "system");
+} catch { applyTheme("system"); }
 
 function toast(msg) {
   const el = $("#toast");
@@ -948,7 +962,6 @@ function renderTopbar() {
       </div>
       <div class="v3-topbar-right">
         <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-sync-promo" title="从 promo-studio 与本地项目拉取最新视频、配音与知识">
           <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           <span>同步最新素材</span>
@@ -992,7 +1005,6 @@ function renderTopbar() {
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
         <button class="v3-btn v3-btn-primary" id="btn-go-publish">一键发布台</button>
       </div>
@@ -1011,7 +1023,6 @@ function renderTopbar() {
           '<button class="v3-mode-seg-btn ' + (state.worksSubMode === "editor" ? "active" : "") + '" id="btn-works-mode-editor">原稿编辑</button>' +
           '<button class="v3-mode-seg-btn ' + (state.worksSubMode !== "editor" ? "active" : "") + '" id="btn-works-mode-pack">渠道宣发</button>' +
         '</div>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<input class="v3-search" id="works-search-input" placeholder="搜索作品或平台..." value="' + esc(state.workSearch) + '" />' +
         '<button class="v3-btn" id="btn-rescan-works">重新扫描</button>' +
       '</div>';
@@ -1030,12 +1041,6 @@ function renderTopbar() {
         render();
       };
     }
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     $("#btn-rescan-works").onclick = async () => {
       if (!confirmDiscardUnsavedDraft()) return;
       toast("正在扫描 social-works 与 jobs 目录...");
@@ -1052,15 +1057,8 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">本机模拟 · ' + edCount + ' 份渠道稿 · ' + activeSlotCount + ' 条排期</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-refresh-channels">刷新渠道</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     if ($("#btn-refresh-channels")) {
       $("#btn-refresh-channels").onclick = async () => {
         await refreshByoaChannels();
@@ -1076,15 +1074,8 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + (state.byoaJobs || []).length + ' 项任务（进行中 ' + activeCount + '）· 仅工作区按需安装</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-refresh-byoa">刷新状态</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     if ($("#btn-refresh-byoa")) {
       $("#btn-refresh-byoa").onclick = async () => {
         await refreshByoaHandoff();
@@ -1100,17 +1091,10 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + activeSrcs.length + ' 个已挂载来源 · 源目录零写入</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-export-source-registry">导出注册表</button>' +
         '<button class="v3-btn" id="btn-rescan-all-sources">全部重扫</button>' +
         '<button class="v3-btn v3-btn-primary" id="btn-open-source-wizard">+ 接入目录 / Git 仓</button>' +
       '</div>';
-    if ($("#btn-theme-toggle")) {
-      $("#btn-theme-toggle").onclick = () => {
-        applyTheme(isEffectiveDarkTheme() ? "light" : "dark");
-        renderTopbar();
-      };
-    }
     $("#btn-open-source-wizard").onclick = () => openSourceWizard();
     $("#btn-rescan-all-sources").onclick = async () => {
       toast("正在只读重扫已挂载内容源...");
@@ -1135,7 +1119,6 @@ function renderTopbar() {
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
         '<button class="v3-btn' + (state.calendarMode === "month" ? " v3-btn-primary" : "") + '" id="btn-cal-month">月视图</button>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-cal-refresh">刷新</button>' +
       '</div>';
     $("#btn-cal-week").onclick = () => { state.calendarMode = "week"; render(); };
@@ -1151,7 +1134,6 @@ function renderTopbar() {
       '<div class="v3-topbar-right">' +
         '<button class="v3-btn' + (state.timelineMode === "feed" ? " v3-btn-primary" : "") + '" id="btn-tl-feed">全局时间流</button>' +
         '<button class="v3-btn' + (state.timelineMode === "story" ? " v3-btn-primary" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-tl-refresh">刷新</button>' +
       '</div>';
     $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
@@ -1171,7 +1153,6 @@ function renderTopbar() {
         '<span class="v3-meta-inline tabular" id="g-topbar-summary">' + esc(metaText) + '</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="' + String(isEffectiveDarkTheme()) + '" title="切换深浅色主题">' + (isEffectiveDarkTheme() ? "浅色" : "深色") + '</button>' +
         '<button class="v3-btn" id="btn-ins-refresh">刷新分析</button>' +
       '</div>';
     $("#btn-ins-refresh").onclick = async () => { await refreshCalendarAndTimeline(); render(); toast("热度分析已刷新"); };
@@ -1182,7 +1163,6 @@ function renderTopbar() {
         <span class="v3-meta-inline">多平台一键复制文案、导出发布包与记录回执</span>
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-theme-toggle" aria-pressed="\${String(isEffectiveDarkTheme())}" title="切换深浅色主题">\${isEffectiveDarkTheme() ? "浅色" : "深色"}</button>
         <button class="v3-btn" id="btn-pub-sync">同步最新</button>
         <button class="v3-btn v3-btn-ghost" id="btn-pub-back">← 返回资产库</button>
       </div>
@@ -1997,6 +1977,65 @@ if (!window.__aimakeRatingPollStarted) {
   setInterval(pollExternalWorkRatingUpdates, 2500);
 }
 
+function formatDevicePreviewInline(line) {
+  let s = esc(line);
+  s = s.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+  s = s.replace(/\\x60([^\\x60]+)\\x60/g, '<code class="v3-preview-code">$1</code>');
+  return s;
+}
+function formatDevicePreviewBody(raw, titleText) {
+  const text = String(raw || "").replace(/\\r\\n/g, "\\n").trim();
+  if (!text) return '<p class="v3-preview-p">（当前渠道暂无正文）</p>';
+  const normTitle = cleanTitle(titleText || "").trim();
+  const lines = text.split("\\n");
+  const out = [];
+  let skipNextTitleLine = false;
+  let inTagsSection = false;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      skipNextTitleLine = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(标题|title)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = true;
+      inTagsSection = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(正文|内容|body|摘要|summary)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = false;
+      inTagsSection = false;
+      continue;
+    }
+    if (/^#{1,4}\\s*(标签|话题|tags?)\\s*$/i.test(trimmed)) {
+      skipNextTitleLine = false;
+      inTagsSection = true;
+      continue;
+    }
+    if (skipNextTitleLine) {
+      skipNextTitleLine = false;
+      if (normTitle && (normTitle.startsWith(trimmed) || trimmed.startsWith(normTitle) || trimmed === normTitle)) {
+        continue;
+      }
+    }
+    if (inTagsSection && /^#\\S+/.test(trimmed)) {
+      continue;
+    }
+    const hMatch = trimmed.match(/^#{1,4}\\s+(.+)$/);
+    if (hMatch) {
+      out.push('<div class="v3-preview-h">' + formatDevicePreviewInline(hMatch[1]) + '</div>');
+      continue;
+    }
+    const liMatch = trimmed.match(/^[-*•]\\s+(.+)$/);
+    if (liMatch) {
+      out.push('<div class="v3-preview-li">• ' + formatDevicePreviewInline(liMatch[1]) + '</div>');
+      continue;
+    }
+    out.push('<p class="v3-preview-p">' + formatDevicePreviewInline(trimmed) + '</p>');
+  }
+  return out.length ? out.join("") : '<p class="v3-preview-p">' + esc(text) + '</p>';
+}
+
 function renderWorks() {
   const c = $("#content");
   c.classList.add("flush");
@@ -2177,18 +2216,20 @@ function renderWorks() {
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
           '</div>' +
         '</div>' +
-        '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
-          '<div class="v3-device-head">' +
-            '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
-            '<div>' + meterHtml + '</div>' +
-          '</div>' +
-          mediaHtml +
-          '<div class="v3-device-body">' +
-            '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
-            (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
-            '<div class="v3-device-text">' + esc(ch.body || "（当前渠道暂无正文）") + '</div>' +
-            tagsHtml +
-            (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+        '<div class="v3-stage-scroll">' +
+          '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
+            '<div class="v3-device-head">' +
+              '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+              '<div>' + meterHtml + '</div>' +
+            '</div>' +
+            mediaHtml +
+            '<div class="v3-device-body">' +
+              '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
+              (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
+              '<div class="v3-device-text">' + formatDevicePreviewBody(ch.body || "", ch.title || work.title) + '</div>' +
+              tagsHtml +
+              (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+            '</div>' +
           '</div>' +
         '</div>' +
       '</section>' +
