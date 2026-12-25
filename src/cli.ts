@@ -2033,6 +2033,9 @@ program
       `\n💡 Next recommended step: Run \`aimake distill\` to synthesize knowledge cards and outline a brief.`,
     ];
     printResult({ workspace: wsDir, ingested: results }, opts.json, outputLines.join('\n'));
+    if (results.some((r) => r.status === 'error')) {
+      process.exitCode = 1;
+    }
   });
 
 program

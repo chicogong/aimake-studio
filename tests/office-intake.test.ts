@@ -265,4 +265,65 @@ describe('Local Office (.docx / .xlsx) & PDF (.pdf) Intake', () => {
     expect(res.sourceType).toBe('document-pdf');
     expect(res.markdown).toContain('Safe Stream After Bomb');
   });
+
+  it('falls back to pdftotext on Chinese/CIDFont PDFs whose builtin output is garbled (#181)', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-pdf-cid-'));
+    const fakeBin = path.join(tmpDir, 'bin');
+    const origPath = process.env.PATH || '';
+    try {
+      await fs.mkdir(fakeBin, { recursive: true });
+      const mockPdfToText = path.join(fakeBin, 'pdftotext');
+      await fs.writeFile(mockPdfToText, '#!/bin/sh\nprintf "中文 PDF 实测标题\\n正文内容正常提取\\n"\n', 'utf8');
+      await fs.chmod(mockPdfToText, 0o755);
+
+      const garbledStream = Buffer.from('BT /F1 12 Tf <000100020003000400050006> Tj ET', 'latin1');
+      const cidPdf = Buffer.from(
+        `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n` +
+          `2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n` +
+          `3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n` +
+          `4 0 obj\n<< /Length ${garbledStream.length} >>\nstream\n${garbledStream.toString('latin1')}\nendstream\nendobj\n` +
+          `5 0 obj\n<< /Type /Font /Subtype /Type0 /Encoding /Identity-H >>\nendobj\n%%EOF\n`,
+        'latin1'
+      );
+      const pdfPath = path.join(tmpDir, 'zh-cid.pdf');
+      await fs.writeFile(pdfPath, cidPdf);
+
+      process.env.PATH = `${fakeBin}${path.delimiter}${origPath}`;
+      const res = await parsePdfBufferToMarkdown(cidPdf, 'zh-cid.pdf', { filePath: pdfPath });
+      expect(res.markdown).toContain('**Extractor**: `pdftotext`');
+      expect(res.markdown).toContain('中文 PDF 实测标题');
+    } finally {
+      process.env.PATH = origPath;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits non-zero when aimake intake fails to parse a corrupt PDF (#182)', async () => {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const execFileAsync = promisify(execFile);
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-intake-err-'));
+    try {
+      const corruptPath = path.join(tmpDir, 'corrupt.pdf');
+      await fs.writeFile(corruptPath, 'not-a-pdf', 'utf8');
+      const cliPath = path.resolve(process.cwd(), 'dist', 'cli.js');
+      let exitCode = 0;
+      let stdout = '';
+      try {
+        const res = await execFileAsync(process.execPath, [cliPath, 'intake', corruptPath, '-w', tmpDir, '--json'], {
+          env: { ...process.env, AIMAKE_CLI_DIRECT_RUN: '1' },
+        });
+        stdout = res.stdout;
+      } catch (err: unknown) {
+        const e = err as { code?: number; stdout?: string };
+        exitCode = e.code ?? 1;
+        stdout = e.stdout || '';
+      }
+      expect(exitCode).toBe(1);
+      const parsed = JSON.parse(stdout) as { ingested: Array<{ status: string }> };
+      expect(parsed.ingested[0]?.status).toBe('error');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

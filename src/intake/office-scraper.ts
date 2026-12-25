@@ -567,6 +567,35 @@ async function tryPdftotextFallback(filePath?: string): Promise<string> {
   }
 }
 
+function hasCidOrToUnicodeFont(buffer: Buffer): boolean {
+  const latin1 = buffer.toString('latin1');
+  return /\/Identity-H\b|\/ToUnicode\b|\/CIDFontType[02]\b|\/Subtype\s*\/Type0\b/.test(latin1);
+}
+
+function looksGarbledPdfText(text: string): boolean {
+  if (!text) return false;
+  let controlCount = 0;
+  let highLatinCount = 0;
+  let cjkCount = 0;
+  let nonSpace = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09) continue;
+    nonSpace++;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
+      controlCount++;
+    } else if (code >= 0x80 && code <= 0xff) {
+      highLatinCount++;
+    } else if (code >= 0x4e00 && code <= 0x9fff) {
+      cjkCount++;
+    }
+  }
+  if (nonSpace === 0) return true;
+  if (controlCount / nonSpace >= 0.03) return true;
+  if (cjkCount === 0 && highLatinCount / nonSpace >= 0.15) return true;
+  return false;
+}
+
 /**
  * Parse a local PDF (.pdf) binary buffer into structured Markdown with provenance.
  */
@@ -584,7 +613,12 @@ export async function parsePdfBufferToMarkdown(
   let extractedText = parsed.text;
   let extractor = 'builtin';
 
-  if (!extractedText && options.filePath) {
+  const shouldFallback =
+    !extractedText ||
+    hasCidOrToUnicodeFont(buffer) ||
+    looksGarbledPdfText(extractedText);
+
+  if (shouldFallback && options.filePath) {
     const fallback = await tryPdftotextFallback(options.filePath);
     if (fallback) {
       extractedText = fallback;

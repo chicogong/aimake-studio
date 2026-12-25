@@ -341,6 +341,7 @@ export const CURATED_TEMPLATE_PACKS: readonly TemplatePack[] = [
       'xhs-neon-tech',
       'xhs-warm-magazine',
       'xhs-pop-sticker',
+      'xhs-pastel-carousel',
       'wechat-greenbook',
       'wechat-editorial-article',
       'wechat-minimal-brief',
