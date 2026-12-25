@@ -749,11 +749,11 @@ document.addEventListener("keydown", (ev) => {
     }
     if (ev.key === "ArrowLeft") {
       const hasArrows = Boolean($("#btn-work-img-prev") || $("#btn-lb-prev"));
-      if (hasArrows) { ev.preventDefault(); state.workImageIndex -= 1; renderWorks(); return; }
+      if (hasArrows) { ev.preventDefault(); if (typeof window.__aimakeSyncWorkSlide === "function") { window.__aimakeSyncWorkSlide(state.workImageIndex - 1); } else { state.workImageIndex -= 1; renderWorks(); } return; }
     }
     if (ev.key === "ArrowRight") {
       const hasArrows = Boolean($("#btn-work-img-next") || $("#btn-lb-next"));
-      if (hasArrows) { ev.preventDefault(); state.workImageIndex += 1; renderWorks(); return; }
+      if (hasArrows) { ev.preventDefault(); if (typeof window.__aimakeSyncWorkSlide === "function") { window.__aimakeSyncWorkSlide(state.workImageIndex + 1); } else { state.workImageIndex += 1; renderWorks(); } return; }
     }
     if (ev.key === " " && !state.workLightboxOpen && $("#btn-work-lightbox-open")) {
       ev.preventDefault();
@@ -2287,7 +2287,7 @@ function renderWorks() {
     : '';
   const mediaHtml = activeImg
     ? (showSheet
-        ? '<div class="v3-carousel-top" style="position:relative;top:0;left:0;right:0;padding:10px 12px 0;background:#141518;">' +
+        ? '<div class="v3-carousel-top" style="position:relative;top:0;left:0;right:0;padding:10px 12px 0;background:var(--bg-subtle);">' +
             '<span class="v3-carousel-badge">全套 ' + imgs.length + ' 图平铺审阅</span>' +
             '<div class="v3-carousel-tools">' +
               '<button type="button" class="v3-carousel-tool-btn active" id="btn-work-media-toggle">单图轮播</button>' +
@@ -2305,7 +2305,7 @@ function renderWorks() {
         : '<div class="v3-carousel ' + carouselCls + '">' +
             '<img id="img-work-stage-active" src="' + workMediaUrl(work.workId, activeImg) + '" alt="" title="点击进入沉浸大图（支持 ← / → 键盘翻页）" />' +
             '<div class="v3-carousel-top">' +
-              '<span class="v3-carousel-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
+              '<span class="v3-carousel-badge" id="work-slide-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
               '<div class="v3-carousel-tools">' +
                 (imgs.length > 1 ? '<button type="button" class="v3-carousel-tool-btn" id="btn-work-media-toggle" title="并排铺开查看全套构图连贯性">⊞ 全套平铺</button>' : '') +
                 '<button type="button" class="v3-carousel-tool-btn" id="btn-work-lightbox-open" title="进入沉浸式大图灯箱（快捷键 Space）">⤢ 沉浸大图</button>' +
@@ -2469,9 +2469,9 @@ function renderWorks() {
       ? '<div class="v3-lightbox" id="v3-work-lightbox" role="dialog" aria-modal="true" aria-label="沉浸式作品审阅灯箱">' +
           '<div class="v3-lightbox-bar">' +
             '<div class="v3-lightbox-meta">' +
-              '<span class="v3-carousel-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
+              '<span class="v3-carousel-badge" id="lb-slide-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
               '<strong>' + esc(cleanTitle(ch.title || work.title)) + '</strong>' +
-              '<span class="v3-lightbox-file">' + esc(activeImg) + '</span>' +
+              '<span class="v3-lightbox-file" id="lb-slide-file">' + esc(activeImg) + '</span>' +
             '</div>' +
             '<div class="v3-lightbox-actions">' +
               (imgs.length > 1 ? '<button type="button" class="v3-lightbox-btn ' + (state.workLightboxGrid ? "active" : "") + '" id="btn-lb-grid">' + (state.workLightboxGrid ? "返回单图" : "⊞ 全套平铺") + '</button>' : '') +
@@ -2648,8 +2648,45 @@ function renderWorks() {
       renderWorks();
     };
   });
-  if ($("#btn-work-img-prev")) $("#btn-work-img-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
-  if ($("#btn-work-img-next")) $("#btn-work-img-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
+  // Preload all slides of the current work so switching is instantaneous with zero flash
+  imgs.forEach((im) => {
+    const pre = new Image();
+    pre.src = workMediaUrl(work.workId, im);
+  });
+  const syncWorkSlideInPlace = (nextIdx) => {
+    if (!imgs.length) return;
+    const norm = ((nextIdx % imgs.length) + imgs.length) % imgs.length;
+    state.workImageIndex = norm;
+    const nextFile = imgs[norm];
+    const nextUrl = workMediaUrl(work.workId, nextFile);
+    const labelText = (norm === 0 ? "封面" : "内页") + " · " + (norm + 1) + " / " + imgs.length;
+    const stageImg = $("#img-work-stage-active");
+    if (stageImg && stageImg.getAttribute("src") !== nextUrl) {
+      stageImg.setAttribute("src", nextUrl);
+    }
+    const lbImg = $("#img-lb-active");
+    if (lbImg && lbImg.getAttribute("src") !== nextUrl) {
+      lbImg.setAttribute("src", nextUrl);
+    }
+    const badge = $("#work-slide-badge");
+    if (badge) badge.textContent = labelText;
+    const lbBadge = $("#lb-slide-badge");
+    if (lbBadge) lbBadge.textContent = labelText;
+    const lbFile = $("#lb-slide-file");
+    if (lbFile) lbFile.textContent = nextFile;
+    c.querySelectorAll("[data-work-img-idx]").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.workImgIdx || 0) === norm);
+    });
+    c.querySelectorAll("[data-lb-img-idx]").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.lbImgIdx || 0) === norm);
+    });
+    c.querySelectorAll("[data-sheet-img-idx]").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.sheetImgIdx || 0) === norm);
+    });
+  };
+  window.__aimakeSyncWorkSlide = syncWorkSlideInPlace;
+  if ($("#btn-work-img-prev")) $("#btn-work-img-prev").onclick = () => syncWorkSlideInPlace(state.workImageIndex - 1);
+  if ($("#btn-work-img-next")) $("#btn-work-img-next").onclick = () => syncWorkSlideInPlace(state.workImageIndex + 1);
   if ($("#btn-work-media-toggle")) $("#btn-work-media-toggle").onclick = () => {
     state.workMediaView = state.workMediaView === "grid" ? "single" : "grid";
     renderWorks();
@@ -2680,16 +2717,16 @@ function renderWorks() {
     };
   });
   c.querySelectorAll("[data-work-img-idx]").forEach((el) => {
-    el.onclick = () => { state.workImageIndex = Number(el.dataset.workImgIdx || 0); state.workMediaView = "single"; renderWorks(); };
+    el.onclick = () => { const target = Number(el.dataset.workImgIdx || 0); if (state.workMediaView === "grid") { state.workImageIndex = target; state.workMediaView = "single"; renderWorks(); } else { syncWorkSlideInPlace(target); } };
   });
   if ($("#btn-lb-close")) $("#btn-lb-close").onclick = () => { state.workLightboxOpen = false; state.workLightboxZoom = false; renderWorks(); };
-  if ($("#btn-lb-prev")) $("#btn-lb-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
-  if ($("#btn-lb-next")) $("#btn-lb-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
+  if ($("#btn-lb-prev")) $("#btn-lb-prev").onclick = () => syncWorkSlideInPlace(state.workImageIndex - 1);
+  if ($("#btn-lb-next")) $("#btn-lb-next").onclick = () => syncWorkSlideInPlace(state.workImageIndex + 1);
   if ($("#btn-lb-zoom")) $("#btn-lb-zoom").onclick = () => { state.workLightboxZoom = !state.workLightboxZoom; renderWorks(); };
   if ($("#img-lb-active")) $("#img-lb-active").onclick = () => { state.workLightboxZoom = !state.workLightboxZoom; renderWorks(); };
   if ($("#btn-lb-grid")) $("#btn-lb-grid").onclick = () => { state.workLightboxGrid = !state.workLightboxGrid; state.workLightboxZoom = false; renderWorks(); };
   c.querySelectorAll("[data-lb-img-idx]").forEach((el) => {
-    el.onclick = () => { state.workImageIndex = Number(el.dataset.lbImgIdx || 0); state.workLightboxGrid = false; renderWorks(); };
+    el.onclick = () => { const target = Number(el.dataset.lbImgIdx || 0); if (state.workLightboxGrid) { state.workImageIndex = target; state.workLightboxGrid = false; renderWorks(); } else { syncWorkSlideInPlace(target); } };
   });
   c.querySelectorAll("[data-lb-grid-idx]").forEach((el) => {
     el.onclick = () => { state.workImageIndex = Number(el.dataset.lbGridIdx || 0); state.workLightboxGrid = false; renderWorks(); };

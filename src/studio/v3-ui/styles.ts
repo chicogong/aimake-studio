@@ -233,15 +233,15 @@ button { cursor: pointer; }
 .v3-device-frame.wide { max-width: 680px; }
 .v3-device-frame.xhs-split { max-width: 860px; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(260px, 0.82fr); align-items: stretch; }
 @media (max-width: 1180px) { .v3-device-frame.xhs-split { max-width: 520px; grid-template-columns: 1fr; } }
-.v3-media-pane { display: flex; flex-direction: column; min-width: 0; background: #141518; border-right: 1px solid var(--border); }
+.v3-media-pane { display: flex; flex-direction: column; min-width: 0; background: var(--bg-subtle); border-right: 1px solid var(--border); }
 @media (max-width: 1180px) { .v3-media-pane { border-right: none; border-bottom: 1px solid var(--border); } }
 .v3-copy-pane { display: flex; flex-direction: column; min-width: 0; max-height: 660px; overflow-y: auto; background: var(--bg-card, var(--surface)); }
 .v3-copy-pane > * { flex-shrink: 0; }
 .v3-device-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); background: var(--bg-card, var(--surface)); position: sticky; top: 0; z-index: 2; }
-.v3-carousel { position: relative; background: #141518; aspect-ratio: 3 / 4; max-height: 540px; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none; }
+.v3-carousel { position: relative; background: var(--bg-subtle); padding: 14px; aspect-ratio: 3 / 4; max-height: 548px; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none; }
 .v3-carousel.wechat-cover { aspect-ratio: 2.35 / 1; max-height: 300px; background: var(--bg-subtle); }
-.v3-carousel.wide-cover { aspect-ratio: 16 / 9; max-height: 380px; background: #141518; }
-.v3-carousel img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; transition: transform 180ms ease; }
+.v3-carousel.wide-cover { aspect-ratio: 16 / 9; max-height: 380px; padding: 10px; background: var(--bg-subtle); }
+.v3-carousel img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.09); cursor: zoom-in; transition: opacity 110ms ease; }
 .v3-carousel-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; z-index: 3; }
 .v3-carousel-badge { pointer-events: auto; background: rgba(15,16,20,.72); backdrop-filter: blur(8px); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); font-variant-numeric: tabular-nums; }
 .v3-carousel-tools { pointer-events: auto; display: flex; gap: 6px; align-items: center; }
@@ -254,14 +254,14 @@ button { cursor: pointer; }
 .v3-carousel-dots { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; align-items: center; padding: 4px 9px; border-radius: 999px; background: rgba(15,16,20,.58); backdrop-filter: blur(6px); z-index: 3; }
 .v3-carousel-dot { width: 6px; height: 6px; border-radius: 999px; background: rgba(255,255,255,.38); border: none; padding: 0; cursor: pointer; transition: width 150ms, background 150ms; }
 .v3-carousel-dot.active { width: 16px; background: #ff2442; }
-.v3-contact-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; background: #141518; max-height: 540px; overflow-y: auto; }
-.v3-sheet-card { position: relative; border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: #1e2026; cursor: pointer; padding: 0; aspect-ratio: 3 / 4; transition: border-color 140ms, transform 140ms; }
+.v3-contact-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; background: var(--bg-subtle); max-height: 548px; overflow-y: auto; }
+.v3-sheet-card { position: relative; border-radius: 10px; overflow: hidden; border: 2px solid var(--border); background: var(--surface); cursor: pointer; padding: 0; aspect-ratio: 3 / 4; transition: border-color 140ms, transform 140ms; }
 .v3-sheet-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.45); }
 .v3-sheet-card.active { border-color: #ff2442; }
 .v3-sheet-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .v3-sheet-tag { position: absolute; top: 6px; left: 6px; background: rgba(15,16,20,.78); color: #fff; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; }
-.v3-carousel-thumbs { display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; border-top: 1px solid rgba(255,255,255,.08); background: #1a1b20; align-items: center; }
-.v3-carousel-thumb { position: relative; width: 52px; height: 68px; border-radius: 8px; overflow: hidden; border: 2px solid transparent; padding: 0; cursor: pointer; flex: 0 0 auto; background: #111; opacity: 0.72; transition: opacity 140ms, border-color 140ms, transform 140ms; }
+.v3-carousel-thumbs { display: flex; gap: 8px; padding: 10px 14px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--rail-bg, var(--surface)); align-items: center; }
+.v3-carousel-thumb { position: relative; width: 52px; height: 68px; border-radius: 8px; overflow: hidden; border: 2px solid var(--border); padding: 0; cursor: pointer; flex: 0 0 auto; background: var(--surface); opacity: 0.78; transition: opacity 140ms, border-color 140ms, transform 140ms; }
 .v3-carousel-thumb:hover { opacity: 0.96; transform: translateY(-1px); }
 .v3-carousel-thumb.active { border-color: #ff2442; opacity: 1; box-shadow: 0 0 0 1px rgba(255,36,66,.4); }
 .v3-carousel-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

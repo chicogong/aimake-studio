@@ -548,6 +548,8 @@ export async function scanPromoStudio(promoDir: string): Promise<{
         path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.jpg'),
         path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.png'),
         path.join(resolvedDir, 'dist-cdn', 'videos', slug, ver, 'poster.webp'),
+        path.join(resolvedDir, 'products', slug, 'renders', ver, 'poster.jpg'),
+        path.join(resolvedDir, 'products', slug, 'renders', ver, 'poster.png'),
         path.join(resolvedDir, 'products', slug, ver, 'poster.png'),
         path.join(resolvedDir, 'products', slug, ver, 'poster.jpg'),
         path.join(resolvedDir, 'dist-cdn', `${slug}-${ver}-poster.jpg`),
