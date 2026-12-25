@@ -132,6 +132,8 @@ export interface StudioAsset {
   variants?: StudioAssetVariants;
   notes?: string;
   linkedVoiceoverId?: string;
+  favorite?: boolean;
+  rating?: number;
   scriptPath?: string;
   status: 'draft' | 'review' | 'published';
   publishCopies: Partial<Record<SocialChannelKey, { title?: string; body: string; tags?: string[] }>>;
@@ -864,7 +866,7 @@ export async function scanAndMergePromoStudio(
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts' | 'favorite' | 'rating'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);

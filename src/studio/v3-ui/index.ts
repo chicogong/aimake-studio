@@ -528,6 +528,8 @@ const state = {
   kindFilter: "all",
   statusFilter: "all",
   localeFilter: "all",
+  favOnly: false,
+  railCollapsed: false,
   search: "",
   brands: { umbrella: { author: "Creator", handle: "@creator", website: "" }, products: [], contentSources: [], ledgerPath: "" },
   assets: [],
@@ -841,6 +843,7 @@ function filteredAssets() {
     if (state.kindFilter !== "all" && a.kind !== state.kindFilter) return false;
     if (state.statusFilter !== "all" && a.status !== state.statusFilter) return false;
     if (state.localeFilter !== "all" && a.locale !== state.localeFilter) return false;
+    if (state.favOnly && !a.favorite && !(Number(a.rating || 0) >= 4)) return false;
     if (q) {
       const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.tags || []).join(" ")).toLowerCase();
       if (!hay.includes(q)) return false;
@@ -850,6 +853,12 @@ function filteredAssets() {
     const statusOrd = { published: 0, review: 1, draft: 2, archived: 3 };
     const so = (statusOrd[a.status] ?? 2) - (statusOrd[b.status] ?? 2);
     if (so !== 0) return so;
+    const fa = a.favorite ? 1 : 0;
+    const fb = b.favorite ? 1 : 0;
+    if (fb !== fa) return fb - fa;
+    const ra = Number(a.rating || 0);
+    const rb = Number(b.rating || 0);
+    if (rb !== ra) return rb - ra;
     const ord = { deck: 0, video: 1, voiceover: 2 };
     const ko = (ord[a.kind] ?? 3) - (ord[b.kind] ?? 3);
     if (ko !== 0) return ko;
@@ -991,7 +1000,8 @@ function renderRail() {
           deck: scoped.filter((a) => a.kind === "deck").length,
           voiceover: scoped.filter((a) => a.kind === "voiceover").length,
         };
-        document.querySelectorAll("[data-kind]").forEach((b) => {
+        if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
+  document.querySelectorAll("[data-kind]").forEach((b) => {
           const sp = b.querySelector(".v3-count");
           if (sp && b.dataset.kind in kindCounts) sp.textContent = String(kindCounts[b.dataset.kind]);
         });
@@ -1307,7 +1317,7 @@ function renderLibraryBody() {
     const _cp = a.copy || a.socialCopy || {}; const hasCopy = Boolean(_cp.xiaohongshu || _cp.x);
     return \`
       <article class="v3-card" data-open-asset="\${esc(a.id)}">
-        <div class="v3-thumb \${a.kind === "video" && isPortraitAspect(a.aspectRatio) ? "is-portrait" : ""}">\${renderCardThumb(a, prod)}</div>
+        <div class="v3-thumb \${a.kind === "video" && isPortraitAspect(a.aspectRatio) ? "is-portrait" : ""}">\${renderCardThumb(a, prod)}\${Number(a.rating || 0) > 0 ? \`<span class="v3-thumb-stars">★\${Number(a.rating)}</span>\` : ""}<button type="button" class="v3-thumb-fav \${a.favorite ? "active" : ""}" data-fav-asset="\${esc(a.id)}" title="\${a.favorite ? "取消精选收藏" : "点赞收藏，优先排在前面"}">\${a.favorite ? "♥" : "♡"}</button></div>
         <div class="v3-card-meta">
           <div class="v3-card-title" title="\${esc(a.title)}">\${esc(a.title)}</div>
           <div class="v3-card-sub">
@@ -1343,6 +1353,30 @@ function renderLibraryBody() {
       }
     };
   });
+  host.querySelectorAll("[data-fav-asset]").forEach((btn) => {
+    btn.onclick = async (ev) => {
+      ev.stopPropagation();
+      const id = btn.dataset.favAsset;
+      const item = state.assets.find((x) => x.id === id);
+      if (!item) return;
+      const nextFav = !item.favorite;
+      item.favorite = nextFav;
+      btn.classList.toggle("active", nextFav);
+      btn.textContent = nextFav ? "♥" : "♡";
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(id), {
+          method: "PATCH",
+          body: JSON.stringify({ favorite: nextFav }),
+        });
+        toast(nextFav ? "已收藏为精选素材，发稿时优先前置" : "已取消精选收藏");
+      } catch (e) {
+        item.favorite = !nextFav;
+        btn.classList.toggle("active", !nextFav);
+        btn.textContent = !nextFav ? "♥" : "♡";
+        toast("收藏保存失败：" + e.message, true);
+      }
+    };
+  });
   host.querySelectorAll("[data-open-asset]").forEach((el) => {
     el.onclick = () => openAssetInStudio(el.dataset.openAsset);
   });
@@ -1355,6 +1389,7 @@ function renderLibrary() {
   const cntV = allScope.filter((a) => a.kind === "video").length;
   const cntD = allScope.filter((a) => a.kind === "deck").length;
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
+  const cntFav = allScope.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
   c.innerHTML = \`
     <div class="v3-filter-bar">
       <div class="v3-tabs-inline">
@@ -1365,6 +1400,8 @@ function renderLibrary() {
         \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
       <div class="v3-filter-right">
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">♥ 精选 \${cntFav > 0 ? cntFav : ""}</button>
+        <span style="opacity:.25;margin:0 2px;">|</span>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "all" ? "active" : ""}" style="\${state.statusFilter === "all" ? "color:var(--ink)" : ""}" data-status="all">全状态</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "review" ? "active" : ""}" style="\${state.statusFilter === "review" ? "color:var(--ink)" : ""}" data-status="review">待审</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "draft" ? "active" : ""}" style="\${state.statusFilter === "draft" ? "color:var(--ink)" : ""}" data-status="draft">草稿</button>
@@ -1465,6 +1502,9 @@ function renderStudio() {
     dockHtml = \`
       <div class="v3-stage-dock">
         <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}\${(asset.variants && (asset.variants["4k"] || asset.variants["2k"])) ? (" · " + (asset.variants["4k"] ? "4K 母版" : "2K 母版")) : ""}</span>
+        <div class="v3-dock-sep"></div>
+        <button type="button" class="v3-dock-fav \${asset.favorite ? "active" : ""}" id="btn-dock-fav" title="点赞收藏这条视频，资产库与发稿自动前置">\${asset.favorite ? "♥ 已收藏" : "♡ 收藏"}</button>
+        <div class="v3-dock-stars" role="group" aria-label="快捷评分">\${[1,2,3,4,5].map((n) => '<button type="button" class="v3-dock-star ' + (Number(asset.rating || 0) >= n ? 'active' : '') + '" data-dock-star="' + n + '" title="打 ' + n + ' 星">★</button>').join("")}</div>
         <div class="v3-dock-sep"></div>
         <button class="v3-dock-btn" id="btn-capture-cover">截当前帧做封面</button>
         <button class="v3-dock-btn" id="btn-dock-bundle">导出发布包</button>
@@ -1622,6 +1662,40 @@ function renderStudio() {
     });
   }
 
+  if ($("#btn-dock-fav")) {
+    $("#btn-dock-fav").onclick = async () => {
+      const nextFav = !asset.favorite;
+      asset.favorite = nextFav;
+      const btn = $("#btn-dock-fav");
+      if (btn) {
+        btn.classList.toggle("active", nextFav);
+        btn.textContent = nextFav ? "♥ 已收藏" : "♡ 收藏";
+      }
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ favorite: nextFav }),
+        });
+        toast(nextFav ? "已点赞收藏，资产库优先置顶" : "已取消收藏");
+      } catch (e) { toast("收藏保存失败：" + e.message, true); }
+    };
+  }
+  document.querySelectorAll("[data-dock-star]").forEach((sb) => {
+    sb.onclick = async () => {
+      const n = Number(sb.dataset.dockStar || 0);
+      asset.rating = n;
+      document.querySelectorAll("[data-dock-star]").forEach((x) => {
+        x.classList.toggle("active", Number(x.dataset.dockStar || 0) <= n);
+      });
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ rating: n }),
+        });
+        toast("已评分 ★" + n + "，高分素材自动前置");
+      } catch (e) { toast("评分保存失败：" + e.message, true); }
+    };
+  });
   if (asset.kind === "video") {
     $("#btn-capture-cover").onclick = async () => {
       const v = document.querySelector(".v3-stage-video");
@@ -6329,8 +6403,26 @@ function renderChannels() {
 }
 
 function render() {
+  const appEl = document.querySelector(".v3-app");
+  if (appEl) appEl.classList.toggle("rail-collapsed", Boolean(state.railCollapsed));
   renderRail();
   renderTopbar();
+  const tbLeft = document.querySelector("#topbar .v3-topbar-left");
+  if (tbLeft && !tbLeft.querySelector("#btn-toggle-rail")) {
+    const rb = document.createElement("button");
+    rb.type = "button";
+    rb.id = "btn-toggle-rail";
+    rb.className = "v3-icon-btn";
+    rb.title = state.railCollapsed ? "展开左侧栏" : "收起左侧栏，放大画布空间";
+    rb.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>';
+    rb.onclick = () => {
+      state.railCollapsed = !state.railCollapsed;
+      const app = document.querySelector(".v3-app");
+      if (app) app.classList.toggle("rail-collapsed", state.railCollapsed);
+      rb.title = state.railCollapsed ? "展开左侧栏" : "收起左侧栏，放大画布空间";
+    };
+    tbLeft.insertBefore(rb, tbLeft.firstChild);
+  }
   injectResponsiveTopbarControls();
   if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
