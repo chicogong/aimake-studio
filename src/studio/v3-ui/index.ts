@@ -2102,7 +2102,12 @@ function renderWorks() {
               '<span class="v3-pill ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
             '</div>' +
             '<div style="font-size:11px;color:var(--ink-muted);line-height:1.45;">综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，&lt;70 软提示打磨）</div>' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + starsHtml + '</div>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;justify-content:space-between;">' +
+              '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + starsHtml + '</div>' +
+              ((curRating.substance !== "" || curRating.visual !== "" || curRating.hook !== "")
+                ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-rate-dims" style="font-size:11px;padding:2px 6px;">清空维度</button>'
+                : '') +
+            '</div>' +
             '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
               '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
               '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
@@ -2166,6 +2171,19 @@ function renderWorks() {
       renderWorks();
     };
   });
+  if ($("#btn-clear-rate-dims")) {
+    $("#btn-clear-rate-dims").onclick = () => {
+      state.workRatingDraft = {
+        workId: work.workId,
+        stars: (state.workRatingDraft && state.workRatingDraft.workId === work.workId ? state.workRatingDraft.stars : (work.rating?.stars || 0)),
+        substance: "",
+        visual: "",
+        hook: "",
+        note: $("#rate-note") ? $("#rate-note").value : "",
+      };
+      renderWorks();
+    };
+  }
   if ($("#btn-save-work-rating")) {
     $("#btn-save-work-rating").onclick = async () => {
       const draft = state.workRatingDraft && state.workRatingDraft.workId === work.workId

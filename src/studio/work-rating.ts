@@ -25,6 +25,7 @@ export interface WorkQualityRating {
 export interface WorkRatingInput {
   stars?: number;
   userScore?: number;
+  score?: number;
   dimensions?: WorkRatingDimensions;
   note?: string;
 }
@@ -136,8 +137,9 @@ export function normalizeWorkRatingInput(input: WorkRatingInput): {
   let userScore: number | undefined;
   let stars: number | undefined;
 
-  if (input.userScore !== undefined && input.userScore !== null && Number.isFinite(Number(input.userScore))) {
-    userScore = clampScore(Number(input.userScore));
+  const explicitScore = input.userScore !== undefined && input.userScore !== null ? input.userScore : input.score;
+  if (explicitScore !== undefined && explicitScore !== null && Number.isFinite(Number(explicitScore))) {
+    userScore = clampScore(Number(explicitScore));
   } else if (dimValues.length > 0) {
     const avg = dimValues.reduce((sum, v) => sum + v, 0) / dimValues.length;
     userScore = clampScore(avg);
