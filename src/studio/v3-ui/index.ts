@@ -2014,7 +2014,7 @@ function formatDevicePreviewBody(raw, titleText) {
     }
     if (skipNextTitleLine) {
       skipNextTitleLine = false;
-      if (normTitle && (normTitle.startsWith(trimmed) || trimmed.startsWith(normTitle) || trimmed === normTitle)) {
+      if (!/^#{1,4}\s/.test(trimmed)) {
         continue;
       }
     }
