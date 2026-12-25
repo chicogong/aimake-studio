@@ -62,6 +62,14 @@ import {
   type WorkPlatformKey,
 } from './studio/works-hub.js';
 import {
+  applyRatingToPreflight,
+  PUBLISH_TIER_META,
+  readAllWorkRatings,
+  refreshRatingWithPreflight,
+  writeWorkRating,
+  type WorkRatingInput,
+} from './studio/work-rating.js';
+import {
   appendLedgerEvent,
   buildPublishedTimeline,
   defaultLedgerPath,
@@ -2333,33 +2341,152 @@ const cuaCmd = program
 
 cuaCmd
   .command('list')
-  .description('List scanned creator works with parsed platforms and preflight redline status')
+  .description('List scanned creator works with parsed platforms, preflight redline status, and publish weights')
   .option('-d, --dir <socialWorksDir>', 'Social works root directory')
   .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
+  .option('--sort <mode>', 'Sort order: updated | weight', 'updated')
+  .option('--tier <tier>', 'Filter by publish tier: priority | ready | polish | publishable')
   .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
   .option('--json', 'Emit machine-readable JSON')
-  .action(async (opts: { dir?: string; workspace: string; forbidden?: string; json?: boolean }) => {
+  .action(async (opts: { dir?: string; workspace: string; sort?: string; tier?: string; forbidden?: string; json?: boolean }) => {
+    const workspaceDir = path.resolve(opts.workspace);
     const forbiddenTerms = opts.forbidden
       ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
       : undefined;
-    const scanned = await scanCreatorWorks({
-      workspaceDir: path.resolve(opts.workspace),
-      socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
-      forbiddenTerms,
+    const [scanned, ratingsMap] = await Promise.all([
+      scanCreatorWorks({
+        workspaceDir,
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+        forbiddenTerms,
+      }),
+      readAllWorkRatings(workspaceDir),
+    ]);
+    let works = scanned.works.map((w) => {
+      const rawRating = ratingsMap.get(w.workId) || null;
+      const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
+      const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
+      return {
+        ...w,
+        preflight,
+        ...(rating
+          ? { rating, publishWeight: rating.publishWeight, publishTier: rating.publishTier }
+          : {}),
+      };
     });
-    const lines = scanned.works.map((w) => {
+    const tierFilter = (opts.tier || '').trim().toLowerCase();
+    if (tierFilter === 'priority' || tierFilter === 'ready' || tierFilter === 'polish') {
+      works = works.filter((w) => w.publishTier === tierFilter);
+    } else if (tierFilter === 'publishable') {
+      works = works.filter((w) => w.publishTier === 'priority' || w.publishTier === 'ready');
+    }
+    if ((opts.sort || '').trim().toLowerCase() === 'weight') {
+      works = [...works].sort((a, b) => {
+        const wa = typeof a.publishWeight === 'number' ? a.publishWeight : -1;
+        const wb = typeof b.publishWeight === 'number' ? b.publishWeight : -1;
+        if (wb !== wa) return wb - wa;
+        return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+      });
+    }
+    const lines = works.map((w) => {
       const plats = Object.keys(w.channels).join(',') || 'none';
       const qa = w.preflight.ok
         ? `QA PASS (${w.preflight.warnCount} warn)`
         : `BLOCKED (${w.preflight.errorCount} err, ${w.preflight.warnCount} warn)`;
-      return `• ${w.workId} [${w.sourceKind}] | ${qa} | platforms: ${plats} — ${w.title}`;
+      const weightText =
+        typeof w.publishWeight === 'number' && w.publishTier
+          ? ` | ★${w.rating?.stars ?? 0} W:${w.publishWeight} (${PUBLISH_TIER_META[w.publishTier].label})`
+          : '';
+      return `• ${w.workId} [${w.sourceKind}] | ${qa}${weightText} | platforms: ${plats} — ${w.title}`;
     });
     printResult(
-      { ok: true, socialWorksDir: scanned.socialWorksDir, jobsDir: scanned.jobsDir, count: scanned.works.length, works: scanned.works },
+      { ok: true, socialWorksDir: scanned.socialWorksDir, jobsDir: scanned.jobsDir, count: works.length, works },
       opts.json,
       lines.length ? lines.join('\n') : `No creator works found in ${scanned.socialWorksDir}`
     );
   });
+
+cuaCmd
+  .command('rate <workId>')
+  .description('Rate a creator work (1-5 stars or 0-100 score/dimensions) and compute its publish weight & tier')
+  .option('--stars <n>', 'Star rating from 1 to 5')
+  .option('--score <n>', 'Overall user score from 0 to 100')
+  .option('--substance <n>', 'Content substance score (0-100)')
+  .option('--visual <n>', 'Visual quality score (0-100)')
+  .option('--hook <n>', 'Hook / shareability score (0-100)')
+  .option('--note <text>', 'Optional rating note')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory', process.cwd())
+  .option('--json', 'Emit machine-readable JSON')
+  .action(
+    async (
+      workId: string,
+      opts: {
+        stars?: string;
+        score?: string;
+        substance?: string;
+        visual?: string;
+        hook?: string;
+        note?: string;
+        dir?: string;
+        workspace: string;
+        json?: boolean;
+      }
+    ) => {
+      const workspaceDir = path.resolve(opts.workspace);
+      const parseOptNum = (raw?: string): number | undefined => {
+        if (raw === undefined) return undefined;
+        const n = Number(raw);
+        if (!Number.isFinite(n)) throw new CliError(`Invalid numeric value: ${raw}`, 2);
+        return n;
+      };
+      const stars = parseOptNum(opts.stars);
+      const score = parseOptNum(opts.score);
+      const substance = parseOptNum(opts.substance);
+      const visual = parseOptNum(opts.visual);
+      const hook = parseOptNum(opts.hook);
+      const hasDims = substance !== undefined || visual !== undefined || hook !== undefined;
+      if (stars === undefined && score === undefined && !hasDims) {
+        throw new CliError('Provide at least one of --stars (1-5), --score (0-100), --substance, --visual, or --hook', 2);
+      }
+      const scanned = await scanCreatorWorks({
+        workspaceDir,
+        socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+      });
+      const work = scanned.works.find((w) => w.workId === workId || w.workId.endsWith(`/${workId}`));
+      if (!work) {
+        throw new CliError(`Work "${workId}" not found`, 1);
+      }
+      const input: WorkRatingInput = {
+        ...(stars !== undefined ? { stars } : {}),
+        ...(score !== undefined ? { score } : {}),
+        ...(hasDims
+          ? {
+              dimensions: {
+                ...(substance !== undefined ? { substance } : {}),
+                ...(visual !== undefined ? { visual } : {}),
+                ...(hook !== undefined ? { hook } : {}),
+              },
+            }
+          : {}),
+        ...(opts.note ? { note: opts.note } : {}),
+      };
+      const rating = await writeWorkRating(workspaceDir, work.workId, input, work.preflight);
+      const preflight = applyRatingToPreflight(work.preflight, rating);
+      const meta = PUBLISH_TIER_META[rating.publishTier];
+      printResult(
+        {
+          ok: true,
+          workId: work.workId,
+          rating,
+          publishWeight: rating.publishWeight,
+          publishTier: rating.publishTier,
+          preflight,
+        },
+        opts.json,
+        `Rated ${work.workId}: ★${rating.stars} (user ${rating.userScore}, preflight ${rating.autoPreflightScore}) -> publishWeight ${rating.publishWeight}/100 [${meta.label}]`
+      );
+    }
+  );
 
 cuaCmd
   .command('prompt <workId>')

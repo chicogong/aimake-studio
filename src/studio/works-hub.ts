@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { sanitizeContentForPR } from '../sanitizer/pr-sanitizer.js';
+import type { PublishTier, WorkQualityRating } from './work-rating.js';
 
 export type WorkPlatformKey =
   | 'xhs'
@@ -131,6 +132,9 @@ export interface CreatorWorkPack {
   videos: string[];
   channels: Partial<Record<WorkPlatformKey, WorkChannelPack>>;
   preflight: WorkPreflightSummary;
+  rating?: WorkQualityRating;
+  publishWeight?: number;
+  publishTier?: PublishTier;
   updatedAt: string;
 }
 

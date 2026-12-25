@@ -27,6 +27,7 @@ import {
   buildByoCuaPublishPrompt,
   createCreatorGitSnapshot,
   getCreatorGitStatus,
+  invalidateWorksScanCache,
   resolveCreatorContentDirs,
   resolveCreatorLedgerPath,
   runWorkPreflight,
@@ -37,6 +38,15 @@ import {
   type WorkPlatformKey,
 } from './works-hub.js';
 import { renderV3StudioHtml } from './v3-ui/index.js';
+import {
+  applyRatingToPreflight,
+  PUBLISH_TIER_META,
+  readAllWorkRatings,
+  readWorkRating,
+  refreshRatingWithPreflight,
+  writeWorkRating,
+  type WorkRatingInput,
+} from './work-rating.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import {
   BrandSelectionRequiredError,
@@ -2851,25 +2861,52 @@ export async function startStudioServer(
             const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
             const forbiddenRaw = url.searchParams.get('forbidden') || '';
             const forbiddenTerms = forbiddenRaw.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
-            const [scanned, relations, assetStore, ledgerEvents] = await Promise.all([
+            const [scanned, relations, assetStore, ledgerEvents, ratingsMap] = await Promise.all([
               scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms, bypassCache: bypass }),
               listWorkRelations(workspaceDir),
               loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] })),
               readLedgerEvents(ledgerPath).catch(() => []),
+              readAllWorkRatings(workspaceDir).catch(() => new Map()),
             ]);
             const identified = await identifyScannedWorks(workspaceDir, scanned.works);
             const relById = new Map(relations.map((rel) => [rel.workId, rel]));
-            const enrichedWorks = identified.map((w) => {
+            let enrichedWorks = identified.map((w) => {
               const rel = relById.get(w.workId);
+              const rawRating = ratingsMap.get(w.workId) || null;
+              const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
+              const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
               return {
                 ...w,
                 ...(rel?.title ? { title: rel.title } : {}),
+                preflight,
+                ...(rating
+                  ? {
+                      rating,
+                      publishWeight: rating.publishWeight,
+                      publishTier: rating.publishTier,
+                    }
+                  : {}),
                 manuscriptState: rel?.manuscriptState || 'draft',
                 ...(rel?.projectId ? { projectId: rel.projectId } : {}),
                 ...(rel?.brandId ? { brandId: rel.brandId } : {}),
                 ...(rel?.productId ? { productId: rel.productId } : {}),
               };
             });
+            const tierFilter = (url.searchParams.get('tier') || '').trim().toLowerCase();
+            if (tierFilter === 'priority' || tierFilter === 'ready' || tierFilter === 'polish') {
+              enrichedWorks = enrichedWorks.filter((w) => w.publishTier === tierFilter);
+            } else if (tierFilter === 'publishable') {
+              enrichedWorks = enrichedWorks.filter((w) => w.publishTier === 'priority' || w.publishTier === 'ready');
+            }
+            const sortBy = (url.searchParams.get('sort') || '').trim().toLowerCase();
+            if (sortBy === 'weight') {
+              enrichedWorks = [...enrichedWorks].sort((a, b) => {
+                const wa = typeof a.publishWeight === 'number' ? a.publishWeight : -1;
+                const wb = typeof b.publishWeight === 'number' ? b.publishWeight : -1;
+                if (wb !== wa) return wb - wa;
+                return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+              });
+            }
             const channelTaskCount = ledgerEvents.filter((e) => e.type === 'schedule' || e.type === 'receipt').length;
             return {
               ok: true,
@@ -2881,6 +2918,7 @@ export async function startStudioServer(
               counts: { assetCount: assetStore.assets.length, workCount: enrichedWorks.length, channelTaskCount },
               works: enrichedWorks,
               platforms: WORK_PLATFORM_META,
+              tierMeta: PUBLISH_TIER_META,
             };
           }, 'v3wk', bypass);
           return;
@@ -2946,8 +2984,106 @@ export async function startStudioServer(
             if (typeof body.summary === 'string') ch.summary = body.summary;
             if (Array.isArray(body.tags)) ch.tags = body.tags.map(String);
           }
-          const preflight = await runWorkPreflight(work, { forbiddenTerms });
-          sendJson(res, 200, { ok: true, workId: work.workId, preflight });
+          const basePreflight = await runWorkPreflight(work, { forbiddenTerms });
+          const existingRating = await readWorkRating(workspaceDir, work.workId);
+          const rating = existingRating ? refreshRatingWithPreflight(existingRating, basePreflight) : null;
+          const preflight = applyRatingToPreflight(basePreflight, rating);
+          sendJson(res, 200, {
+            ok: true,
+            workId: work.workId,
+            preflight,
+            ...(rating
+              ? { rating, publishWeight: rating.publishWeight, publishTier: rating.publishTier }
+              : {}),
+          });
+          return;
+        }
+        const workRatingMatch = url.pathname.match(/^\/api\/v3\/works\/([^/]+)\/rating$/);
+        if (workRatingMatch && (req.method === 'GET' || req.method === 'POST')) {
+          let rawWorkId = workRatingMatch[1] || '';
+          try {
+            rawWorkId = decodeURIComponent(rawWorkId);
+          } catch {
+            sendJson(res, 400, { ok: false, error: 'Invalid workId encoding' });
+            return;
+          }
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const body = req.method === 'POST' ? await readJsonBody(req) : {};
+          const { brands, socialWorksDir } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : queryDir || undefined
+          );
+          const scanned = await scanCreatorWorks({
+            workspaceDir,
+            socialWorksDir,
+            contentSources: brands.contentSources,
+          });
+          const work = await findWorkByIdOrSlug(scanned.works, rawWorkId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          if (req.method === 'GET') {
+            const existingRating = await readWorkRating(workspaceDir, work.workId);
+            const rating = existingRating ? refreshRatingWithPreflight(existingRating, work.preflight) : null;
+            const preflight = applyRatingToPreflight(work.preflight, rating);
+            sendJson(res, 200, {
+              ok: true,
+              workId: work.workId,
+              rating,
+              publishWeight: rating ? rating.publishWeight : null,
+              publishTier: rating ? rating.publishTier : null,
+              preflight,
+              tierMeta: PUBLISH_TIER_META,
+            });
+            return;
+          }
+          const hasStars = typeof body.stars === 'number' && Number.isFinite(body.stars);
+          const hasUserScore = typeof body.userScore === 'number' && Number.isFinite(body.userScore);
+          const hasScore = typeof body.score === 'number' && Number.isFinite(body.score);
+          const rawDims =
+            body.dimensions && typeof body.dimensions === 'object'
+              ? (body.dimensions as Record<string, unknown>)
+              : undefined;
+          const hasDims = Boolean(
+            rawDims &&
+              ['substance', 'visual', 'hook'].some(
+                (k) => typeof rawDims[k] === 'number' && Number.isFinite(rawDims[k] as number)
+              )
+          );
+          if (!hasStars && !hasUserScore && !hasScore && !hasDims) {
+            sendJson(res, 400, {
+              ok: false,
+              error: 'At least one of stars (1-5), userScore/score (0-100), or dimensions is required',
+            });
+            return;
+          }
+          const ratingInput: WorkRatingInput = {
+            ...(hasStars ? { stars: Number(body.stars) } : {}),
+            ...(hasUserScore ? { userScore: Number(body.userScore) } : {}),
+            ...(hasScore ? { score: Number(body.score) } : {}),
+            ...(hasDims && rawDims
+              ? {
+                  dimensions: {
+                    ...(typeof rawDims.substance === 'number' ? { substance: rawDims.substance } : {}),
+                    ...(typeof rawDims.visual === 'number' ? { visual: rawDims.visual } : {}),
+                    ...(typeof rawDims.hook === 'number' ? { hook: rawDims.hook } : {}),
+                  },
+                }
+              : {}),
+            ...(typeof body.note === 'string' ? { note: body.note } : {}),
+          };
+          const rating = await writeWorkRating(workspaceDir, work.workId, ratingInput, work.preflight);
+          invalidateWorksScanCache();
+          const preflight = applyRatingToPreflight(work.preflight, rating);
+          sendJson(res, 200, {
+            ok: true,
+            workId: work.workId,
+            rating,
+            publishWeight: rating.publishWeight,
+            publishTier: rating.publishTier,
+            preflight,
+            tierMeta: PUBLISH_TIER_META,
+          });
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/works/cua-prompt') {
