@@ -576,6 +576,8 @@ const state = {
   workspace: null,
   productFilter: "all",
   kindFilter: "all",
+  silentOnly: false,
+  commentOnly: false,
   statusFilter: "all",
   localeFilter: "all",
   favOnly: false,
@@ -795,6 +797,10 @@ function v3Dialog(opts = {}) {
 document.addEventListener("keydown", (ev) => {
   const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
   const typing = tag === "input" || tag === "textarea" || (ev.target && ev.target.isContentEditable);
+  if (typing && ev.key === "Escape") {
+    try { ev.target.blur(); } catch {}
+    return;
+  }
   if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
     if (ev.key === "f" || ev.key === "F") {
       if (state.view === "works" || state.view === "studio" || state.view === "library") {
@@ -804,11 +810,38 @@ document.addEventListener("keydown", (ev) => {
       }
     }
     if (state.view === "studio") {
-      if (ev.key === "ArrowUp" || ev.key === "k" || ev.key === "[") {
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp" || ev.key === "k" || ev.key === "[") {
         ev.preventDefault(); stepStudioAsset(-1); return;
       }
-      if (ev.key === "ArrowDown" || ev.key === "j" || ev.key === "]") {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown" || ev.key === "j" || ev.key === "]") {
         ev.preventDefault(); stepStudioAsset(1); return;
+      }
+      if (/^[0-5]$/.test(ev.key)) {
+        ev.preventDefault();
+        if (typeof window.__aimakeStudioQuickRate === "function") window.__aimakeStudioQuickRate(Number(ev.key));
+        return;
+      }
+      if (ev.key === "l" || ev.key === "L") {
+        ev.preventDefault();
+        if (typeof window.__aimakeStudioToggleFav === "function") window.__aimakeStudioToggleFav();
+        return;
+      }
+      if (ev.key === "p" || ev.key === "P") {
+        ev.preventDefault();
+        if (typeof window.__aimakeStudioToggleReady === "function") window.__aimakeStudioToggleReady();
+        return;
+      }
+      if (ev.key === "c" || ev.key === "C") {
+        ev.preventDefault();
+        if (!state.showRightPanel) { state.showRightPanel = true; renderStudio(); }
+        setTimeout(() => { const ci = $("#review-comment-input"); if (ci) { ci.focus(); ci.scrollIntoView({ block: "nearest" }); } }, 20);
+        return;
+      }
+      if (ev.key === "r" || ev.key === "R") {
+        ev.preventDefault();
+        const rb = $("#btn-rev-redo") || $("#btn-dock-redo");
+        if (rb) rb.click();
+        return;
       }
       if (ev.key === " ") {
         const v = document.querySelector(".v3-stage-video");
@@ -1007,6 +1040,8 @@ function filteredAssets() {
     if (state.readyOnly && !a.readyToPublish) return false;
     if (state.newOnly && !isRecentNew(a.updatedAt || a.createdAt)) return false;
     if (state.redoOnly && !a.redoRequested) return false;
+    if (state.silentOnly && !(a.kind === "video" && a.hasAudio === false)) return false;
+    if (state.commentOnly && !((a.comments || []).some((cm) => !cm.resolved))) return false;
     if (q) {
       const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.tags || []).join(" ")).toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1169,6 +1204,8 @@ function renderRail() {
         if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-clear-prod-scope")) $("#btn-clear-prod-scope").onclick = () => { state.productFilter = "all"; syncLibraryUrl(); render(); };
   if ($("#btn-lib-new-only")) $("#btn-lib-new-only").onclick = () => { state.newOnly = !state.newOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-comment-only")) $("#btn-lib-comment-only").onclick = () => { state.commentOnly = !state.commentOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-silent-only")) $("#btn-lib-silent-only").onclick = () => { state.silentOnly = !state.silentOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-redo-only")) $("#btn-lib-redo-only").onclick = () => { state.redoOnly = !state.redoOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
@@ -1303,7 +1340,7 @@ function getCurrentVisibleWorks() {
   return list;
 }
 function stepStudioAsset(delta) {
-  const list = filteredAssets();
+  const list = filteredAssets().filter((a) => !a.__fromWork);
   if (!list.length) return;
   const idx = list.findIndex((a) => a.id === state.selectedAssetId);
   const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
@@ -1637,7 +1674,7 @@ function renderLibraryBody() {
     const _cp = a.copy || a.socialCopy || {}; const hasCopy = Boolean(_cp.xiaohongshu || _cp.x);
     return \`
       <article class="v3-card" data-open-asset="\${esc(a.id)}">
-        <div class="v3-thumb \${(a.kind === "video" && isPortraitAspect(a.aspectRatio)) || (a.__fromWork && a.coverUrl) ? "is-portrait" : ""}">\${renderCardThumb(a, prod)}\${isRecentNew(a.updatedAt || a.createdAt) ? '<span class="v3-thumb-new">新</span>' : ""}\${a.redoRequested ? '<span class="v3-thumb-redo" title="' + esc(a.redoNote || "已标记待重做") + '">🔄 待重做</span>' : ""}\${a.kind === "video" ? '<span class="v3-thumb-kind">🎬 视频</span>' : a.kind === "voiceover" ? '<span class="v3-thumb-kind">🎙 配音</span>' : ""}\${Number(a.rating || 0) > 0 ? \`<span class="v3-thumb-stars">★\${Number(a.rating)}</span>\` : ""}\${!a.__fromWork ? \`<button type="button" class="v3-thumb-fav \${a.favorite ? "active" : ""}" data-fav-asset="\${esc(a.id)}" title="\${a.favorite ? "取消精选收藏" : "点赞收藏，优先排在前面"}">\${a.favorite ? "♥" : "♡"}</button>\` : ""}</div>
+        <div class="v3-thumb \${(a.kind === "video" && isPortraitAspect(a.aspectRatio)) || (a.__fromWork && a.coverUrl) ? "is-portrait" : ""}">\${renderCardThumb(a, prod)}\${isRecentNew(a.updatedAt || a.createdAt) ? '<span class="v3-thumb-new">新</span>' : ""}\${a.redoRequested ? '<span class="v3-thumb-redo" title="' + esc(a.redoNote || "已标记待重做") + '">🔄 待重做</span>' : ""}\${a.kind === "video" ? '<span class="v3-thumb-kind">🎬 视频</span>' : a.kind === "voiceover" ? '<span class="v3-thumb-kind">🎙 配音</span>' : ""}\${a.kind === "video" && a.hasAudio === false ? '<span class="v3-thumb-silent" title="' + esc(a.audioNote || "静音视频 · 需配音") + '">🔇 静音 · 需配音</span>' : ""}\${(() => { const oc = (a.comments || []).filter((cm) => !cm.resolved).length; return oc > 0 ? '<span class="v3-thumb-comments" title="有 ' + oc + ' 条审查评论待 AI 优化">💬 ' + oc + '待改</span>' : ''; })()}\${Number(a.rating || 0) > 0 ? \`<span class="v3-thumb-stars">★\${Number(a.rating)}</span>\` : ""}\${!a.__fromWork ? \`<button type="button" class="v3-thumb-fav \${a.favorite ? "active" : ""}" data-fav-asset="\${esc(a.id)}" title="\${a.favorite ? "取消精选收藏" : "点赞收藏，优先排在前面"}">\${a.favorite ? "♥" : "♡"}</button>\` : ""}</div>
         <div class="v3-card-meta">
           <div class="v3-card-title" title="\${esc(a.title)}">\${esc(a.title)}</div>
           <div class="v3-card-sub">
@@ -1725,6 +1762,8 @@ function renderLibrary() {
   const cntReady = allScope.filter((a) => a.readyToPublish).length;
   const cntNew = allScope.filter((a) => isRecentNew(a.updatedAt || a.createdAt)).length;
   const cntRedo = allScope.filter((a) => a.redoRequested).length;
+  const cntSilent = allScope.filter((a) => a.kind === "video" && a.hasAudio === false).length;
+  const cntComments = allScope.filter((a) => (a.comments || []).some((cm) => !cm.resolved)).length;
   const activeProdObj = state.productFilter !== "all" ? normalizedBrandProducts().find((p) => p.id === state.productFilter) : null;
   c.innerHTML = \`
     <div class="v3-filter-bar">
@@ -1738,6 +1777,8 @@ function renderLibrary() {
       <div class="v3-filter-right">
         \${activeProdObj ? '<span class="v3-scope-banner">当前项目：' + esc(activeProdObj.name) + ' <button type="button" id="btn-clear-prod-scope">看全部资产 ×</button></span>' : ""}
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">✨ 新 \${cntNew > 0 ? cntNew : ""}</button>
+        \${cntComments > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:#4f46e5;font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">💬 待改 \${cntComments}</button>\` : ""}
+        \${cntSilent > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.silentOnly ? "active" : ""}" style="\${state.silentOnly ? "color:#b45309;font-weight:600;" : ""}" id="btn-lib-silent-only" title="仅看检测到无声音/静音需要配音的视频">🔇 缺配音 \${cntSilent}</button>\` : ""}
         \${cntRedo > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.redoOnly ? "active" : ""}" style="\${state.redoOnly ? "color:#d97706;font-weight:600;" : ""}" id="btn-lib-redo-only" title="仅看已标记待重做的视频/素材">🔄 待重做 \${cntRedo}</button>\` : ""}
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:#059669;font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">🚀 可发布 \${cntReady > 0 ? cntReady : ""}</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">♥ 精选 \${cntFav > 0 ? cntFav : ""}</button>
@@ -1757,6 +1798,8 @@ function renderLibrary() {
   \`;
   if ($("#btn-clear-prod-scope")) $("#btn-clear-prod-scope").onclick = () => { state.productFilter = "all"; syncLibraryUrl(); render(); };
   if ($("#btn-lib-new-only")) $("#btn-lib-new-only").onclick = () => { state.newOnly = !state.newOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-comment-only")) $("#btn-lib-comment-only").onclick = () => { state.commentOnly = !state.commentOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-silent-only")) $("#btn-lib-silent-only").onclick = () => { state.silentOnly = !state.silentOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-redo-only")) $("#btn-lib-redo-only").onclick = () => { state.redoOnly = !state.redoOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
@@ -1781,7 +1824,7 @@ async function openAssetInStudio(assetId) {
   state.selectedAssetId = assetId;
   state.slideIndex = 0;
   state.view = "studio";
-  state.inspectorTab = "copy";
+  state.inspectorTab = "review";
   try {
     const u = new URL(window.location.href);
     u.searchParams.set("view", "studio");
@@ -1792,15 +1835,6 @@ async function openAssetInStudio(assetId) {
   render();
   const asset = state.assets.find((a) => a.id === assetId);
   if (asset && asset.kind === "deck") await refreshSlideCount(asset.id);
-  if (asset && !readCopyVal(asset, "xhs") && !readCopyVal(asset, "x") && !readCopyVal(asset, "wechat") && !readCopyVal(asset, "youtube")) {
-    try {
-      const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
-      if (res && res.publishCopies) {
-        asset.publishCopies = res.publishCopies;
-        if (state.selectedAssetId === assetId && state.view === "studio") renderStudio();
-      }
-    } catch {}
-  }
 }
 
 async function refreshSlideCount(assetId) {
@@ -1845,7 +1879,7 @@ function renderStudio() {
   if (asset.kind === "video") {
     const src = "/api/v3/media/stream?assetId=" + encodeURIComponent(asset.id);
     const cover = src + "&part=cover";
-    stageHtml = \`<video class="v3-stage-video" controls preload="metadata" poster="\${cover}" src="\${src}"></video>\`;
+    stageHtml = \`<video class="v3-stage-video" controls preload="auto" playsinline tabindex="-1" poster="\${cover}" src="\${src}"></video>\`;
     dockHtml = \`
       <div class="v3-stage-dock">
         <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}\${(asset.variants && (asset.variants["4k"] || asset.variants["2k"])) ? (" · " + (asset.variants["4k"] ? "4K 母版" : "2K 母版")) : ""}</span>
@@ -1910,27 +1944,90 @@ function renderStudio() {
   };
   const curCh = chMeta[state.copyChannel] || chMeta.xhs;
 
-  let inspectorBody = "";
-  if (state.inspectorTab === "copy") {
-    inspectorBody = \`
-      <div class="v3-seg">
-        <button class="v3-seg-btn \${state.copyChannel === "x" ? "active" : ""}" data-copy-ch="x">\${chMeta.x.val ? '<span class="v3-seg-dot"></span>' : ''}X</button>
+  const allComments = Array.isArray(asset.comments) ? asset.comments : [];
+  const openComments = allComments.filter((cm) => !cm.resolved);
+  const resolvedComments = allComments.filter((cm) => cm.resolved);
+  const hasAnyCopy = Boolean(chMeta.x.val || chMeta.xhs.val || chMeta.wechat.val || chMeta.youtube.val);
+
+  const renderCommentItem = (cm) => \`
+    <div class="v3-comment-item \${cm.resolved ? "resolved" : ""}" data-comment-id="\${esc(cm.id)}">
+      <button type="button" class="v3-comment-check \${cm.resolved ? "checked" : ""}" data-toggle-comment="\${esc(cm.id)}" title="\${cm.resolved ? "取消勾选（重新打开）" : "打勾标记为已优化"}">\${cm.resolved ? "✓" : ""}</button>
+      <div class="v3-comment-body">
+        <div class="v3-comment-text">\${esc(cm.text)}</div>
+        <div class="v3-comment-meta">\${cm.resolved ? ("✓ 已优化" + (cm.resolutionNote ? " · " + esc(cm.resolutionNote) : "")) : "待 AI 处理"} · \${esc((cm.createdAt || "").slice(5, 16).replace("T", " "))}</div>
+      </div>
+      <button type="button" class="v3-comment-del" data-del-comment="\${esc(cm.id)}" title="删除评论">×</button>
+    </div>
+  \`;
+
+  const inspectorBody = \`
+    \${asset.kind === "video" && asset.hasAudio === false ? \`
+      <div class="v3-review-banner silent">
+        <span>🔇</span>
+        <div><strong>静音 · 需配音</strong><div style="opacity:.88;margin-top:2px;">\${esc(asset.audioNote || "检测到无音轨或静音，建议补配音后再高分或发布。")}</div></div>
+      </div>
+    \` : ""}
+    \${asset.redoRequested ? \`
+      <div class="v3-review-banner redo">
+        <span>🔄</span>
+        <div style="flex:1;"><strong>已打回重做</strong>\${asset.redoNote ? \`<div style="margin-top:2px;">\${esc(asset.redoNote)}</div>\` : ""}</div>
+        <button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-redo" style="height:22px;padding:0 6px;font-size:11px;">已完成</button>
+      </div>
+    \` : ""}
+
+    <div class="v3-review-card">
+      <div class="v3-review-row">
+        <span style="font-size:12px;font-weight:600;color:var(--ink);">评分 <span style="font-weight:400;color:var(--ink-muted);">(1-5)</span></span>
+        <div class="v3-review-stars" role="group" aria-label="快捷评分">
+          \${[1,2,3,4,5].map((n) => \`<button type="button" class="v3-review-star \${Number(asset.rating || 0) >= n ? "active" : ""}" data-rev-star="\${n}" title="打 \${n} 星（再点取消）">★</button>\`).join("")}
+        </div>
+      </div>
+      <div class="v3-review-actions">
+        <button type="button" class="v3-btn \${asset.favorite ? "active-fav" : ""}" id="btn-rev-fav" title="快捷键 L">\${asset.favorite ? "♥ 已收藏" : "♡ 收藏 (L)"}</button>
+        <button type="button" class="v3-btn \${asset.readyToPublish ? "active-ready" : ""}" id="btn-rev-ready" title="快捷键 P">\${asset.readyToPublish ? "✅ 可发布" : "🚀 可发布 (P)"}</button>
+        <button type="button" class="v3-btn \${asset.redoRequested ? "active-redo" : ""}" id="btn-rev-redo" title="快捷键 R">\${asset.redoRequested ? "🔄 待重做" : "🔄 打回重做 (R)"}</button>
+        <button type="button" class="v3-btn" id="btn-rev-del" style="color:#b91c1c;" title="移入回收站并切下一条">🗑 删除</button>
+      </div>
+    </div>
+
+    <div class="v3-comment-section">
+      <div class="v3-review-row">
+        <span style="font-size:12.5px;font-weight:600;">审查评论 & AI 优化 \${openComments.length > 0 ? \`<span style="color:#4f46e5;">(\${openComments.length} 待改)</span>\` : ""}</span>
+        \${openComments.length > 0 ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-copy-comments-ai" style="height:24px;padding:0 8px;font-size:11px;">复制待改给 AI</button>' : ""}
+      </div>
+      <textarea class="v3-comment-input" id="review-comment-input" placeholder="按 C 聚焦，写下修改意见（如：开头节奏太慢 / 需要加配音），⌘+Enter 提交给 AI..."></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:6px;">
+        <button type="button" class="v3-btn v3-btn-primary v3-btn-sm" id="btn-add-comment">提交评论</button>
+      </div>
+      \${openComments.length > 0 ? \`<div class="v3-comment-list">\${openComments.map(renderCommentItem).join("")}</div>\` : '<div style="font-size:11.5px;color:var(--ink-muted);padding:2px 0;">暂无待改评论；有问题直接写一条，AI 优化后会打勾 ✓。</div>'}
+      \${resolvedComments.length > 0 ? \`
+        <details class="v3-details-box" style="margin-top:4px;margin-bottom:0;">
+          <summary><span>已优化历史 (\${resolvedComments.length})</span><span>▾</span></summary>
+          <div class="v3-comment-list">\${resolvedComments.map(renderCommentItem).join("")}</div>
+        </details>
+      \` : ""}
+    </div>
+
+    <details class="v3-details-box" \${state.studioCopyOpen ? "open" : ""} id="det-studio-copy">
+      <summary><span>配套文案（AI 准备 · 只读复制）</span><span>\${hasAnyCopy ? "已就绪 ▾" : "点 AI 补全 ▾"}</span></summary>
+      <div class="v3-seg" style="margin-bottom:6px;">
         <button class="v3-seg-btn \${state.copyChannel === "xhs" ? "active" : ""}" data-copy-ch="xhs">\${chMeta.xhs.val ? '<span class="v3-seg-dot"></span>' : ''}小红书</button>
+        <button class="v3-seg-btn \${state.copyChannel === "x" ? "active" : ""}" data-copy-ch="x">\${chMeta.x.val ? '<span class="v3-seg-dot"></span>' : ''}X</button>
         <button class="v3-seg-btn \${state.copyChannel === "wechat" ? "active" : ""}" data-copy-ch="wechat">\${chMeta.wechat.val ? '<span class="v3-seg-dot"></span>' : ''}公众号</button>
         <button class="v3-seg-btn \${state.copyChannel === "youtube" ? "active" : ""}" data-copy-ch="youtube">\${chMeta.youtube.val ? '<span class="v3-seg-dot"></span>' : ''}YouTube</button>
       </div>
-      <div class="v3-copy-head">
-        <span>\${curCh.label} 文案</span>
-        <span class="tabular" id="copy-char-count">\${curCh.val.length} 字</span>
-      </div>
-      <textarea class="v3-copy-editor" id="active-copy-editor" placeholder="点下方「AI 生成四端文案」或直接粘贴改写...">\${esc(curCh.val)}</textarea>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button class="v3-btn" id="btn-copy-current">复制当前文案</button>
-        <button class="v3-btn" id="btn-gen-copy">AI 刷新四端</button>
-      </div>
-    \`;
-  } else {
-    inspectorBody = \`
+      \${curCh.val
+        ? \`<div class="v3-copy-readonly">\${esc(curCh.val)}</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+             <button type="button" class="v3-btn v3-btn-sm" id="btn-copy-current">复制 \${curCh.label}</button>
+             <button type="button" class="v3-btn v3-btn-sm" id="btn-gen-copy">让 AI 重新生成</button>
+           </div>\`
+        : \`<div style="font-size:12px;color:var(--ink-muted);padding:6px 2px;">该渠道文案由 AI 负责补全，无需手动填写。</div>
+           <button type="button" class="v3-btn v3-btn-sm" id="btn-gen-copy" style="width:100%;">✨ 让 AI 自动补全四端文案</button>\`}
+    </details>
+
+    <details class="v3-details-box">
+      <summary><span>高级属性与关联</span><span>▾</span></summary>
       \${asset.kind === "deck" ? \`
         <div class="v3-field">
           <label>切换版式</label>
@@ -1962,24 +2059,24 @@ function renderStudio() {
         </select>
       </div>
       <div class="v3-field">
-        <label>关联作品（将配音 / 视频绑定到对应作品）</label>
+        <label>关联作品</label>
         <select class="v3-select" id="ins-linked-work">
           <option value="">自动匹配（未手动指定）</option>
           \${(state.works || []).map((w) => \`<option value="\${esc(w.workId)}" \${asset.linkedWorkId === w.workId ? "selected" : ""}>\${esc(cleanTitle(w.title, 30))}</option>\`).join("")}
         </select>
       </div>
       <div style="display:flex;justify-content:flex-end;">
-        <button class="v3-btn" id="btn-save-meta">保存属性</button>
+        <button class="v3-btn v3-btn-sm" id="btn-save-meta">保存属性</button>
       </div>
-    \`;
-  }
+    </details>
+  \`;
 
   const rightPanelHtml = state.showRightPanel ? \`
     <aside class="v3-inspector">
       <div class="v3-ins-tabs">
-        <div class="v3-ins-tab-group">
-          <button class="v3-ins-tab \${state.inspectorTab === "copy" ? "active" : ""}" data-inspector-tab="copy">发稿文案</button>
-          <button class="v3-ins-tab \${state.inspectorTab === "info" ? "active" : ""}" data-inspector-tab="info">信息与微调</button>
+        <div class="v3-ins-tab-group" style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:13px;font-weight:600;color:var(--ink);">审查审批</span>
+          <span style="font-size:11px;color:var(--ink-muted);">\${statusLabel(asset.status)}</span>
         </div>
         <span class="v3-status-dot \${esc(asset.status)}" title="\${statusLabel(asset.status)}"></span>
       </div>
@@ -1995,15 +2092,16 @@ function renderStudio() {
     <div class="v3-studio-split \${state.showRightPanel ? "" : "panel-hidden"}">
       <div class="v3-stage-pane">
         \${(() => {
-          const fl = filteredAssets();
+          const fl = filteredAssets().filter((x) => !x.__fromWork);
           const fidx = fl.findIndex((x) => x.id === asset.id);
           if (fl.length <= 1) return "";
-          return '<button type="button" class="v3-stage-nav-arrow prev" id="btn-studio-prev-asset" title="上一个素材 / 视频 (↑ / K / ⌘[)">‹</button>' +
-            '<button type="button" class="v3-stage-nav-arrow next" id="btn-studio-next-asset" title="下一个素材 / 视频 (↓ / J / ⌘])">›</button>' +
-            '<span class="v3-carousel-badge" style="position:absolute;top:14px;left:16px;z-index:20;">' + (fidx + 1) + ' / ' + fl.length + ' · ↑/↓ 切换</span>';
+          return '<button type="button" class="v3-stage-nav-arrow prev" id="btn-studio-prev-asset" title="上一个素材 / 视频 (← / ↑ / K)">‹</button>' +
+            '<button type="button" class="v3-stage-nav-arrow next" id="btn-studio-next-asset" title="下一个素材 / 视频 (→ / ↓ / J)">›</button>' +
+            '<span class="v3-carousel-badge" style="position:absolute;top:14px;left:16px;z-index:20;">' + (fidx + 1) + ' / ' + fl.length + ' · ←/→ 切换</span>';
         })()}
         \${stageHtml}
         \${dockHtml}
+        <div class="v3-kbd-bar">←/→ 切视频 · 1-5 打分 · L 收藏 · C 评论 · P 可发布 · R 重做 · Space 播放 · F 沉浸</div>
       </div>
       \${rightPanelHtml}
     </div>
@@ -2195,41 +2293,194 @@ function renderStudio() {
     };
   }
 
-  if (state.showRightPanel && state.inspectorTab === "copy") {
-    const editor = $("#active-copy-editor");
-    editor.oninput = () => {
-      $("#copy-char-count").textContent = editor.value.length + " 字";
-    };
-    editor.onblur = async () => {
-      const nextCopies = buildCopyPatch(asset, state.copyChannel, editor.value);
-      asset.publishCopies = nextCopies;
+  // Keep arrow keys switching videos even after clicking video controls
+  const stageVideo = document.querySelector(".v3-stage-video");
+  if (stageVideo) {
+    stageVideo.addEventListener("focus", () => { try { stageVideo.blur(); } catch {} });
+    try {
+      const fl = filteredAssets().filter((x) => !x.__fromWork && x.kind === "video");
+      const curI = fl.findIndex((x) => x.id === asset.id);
+      const nextV = curI >= 0 ? fl[(curI + 1) % fl.length] : null;
+      if (nextV && nextV.id !== asset.id) {
+        let pf = document.getElementById("v3-next-video-prefetch");
+        if (!pf) { pf = document.createElement("link"); pf.id = "v3-next-video-prefetch"; pf.rel = "prefetch"; document.head.appendChild(pf); }
+        pf.href = "/api/v3/media/stream?assetId=" + encodeURIComponent(nextV.id);
+      }
+    } catch {}
+  }
+
+  const syncRatingUi = (n) => {
+    document.querySelectorAll("[data-dock-star]").forEach((x) => x.classList.toggle("active", Number(x.dataset.dockStar || 0) <= n));
+    document.querySelectorAll("[data-rev-star]").forEach((x) => x.classList.toggle("active", Number(x.dataset.revStar || 0) <= n));
+  };
+  const applyQuickRate = async (n) => {
+    const nextRating = Number(asset.rating || 0) === n ? 0 : n;
+    asset.rating = nextRating;
+    syncRatingUi(nextRating);
+    try {
       await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
         method: "PATCH",
-        body: JSON.stringify({ publishCopies: nextCopies }),
-      }).catch(() => {});
+        body: JSON.stringify({ rating: nextRating }),
+      });
+      toast(nextRating > 0 ? ("已评分 ★" + nextRating) : "已清除评分");
+    } catch (e) { toast("评分保存失败：" + e.message, true); }
+  };
+  const applyToggleFav = async () => {
+    const nextFav = !asset.favorite;
+    asset.favorite = nextFav;
+    const b1 = $("#btn-dock-fav");
+    if (b1) { b1.classList.toggle("active", nextFav); b1.textContent = nextFav ? "♥ 已收藏" : "♡ 收藏"; }
+    const b2 = $("#btn-rev-fav");
+    if (b2) { b2.classList.toggle("active-fav", nextFav); b2.textContent = nextFav ? "♥ 已收藏" : "♡ 收藏 (L)"; }
+    try {
+      await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+        method: "PATCH",
+        body: JSON.stringify({ favorite: nextFav }),
+      });
+      toast(nextFav ? "已收藏，资产库自动置顶" : "已取消收藏");
+    } catch (e) { toast("收藏保存失败：" + e.message, true); }
+  };
+  const applyToggleReady = async () => {
+    const nextReady = !asset.readyToPublish;
+    asset.readyToPublish = nextReady;
+    const b1 = $("#btn-dock-ready");
+    if (b1) { b1.classList.toggle("active", nextReady); b1.textContent = nextReady ? "✅ 已标可发布" : "🚀 标为可发布"; }
+    const b2 = $("#btn-rev-ready");
+    if (b2) { b2.classList.toggle("active-ready", nextReady); b2.textContent = nextReady ? "✅ 可发布" : "🚀 可发布 (P)"; }
+    try {
+      await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+        method: "PATCH",
+        body: JSON.stringify({ readyToPublish: nextReady }),
+      });
+      toast(nextReady ? "已标为「可发布」" : "已取消「可发布」");
+    } catch (e) { toast("状态保存失败：" + e.message, true); }
+  };
+  window.__aimakeStudioQuickRate = applyQuickRate;
+  window.__aimakeStudioToggleFav = applyToggleFav;
+  window.__aimakeStudioToggleReady = applyToggleReady;
+
+  if ($("#btn-dock-fav")) $("#btn-dock-fav").onclick = applyToggleFav;
+  if ($("#btn-dock-ready")) $("#btn-dock-ready").onclick = applyToggleReady;
+  document.querySelectorAll("[data-dock-star]").forEach((sb) => {
+    sb.onclick = () => applyQuickRate(Number(sb.dataset.dockStar || 0));
+  });
+
+  if (state.showRightPanel) {
+    document.querySelectorAll("[data-rev-star]").forEach((sb) => {
+      sb.onclick = () => applyQuickRate(Number(sb.dataset.revStar || 0));
+    });
+    if ($("#btn-rev-fav")) $("#btn-rev-fav").onclick = applyToggleFav;
+    if ($("#btn-rev-ready")) $("#btn-rev-ready").onclick = applyToggleReady;
+    if ($("#btn-rev-redo")) $("#btn-rev-redo").onclick = () => { const b = $("#btn-dock-redo"); if (b) b.click(); };
+    if ($("#btn-rev-del")) $("#btn-rev-del").onclick = () => { const b = $("#btn-dock-del"); if (b) b.click(); };
+    if ($("#btn-clear-redo")) {
+      $("#btn-clear-redo").onclick = async () => {
+        asset.redoRequested = false;
+        asset.redoNote = "";
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ redoRequested: false, redoNote: "" }),
+        }).catch(() => {});
+        renderStudio();
+        toast("已清除「待重做」标记");
+      };
+    }
+
+    const saveComments = async (nextList, msg) => {
+      asset.comments = nextList;
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ comments: nextList }),
+        });
+        renderStudio();
+        if (msg) toast(msg);
+      } catch (e) { toast("评论保存失败：" + e.message, true); }
     };
+    const submitComment = async () => {
+      const inp = $("#review-comment-input");
+      if (!inp) return;
+      const text = inp.value.trim();
+      if (!text) return toast("先写一句修改意见再提交");
+      const next = [...(Array.isArray(asset.comments) ? asset.comments : []), {
+        id: "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        text,
+        createdAt: new Date().toISOString(),
+        resolved: false,
+      }];
+      await saveComments(next, "已添加审查评论，AI 可直接读取优化");
+    };
+    if ($("#btn-add-comment")) $("#btn-add-comment").onclick = submitComment;
+    if ($("#review-comment-input")) {
+      $("#review-comment-input").addEventListener("keydown", (ev) => {
+        if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") {
+          ev.preventDefault();
+          submitComment();
+        }
+      });
+    }
+    document.querySelectorAll("[data-toggle-comment]").forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.dataset.toggleComment;
+        const next = (asset.comments || []).map((cm) => cm.id === cid ? {
+          ...cm,
+          resolved: !cm.resolved,
+          resolvedAt: !cm.resolved ? new Date().toISOString() : undefined,
+        } : cm);
+        saveComments(next, "已更新评论状态");
+      };
+    });
+    document.querySelectorAll("[data-del-comment]").forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.dataset.delComment;
+        const next = (asset.comments || []).filter((cm) => cm.id !== cid);
+        saveComments(next, "已删除评论");
+      };
+    });
+    if ($("#btn-copy-comments-ai")) {
+      $("#btn-copy-comments-ai").onclick = async () => {
+        const opens = (asset.comments || []).filter((cm) => !cm.resolved);
+        const lines = [
+          "请根据以下审查评论优化素材并完成后在 Aimake Studio 中勾选 ✓：",
+          "- 素材：" + asset.title + " (id: " + asset.id + ")",
+          "- 路径：" + (asset.filePath || ""),
+          ...opens.map((cm, i) => (i + 1) + ". " + cm.text),
+        ];
+        await navigator.clipboard?.writeText(lines.join("\\n")).catch(() => {});
+        toast("已复制 " + opens.length + " 条待改评论给 AI");
+      };
+    }
+
+    const detCopy = $("#det-studio-copy");
+    if (detCopy) detCopy.ontoggle = () => { state.studioCopyOpen = detCopy.open; };
     document.querySelectorAll("[data-copy-ch]").forEach((btn) => {
       btn.onclick = () => {
-        asset.publishCopies = buildCopyPatch(asset, state.copyChannel, editor.value);
         state.copyChannel = btn.dataset.copyCh;
+        state.studioCopyOpen = true;
         renderStudio();
       };
     });
-    $("#btn-copy-current").onclick = async () => {
-      const text = editor.value || "";
-      if (!text) return toast("当前渠道暂无文案，可点右侧「AI 刷新四端」");
-      await navigator.clipboard?.writeText(text).catch(() => {});
-      toast("已复制 " + curCh.label + " 文案");
-    };
-    $("#btn-gen-copy").onclick = async () => {
-      toast("正在生成四端宣发文案...");
-      try {
-        await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
-        await refreshAll();
-        toast("已生成 X / 小红书 / 公众号 / YouTube 文案");
-      } catch (e) { toast("生成失败：" + e.message); }
-    };
-  } else if (state.showRightPanel && state.inspectorTab === "info") {
+    if ($("#btn-copy-current")) {
+      $("#btn-copy-current").onclick = async () => {
+        const text = curCh.val || "";
+        if (!text) return toast("当前渠道暂无文案，可点「让 AI 自动补全」");
+        await navigator.clipboard?.writeText(text).catch(() => {});
+        toast("已复制 " + curCh.label + " 文案");
+      };
+    }
+    if ($("#btn-gen-copy")) {
+      $("#btn-gen-copy").onclick = async () => {
+        toast("正在让 AI 补全四端文案...");
+        try {
+          const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id) + "/generate-copy", { method: "POST", body: JSON.stringify({}) });
+          if (res && res.publishCopies) asset.publishCopies = res.publishCopies;
+          state.studioCopyOpen = true;
+          renderStudio();
+          toast("AI 已补全 X / 小红书 / 公众号 / YouTube 文案");
+        } catch (e) { toast("生成失败：" + e.message); }
+      };
+    }
+
     const selTpl = $("#sel-deck-template");
     const selAsp = $("#sel-deck-aspect");
     const onDeckStyleChange = async () => {
@@ -2246,23 +2497,25 @@ function renderStudio() {
     if (selTpl) selTpl.onchange = onDeckStyleChange;
     if (selAsp) selAsp.onchange = onDeckStyleChange;
 
-    $("#btn-save-meta").onclick = async () => {
-      try {
-        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
-          method: "PATCH",
-          body: JSON.stringify({
-            title: $("#ins-title").value.trim(),
-            productId: $("#ins-product").value,
-            status: $("#ins-status").value,
-            linkedWorkId: $("#ins-linked-work") ? $("#ins-linked-work").value : "",
-          }),
-        });
-        await refreshAll();
-        toast("属性已保存");
-      } catch (e) {
-        toast("操作失败：" + (e && e.message ? e.message : e));
-      }
-    };
+    if ($("#btn-save-meta")) {
+      $("#btn-save-meta").onclick = async () => {
+        try {
+          await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+            method: "PATCH",
+            body: JSON.stringify({
+              title: $("#ins-title").value.trim(),
+              productId: $("#ins-product").value,
+              status: $("#ins-status").value,
+              linkedWorkId: $("#ins-linked-work") ? $("#ins-linked-work").value : "",
+            }),
+          });
+          await refreshAll();
+          toast("属性已保存");
+        } catch (e) {
+          toast("操作失败：" + (e && e.message ? e.message : e));
+        }
+      };
+    }
   }
 }
 

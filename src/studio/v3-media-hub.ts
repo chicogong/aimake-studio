@@ -114,6 +114,16 @@ export interface PlatformVariantSelection {
   note: string;
 }
 
+export interface AssetReviewComment {
+  id: string;
+  text: string;
+  createdAt: string;
+  resolved?: boolean;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNote?: string;
+}
+
 export interface StudioAsset {
   id: string;
   kind: 'deck' | 'video' | 'voiceover';
@@ -138,6 +148,9 @@ export interface StudioAsset {
   linkedWorkId?: string;
   redoRequested?: boolean;
   redoNote?: string;
+  hasAudio?: boolean;
+  audioNote?: string;
+  comments?: AssetReviewComment[];
   scriptPath?: string;
   status: 'draft' | 'review' | 'published';
   publishCopies: Partial<Record<SocialChannelKey, { title?: string; body: string; tags?: string[] }>>;
@@ -870,7 +883,7 @@ export async function scanAndMergePromoStudio(
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts' | 'favorite' | 'rating' | 'readyToPublish' | 'linkedWorkId' | 'redoRequested' | 'redoNote'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts' | 'favorite' | 'rating' | 'readyToPublish' | 'linkedWorkId' | 'redoRequested' | 'redoNote' | 'hasAudio' | 'audioNote' | 'comments'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);

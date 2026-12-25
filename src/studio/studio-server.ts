@@ -1366,6 +1366,8 @@ export async function startStudioServer(
               'Accept-Ranges': 'bytes',
               'Content-Range': `bytes ${start}-${end}/${fileSize}`,
               'Content-Length': String(chunkSize),
+              'Cache-Control': 'private, max-age=3600',
+              'ETag': mediaEtag,
             });
             if (req.method === 'HEAD') {
               res.end();
@@ -1383,6 +1385,8 @@ export async function startStudioServer(
             'Content-Type': mimeType,
             'Accept-Ranges': 'bytes',
             'Content-Length': String(fileSize),
+            'Cache-Control': 'private, max-age=3600',
+            'ETag': mediaEtag,
           });
           if (req.method === 'HEAD') {
             res.end();
@@ -1749,6 +1753,32 @@ export async function startStudioServer(
             assets: readyAssets,
             works: readyWorks,
           });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/review-queue') {
+          const store = await loadV3Assets(workspaceDir);
+          const items = store.assets
+            .map((a) => {
+              const allComments = Array.isArray(a.comments) ? a.comments : [];
+              const openComments = allComments.filter((c) => !c.resolved);
+              const resolvedCount = allComments.length - openComments.length;
+              return {
+                id: a.id,
+                title: a.title,
+                kind: a.kind,
+                productId: a.productId,
+                filePath: a.filePath,
+                hasAudio: a.hasAudio,
+                audioNote: a.audioNote,
+                redoRequested: Boolean(a.redoRequested),
+                redoNote: a.redoNote || '',
+                openComments,
+                resolvedCount,
+                updatedAt: a.updatedAt,
+              };
+            })
+            .filter((x) => x.openComments.length > 0 || x.redoRequested);
+          sendJson(res, 200, { ok: true, count: items.length, items });
           return;
         }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
