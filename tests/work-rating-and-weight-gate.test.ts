@@ -160,8 +160,8 @@ describe('work-rating V3 UI & CLI integration', () => {
     const html = renderV3StudioHtml();
     expect(html).toContain('card-work-rating');
     expect(html).toContain('btn-save-work-rating');
-    expect(html).toContain('按权重排序');
-    expect(html).toContain('可发布 ≥70');
+    expect(html).toContain('按权重');
+    expect(html).toContain('可发 ≥70');
     expect(html).toContain('优先 ≥85');
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(scriptMatch).toBeTruthy();

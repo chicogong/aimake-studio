@@ -1931,7 +1931,7 @@ async function pollExternalWorkRatingUpdates() {
   if (ratingPollInFlight || document.hidden || state.view !== "works" || state.worksSubMode === "editor") return;
   ratingPollInFlight = true;
   try {
-    const res = await fetch("/api/v3/works");
+    const res = await fetch("/api/v3/works?freshRatings=1", { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
     if (!data || !Array.isArray(data.works)) return;

@@ -2872,6 +2872,7 @@ export async function startStudioServer(
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/works') {
           const bypass = url.searchParams.get('refresh') === '1';
+          const freshRatings = url.searchParams.get('freshRatings') === '1';
           await serveV3Cached(req, res, workspaceDir, `works:${url.search}`, 15_000, async () => {
             const queryDir = url.searchParams.get('socialWorksDir') || '';
             const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
@@ -2936,7 +2937,7 @@ export async function startStudioServer(
               platforms: WORK_PLATFORM_META,
               tierMeta: PUBLISH_TIER_META,
             };
-          }, 'v3wk', bypass);
+          }, 'v3wk', bypass || freshRatings);
           return;
         }
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {

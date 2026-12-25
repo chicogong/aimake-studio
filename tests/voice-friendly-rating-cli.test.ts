@@ -171,4 +171,12 @@ describe('Phase 1: voice-friendly rating CLI, context sync & undo', () => {
       await fs.rm(tmp, { recursive: true, force: true });
     }
   });
+
+  it('bypasses 15s works cache on freshRatings=1 so 2.5s CLI->UI polling sees external ratings immediately', async () => {
+    const serverSrc = await fs.readFile(path.resolve('src/studio/studio-server.ts'), 'utf-8');
+    const uiSrc = await fs.readFile(path.resolve('src/studio/v3-ui/index.ts'), 'utf-8');
+    expect(serverSrc).toContain("const freshRatings = url.searchParams.get('freshRatings') === '1';");
+    expect(serverSrc).toContain("}, 'v3wk', bypass || freshRatings);");
+    expect(uiSrc).toContain('fetch("/api/v3/works?freshRatings=1", { cache: "no-store" })');
+  });
 });
