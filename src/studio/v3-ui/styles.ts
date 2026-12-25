@@ -560,4 +560,22 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 .v3-dock-ready:hover { background: rgba(16,185,129,.22); border-color: #34d399; color: #fff; }
 .v3-dock-ready.active { background: #059669; border-color: #10b981; color: #fff; }
 .v3-work-ready-btn.active { background: #059669 !important; border-color: #059669 !important; color: #fff !important; }
+
+.v3-badge-new {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+  background: linear-gradient(135deg, #f43f5e, #fb7185); color: #fff;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .02em; line-height: 1.4;
+}
+.v3-pill-media { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 600; }
+.v3-pill-media.video { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; }
+.v3-pill-ready { background: #ecfdf5; color: #047857; border-color: #a7f3d0; font-weight: 600; }
+.v3-scope-banner {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px;
+  border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe;
+  color: #1e40af; font-size: 12px; font-weight: 600;
+}
+.v3-scope-banner button {
+  border: none; background: #1d4ed8; color: #fff; border-radius: 999px;
+  padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+}
 `;

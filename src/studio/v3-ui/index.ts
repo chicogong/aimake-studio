@@ -530,6 +530,7 @@ const state = {
   localeFilter: "all",
   favOnly: false,
   readyOnly: false,
+  newOnly: false,
   railCollapsed: false,
   search: "",
   brands: { umbrella: { author: "Creator", handle: "@creator", website: "" }, products: [], contentSources: [], ledgerPath: "" },
@@ -789,6 +790,12 @@ function fmtDur(sec) {
   return m + ":" + String(s).padStart(2, "0");
 }
 
+function isRecentNew(iso) {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return false;
+  return (Date.now() - t) <= 48 * 3600 * 1000;
+}
 function kindLabel(k) {
   return k === "video" ? "视频" : k === "voiceover" ? "配音" : k === "deck" ? "图文" : k;
 }
@@ -846,6 +853,7 @@ function filteredAssets() {
     if (state.localeFilter !== "all" && a.locale !== state.localeFilter) return false;
     if (state.favOnly && !a.favorite && !(Number(a.rating || 0) >= 4)) return false;
     if (state.readyOnly && !a.readyToPublish) return false;
+    if (state.newOnly && !isRecentNew(a.updatedAt || a.createdAt)) return false;
     if (q) {
       const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.tags || []).join(" ")).toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1006,6 +1014,8 @@ function renderRail() {
           voiceover: scoped.filter((a) => a.kind === "voiceover").length,
         };
         if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-clear-prod-scope")) $("#btn-clear-prod-scope").onclick = () => { state.productFilter = "all"; syncLibraryUrl(); render(); };
+  if ($("#btn-lib-new-only")) $("#btn-lib-new-only").onclick = () => { state.newOnly = !state.newOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
@@ -1398,6 +1408,8 @@ function renderLibrary() {
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
   const cntFav = allScope.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
   const cntReady = allScope.filter((a) => a.readyToPublish).length;
+  const cntNew = allScope.filter((a) => isRecentNew(a.updatedAt || a.createdAt)).length;
+  const activeProdObj = state.productFilter !== "all" ? normalizedBrandProducts().find((p) => p.id === state.productFilter) : null;
   c.innerHTML = \`
     <div class="v3-filter-bar">
       <div class="v3-tabs-inline">
@@ -1408,6 +1420,8 @@ function renderLibrary() {
         \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
       <div class="v3-filter-right">
+        \${activeProdObj ? '<span class="v3-scope-banner">当前项目：' + esc(activeProdObj.name) + ' <button type="button" id="btn-clear-prod-scope">看全部资产 ×</button></span>' : ""}
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">✨ 新 \${cntNew > 0 ? cntNew : ""}</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:#059669;font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">🚀 可发布 \${cntReady > 0 ? cntReady : ""}</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">♥ 精选 \${cntFav > 0 ? cntFav : ""}</button>
         <span style="opacity:.25;margin:0 2px;">|</span>
@@ -1424,6 +1438,8 @@ function renderLibrary() {
 
     <div id="lib-grid-host"></div>
   \`;
+  if ($("#btn-clear-prod-scope")) $("#btn-clear-prod-scope").onclick = () => { state.productFilter = "all"; syncLibraryUrl(); render(); };
+  if ($("#btn-lib-new-only")) $("#btn-lib-new-only").onclick = () => { state.newOnly = !state.newOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
@@ -2202,6 +2218,7 @@ function renderWorks() {
   const q = state.workSearch.trim().toLowerCase();
   const tierFilter = state.workTierFilter || "all";
   let list = state.works.filter((w) => {
+    if (tierFilter === "recent_new" && !isRecentNew(w.updatedAt)) return false;
     if (tierFilter === "ai_ready" && !(w.rating && w.rating.readyToPublish)) return false;
     if (tierFilter === "priority" && w.publishTier !== "priority") return false;
     if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
@@ -2347,6 +2364,7 @@ function renderWorks() {
       '</div>' +
       '<div class="v3-filter-chips" role="group" aria-label="发布权重筛选">' +
         '<button type="button" class="v3-chip ' + (tierFilter === "all" ? "active" : "") + '" data-work-tier="all">全部</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "recent_new" ? "active" : "") + '" data-work-tier="recent_new" title="最近 48 小时新产出或更新的作品">✨ 最近新做</button>' +
         '<button type="button" class="v3-chip ' + (tierFilter === "ai_ready" ? "active" : "") + '" data-work-tier="ai_ready" title="已标记「可发布」的 AI 待发作品">🚀 AI待发</button>' +
         '<button type="button" class="v3-chip ' + (tierFilter === "publishable" ? "active" : "") + '" data-work-tier="publishable">可发 ≥70</button>' +
         '<button type="button" class="v3-chip ' + (tierFilter === "priority" ? "active" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
@@ -2365,9 +2383,21 @@ function renderWorks() {
     return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + (isPulsed ? " v3-pulse" : "") + '" data-select-work="' + esc(w.workId) + '" data-work-rank="' + (idx + 1) + '">' +
       '<div class="v3-work-item-head">' +
         '<span class="v3-work-rank tabular" title="口语/CLI 序号：#' + (idx + 1) + '">#' + (idx + 1) + '</span>' +
+        (isRecentNew(w.updatedAt) ? '<span class="v3-badge-new" title="最近 48 小时新产出/更新">新</span>' : '') +
         '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
       '</div>' +
       '<div class="v3-work-badges">' +
+        (() => {
+          const vCnt = Array.isArray(w.videos) ? w.videos.length : 0;
+          const imgList = (w.assets || []).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f) && !/-en\.[a-z0-9]+$/i.test(f));
+          const iCnt = imgList.length;
+          if (vCnt > 0 && iCnt > 0) return '<span class="v3-pill v3-pill-media video">🎬 视频+' + iCnt + '图</span>';
+          if (vCnt > 0) return '<span class="v3-pill v3-pill-media video">🎬 视频×' + vCnt + '</span>';
+          if (iCnt > 1) return '<span class="v3-pill v3-pill-media">🖼 图文 ' + iCnt + '张</span>';
+          if (iCnt === 1) return '<span class="v3-pill v3-pill-media">🖼 单图</span>';
+          return '<span class="v3-pill">📝 纯文本</span>';
+        })() +
+        (w.rating && w.rating.readyToPublish ? '<span class="v3-pill v3-pill-ready">🚀 可发布</span>' : '') +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
         weightBadge +
       '</div>' +
@@ -6629,6 +6659,7 @@ document.querySelectorAll(".v3-nav-btn[data-view]").forEach((btn) => {
     if (btn.dataset.view !== state.view && !confirmDiscardUnsavedDraft()) return;
     const nowMs = Date.now();
     state.view = btn.dataset.view;
+    if (state.view === "library") { state.productFilter = "all"; }
     document.body.classList.remove("v3-rail-open");
     if (state.view === "library") syncLibraryUrl(); else syncWorkUrl(state.selectedWorkId, state.view);
     render();
