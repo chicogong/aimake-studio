@@ -564,6 +564,7 @@ const state = {
   favOnly: false,
   readyOnly: false,
   newOnly: false,
+  immersive: false,
   railCollapsed: false,
   search: "",
   brands: { umbrella: { author: "Creator", handle: "@creator", website: "" }, products: [], contentSources: [], ledgerPath: "" },
@@ -1066,6 +1067,86 @@ function renderRail() {
   });
 }
 
+function applySavedLayoutWidths() {
+  try {
+    const r = document.documentElement;
+    const saved = JSON.parse(localStorage.getItem("aimake_v3_layout_widths") || "{}");
+    if (saved.rail) r.style.setProperty("--rail-w", saved.rail + "px");
+    if (saved.worksList) r.style.setProperty("--works-list-w", saved.worksList + "px");
+    if (saved.worksQa) r.style.setProperty("--works-qa-w", saved.worksQa + "px");
+    if (saved.inspector) r.style.setProperty("--inspector-w", saved.inspector + "px");
+  } catch {}
+}
+function saveLayoutWidth(key, val) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("aimake_v3_layout_widths") || "{}");
+    saved[key] = Math.round(val);
+    localStorage.setItem("aimake_v3_layout_widths", JSON.stringify(saved));
+  } catch {}
+}
+function toggleImmersiveMode() {
+  state.immersive = !state.immersive;
+  const app = document.querySelector(".v3-app");
+  if (app) app.classList.toggle("immersive", state.immersive);
+  const btn = document.getElementById("btn-toggle-immersive");
+  if (btn) {
+    btn.classList.toggle("active", state.immersive);
+    btn.textContent = state.immersive ? "◧ 恢复侧栏" : "⛶ 沉浸模式";
+  }
+}
+function bindOneResizer(panelSel, side, cssVar, saveKey, minW, maxW, defaultW) {
+  const el = document.querySelector(panelSel);
+  if (!el || el.querySelector(".v3-resizer")) return;
+  const h = document.createElement("div");
+  h.className = "v3-resizer " + side;
+  h.title = "左右拖拽调整宽度（双击恢复默认）";
+  el.appendChild(h);
+  h.ondblclick = () => {
+    document.documentElement.style.setProperty(cssVar, defaultW + "px");
+    saveLayoutWidth(saveKey, defaultW);
+  };
+  h.onmousedown = (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = el.getBoundingClientRect().width;
+    h.classList.add("dragging");
+    document.body.classList.add("v3-is-resizing");
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const raw = side === "right" ? (startW + dx) : (startW - dx);
+      const nextW = raw < 95 ? 0 : Math.max(minW, Math.min(maxW, raw));
+      document.documentElement.style.setProperty(cssVar, nextW + "px");
+      saveLayoutWidth(saveKey, nextW);
+    };
+    const onUp = () => {
+      h.classList.remove("dragging");
+      document.body.classList.remove("v3-is-resizing");
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+}
+function attachPanelResizers() {
+  bindOneResizer(".v3-rail", "right", "--rail-w", "rail", 168, 360, 224);
+  bindOneResizer(".v3-works-list", "right", "--works-list-w", "worksList", 180, 420, 248);
+  bindOneResizer(".v3-works-qa", "left", "--works-qa-w", "worksQa", 220, 480, 308);
+  bindOneResizer(".v3-inspector", "left", "--inspector-w", "inspector", 240, 520, 348);
+}
+function ensureImmersiveTopbarBtn() {
+  const left = document.querySelector("#topbar .v3-topbar-left");
+  if (!left || document.getElementById("btn-toggle-immersive")) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = "btn-toggle-immersive";
+  b.className = "v3-btn v3-btn-ghost v3-btn-sm v3-btn-immersive" + (state.immersive ? " active" : "");
+  b.title = "一键收起/恢复左右两侧栏，沉浸看作品（也可直接拖拽左右边框调宽）";
+  b.textContent = state.immersive ? "◧ 恢复侧栏" : "⛶ 沉浸模式";
+  b.onclick = toggleImmersiveMode;
+  left.appendChild(b);
+}
+applySavedLayoutWidths();
 function renderTopbar() {
   const tb = $("#topbar");
   if (state.view === "library") {
@@ -1488,6 +1569,8 @@ function renderLibrary() {
     b.onclick = () => { state.localeFilter = b.dataset.loc; renderLibrary(); renderTopbar(); };
   });
   renderLibraryBody();
+  ensureImmersiveTopbarBtn();
+  attachPanelResizers();
 }
 
 async function openAssetInStudio(assetId) {
@@ -1741,6 +1824,8 @@ function renderStudio() {
       } catch (e) { toast("状态保存失败：" + e.message, true); }
     };
   }
+  ensureImmersiveTopbarBtn();
+  attachPanelResizers();
   if ($("#btn-dock-fav")) {
     $("#btn-dock-fav").onclick = async () => {
       const nextFav = !asset.favorite;
@@ -2951,6 +3036,8 @@ function renderWorks() {
     };
   }
   if ($("#btn-work-to-cal")) $("#btn-work-to-cal").onclick = () => openWork(work.workId, "calendar");
+  ensureImmersiveTopbarBtn();
+  attachPanelResizers();
   if ($("#btn-work-to-pub")) $("#btn-work-to-pub").onclick = () => openWork(work.workId, "publish");
   if ($("#btn-copy-redacted-body")) {
     $("#btn-copy-redacted-body").onclick = async () => {
