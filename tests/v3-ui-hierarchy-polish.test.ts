@@ -1,0 +1,61 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { V3_STUDIO_STYLES } from "../src/studio/v3-ui/styles.js";
+
+const ROOT = resolve(import.meta.dirname, "..");
+
+describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
+  it("documents strict L1/L2/L3 control hierarchy and tokens in DESIGN.md", () => {
+    const doc = readFileSync(resolve(ROOT, "DESIGN.md"), "utf-8");
+    expect(doc).toContain("L1 Primary CTA");
+    expect(doc).toContain("L2 Selected / Toggle State");
+    expect(doc).toContain("L3 Ghost / Cross-View Navigation");
+    expect(doc).toContain("at most 1 per viewport");
+    expect(doc).toContain(".v3-work-plats-line");
+    expect(doc).toContain("v3-rating-details");
+  });
+
+  it("downgrades platform tabs, sort/filter toggles, and rating controls to L2/L3 in CSS", () => {
+    // Platform active pill should use L2 surface + border-strong instead of solid L1 primary fill
+    expect(V3_STUDIO_STYLES).toMatch(/\.v3-plat-btn\.active\s*\{[^}]*background:\s*var\(--surface\)/);
+    expect(V3_STUDIO_STYLES).not.toMatch(/\.v3-plat-btn\.active\s*\{[^}]*background:\s*var\(--btn-primary-bg\)/);
+
+    // New hierarchy classes exist
+    expect(V3_STUDIO_STYLES).toContain(".v3-seg-btn.active");
+    expect(V3_STUDIO_STYLES).toContain(".v3-chip.active");
+    expect(V3_STUDIO_STYLES).toContain(".v3-stage-jumps");
+    expect(V3_STUDIO_STYLES).toContain(".v3-work-plats-line");
+    expect(V3_STUDIO_STYLES).toContain(".v3-tier-btn.active.tier-priority");
+    expect(V3_STUDIO_STYLES).toContain(".v3-star-btn.active");
+    expect(V3_STUDIO_STYLES).toContain("v3-rating-details");
+  });
+
+  it("enforces single L1 CTA, instant-save 3-tier + star rating, collapsible dimensions, and clean work card footer", () => {
+    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+
+    // Sort & tier filter controls use L2 segmented/chip classes instead of v3-btn-primary
+    expect(src).toContain('class="v3-seg-btn ');
+    expect(src).toContain('class="v3-chip ');
+    expect(src).not.toMatch(/data-work-sort="updated"[^>]*v3-btn-primary/);
+    expect(src).not.toMatch(/data-work-tier="all"[^>]*v3-btn-primary/);
+
+    // Stage lateral jumps are L3 ghost buttons separated from platform tabs
+    expect(src).toContain('class="v3-stage-jumps"');
+    expect(src).toContain('class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →');
+    expect(src).toContain('class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →');
+
+    // Work list card uses muted single-line platform footer instead of pill soup
+    expect(src).toContain('class="v3-work-plats-line"');
+    expect(src).not.toContain('plats.slice(0, 3).map((p) => \'<span class="v3-pill">\'');
+
+    // Rating card uses instant-save 3-tier buttons, compact star buttons, auto-save note, and collapsible details
+    expect(src).toContain('data-rate-tier="');
+    expect(src).toContain('class="v3-star-btn ');
+    expect(src).toContain('class="v3-rating-details"');
+    expect(src).toContain('id="work-rating-save-status"');
+    // Rating save button inside details is downgraded to L2 secondary (no v3-btn-primary)
+    expect(src).toContain('class="v3-btn v3-btn-sm" id="btn-save-work-rating">应用维度分');
+    expect(src).not.toContain('v3-btn-primary v3-btn-sm" id="btn-save-work-rating"');
+  });
+});

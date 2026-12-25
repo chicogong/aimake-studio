@@ -2115,15 +2115,15 @@ function renderWorks() {
   const tierLabel = (tier) => tier === "priority" ? "优先" : tier === "ready" ? "可发" : tier === "polish" ? "打磨" : "";
   const tierPillCls = (tier) => tier === "priority" ? "pass" : tier === "ready" ? "pass" : tier === "polish" ? "warn" : "";
   const listControlsHtml =
-    '<div style="display:flex;flex-direction:column;gap:6px;padding:0 0 8px 0;margin-bottom:6px;border-bottom:1px solid var(--border);">' +
-      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "updated" ? "v3-btn-primary" : "") + '" data-work-sort="updated">最新</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "weight" ? "v3-btn-primary" : "") + '" data-work-sort="weight">按权重排序</button>' +
+    '<div class="v3-works-controls">' +
+      '<div class="v3-seg-bar" role="group" aria-label="排序方式">' +
+        '<button type="button" class="v3-seg-btn ' + (state.workSort === "updated" ? "active" : "") + '" data-work-sort="updated">最新</button>' +
+        '<button type="button" class="v3-seg-btn ' + (state.workSort === "weight" ? "active" : "") + '" data-work-sort="weight">按权重</button>' +
       '</div>' +
-      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "all" ? "v3-btn-primary" : "") + '" data-work-tier="all">全部</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "publishable" ? "v3-btn-primary" : "") + '" data-work-tier="publishable">可发布 ≥70</button>' +
-        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "priority" ? "v3-btn-primary" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
+      '<div class="v3-filter-chips" role="group" aria-label="发布权重筛选">' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "all" ? "active" : "") + '" data-work-tier="all">全部</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "publishable" ? "active" : "") + '" data-work-tier="publishable">可发 ≥70</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "priority" ? "active" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
       '</div>' +
     '</div>';
   syncStudioViewContext(list);
@@ -2131,8 +2131,9 @@ function renderWorks() {
   const listHtml = listControlsHtml + list.map((w, idx) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
+    const platLineText = plats.map((p) => (w.channels && w.channels[p] && w.channels[p].label) ? w.channels[p].label : p).join(" · ");
     const weightBadge = typeof w.publishWeight === "number"
-      ? '<span class="v3-pill ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
+      ? '<span class="v3-pill tabular ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
       : '';
     const isPulsed = Boolean(state.pulsedWorkIds && state.pulsedWorkIds[w.workId] && state.pulsedWorkIds[w.workId] > nowTs);
     return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + (isPulsed ? " v3-pulse" : "") + '" data-select-work="' + esc(w.workId) + '" data-work-rank="' + (idx + 1) + '">' +
@@ -2143,8 +2144,8 @@ function renderWorks() {
       '<div class="v3-work-badges">' +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
         weightBadge +
-        plats.slice(0, 3).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
       '</div>' +
+      (platLineText ? '<div class="v3-work-plats-line">' + esc(platLineText) + '</div>' : '') +
     '</button>';
   }).join("");
 
@@ -2169,11 +2170,11 @@ function renderWorks() {
     '<div class="v3-works-layout">' +
       '<aside class="v3-works-list">' + listHtml + '</aside>' +
       '<section class="v3-works-stage">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div class="v3-stage-bar">' +
           '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<button class="v3-btn v3-btn-sm" id="btn-work-to-cal">去排期</button>' +
-            '<button class="v3-btn v3-btn-sm" id="btn-work-to-pub">去发布台</button>' +
+          '<div class="v3-stage-jumps">' +
+            '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →</button>' +
+            '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
           '</div>' +
         '</div>' +
         '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
@@ -2219,30 +2220,48 @@ function renderWorks() {
               };
           const wScore = typeof work.publishWeight === "number" ? work.publishWeight : null;
           const wTier = work.publishTier || null;
-          const tierText = wTier === "priority" ? "优先发布" : wTier === "ready" ? "可发布" : wTier === "polish" ? "建议打磨" : "未评分";
+          const tierText = wTier === "priority" ? "优先" : wTier === "ready" ? "可发" : wTier === "polish" ? "打磨" : "未评分";
           const tierCls = wTier === "priority" || wTier === "ready" ? "pass" : wTier === "polish" ? "warn" : "";
-          const starsHtml = [1, 2, 3, 4, 5].map((n) =>
-            '<button type="button" class="v3-btn v3-btn-sm ' + (curRating.stars >= n ? "v3-btn-primary" : "") + '" data-rate-star="' + n + '" style="padding:3px 8px;min-width:30px;">★' + n + '</button>'
+          const hasAnyDims = curRating.substance !== "" || curRating.visual !== "" || curRating.hook !== "";
+          const tierBtnsHtml = [
+            { id: "priority", label: "优先", title: "一键设为优先档（权重基准 90）" },
+            { id: "ready", label: "可发", title: "一键设为可发档（权重基准 75）" },
+            { id: "polish", label: "打磨", title: "一键设为打磨档（权重基准 58）" },
+          ].map((t) =>
+            '<button type="button" class="v3-tier-btn tier-' + t.id + (wTier === t.id ? " active" : "") + '" data-rate-tier="' + t.id + '" title="' + t.title + '">' + t.label + '</button>'
           ).join("");
+          const starsHtml = [1, 2, 3, 4, 5].map((n) =>
+            '<button type="button" class="v3-star-btn ' + (curRating.stars >= n ? "active" : "") + '" data-rate-star="' + n + '" aria-label="打 ' + n + ' 星" title="点击即时保存 ' + n + ' 星">★</button>'
+          ).join("");
+          const statusMsg = state.ratingSaveStatus && state.ratingSaveStatus.workId === work.workId
+            ? state.ratingSaveStatus.text
+            : (wScore !== null ? "点击即保存" : "选档位或星级即保存");
+          const statusCls = statusMsg.includes("已保存") ? " saved" : "";
           return '<div class="v3-qa-card" id="card-work-rating">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
-              '<strong style="font-size:13px;">作品评分与发布权重</strong>' +
-              '<span class="v3-pill ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
+              '<strong style="font-size:13px;" title="综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，<70 建议打磨）">作品评分与发布权重</strong>' +
+              '<span class="v3-pill tabular ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
             '</div>' +
-            '<div style="font-size:11px;color:var(--ink-muted);line-height:1.45;">综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，&lt;70 软提示打磨）</div>' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;justify-content:space-between;">' +
-              '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + starsHtml + '</div>' +
-              ((curRating.substance !== "" || curRating.visual !== "" || curRating.hook !== "")
-                ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-rate-dims" style="font-size:11px;padding:2px 6px;">清空维度</button>'
-                : '') +
+            '<div class="v3-tier-group" role="group" aria-label="快速分档">' + tierBtnsHtml + '</div>' +
+            '<div class="v3-star-row">' +
+              '<div class="v3-star-strip" role="group" aria-label="星级打分">' + starsHtml + '</div>' +
+              '<span class="v3-rating-status' + statusCls + '" id="work-rating-save-status">' + esc(statusMsg) + '</span>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
-              '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
-              '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
-              '<div class="v3-field"><label style="font-size:11px;">传播钩子</label><input class="v3-input" id="rate-dim-hook" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.hook)) + '" /></div>' +
-            '</div>' +
-            '<input class="v3-input" id="rate-note" placeholder="可选：记录本次打分理由或打磨点" value="' + esc(curRating.note) + '" style="font-size:12px;" />' +
-            '<button class="v3-btn v3-btn-primary v3-btn-sm" id="btn-save-work-rating">保存评分并计算权重</button>' +
+            '<input class="v3-input" id="rate-note" placeholder="一句话备注（回车或失焦自动保存）" value="' + esc(curRating.note) + '" style="font-size:12px;" />' +
+            '<details class="v3-rating-details"' + (hasAnyDims ? " open" : "") + '>' +
+              '<summary>细分维度（干货 / 视觉 / 钩子）</summary>' +
+              '<div class="v3-rating-details-body">' +
+                '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
+                  '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
+                  '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
+                  '<div class="v3-field"><label style="font-size:11px;">传播钩子</label><input class="v3-input" id="rate-dim-hook" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.hook)) + '" /></div>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<button type="button" class="v3-btn v3-btn-sm" id="btn-save-work-rating">应用维度分</button>' +
+                  (hasAnyDims ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-clear-rate-dims" style="font-size:11px;">清空维度</button>' : '') +
+                '</div>' +
+              '</div>' +
+            '</details>' +
           '</div>';
         })() +
         '<div class="v3-qa-card">' +
@@ -2285,20 +2304,79 @@ function renderWorks() {
       openWork(el.dataset.selectWork, "works");
     };
   });
+  const submitWorkRating = async (payload, toastPrefix) => {
+    const statusEl = $("#work-rating-save-status");
+    if (statusEl) {
+      statusEl.textContent = "保存中…";
+      statusEl.classList.remove("saved");
+    }
+    try {
+      const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      state.workRatingDraft = null;
+      state.ratingSaveStatus = { workId: work.workId, text: "已保存" };
+      await refreshWorks();
+      renderWorks();
+      const tLabel = res.publishTier === "priority" ? "优先" : res.publishTier === "ready" ? "可发" : "打磨";
+      toast((toastPrefix || "已保存评分") + "：权重 " + res.publishWeight + "（" + tLabel + "）");
+    } catch (e) {
+      state.ratingSaveStatus = { workId: work.workId, text: "保存失败" };
+      if (statusEl) statusEl.textContent = "保存失败";
+      toast("保存评分失败：" + e.message);
+    }
+  };
+  c.querySelectorAll("[data-rate-tier]").forEach((el) => {
+    el.onclick = () => {
+      const tier = el.dataset.rateTier;
+      if (!tier) return;
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : (work.rating?.note || "");
+      submitWorkRating({ tier, note: noteVal }, "已切档");
+    };
+  });
   c.querySelectorAll("[data-rate-star]").forEach((el) => {
     el.onclick = () => {
       const n = Number(el.dataset.rateStar || 0);
-      state.workRatingDraft = {
-        workId: work.workId,
-        stars: n,
-        substance: $("#rate-dim-substance") ? $("#rate-dim-substance").value : "",
-        visual: $("#rate-dim-visual") ? $("#rate-dim-visual").value : "",
-        hook: $("#rate-dim-hook") ? $("#rate-dim-hook").value : "",
-        note: $("#rate-note") ? $("#rate-note").value : "",
-      };
-      renderWorks();
+      if (!n) return;
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : (work.rating?.note || "");
+      submitWorkRating({ stars: n, note: noteVal }, "已打 " + n + " 星");
     };
   });
+  if ($("#rate-note")) {
+    const saveNoteIfChanged = () => {
+      const noteVal = $("#rate-note") ? $("#rate-note").value.trim() : "";
+      const prevNote = (work.rating?.note || "").trim();
+      if (noteVal === prevNote) return;
+      if (work.rating && (typeof work.rating.userScore === "number" || work.rating.stars)) {
+        const payload = {
+          ...(typeof work.rating.userScore === "number" ? { userScore: work.rating.userScore } : {}),
+          ...(work.rating.stars ? { stars: work.rating.stars } : {}),
+          ...(work.rating.dimensions ? { dimensions: work.rating.dimensions } : {}),
+          note: noteVal,
+        };
+        submitWorkRating(payload, "已保存备注");
+      } else if (noteVal) {
+        state.workRatingDraft = {
+          workId: work.workId,
+          stars: 0,
+          substance: $("#rate-dim-substance") ? $("#rate-dim-substance").value : "",
+          visual: $("#rate-dim-visual") ? $("#rate-dim-visual").value : "",
+          hook: $("#rate-dim-hook") ? $("#rate-dim-hook").value : "",
+          note: noteVal,
+        };
+        const statusEl = $("#work-rating-save-status");
+        if (statusEl) statusEl.textContent = "选档位或星级后保存";
+      }
+    };
+    $("#rate-note").onblur = saveNoteIfChanged;
+    $("#rate-note").onkeydown = (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        $("#rate-note").blur();
+      }
+    };
+  }
   if ($("#btn-clear-rate-dims")) {
     $("#btn-clear-rate-dims").onclick = () => {
       state.workRatingDraft = {
@@ -2333,7 +2411,7 @@ function renderWorks() {
       const hasDims = Object.keys(dimensions).length > 0;
       const stars = draft.stars || 0;
       if (!stars && !hasDims) {
-        toast("请先点击 1-5 星，或填写至少一项维度分");
+        toast("请先填写至少一项维度分，或直接点击上方档位/星级");
         return;
       }
       const payload = {
@@ -2341,19 +2419,7 @@ function renderWorks() {
         ...(hasDims ? { dimensions } : {}),
         note: $("#rate-note") ? $("#rate-note").value.trim() : "",
       };
-      try {
-        const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        state.workRatingDraft = null;
-        await refreshWorks();
-        renderWorks();
-        const tLabel = res.publishTier === "priority" ? "优先发布" : res.publishTier === "ready" ? "可发布" : "建议打磨";
-        toast("已保存评分：权重 " + res.publishWeight + "/100（" + tLabel + "）");
-      } catch (e) {
-        toast("保存评分失败：" + e.message);
-      }
+      await submitWorkRating(payload, "已更新维度分");
     };
   }
   c.querySelectorAll("[data-work-plat]").forEach((el) => {
