@@ -1,0 +1,42 @@
+{
+  "id": "xhs-pastel-carousel",
+  "name": {
+    "zh": "粉彩透视轮播卡片 (3:4)",
+    "en": "Pastel Perspective Carousel (3:4)",
+    "ja": "パステル遠近カルーセル (3:4)",
+    "ko": "파스텔 원근 캐러셀 (3:4)"
+  },
+  "description": {
+    "zh": "受 Google DESIGN.md 与粉彩设计展台启发的 3:4 卡片轮播模板：顶部自动分类胶囊页签、大圆角主卡片配两侧倾斜相邻卡透视、内置数据与代码展台，以及底部波浪星芒进度线。",
+    "en": "Pastel perspective card carousel (3:4) inspired by editorial design skill showcases: auto-derived category pill tabs, large rounded center card flanked by tilted prev/next peek cards, visual showcase stage, and wavy star progress line.",
+    "ja": "カテゴリピルタブ、傾斜サイドプレビューカード、波形スター進捗ラインを備えた3:4パステルカルーセルテンプレート。",
+    "ko": "카테고리 필 탭, 기울어진 측면 미리보기 카드, 물결 별 진행선이 포함된 3:4 파스텔 캐러셀 템플릿."
+  },
+  "category": "xiaohongshu",
+  "defaultLocale": "zh-CN",
+  "aspect": "3:4",
+  "width": 1080,
+  "height": 1440,
+  "supportedFormats": [
+    "png",
+    "html",
+    "pdf",
+    "mp4"
+  ],
+  "supportsMotion": true,
+  "contributor": {
+    "name": "Aimake Core",
+    "handle": "@chicogong",
+    "url": "https://aimake.cc"
+  },
+  "tags": [
+    "xiaohongshu",
+    "carousel",
+    "pastel",
+    "cards",
+    "design-system",
+    "editorial",
+    "3x4",
+    "flagship"
+  ]
+}

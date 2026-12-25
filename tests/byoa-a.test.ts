@@ -349,6 +349,13 @@ describe('BYOA A — Studio server HTTP gates (409 brand mismatch, 422 preflight
       expect(mdData.ok).toBe(true);
       expect(mdData.workId).toMatch(/^[0-9a-f-]{36}$/i);
 
+      // 3b. Newly created Markdown work (UUID workId, directory relativePath) must open in V3 editor (#185)
+      const editorRes = await fetch(`${baseUrl}/api/v3/works/${mdData.workId}/editor`);
+      expect(editorRes.status).toBe(200);
+      const editorData = (await editorRes.json()) as { ok: boolean; editor?: { content?: string } };
+      expect(editorData.ok).toBe(true);
+      expect(editorData.editor?.content).toContain('SECRET_TOKEN_XYZ');
+
       // 4. GET /api/v3/works returns canonicalWorkId & semantic counts
       const worksRes = await fetch(`${baseUrl}/api/v3/works?refresh=1`);
       expect(worksRes.status).toBe(200);

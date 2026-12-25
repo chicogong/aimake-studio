@@ -509,16 +509,50 @@ async function resolveEditableWorkFile(
             relation: rel,
           };
         }
+        if (stat.isDirectory()) {
+          const entries = await fs.readdir(candidate, { withFileTypes: true });
+          const mdFiles = entries
+            .filter((e) => e.isFile() && /\.md$/i.test(e.name))
+            .map((e) => e.name)
+            .sort();
+          const preferred =
+            mdFiles.find((n) => n.toLowerCase() === 'manuscript.md') ||
+            mdFiles.find((n) => n.toLowerCase() === 'post-pack.md') ||
+            mdFiles.find((n) => n.toLowerCase() === 'article.md') ||
+            mdFiles[0];
+          if (preferred) {
+            const absFile = path.join(candidate, preferred);
+            const realFile = await fs.realpath(absFile).catch(() => absFile);
+            if (!realFile.startsWith(realWs + path.sep)) {
+              throw new Error('Source is strictly read-only');
+            }
+            return {
+              workId: rel.workId,
+              slug: rel.legacySlug,
+              title: rel.title,
+              kind: rel.kind,
+              absFilePath: absFile,
+              relativePath: path.relative(absWs, absFile).split(path.sep).join('/'),
+              relation: rel,
+            };
+          }
+        }
       }
     }
   }
 
   // 2) Fallback: check workspace works/<slug>/ or social-works/<slug>/ directories
   const contentDirs = await resolveCreatorContentDirs({ workspaceDir: absWs });
-  const candidateDirs = [
-    path.join(absWs, 'works', workIdOrSlug),
-    ...contentDirs.map((d) => path.join(d, workIdOrSlug)),
-  ];
+  const slugCandidates = Array.from(
+    new Set(
+      [workIdOrSlug, resolvedRel?.legacySlug]
+        .filter((s): s is string => Boolean(s && path.basename(s) === s && !['.', '..'].includes(s)))
+    )
+  );
+  const candidateDirs = slugCandidates.flatMap((slug) => [
+    path.join(absWs, 'works', slug),
+    ...contentDirs.map((d) => path.join(d, slug)),
+  ]);
 
   for (const dir of candidateDirs) {
     if (!(await pathExists(dir))) continue;

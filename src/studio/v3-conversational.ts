@@ -4,7 +4,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   importExternalAsset,
+  resolvePlatformMediaRouting,
   type CreatorProfile,
+  type PlatformVariantSelection,
   type ProductBrand,
   type StudioAsset,
   type V3BrandStore,
@@ -476,7 +478,7 @@ export async function buildV3PublishBundle(
   asset: StudioAsset,
   brands: V3BrandStore,
   forbiddenTerms: string[] = []
-): Promise<{ bundleDir: string; files: string[]; publishCopies: NonNullable<StudioAsset['publishCopies']> }> {
+): Promise<{ bundleDir: string; files: string[]; publishCopies: NonNullable<StudioAsset['publishCopies']>; platformRouting: Record<string, PlatformVariantSelection> }> {
   const brand = resolveBrandForCreation(brands, asset.productId);
   const creator = safeCreator(brands?.creator);
   const copies =
@@ -505,6 +507,10 @@ export async function buildV3PublishBundle(
   await write('copy-xhs.txt', copies.xhs?.body || '');
   await write('copy-wechat.txt', copies.wechat?.body || '');
   await write('copy-youtube.txt', copies.youtube?.body || '');
+  const platformRouting = resolvePlatformMediaRouting(asset);
+  const routingLines = Object.values(platformRouting).map(
+    (r) => `- **${r.platform}** → \`${r.variantKey}\` (\`${r.filePath}\`) — ${r.note}`
+  );
   await write(
     'manifest.json',
     JSON.stringify(
@@ -518,6 +524,8 @@ export async function buildV3PublishBundle(
         creator,
         sourceFile: asset.filePath,
         coverPath: asset.coverPath || '',
+        variants: asset.variants || {},
+        platformRouting,
         generatedAt: new Date().toISOString(),
       },
       null,
@@ -531,8 +539,13 @@ export async function buildV3PublishBundle(
       '',
       `- 归属产品：${brand.name} (${brand.id})`,
       `- 资产类型：${asset.kind}`,
-      `- 源文件：\`${asset.filePath}\``,
+      `- 预览源文件：\`${asset.filePath}\``,
       asset.coverPath ? `- 封面图：\`${asset.coverPath}\`` : '',
+      asset.variants?.srt ? `- SRT 字幕：\`${asset.variants.srt}\`` : '',
+      asset.variants?.vtt ? `- VTT 字幕：\`${asset.variants.vtt}\`` : '',
+      '',
+      '## 分平台高清选档路由',
+      ...routingLines,
       '',
       '## 四端发布文案文件',
       '- `copy-x.txt` (X / Twitter)',
@@ -544,5 +557,5 @@ export async function buildV3PublishBundle(
       .join('\n')
   );
 
-  return { bundleDir, files, publishCopies: copies };
+  return { bundleDir, files, publishCopies: copies, platformRouting };
 }
