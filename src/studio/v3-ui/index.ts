@@ -529,6 +529,7 @@ const state = {
   statusFilter: "all",
   localeFilter: "all",
   favOnly: false,
+  readyOnly: false,
   railCollapsed: false,
   search: "",
   brands: { umbrella: { author: "Creator", handle: "@creator", website: "" }, products: [], contentSources: [], ledgerPath: "" },
@@ -844,6 +845,7 @@ function filteredAssets() {
     if (state.statusFilter !== "all" && a.status !== state.statusFilter) return false;
     if (state.localeFilter !== "all" && a.locale !== state.localeFilter) return false;
     if (state.favOnly && !a.favorite && !(Number(a.rating || 0) >= 4)) return false;
+    if (state.readyOnly && !a.readyToPublish) return false;
     if (q) {
       const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.tags || []).join(" ")).toLowerCase();
       if (!hay.includes(q)) return false;
@@ -853,6 +855,9 @@ function filteredAssets() {
     const statusOrd = { published: 0, review: 1, draft: 2, archived: 3 };
     const so = (statusOrd[a.status] ?? 2) - (statusOrd[b.status] ?? 2);
     if (so !== 0) return so;
+    const raPub = a.readyToPublish ? 1 : 0;
+    const rbPub = b.readyToPublish ? 1 : 0;
+    if (rbPub !== raPub) return rbPub - raPub;
     const fa = a.favorite ? 1 : 0;
     const fb = b.favorite ? 1 : 0;
     if (fb !== fa) return fb - fa;
@@ -1001,6 +1006,8 @@ function renderRail() {
           voiceover: scoped.filter((a) => a.kind === "voiceover").length,
         };
         if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
           const sp = b.querySelector(".v3-count");
           if (sp && b.dataset.kind in kindCounts) sp.textContent = String(kindCounts[b.dataset.kind]);
@@ -1390,6 +1397,7 @@ function renderLibrary() {
   const cntD = allScope.filter((a) => a.kind === "deck").length;
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
   const cntFav = allScope.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
+  const cntReady = allScope.filter((a) => a.readyToPublish).length;
   c.innerHTML = \`
     <div class="v3-filter-bar">
       <div class="v3-tabs-inline">
@@ -1400,6 +1408,7 @@ function renderLibrary() {
         \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
       <div class="v3-filter-right">
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:#059669;font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">🚀 可发布 \${cntReady > 0 ? cntReady : ""}</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">♥ 精选 \${cntFav > 0 ? cntFav : ""}</button>
         <span style="opacity:.25;margin:0 2px;">|</span>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "all" ? "active" : ""}" style="\${state.statusFilter === "all" ? "color:var(--ink)" : ""}" data-status="all">全状态</button>
@@ -1415,6 +1424,8 @@ function renderLibrary() {
 
     <div id="lib-grid-host"></div>
   \`;
+  if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
+  if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
     b.onclick = () => { state.kindFilter = b.dataset.kind; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
   });
@@ -1503,6 +1514,7 @@ function renderStudio() {
       <div class="v3-stage-dock">
         <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}\${(asset.variants && (asset.variants["4k"] || asset.variants["2k"])) ? (" · " + (asset.variants["4k"] ? "4K 母版" : "2K 母版")) : ""}</span>
         <div class="v3-dock-sep"></div>
+        <button type="button" class="v3-dock-ready \${asset.readyToPublish ? "active" : ""}" id="btn-dock-ready" title="告诉 AI：这条视频已审完，可在合适时机自动发布">\${asset.readyToPublish ? "✅ 已标可发布" : "🚀 标为可发布"}</button>
         <button type="button" class="v3-dock-fav \${asset.favorite ? "active" : ""}" id="btn-dock-fav" title="点赞收藏这条视频，资产库与发稿自动前置">\${asset.favorite ? "♥ 已收藏" : "♡ 收藏"}</button>
         <div class="v3-dock-stars" role="group" aria-label="快捷评分">\${[1,2,3,4,5].map((n) => '<button type="button" class="v3-dock-star ' + (Number(asset.rating || 0) >= n ? 'active' : '') + '" data-dock-star="' + n + '" title="打 ' + n + ' 星">★</button>').join("")}</div>
         <div class="v3-dock-sep"></div>
@@ -1662,6 +1674,24 @@ function renderStudio() {
     });
   }
 
+  if ($("#btn-dock-ready")) {
+    $("#btn-dock-ready").onclick = async () => {
+      const nextReady = !asset.readyToPublish;
+      asset.readyToPublish = nextReady;
+      const btn = $("#btn-dock-ready");
+      if (btn) {
+        btn.classList.toggle("active", nextReady);
+        btn.textContent = nextReady ? "✅ 已标可发布" : "🚀 标为可发布";
+      }
+      try {
+        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ readyToPublish: nextReady }),
+        });
+        toast(nextReady ? "已标为「可发布」：AI 可在合适时机自动发布" : "已取消「可发布」标记");
+      } catch (e) { toast("状态保存失败：" + e.message, true); }
+    };
+  }
   if ($("#btn-dock-fav")) {
     $("#btn-dock-fav").onclick = async () => {
       const nextFav = !asset.favorite;
@@ -2172,6 +2202,7 @@ function renderWorks() {
   const q = state.workSearch.trim().toLowerCase();
   const tierFilter = state.workTierFilter || "all";
   let list = state.works.filter((w) => {
+    if (tierFilter === "ai_ready" && !(w.rating && w.rating.readyToPublish)) return false;
     if (tierFilter === "priority" && w.publishTier !== "priority") return false;
     if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
     if (!q) return true;
@@ -2187,6 +2218,9 @@ function renderWorks() {
       const pa = getWorkPublishedCount(a) > 0 ? 1 : 0;
       const pb = getWorkPublishedCount(b) > 0 ? 1 : 0;
       if (pb !== pa) return pb - pa;
+      const raReady = (a.rating && a.rating.readyToPublish) ? 1 : 0;
+      const rbReady = (b.rating && b.rating.readyToPublish) ? 1 : 0;
+      if (rbReady !== raReady) return rbReady - raReady;
       const wa = typeof a.publishWeight === "number" ? a.publishWeight : -1;
       const wb = typeof b.publishWeight === "number" ? b.publishWeight : -1;
       if (wb !== wa) return wb - wa;
@@ -2313,6 +2347,7 @@ function renderWorks() {
       '</div>' +
       '<div class="v3-filter-chips" role="group" aria-label="发布权重筛选">' +
         '<button type="button" class="v3-chip ' + (tierFilter === "all" ? "active" : "") + '" data-work-tier="all">全部</button>' +
+        '<button type="button" class="v3-chip ' + (tierFilter === "ai_ready" ? "active" : "") + '" data-work-tier="ai_ready" title="已标记「可发布」的 AI 待发作品">🚀 AI待发</button>' +
         '<button type="button" class="v3-chip ' + (tierFilter === "publishable" ? "active" : "") + '" data-work-tier="publishable">可发 ≥70</button>' +
         '<button type="button" class="v3-chip ' + (tierFilter === "priority" ? "active" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
       '</div>' +
@@ -2407,6 +2442,7 @@ function renderWorks() {
         '<div class="v3-stage-bar">' +
           '<div class="v3-plat-tabs">' + platTabsHtml + '</div>' +
           '<div class="v3-stage-jumps">' +
+            '<button type="button" class="v3-btn v3-btn-sm v3-work-ready-btn ' + (work.rating && work.rating.readyToPublish ? "active" : "") + '" id="btn-work-ready-toggle" title="告诉 AI：这篇作品已审定，可在合适时机发布">' + (work.rating && work.rating.readyToPublish ? "✅ 已标可发布（AI 待发）" : "🚀 标为可发布") + '</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
           '</div>' +
@@ -2833,6 +2869,24 @@ function renderWorks() {
     toast("已复制 " + (ch.label || state.workPlatform) + " 正文");
   };
   $("#btn-open-work-dir").onclick = () => revealPathInFinder(work.dirPath);
+  if ($("#btn-work-ready-toggle")) {
+    $("#btn-work-ready-toggle").onclick = async () => {
+      const nextReady = !(work.rating && work.rating.readyToPublish);
+      try {
+        const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
+          method: "POST",
+          body: JSON.stringify({ readyToPublish: nextReady }),
+        });
+        if (res && res.rating) {
+          work.rating = res.rating;
+          work.publishWeight = res.rating.publishWeight;
+          work.publishTier = res.rating.publishTier;
+        }
+        renderWorks();
+        toast(nextReady ? "已标为「可发布」：AI 将在适宜时机优先发布" : "已取消「可发布」标记");
+      } catch (e) { toast("保存失败：" + e.message, true); }
+    };
+  }
   if ($("#btn-work-to-cal")) $("#btn-work-to-cal").onclick = () => openWork(work.workId, "calendar");
   if ($("#btn-work-to-pub")) $("#btn-work-to-pub").onclick = () => openWork(work.workId, "publish");
   if ($("#btn-copy-redacted-body")) {

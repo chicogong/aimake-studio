@@ -1707,6 +1707,50 @@ export async function startStudioServer(
           sendJson(res, 200, { ok: true, asset: updated });
           return;
         }
+        if (req.method === 'GET' && url.pathname === '/api/v3/publish-queue') {
+          const assetsDoc = await loadV3Assets(workspaceDir);
+          const readyAssets = (assetsDoc.assets || [])
+            .filter((a) => Boolean(a.readyToPublish) && a.status !== 'published')
+            .map((a) => ({
+              id: a.id,
+              title: a.title,
+              kind: a.kind,
+              productId: a.productId,
+              filePath: a.filePath,
+              coverPath: a.coverPath,
+              favorite: Boolean(a.favorite),
+              rating: Number(a.rating || 0),
+              status: a.status,
+              readyToPublish: true,
+              updatedAt: a.updatedAt,
+            }));
+          const scannedWorks = await scanCreatorWorks({ workspaceDir });
+          const ratingsMap = await readAllWorkRatings(workspaceDir);
+          const readyWorks = (scannedWorks.works || [])
+            .filter((w) => Boolean(ratingsMap.get(w.workId)?.readyToPublish))
+            .map((w) => {
+              const r = ratingsMap.get(w.workId);
+              return {
+                workId: w.workId,
+                title: w.title,
+                dirPath: w.dirPath,
+                stars: r?.stars || 0,
+                publishWeight: r?.publishWeight || 0,
+                publishTier: r?.publishTier || 'ready',
+                readyToPublish: true,
+                platforms: Object.keys(w.channels || {}),
+                updatedAt: w.updatedAt,
+              };
+            });
+          sendJson(res, 200, {
+            ok: true,
+            generatedAt: new Date().toISOString(),
+            totalReady: readyAssets.length + readyWorks.length,
+            assets: readyAssets,
+            works: readyWorks,
+          });
+          return;
+        }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
           const assetId = decodeURIComponent(url.pathname.slice('/api/v3/assets/'.length));
           const body = await readJsonBody(req);
@@ -3140,6 +3184,7 @@ export async function startStudioServer(
                 }
               : {}),
             ...(typeof body.note === 'string' ? { note: body.note } : {}),
+            ...(typeof body.readyToPublish === 'boolean' ? { readyToPublish: body.readyToPublish } : {}),
           };
           const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
           invalidateWorksScanCache();

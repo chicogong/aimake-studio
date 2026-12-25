@@ -19,6 +19,7 @@ export interface WorkQualityRatingSnapshot {
   publishWeight: number;
   publishTier: PublishTier;
   note?: string;
+  readyToPublish?: boolean;
   updatedAt: string;
 }
 
@@ -32,6 +33,7 @@ export interface WorkRatingInput {
   score?: number;
   dimensions?: WorkRatingDimensions;
   note?: string;
+  readyToPublish?: boolean;
 }
 
 export interface WorkRatingAdjustmentInput extends WorkRatingInput {
@@ -227,6 +229,7 @@ export function buildWorkQualityRating(
     publishWeight,
     publishTier,
     ...(normalized.note ? { note: normalized.note } : {}),
+    ...(typeof input.readyToPublish === 'boolean' ? { readyToPublish: input.readyToPublish } : {}),
     updatedAt: new Date().toISOString(),
     ...(previous !== undefined ? { previous } : {}),
   };
@@ -360,12 +363,14 @@ export async function adjustWorkRating(
   const hasAbove =
     typeof adjustment.aboveUserScore === 'number' && Number.isFinite(adjustment.aboveUserScore);
   const hasAppendNote = typeof adjustment.appendNote === 'string' && adjustment.appendNote.trim().length > 0;
+  const hasReady = typeof adjustment.readyToPublish === 'boolean';
 
-  if (!hasExplicitAbsolute && !hasDelta && !hasTier && !hasAbove && !hasAppendNote) {
+  if (!hasExplicitAbsolute && !hasDelta && !hasTier && !hasAbove && !hasAppendNote && !hasReady) {
     throw new Error('Adjustment requires delta, tier, aboveUserScore, appendNote, or absolute rating fields.');
   }
 
   let nextNote = adjustment.note !== undefined ? adjustment.note : existing?.note;
+  const nextReady = hasReady ? adjustment.readyToPublish : existing?.readyToPublish;
   if (hasAppendNote) {
     const addition = adjustment.appendNote!.trim();
     nextNote = nextNote && nextNote.trim() ? `${nextNote.trim()}；${addition}` : addition;
@@ -379,6 +384,7 @@ export async function adjustWorkRating(
       ...(adjustment.score !== undefined ? { score: adjustment.score } : {}),
       ...(adjustment.dimensions ? { dimensions: adjustment.dimensions } : {}),
       ...(nextNote !== undefined ? { note: nextNote } : {}),
+      ...(typeof nextReady === 'boolean' ? { readyToPublish: nextReady } : {}),
     };
   } else {
     let targetUserScore = existing ? existing.userScore : DEFAULT_UNRATED_BASE_SCORE;
@@ -395,6 +401,7 @@ export async function adjustWorkRating(
       userScore: targetUserScore,
       ...(existing?.dimensions && !hasDelta && !hasTier && !hasAbove ? { dimensions: existing.dimensions } : {}),
       ...(nextNote !== undefined ? { note: nextNote } : {}),
+      ...(typeof nextReady === 'boolean' ? { readyToPublish: nextReady } : {}),
     };
   }
 
