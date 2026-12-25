@@ -536,11 +536,17 @@ export function parseMarkdownWorkPack(
     const tags = extractTags(part);
     const referenced = extractReferencedAssets(part, allImages);
     const xhsFallbackImages = allImages.filter((f) => !/-en\.[a-z0-9]+$/i.test(f));
+    const mergedXhsAssets =
+      platform === 'xhs' && xhsFallbackImages.length > 1
+        ? (referenced.length > 0
+            ? Array.from(new Set([...referenced, ...xhsFallbackImages])).slice(0, 9)
+            : xhsFallbackImages.slice(0, 9))
+        : null;
     const assets =
-      referenced.length > 0
-        ? referenced
-        : platform === 'xhs' && xhsFallbackImages.length > 1
-          ? xhsFallbackImages.slice(0, 9)
+      mergedXhsAssets
+        ? mergedXhsAssets
+        : referenced.length > 0
+          ? referenced
           : coverImage
             ? [coverImage]
             : allImages.slice(0, 4);

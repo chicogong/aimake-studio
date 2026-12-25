@@ -550,6 +550,10 @@ const state = {
   selectedWorkId: null,
   workPlatform: "xhs",
   workImageIndex: 0,
+  workMediaView: "single",
+  workLightboxOpen: false,
+  workLightboxZoom: false,
+  workLightboxGrid: false,
   workSearch: "",
   workSort: "weight",
   workTierFilter: "all",
@@ -732,6 +736,35 @@ function v3Dialog(opts = {}) {
   });
 }
 
+document.addEventListener("keydown", (ev) => {
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
+  const typing = tag === "input" || tag === "textarea" || (ev.target && ev.target.isContentEditable);
+  if (state.view === "works" && !typing) {
+    if (ev.key === "Escape" && state.workLightboxOpen) {
+      ev.preventDefault();
+      state.workLightboxOpen = false;
+      state.workLightboxZoom = false;
+      renderWorks();
+      return;
+    }
+    if (ev.key === "ArrowLeft") {
+      const hasArrows = Boolean($("#btn-work-img-prev") || $("#btn-lb-prev"));
+      if (hasArrows) { ev.preventDefault(); state.workImageIndex -= 1; renderWorks(); return; }
+    }
+    if (ev.key === "ArrowRight") {
+      const hasArrows = Boolean($("#btn-work-img-next") || $("#btn-lb-next"));
+      if (hasArrows) { ev.preventDefault(); state.workImageIndex += 1; renderWorks(); return; }
+    }
+    if (ev.key === " " && !state.workLightboxOpen && $("#btn-work-lightbox-open")) {
+      ev.preventDefault();
+      state.workLightboxOpen = true;
+      state.workLightboxZoom = false;
+      state.workLightboxGrid = false;
+      renderWorks();
+      return;
+    }
+  }
+});
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
     document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => {
@@ -2159,10 +2192,15 @@ function renderWorks() {
     assets: work.assets || [],
     method: "byo-cua",
   };
-  const imgs = (ch.assets && ch.assets.length ? ch.assets : work.assets || []);
+  const rawImgs = (ch.assets && ch.assets.length ? ch.assets : work.assets || []);
+  const zhOnlyImgs = state.workPlatform === "xhs"
+    ? rawImgs.filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f) && !/-en\.[a-z0-9]+$/i.test(f))
+    : [];
+  const imgs = (state.workPlatform === "xhs" && zhOnlyImgs.length > 0) ? zhOnlyImgs : rawImgs;
   const imgIdx = imgs.length ? ((state.workImageIndex % imgs.length) + imgs.length) % imgs.length : 0;
   const activeImg = imgs[imgIdx];
   const isWide = ["zhihu", "juejin", "devto", "bilibili", "x"].includes(state.workPlatform);
+  const useSplitShowcase = Boolean(activeImg) && !isWide && state.workPlatform !== "wechat";
   const carouselCls = state.workPlatform === "wechat" ? "wechat-cover" : isWide ? "wide-cover" : "";
   const titleLen = (ch.title || "").trim().length;
   const bodyLen = (ch.body || "").trim().length;
@@ -2232,13 +2270,56 @@ function renderWorks() {
     '<button class="v3-plat-btn ' + (pk === state.workPlatform ? "active" : "") + '" data-work-plat="' + esc(pk) + '">' + esc(work.channels[pk]?.label || pk) + '</button>'
   ).join("");
 
+  const slideLabel = (i) => i === 0 ? "01 封面" : String(i + 1).padStart(2, "0") + " 内页";
+  const showSheet = state.workMediaView === "grid" && imgs.length > 1;
+  const filmstripHtml = activeImg && (imgs.length > 1 || xhsNeedsCarousel)
+    ? '<div class="v3-carousel-thumbs" aria-label="配图缩略图轨">' +
+        imgs.map((im, i) =>
+          '<button type="button" class="v3-carousel-thumb ' + (i === imgIdx ? "active" : "") + '" data-work-img-idx="' + i + '" title="' + slideLabel(i) + ' · ' + esc(im) + '">' +
+            '<img src="' + workMediaUrl(work.workId, im) + '" alt="" />' +
+            '<span class="v3-carousel-thumb-num">' + (i === 0 ? "01 封面" : String(i + 1).padStart(2, "0")) + '</span>' +
+          '</button>'
+        ).join("") +
+        (xhsNeedsCarousel
+          ? '<button type="button" class="v3-carousel-thumb-add" id="btn-filmstrip-add-slides" title="当前仅 1 张头图，点击复制小红书 4-6 图补图指令"><span>+ 缺内页</span><small>建议 4-6 图</small></button>'
+          : '') +
+      '</div>'
+    : '';
   const mediaHtml = activeImg
-    ? '<div class="v3-carousel ' + carouselCls + '"><img src="' + workMediaUrl(work.workId, activeImg) + '" alt="" />' +
-      (imgs.length > 1 ? '<div class="v3-carousel-nav"><button id="btn-work-img-prev">←</button><span>' + (imgIdx + 1) + ' / ' + imgs.length + '</span><button id="btn-work-img-next">→</button></div>' : '') +
-      '</div>' +
-      (imgs.length > 1 ? '<div class="v3-carousel-thumbs">' + imgs.map((im, i) =>
-        '<button class="v3-carousel-thumb ' + (i === imgIdx ? "active" : "") + '" data-work-img-idx="' + i + '" title="图 ' + (i + 1) + '"><img src="' + workMediaUrl(work.workId, im) + '" alt="" /></button>'
-      ).join("") + '</div>' : '')
+    ? (showSheet
+        ? '<div class="v3-carousel-top" style="position:relative;top:0;left:0;right:0;padding:10px 12px 0;background:#141518;">' +
+            '<span class="v3-carousel-badge">全套 ' + imgs.length + ' 图平铺审阅</span>' +
+            '<div class="v3-carousel-tools">' +
+              '<button type="button" class="v3-carousel-tool-btn active" id="btn-work-media-toggle">单图轮播</button>' +
+              '<button type="button" class="v3-carousel-tool-btn" id="btn-work-lightbox-open">⤢ 沉浸大图</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-contact-sheet">' +
+            imgs.map((im, i) =>
+              '<button type="button" class="v3-sheet-card ' + (i === imgIdx ? "active" : "") + '" data-sheet-img-idx="' + i + '" title="点击放大查看 ' + slideLabel(i) + '">' +
+                '<img src="' + workMediaUrl(work.workId, im) + '" alt="" />' +
+                '<span class="v3-sheet-tag">' + slideLabel(i) + '</span>' +
+              '</button>'
+            ).join("") +
+          '</div>'
+        : '<div class="v3-carousel ' + carouselCls + '">' +
+            '<img id="img-work-stage-active" src="' + workMediaUrl(work.workId, activeImg) + '" alt="" title="点击进入沉浸大图（支持 ← / → 键盘翻页）" />' +
+            '<div class="v3-carousel-top">' +
+              '<span class="v3-carousel-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
+              '<div class="v3-carousel-tools">' +
+                (imgs.length > 1 ? '<button type="button" class="v3-carousel-tool-btn" id="btn-work-media-toggle" title="并排铺开查看全套构图连贯性">⊞ 全套平铺</button>' : '') +
+                '<button type="button" class="v3-carousel-tool-btn" id="btn-work-lightbox-open" title="进入沉浸式大图灯箱（快捷键 Space）">⤢ 沉浸大图</button>' +
+              '</div>' +
+            '</div>' +
+            (imgs.length > 1
+              ? '<button type="button" class="v3-carousel-arrow prev" id="btn-work-img-prev" aria-label="上一张" title="上一张 (←)">‹</button>' +
+                '<button type="button" class="v3-carousel-arrow next" id="btn-work-img-next" aria-label="下一张" title="下一张 (→)">›</button>' +
+                '<div class="v3-carousel-dots">' + imgs.map((_, i) =>
+                  '<button type="button" class="v3-carousel-dot ' + (i === imgIdx ? "active" : "") + '" data-work-img-idx="' + i + '" aria-label="第 ' + (i + 1) + ' 张"></button>'
+                ).join("") + '</div>'
+              : '') +
+          '</div>') +
+      filmstripHtml
     : '';
 
   const tagsHtml = ch.tags && ch.tags.length
@@ -2257,19 +2338,34 @@ function renderWorks() {
           '</div>' +
         '</div>' +
         '<div class="v3-stage-scroll">' +
-          '<div class="v3-device-frame ' + (isWide ? "wide" : "") + '">' +
-            '<div class="v3-device-head">' +
-              '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
-              '<div>' + meterHtml + '</div>' +
-            '</div>' +
-            mediaHtml +
-            '<div class="v3-device-body">' +
-              '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
-              (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
-              '<div class="v3-device-text">' + formatDevicePreviewBody(ch.body || "", ch.title || work.title) + '</div>' +
-              tagsHtml +
-              (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
-            '</div>' +
+          '<div class="v3-device-frame ' + (isWide ? "wide" : useSplitShowcase ? "xhs-split" : "") + '">' +
+            (useSplitShowcase
+              ? '<div class="v3-media-pane">' + mediaHtml + '</div>' +
+                '<div class="v3-copy-pane">' +
+                  '<div class="v3-device-head">' +
+                    '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+                    '<div>' + meterHtml + '</div>' +
+                  '</div>' +
+                  '<div class="v3-device-body">' +
+                    '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
+                    (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
+                    '<div class="v3-device-text">' + formatDevicePreviewBody(ch.body || "", ch.title || work.title) + '</div>' +
+                    tagsHtml +
+                    (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+                  '</div>' +
+                '</div>'
+              : '<div class="v3-device-head">' +
+                  '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+                  '<div>' + meterHtml + '</div>' +
+                '</div>' +
+                mediaHtml +
+                '<div class="v3-device-body">' +
+                  '<div class="v3-device-title">' + esc(cleanTitle(ch.title || work.title)) + '</div>' +
+                  (ch.summary ? '<div class="v3-device-pin"><strong>摘要：</strong>' + esc(ch.summary) + '</div>' : '') +
+                  '<div class="v3-device-text">' + formatDevicePreviewBody(ch.body || "", ch.title || work.title) + '</div>' +
+                  tagsHtml +
+                  (ch.pinnedComment ? '<div class="v3-device-pin"><strong>置顶评论：</strong>' + esc(ch.pinnedComment) + '</div>' : '') +
+                '</div>') +
           '</div>' +
         '</div>' +
       '</section>' +
@@ -2368,7 +2464,45 @@ function renderWorks() {
           (state.lastCuaPrompt ? '<pre class="v3-cua-preview">' + esc(state.lastCuaPrompt) + '</pre>' : '') +
         '</div>' +
       '</aside>' +
-    '</div>';
+    '</div>' +
+    (state.workLightboxOpen && activeImg
+      ? '<div class="v3-lightbox" id="v3-work-lightbox" role="dialog" aria-modal="true" aria-label="沉浸式作品审阅灯箱">' +
+          '<div class="v3-lightbox-bar">' +
+            '<div class="v3-lightbox-meta">' +
+              '<span class="v3-carousel-badge">' + (imgIdx === 0 ? "封面" : "内页") + ' · ' + (imgIdx + 1) + ' / ' + imgs.length + '</span>' +
+              '<strong>' + esc(cleanTitle(ch.title || work.title)) + '</strong>' +
+              '<span class="v3-lightbox-file">' + esc(activeImg) + '</span>' +
+            '</div>' +
+            '<div class="v3-lightbox-actions">' +
+              (imgs.length > 1 ? '<button type="button" class="v3-lightbox-btn ' + (state.workLightboxGrid ? "active" : "") + '" id="btn-lb-grid">' + (state.workLightboxGrid ? "返回单图" : "⊞ 全套平铺") + '</button>' : '') +
+              (!state.workLightboxGrid ? '<button type="button" class="v3-lightbox-btn ' + (state.workLightboxZoom ? "active" : "") + '" id="btn-lb-zoom">' + (state.workLightboxZoom ? "适应屏幕" : "1:1 原图") + '</button>' : '') +
+              '<button type="button" class="v3-lightbox-btn" id="btn-lb-close">✕ 关闭 (Esc)</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="v3-lightbox-stage ' + (state.workLightboxZoom && !state.workLightboxGrid ? "zoomed" : "") + '" id="v3-lb-stage">' +
+            (state.workLightboxGrid && imgs.length > 1
+              ? '<div class="v3-lightbox-grid">' + imgs.map((im, i) =>
+                  '<button type="button" class="v3-lightbox-grid-item ' + (i === imgIdx ? "active" : "") + '" data-lb-grid-idx="' + i + '">' +
+                    '<img src="' + workMediaUrl(work.workId, im) + '" alt="" />' +
+                    '<span class="v3-sheet-tag">' + slideLabel(i) + '</span>' +
+                  '</button>'
+                ).join("") + '</div>'
+              : '<img id="img-lb-active" src="' + workMediaUrl(work.workId, activeImg) + '" alt="" title="点击切换 1:1 原图 / 适应屏幕" />' +
+                (imgs.length > 1
+                  ? '<button type="button" class="v3-carousel-arrow prev" id="btn-lb-prev" aria-label="上一张">‹</button>' +
+                    '<button type="button" class="v3-carousel-arrow next" id="btn-lb-next" aria-label="下一张">›</button>'
+                  : '')) +
+          '</div>' +
+          (imgs.length > 1
+            ? '<div class="v3-lightbox-rail">' + imgs.map((im, i) =>
+                '<button type="button" class="v3-carousel-thumb ' + (i === imgIdx ? "active" : "") + '" data-lb-img-idx="' + i + '">' +
+                  '<img src="' + workMediaUrl(work.workId, im) + '" alt="" />' +
+                  '<span class="v3-carousel-thumb-num">' + (i === 0 ? "01 封面" : String(i + 1).padStart(2, "0")) + '</span>' +
+                '</button>'
+              ).join("") + '</div>'
+            : '') +
+        '</div>'
+      : '');
 
   c.querySelectorAll("[data-work-sort]").forEach((el) => {
     el.onclick = () => {
@@ -2516,9 +2650,53 @@ function renderWorks() {
   });
   if ($("#btn-work-img-prev")) $("#btn-work-img-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
   if ($("#btn-work-img-next")) $("#btn-work-img-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
-  c.querySelectorAll("[data-work-img-idx]").forEach((el) => {
-    el.onclick = () => { state.workImageIndex = Number(el.dataset.workImgIdx || 0); renderWorks(); };
+  if ($("#btn-work-media-toggle")) $("#btn-work-media-toggle").onclick = () => {
+    state.workMediaView = state.workMediaView === "grid" ? "single" : "grid";
+    renderWorks();
+  };
+  if ($("#btn-work-lightbox-open")) $("#btn-work-lightbox-open").onclick = () => {
+    state.workLightboxOpen = true;
+    state.workLightboxZoom = false;
+    state.workLightboxGrid = false;
+    renderWorks();
+  };
+  if ($("#img-work-stage-active")) $("#img-work-stage-active").onclick = () => {
+    state.workLightboxOpen = true;
+    state.workLightboxZoom = false;
+    state.workLightboxGrid = false;
+    renderWorks();
+  };
+  if ($("#btn-filmstrip-add-slides")) $("#btn-filmstrip-add-slides").onclick = () => {
+    const btn = $("#btn-copy-xhs-carousel-prompt");
+    if (btn) btn.click();
+  };
+  c.querySelectorAll("[data-sheet-img-idx]").forEach((el) => {
+    el.onclick = () => {
+      state.workImageIndex = Number(el.dataset.sheetImgIdx || 0);
+      state.workLightboxOpen = true;
+      state.workLightboxZoom = false;
+      state.workLightboxGrid = false;
+      renderWorks();
+    };
   });
+  c.querySelectorAll("[data-work-img-idx]").forEach((el) => {
+    el.onclick = () => { state.workImageIndex = Number(el.dataset.workImgIdx || 0); state.workMediaView = "single"; renderWorks(); };
+  });
+  if ($("#btn-lb-close")) $("#btn-lb-close").onclick = () => { state.workLightboxOpen = false; state.workLightboxZoom = false; renderWorks(); };
+  if ($("#btn-lb-prev")) $("#btn-lb-prev").onclick = () => { state.workImageIndex -= 1; renderWorks(); };
+  if ($("#btn-lb-next")) $("#btn-lb-next").onclick = () => { state.workImageIndex += 1; renderWorks(); };
+  if ($("#btn-lb-zoom")) $("#btn-lb-zoom").onclick = () => { state.workLightboxZoom = !state.workLightboxZoom; renderWorks(); };
+  if ($("#img-lb-active")) $("#img-lb-active").onclick = () => { state.workLightboxZoom = !state.workLightboxZoom; renderWorks(); };
+  if ($("#btn-lb-grid")) $("#btn-lb-grid").onclick = () => { state.workLightboxGrid = !state.workLightboxGrid; state.workLightboxZoom = false; renderWorks(); };
+  c.querySelectorAll("[data-lb-img-idx]").forEach((el) => {
+    el.onclick = () => { state.workImageIndex = Number(el.dataset.lbImgIdx || 0); state.workLightboxGrid = false; renderWorks(); };
+  });
+  c.querySelectorAll("[data-lb-grid-idx]").forEach((el) => {
+    el.onclick = () => { state.workImageIndex = Number(el.dataset.lbGridIdx || 0); state.workLightboxGrid = false; renderWorks(); };
+  });
+  if ($("#v3-lb-stage")) $("#v3-lb-stage").onclick = (ev) => {
+    if (ev.target && ev.target.id === "v3-lb-stage") { state.workLightboxOpen = false; state.workLightboxZoom = false; renderWorks(); }
+  };
   $("#btn-recheck-work").onclick = async () => {
     state.workForbidden = $("#input-work-forbidden").value.trim();
     try { localStorage.setItem("aimake_v3_forbidden_terms", state.workForbidden); } catch {}
