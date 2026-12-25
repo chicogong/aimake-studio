@@ -1,0 +1,321 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { WorkPreflightIssue, WorkPreflightSummary } from './works-hub.js';
+
+export type PublishTier = 'priority' | 'ready' | 'polish';
+
+export interface WorkRatingDimensions {
+  substance?: number;
+  visual?: number;
+  hook?: number;
+}
+
+export interface WorkQualityRating {
+  workId: string;
+  stars: number;
+  userScore: number;
+  dimensions?: WorkRatingDimensions;
+  autoPreflightScore: number;
+  publishWeight: number;
+  publishTier: PublishTier;
+  note?: string;
+  updatedAt: string;
+}
+
+export interface WorkRatingInput {
+  stars?: number;
+  userScore?: number;
+  dimensions?: WorkRatingDimensions;
+  note?: string;
+}
+
+export const PUBLISH_TIER_META: Record<
+  PublishTier,
+  { label: string; minWeight: number; recommendation: string }
+> = {
+  priority: {
+    label: '优先发布',
+    minWeight: 85,
+    recommendation: '高权重作品，建议优先排期与多平台分发。',
+  },
+  ready: {
+    label: '可发布',
+    minWeight: 70,
+    recommendation: '达到发布标准，可按常规节奏排期发布。',
+  },
+  polish: {
+    label: '建议打磨',
+    minWeight: 0,
+    recommendation: '综合权重低于 70，建议先打磨文案/视觉再发，或确认手动发布。',
+  },
+};
+
+export function clampScore(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+export function clampStars(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(1, Math.min(5, Math.round(value)));
+}
+
+export function safeRatingDirSegment(workId: string): string {
+  const cleaned = String(workId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    throw new Error('Invalid workId for rating storage');
+  }
+  return cleaned;
+}
+
+export function getWorkRatingFilePath(workspaceDir: string, workId: string): string {
+  return path.join(
+    path.resolve(workspaceDir),
+    '.aimake',
+    'works',
+    safeRatingDirSegment(workId),
+    'rating.json'
+  );
+}
+
+export function computeAutoPreflightScore(preflight?: WorkPreflightSummary | null): number {
+  if (!preflight) return 100;
+  const issues = Array.isArray(preflight.issues) ? preflight.issues : [];
+  let errorCount = 0;
+  let warnCount = 0;
+  if (issues.length > 0) {
+    for (const issue of issues) {
+      if (issue.code === 'LOW_PUBLISH_WEIGHT') continue;
+      if (issue.severity === 'error') errorCount += 1;
+      else warnCount += 1;
+    }
+  } else {
+    errorCount = Math.max(0, Number(preflight.errorCount) || 0);
+    warnCount = Math.max(0, Number(preflight.warnCount) || 0);
+  }
+  return clampScore(100 - errorCount * 30 - warnCount * 8);
+}
+
+export function computePublishWeight(userScore: number, autoPreflightScore: number): number {
+  return clampScore(clampScore(userScore) * 0.7 + clampScore(autoPreflightScore) * 0.3);
+}
+
+export function resolvePublishTier(publishWeight: number): PublishTier {
+  const w = clampScore(publishWeight);
+  if (w >= 85) return 'priority';
+  if (w >= 70) return 'ready';
+  return 'polish';
+}
+
+export function normalizeWorkRatingInput(input: WorkRatingInput): {
+  stars: number;
+  userScore: number;
+  dimensions?: WorkRatingDimensions;
+  note?: string;
+} {
+  let dimensions: WorkRatingDimensions | undefined;
+  const dimValues: number[] = [];
+  if (input.dimensions && typeof input.dimensions === 'object') {
+    const nextDim: WorkRatingDimensions = {};
+    for (const key of ['substance', 'visual', 'hook'] as const) {
+      const raw = input.dimensions[key];
+      if (raw !== undefined && raw !== null && Number.isFinite(Number(raw))) {
+        const clamped = clampScore(Number(raw));
+        nextDim[key] = clamped;
+        dimValues.push(clamped);
+      }
+    }
+    if (dimValues.length > 0) {
+      dimensions = nextDim;
+    }
+  }
+
+  let userScore: number | undefined;
+  let stars: number | undefined;
+
+  if (input.userScore !== undefined && input.userScore !== null && Number.isFinite(Number(input.userScore))) {
+    userScore = clampScore(Number(input.userScore));
+  } else if (dimValues.length > 0) {
+    const avg = dimValues.reduce((sum, v) => sum + v, 0) / dimValues.length;
+    userScore = clampScore(avg);
+  } else if (input.stars !== undefined && input.stars !== null && Number.isFinite(Number(input.stars))) {
+    stars = clampStars(Number(input.stars));
+    userScore = stars * 20;
+  }
+
+  if (userScore === undefined) {
+    throw new Error('Rating requires stars (1-5), userScore (0-100), or dimensions (substance/visual/hook).');
+  }
+
+  if (input.stars !== undefined && input.stars !== null && Number.isFinite(Number(input.stars))) {
+    stars = clampStars(Number(input.stars));
+  } else {
+    stars = clampStars(Math.max(1, Math.round(userScore / 20)));
+  }
+
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 500) : undefined;
+  return { stars, userScore, dimensions, note };
+}
+
+export function buildWorkQualityRating(
+  workId: string,
+  input: WorkRatingInput,
+  preflight?: WorkPreflightSummary | null
+): WorkQualityRating {
+  const normalized = normalizeWorkRatingInput(input);
+  const autoPreflightScore = computeAutoPreflightScore(preflight);
+  const publishWeight = computePublishWeight(normalized.userScore, autoPreflightScore);
+  const publishTier = resolvePublishTier(publishWeight);
+  return {
+    workId,
+    stars: normalized.stars,
+    userScore: normalized.userScore,
+    ...(normalized.dimensions ? { dimensions: normalized.dimensions } : {}),
+    autoPreflightScore,
+    publishWeight,
+    publishTier,
+    ...(normalized.note ? { note: normalized.note } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function evaluateRatingPreflightIssue(rating?: WorkQualityRating | null): WorkPreflightIssue | null {
+  if (!rating || rating.publishTier !== 'polish') return null;
+  return {
+    severity: 'warn',
+    code: 'LOW_PUBLISH_WEIGHT',
+    message: `综合发布权重 ${rating.publishWeight}/100（低于 70），建议继续打磨后再发布，或确认手动发布。`,
+  };
+}
+
+export function applyRatingToPreflight(
+  preflight: WorkPreflightSummary,
+  rating?: WorkQualityRating | null
+): WorkPreflightSummary {
+  const baseIssues = (preflight.issues || []).filter((i) => i.code !== 'LOW_PUBLISH_WEIGHT');
+  const weightWarn = evaluateRatingPreflightIssue(rating);
+  const issues = weightWarn ? [...baseIssues, weightWarn] : baseIssues;
+  const errorCount = issues.filter((i) => i.severity === 'error').length;
+  const warnCount = issues.filter((i) => i.severity === 'warn').length;
+  return {
+    ok: errorCount === 0,
+    errorCount,
+    warnCount,
+    issues,
+  };
+}
+
+export function refreshRatingWithPreflight(
+  rating: WorkQualityRating,
+  preflight?: WorkPreflightSummary | null
+): WorkQualityRating {
+  const autoPreflightScore = computeAutoPreflightScore(preflight);
+  const publishWeight = computePublishWeight(rating.userScore, autoPreflightScore);
+  const publishTier = resolvePublishTier(publishWeight);
+  return {
+    ...rating,
+    autoPreflightScore,
+    publishWeight,
+    publishTier,
+  };
+}
+
+export async function readWorkRating(
+  workspaceDir: string,
+  workId: string
+): Promise<WorkQualityRating | null> {
+  const filePath = getWorkRatingFilePath(workspaceDir, workId);
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
+    if (typeof parsed.userScore !== 'number' || !Number.isFinite(parsed.userScore)) {
+      return null;
+    }
+    const autoPreflightScore =
+      typeof parsed.autoPreflightScore === 'number' && Number.isFinite(parsed.autoPreflightScore)
+        ? clampScore(parsed.autoPreflightScore)
+        : 100;
+    const userScore = clampScore(parsed.userScore);
+    const publishWeight = computePublishWeight(userScore, autoPreflightScore);
+    const publishTier = resolvePublishTier(publishWeight);
+    return {
+      workId: typeof parsed.workId === 'string' && parsed.workId.trim() ? parsed.workId : workId,
+      stars:
+        typeof parsed.stars === 'number' && Number.isFinite(parsed.stars)
+          ? clampStars(parsed.stars)
+          : clampStars(Math.max(1, Math.round(userScore / 20))),
+      userScore,
+      ...(parsed.dimensions && typeof parsed.dimensions === 'object' ? { dimensions: parsed.dimensions } : {}),
+      autoPreflightScore,
+      publishWeight,
+      publishTier,
+      ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeWorkRating(
+  workspaceDir: string,
+  workId: string,
+  input: WorkRatingInput,
+  preflight?: WorkPreflightSummary | null
+): Promise<WorkQualityRating> {
+  const rating = buildWorkQualityRating(workId, input, preflight);
+  const filePath = getWorkRatingFilePath(workspaceDir, workId);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(rating, null, 2) + '\n', 'utf-8');
+  return rating;
+}
+
+export async function readAllWorkRatings(
+  workspaceDir: string
+): Promise<Map<string, WorkQualityRating>> {
+  const map = new Map<string, WorkQualityRating>();
+  const worksMetaDir = path.join(path.resolve(workspaceDir), '.aimake', 'works');
+  const entries = await fs.readdir(worksMetaDir, { withFileTypes: true }).catch(() => []);
+  await Promise.all(
+    entries
+      .filter((e) => e.isDirectory())
+      .map(async (entry) => {
+        const ratingPath = path.join(worksMetaDir, entry.name, 'rating.json');
+        try {
+          const raw = await fs.readFile(ratingPath, 'utf-8');
+          const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
+          if (typeof parsed.userScore !== 'number' || !Number.isFinite(parsed.userScore)) return;
+          const workId = typeof parsed.workId === 'string' && parsed.workId.trim() ? parsed.workId : entry.name;
+          const autoPreflightScore =
+            typeof parsed.autoPreflightScore === 'number' && Number.isFinite(parsed.autoPreflightScore)
+              ? clampScore(parsed.autoPreflightScore)
+              : 100;
+          const userScore = clampScore(parsed.userScore);
+          const publishWeight = computePublishWeight(userScore, autoPreflightScore);
+          const publishTier = resolvePublishTier(publishWeight);
+          const record: WorkQualityRating = {
+            workId,
+            stars:
+              typeof parsed.stars === 'number' && Number.isFinite(parsed.stars)
+                ? clampStars(parsed.stars)
+                : clampStars(Math.max(1, Math.round(userScore / 20))),
+            userScore,
+            ...(parsed.dimensions && typeof parsed.dimensions === 'object' ? { dimensions: parsed.dimensions } : {}),
+            autoPreflightScore,
+            publishWeight,
+            publishTier,
+            ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+          };
+          map.set(workId, record);
+          map.set(entry.name, record);
+        } catch {
+          // ignore missing or malformed rating.json
+        }
+      })
+  );
+  return map;
+}

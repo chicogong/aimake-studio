@@ -546,6 +546,9 @@ const state = {
   workPlatform: "xhs",
   workImageIndex: 0,
   workSearch: "",
+  workSort: "updated",
+  workTierFilter: "all",
+  workRatingDraft: null,
   workForbidden: (() => { try { return localStorage.getItem("aimake_v3_forbidden_terms") || ""; } catch { return ""; } })(),
   lastCuaPrompt: "",
   templates: [],
@@ -1919,16 +1922,27 @@ function renderWorks() {
   const c = $("#content");
   c.classList.add("flush");
   const q = state.workSearch.trim().toLowerCase();
-  const list = state.works.filter((w) => {
+  const tierFilter = state.workTierFilter || "all";
+  let list = state.works.filter((w) => {
+    if (tierFilter === "priority" && w.publishTier !== "priority") return false;
+    if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
     if (!q) return true;
     const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
     return hay.includes(q);
   });
+  if (state.workSort === "weight") {
+    list = [...list].sort((a, b) => {
+      const wa = typeof a.publishWeight === "number" ? a.publishWeight : -1;
+      const wb = typeof b.publishWeight === "number" ? b.publishWeight : -1;
+      if (wb !== wa) return wb - wa;
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    });
+  }
   if (!list.length) {
     const mountedCount = (state.mountedSources || []).reduce((n, s) => n + (s.status !== "detached" ? (s.counts ? s.counts.works : 0) : 0), 0);
     c.classList.remove("flush");
-    c.innerHTML = q
-      ? '<div class="v3-empty">没有匹配「' + esc(q) + '」的作品包。</div>'
+    c.innerHTML = (q || tierFilter !== "all")
+      ? '<div class="v3-empty">当前筛选条件下暂无作品包。<button class="v3-btn" id="btn-clear-work-filters" style="margin-left:8px;">清除筛选</button></div>'
       : '<div class="v3-empty" style="max-width:520px;margin:48px auto;text-align:left;padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);">' +
           '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">' + (mountedCount > 0 ? ('工作区暂无创作稿（资料库已只读挂载 ' + mountedCount + ' 篇原件）') : '工作区暂无创作稿') + '</div>' +
           '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">' + (mountedCount > 0 ? '已挂载的资料库内容始终保持只读。你可以从资料库打开任意章节或文章，一键点击「基于此稿创作」在工作区生成独立衍生稿，或直接新建纯 Markdown 稿件。' : '可以直接新建纯 Markdown 稿件、接入本地只读目录，或一键生成示例作品包体验完整流程。') + '</div>' +
@@ -1940,6 +1954,14 @@ function renderWorks() {
             '<button class="v3-btn v3-btn-ghost" id="btn-seed-starter">试用示例</button>' +
           '</div>' +
         '</div>';
+    if ($("#btn-clear-work-filters")) {
+      $("#btn-clear-work-filters").onclick = () => {
+        state.workSearch = "";
+        state.workTierFilter = "all";
+        if ($("#works-search-input")) $("#works-search-input").value = "";
+        renderWorks();
+      };
+    }
     if ($("#btn-go-sources-derive")) {
       $("#btn-go-sources-derive").onclick = () => { state.view = "sources"; render(); };
     }
@@ -2011,14 +2033,32 @@ function renderWorks() {
     ? '<div class="v3-pill pass" style="align-self:flex-start">✓ 当前渠道红线质检全部通过</div>'
     : chIssues.map((it) => '<div class="v3-qa-issue ' + esc(it.severity) + '">' + esc(it.message) + '</div>').join("");
 
-  const listHtml = list.map((w) => {
+  const tierLabel = (tier) => tier === "priority" ? "优先" : tier === "ready" ? "可发" : tier === "polish" ? "打磨" : "";
+  const tierPillCls = (tier) => tier === "priority" ? "pass" : tier === "ready" ? "pass" : tier === "polish" ? "warn" : "";
+  const listControlsHtml =
+    '<div style="display:flex;flex-direction:column;gap:6px;padding:0 0 8px 0;margin-bottom:6px;border-bottom:1px solid var(--border);">' +
+      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "updated" ? "v3-btn-primary" : "") + '" data-work-sort="updated">最新</button>' +
+        '<button class="v3-btn v3-btn-sm ' + (state.workSort === "weight" ? "v3-btn-primary" : "") + '" data-work-sort="weight">按权重排序</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "all" ? "v3-btn-primary" : "") + '" data-work-tier="all">全部</button>' +
+        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "publishable" ? "v3-btn-primary" : "") + '" data-work-tier="publishable">可发布 ≥70</button>' +
+        '<button class="v3-btn v3-btn-sm ' + (tierFilter === "priority" ? "v3-btn-primary" : "") + '" data-work-tier="priority">优先 ≥85</button>' +
+      '</div>' +
+    '</div>';
+  const listHtml = listControlsHtml + list.map((w) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
+    const weightBadge = typeof w.publishWeight === "number"
+      ? '<span class="v3-pill ' + tierPillCls(w.publishTier) + '">★' + (w.rating?.stars || 0) + ' · ' + w.publishWeight + ' ' + tierLabel(w.publishTier) + '</span>'
+      : '';
     return '<button class="v3-work-item ' + (w.workId === work.workId ? "active" : "") + '" data-select-work="' + esc(w.workId) + '">' +
       '<div class="v3-work-item-title">' + esc(cleanTitle(w.title)) + '</div>' +
       '<div class="v3-work-badges">' +
         '<span class="v3-pill ' + (pf.ok ? "pass" : "err") + '">' + (pf.ok ? "QA Pass" : pf.errorCount + " 红线") + '</span>' +
-        plats.slice(0, 4).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
+        weightBadge +
+        plats.slice(0, 3).map((p) => '<span class="v3-pill">' + esc(p) + '</span>').join("") +
       '</div>' +
     '</button>';
   }).join("");
@@ -2081,6 +2121,40 @@ function renderWorks() {
             '</div>' +
           '</div>' +
         '</div>' +
+        (() => {
+          const curRating = (state.workRatingDraft && state.workRatingDraft.workId === work.workId)
+            ? state.workRatingDraft
+            : {
+                workId: work.workId,
+                stars: work.rating?.stars || 0,
+                substance: work.rating?.dimensions?.substance ?? "",
+                visual: work.rating?.dimensions?.visual ?? "",
+                hook: work.rating?.dimensions?.hook ?? "",
+                note: work.rating?.note || "",
+              };
+          const wScore = typeof work.publishWeight === "number" ? work.publishWeight : null;
+          const wTier = work.publishTier || null;
+          const tierText = wTier === "priority" ? "优先发布" : wTier === "ready" ? "可发布" : wTier === "polish" ? "建议打磨" : "未评分";
+          const tierCls = wTier === "priority" || wTier === "ready" ? "pass" : wTier === "polish" ? "warn" : "";
+          const starsHtml = [1, 2, 3, 4, 5].map((n) =>
+            '<button type="button" class="v3-btn v3-btn-sm ' + (curRating.stars >= n ? "v3-btn-primary" : "") + '" data-rate-star="' + n + '" style="padding:3px 8px;min-width:30px;">★' + n + '</button>'
+          ).join("");
+          return '<div class="v3-qa-card" id="card-work-rating">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+              '<strong style="font-size:13px;">作品评分与发布权重</strong>' +
+              '<span class="v3-pill ' + tierCls + '" id="work-rating-tier-pill">' + (wScore !== null ? ('权重 ' + wScore + ' · ' + tierText) : '未评分') + '</span>' +
+            '</div>' +
+            '<div style="font-size:11px;color:var(--ink-muted);line-height:1.45;">综合权重 = 你的打分 70% + 自动质检 30%（≥85 优先，≥70 可发，&lt;70 软提示打磨）</div>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + starsHtml + '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' +
+              '<div class="v3-field"><label style="font-size:11px;">内容干货</label><input class="v3-input" id="rate-dim-substance" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.substance)) + '" /></div>' +
+              '<div class="v3-field"><label style="font-size:11px;">视觉质感</label><input class="v3-input" id="rate-dim-visual" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.visual)) + '" /></div>' +
+              '<div class="v3-field"><label style="font-size:11px;">传播钩子</label><input class="v3-input" id="rate-dim-hook" type="number" min="0" max="100" placeholder="0-100" value="' + esc(String(curRating.hook)) + '" /></div>' +
+            '</div>' +
+            '<input class="v3-input" id="rate-note" placeholder="可选：记录本次打分理由或打磨点" value="' + esc(curRating.note) + '" style="font-size:12px;" />' +
+            '<button class="v3-btn v3-btn-primary v3-btn-sm" id="btn-save-work-rating">保存评分并计算权重</button>' +
+          '</div>';
+        })() +
         '<div class="v3-qa-card">' +
           '<strong style="font-size:13px;">交给 AI 处理</strong>' +
           '<div style="font-size:12px;color:var(--ink-muted);line-height:1.5;">助手将准备草稿，发布前停下等你确认。</div>' +
@@ -2103,9 +2177,82 @@ function renderWorks() {
       '</aside>' +
     '</div>';
 
-  c.querySelectorAll("[data-select-work]").forEach((el) => {
-    el.onclick = () => openWork(el.dataset.selectWork, "works");
+  c.querySelectorAll("[data-work-sort]").forEach((el) => {
+    el.onclick = () => {
+      state.workSort = el.dataset.workSort || "updated";
+      renderWorks();
+    };
   });
+  c.querySelectorAll("[data-work-tier]").forEach((el) => {
+    el.onclick = () => {
+      state.workTierFilter = el.dataset.workTier || "all";
+      renderWorks();
+    };
+  });
+  c.querySelectorAll("[data-select-work]").forEach((el) => {
+    el.onclick = () => {
+      state.workRatingDraft = null;
+      openWork(el.dataset.selectWork, "works");
+    };
+  });
+  c.querySelectorAll("[data-rate-star]").forEach((el) => {
+    el.onclick = () => {
+      const n = Number(el.dataset.rateStar || 0);
+      state.workRatingDraft = {
+        workId: work.workId,
+        stars: n,
+        substance: $("#rate-dim-substance") ? $("#rate-dim-substance").value : "",
+        visual: $("#rate-dim-visual") ? $("#rate-dim-visual").value : "",
+        hook: $("#rate-dim-hook") ? $("#rate-dim-hook").value : "",
+        note: $("#rate-note") ? $("#rate-note").value : "",
+      };
+      renderWorks();
+    };
+  });
+  if ($("#btn-save-work-rating")) {
+    $("#btn-save-work-rating").onclick = async () => {
+      const draft = state.workRatingDraft && state.workRatingDraft.workId === work.workId
+        ? state.workRatingDraft
+        : { stars: work.rating?.stars || 0 };
+      const parseNum = (id) => {
+        const raw = $(id) ? String($(id).value || "").trim() : "";
+        if (!raw) return undefined;
+        const v = Number(raw);
+        return Number.isFinite(v) ? v : undefined;
+      };
+      const substance = parseNum("#rate-dim-substance");
+      const visual = parseNum("#rate-dim-visual");
+      const hook = parseNum("#rate-dim-hook");
+      const dimensions = {};
+      if (substance !== undefined) dimensions.substance = substance;
+      if (visual !== undefined) dimensions.visual = visual;
+      if (hook !== undefined) dimensions.hook = hook;
+      const hasDims = Object.keys(dimensions).length > 0;
+      const stars = draft.stars || 0;
+      if (!stars && !hasDims) {
+        toast("请先点击 1-5 星，或填写至少一项维度分");
+        return;
+      }
+      const payload = {
+        ...(stars ? { stars } : {}),
+        ...(hasDims ? { dimensions } : {}),
+        note: $("#rate-note") ? $("#rate-note").value.trim() : "",
+      };
+      try {
+        const res = await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/rating", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        state.workRatingDraft = null;
+        await refreshWorks();
+        renderWorks();
+        const tLabel = res.publishTier === "priority" ? "优先发布" : res.publishTier === "ready" ? "可发布" : "建议打磨";
+        toast("已保存评分：权重 " + res.publishWeight + "/100（" + tLabel + "）");
+      } catch (e) {
+        toast("保存评分失败：" + e.message);
+      }
+    };
+  }
   c.querySelectorAll("[data-work-plat]").forEach((el) => {
     el.onclick = () => {
       state.workPlatform = el.dataset.workPlat;
