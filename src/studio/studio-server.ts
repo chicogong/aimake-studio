@@ -1,6 +1,8 @@
 import {
   computeV3Analytics,
   getV3AssetById,
+  listV3KitAssets,
+  getV3KitAssetById,
   recordV3Receipt,
   importExternalAsset,
   loadV3Assets,
@@ -1366,12 +1368,14 @@ export async function startStudioServer(
               'Accept-Ranges': 'bytes',
               'Content-Range': `bytes ${start}-${end}/${fileSize}`,
               'Content-Length': String(chunkSize),
+              'Cache-Control': 'private, max-age=3600',
+              'ETag': mediaEtag,
             });
             if (req.method === 'HEAD') {
               res.end();
               return;
             }
-            const stream = fsSync.createReadStream(targetPath, { start, end });
+            const stream = fsSync.createReadStream(targetPath, { start, end, highWaterMark: 256 * 1024 });
             stream.on('error', () => {
               if (!res.headersSent) res.writeHead(500);
               res.end();
@@ -1383,6 +1387,8 @@ export async function startStudioServer(
             'Content-Type': mimeType,
             'Accept-Ranges': 'bytes',
             'Content-Length': String(fileSize),
+            'Cache-Control': 'private, max-age=3600',
+            'ETag': mediaEtag,
           });
           if (req.method === 'HEAD') {
             res.end();
@@ -1705,6 +1711,138 @@ export async function startStudioServer(
             return;
           }
           sendJson(res, 200, { ok: true, asset: updated });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/publish-queue') {
+          const assetsDoc = await loadV3Assets(workspaceDir);
+          const readyAssets = (assetsDoc.assets || [])
+            .filter((a) => Boolean(a.readyToPublish) && a.status !== 'published')
+            .map((a) => ({
+              id: a.id,
+              title: a.title,
+              kind: a.kind,
+              productId: a.productId,
+              filePath: a.filePath,
+              coverPath: a.coverPath,
+              favorite: Boolean(a.favorite),
+              rating: Number(a.rating || 0),
+              status: a.status,
+              readyToPublish: true,
+              updatedAt: a.updatedAt,
+            }));
+          const scannedWorks = await scanCreatorWorks({ workspaceDir });
+          const ratingsMap = await readAllWorkRatings(workspaceDir);
+          const readyWorks = (scannedWorks.works || [])
+            .filter((w) => Boolean(ratingsMap.get(w.workId)?.readyToPublish))
+            .map((w) => {
+              const r = ratingsMap.get(w.workId);
+              return {
+                workId: w.workId,
+                title: w.title,
+                dirPath: w.dirPath,
+                stars: r?.stars || 0,
+                publishWeight: r?.publishWeight || 0,
+                publishTier: r?.publishTier || 'ready',
+                readyToPublish: true,
+                platforms: Object.keys(w.channels || {}),
+                updatedAt: w.updatedAt,
+              };
+            });
+          sendJson(res, 200, {
+            ok: true,
+            generatedAt: new Date().toISOString(),
+            totalReady: readyAssets.length + readyWorks.length,
+            assets: readyAssets,
+            works: readyWorks,
+          });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/kit') {
+          const force = url.searchParams.get('refresh') === '1';
+          const items = await listV3KitAssets(workspaceDir, force);
+          const counts = {
+            all: items.length,
+            bgm: items.filter((i) => i.category === 'bgm').length,
+            voice: items.filter((i) => i.category === 'voice').length,
+            intro_outro: items.filter((i) => i.category === 'intro_outro').length,
+            motion_sfx: items.filter((i) => i.category === 'motion_sfx').length,
+            brand_visual: items.filter((i) => i.category === 'brand_visual').length,
+          };
+          sendJson(res, 200, { ok: true, items, counts });
+          return;
+        }
+        if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/kit/stream') {
+          const kitId = url.searchParams.get('kitId') || '';
+          const item = kitId ? await getV3KitAssetById(workspaceDir, kitId) : null;
+          if (!item || !fsSync.existsSync(item.filePath)) {
+            sendJson(res, 404, { ok: false, error: 'Kit asset not found' });
+            return;
+          }
+          const stat = await fs.stat(item.filePath);
+          const fileSize = stat.size;
+          const mimeType = mimeTypeForFile(item.filePath);
+          const etag = `"k-${fileSize}-${Math.floor(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304);
+            res.end();
+            return;
+          }
+          const rangeHeader = req.headers.range;
+          if (rangeHeader) {
+            const parsedRange = parseSingleByteRange(rangeHeader, fileSize);
+            if (!parsedRange) {
+              res.writeHead(416, { 'Content-Range': `bytes */${fileSize}`, 'Accept-Ranges': 'bytes' });
+              res.end();
+              return;
+            }
+            const { start, end } = parsedRange;
+            res.writeHead(206, {
+              'Content-Type': mimeType,
+              'Accept-Ranges': 'bytes',
+              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+              'Content-Length': String(end - start + 1),
+              'Cache-Control': 'private, max-age=86400',
+              'ETag': etag,
+            });
+            if (req.method === 'HEAD') { res.end(); return; }
+            fsSync.createReadStream(item.filePath, { start, end, highWaterMark: 256 * 1024 }).pipe(res);
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mimeType,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(fileSize),
+            'Cache-Control': 'private, max-age=86400',
+            'ETag': etag,
+          });
+          if (req.method === 'HEAD') { res.end(); return; }
+          fsSync.createReadStream(item.filePath, { highWaterMark: 256 * 1024 }).pipe(res);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v3/review-queue') {
+          const store = await loadV3Assets(workspaceDir);
+          const items = store.assets
+            .map((a) => {
+              const allComments = Array.isArray(a.comments) ? a.comments : [];
+              const openComments = allComments.filter((c) => !c.resolved);
+              const resolvedCount = allComments.length - openComments.length;
+              return {
+                id: a.id,
+                title: a.title,
+                kind: a.kind,
+                productId: a.productId,
+                filePath: a.filePath,
+                hasAudio: a.hasAudio,
+                audioNote: a.audioNote,
+                redoRequested: Boolean(a.redoRequested),
+                redoNote: a.redoNote || '',
+                openComments,
+                resolvedCount,
+                updatedAt: a.updatedAt,
+              };
+            })
+            .filter((x) => x.openComments.length > 0 || x.redoRequested);
+          sendJson(res, 200, { ok: true, count: items.length, items });
           return;
         }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
@@ -3140,6 +3278,10 @@ export async function startStudioServer(
                 }
               : {}),
             ...(typeof body.note === 'string' ? { note: body.note } : {}),
+            ...(typeof body.readyToPublish === 'boolean' ? { readyToPublish: body.readyToPublish } : {}),
+            ...(typeof body.linkedWorkId === 'string' ? { linkedWorkId: body.linkedWorkId } : {}),
+            ...(typeof body.redoRequested === 'boolean' ? { redoRequested: body.redoRequested } : {}),
+            ...(typeof body.redoNote === 'string' ? { redoNote: body.redoNote } : {}),
           };
           const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
           invalidateWorksScanCache();

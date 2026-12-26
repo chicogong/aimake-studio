@@ -15,8 +15,10 @@
 | 3:4 暖阳杂志画报封面（含灵感雷达与素材库） | 16:9 视觉叙事与摄影构图 |
 | --- | --- |
 | ![3:4 暖阳杂志画报封面与灵感雷达](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 桌面灯光视觉叙事样稿](./docs/assets/desktop-desk-lighting.jpg) |
-| **一稿直出 6 种原生格式（含剪映草稿）** | **本机 AI 协同改稿与内联 Diff 一键应用** |
-| ![多模态成品交付面板：公众号 HTML、3x 高清图组、矢量 PDF、原生 PPTX、MP4、剪映草稿](./docs/assets/desktop-open-bench-export.jpg) | ![本机 OpenCode CLI 对话改稿与内联 Diff 对比](./docs/assets/desktop-portrait-review-ai-result.jpg) |
+| **V3 审查审批模式（静音审计 / 评论打勾 / 快捷键）** | **一稿直出 6 种原生格式（含剪映草稿）** |
+| ![Aimake Studio V3 审查审批模式：静音审计、评论闭环与快捷键条](./docs/assets/studio-v3-reviewer-mode.jpg) | ![多模态成品交付面板：公众号 HTML、3x 高清图组、矢量 PDF、原生 PPTX、MP4、剪映草稿](./docs/assets/desktop-open-bench-export.jpg) |
+| **本机 AI 协同改稿与内联 Diff 一键应用** | **本地创作者控制面与审批队列** |
+| ![本机 OpenCode CLI 对话改稿与内联 Diff 对比](./docs/assets/desktop-portrait-review-ai-result.jpg) | 支持 `GET /api/v3/review-queue` 审批队列、静音视频自动标红、可拖拽双侧栏与键盘审片快捷键（`←`/`→`、`1`–`5`、`L`/`P`/`C`/`R`）。详见[创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md)。 |
 
 ## 开始使用
 

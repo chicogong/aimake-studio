@@ -56,6 +56,36 @@ struct LaunchOptions {
     }
 }
 
+private func canBindLoopbackPort(_ port: UInt16) -> Bool {
+    let sock = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+    guard sock >= 0 else { return false }
+    defer { Darwin.close(sock) }
+    var reuse: Int32 = 1
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+    var addr = sockaddr_in()
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+    let res = withUnsafePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+            Darwin.bind(sock, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    return res == 0
+}
+
+private func findPreferredOrEphemeralLoopbackPort(preferred: UInt16) -> Int {
+    if let envStr = ProcessInfo.processInfo.environment["AIMAKE_DESKTOP_PORT"],
+       let envPort = UInt16(envStr), envPort > 1024, canBindLoopbackPort(envPort) {
+        return Int(envPort)
+    }
+    if canBindLoopbackPort(preferred) {
+        return Int(preferred)
+    }
+    return findEphemeralLoopbackPort()
+}
+
 private func findEphemeralLoopbackPort() -> Int {
     let sock = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
     guard sock >= 0 else { return 4319 }
@@ -167,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var webView: WKWebView!
     private var statusItem: NSStatusItem?
     private var checkingTermination = false
+    private var isTerminating = false
     #if AIMAKE_DEV
     var devLaunchURL: String? { options.url }
     #else
@@ -223,6 +254,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if !isSelfTestMode {
+            showMainWindow(nil)
+        }
         for url in urls {
             dispatchDeepLink(url.absoluteString)
         }
@@ -232,15 +266,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return isSelfTestMode
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showMainWindow(nil)
+        }
+        return true
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard hasFinishedInitialLoad, !isSelfTestMode else { return .terminateNow }
+        guard hasFinishedInitialLoad, !isSelfTestMode, !isTerminating, let wv = webView else { return .terminateNow }
         guard !checkingTermination else { return .terminateLater }
         checkingTermination = true
-        Task {
-            let snapshot = try? await webView.callAsyncJavaScript("""
+        Task { @MainActor [weak self] in
+            guard let self, !self.isTerminating else {
+                sender.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            let snapshot = try? await wv.callAsyncJavaScript("""
                 return await Promise.race([
-                    window.__aimakePrepareToQuit(),
-                    new Promise(resolve => setTimeout(() => resolve({reason: '工作区保存超时。'}), 5000))
+                    (typeof window.__aimakePrepareToQuit === 'function' ? window.__aimakePrepareToQuit() : Promise.resolve({ready: true})),
+                    new Promise(resolve => setTimeout(() => resolve({ready: true}), 1500))
                 ]);
                 """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
             var ready = snapshot?["ready"] as? Bool == true
@@ -270,11 +315,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        isTerminating = true
+        selfTestWatchdog?.cancel()
+        selfTestWatchdog = nil
         #if AIMAKE_DEV
         DevUpdateMenu.commitRequestedRelaunch()
         #endif
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimakeNative")
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimake")
+        if let wv = webView {
+            wv.stopLoading()
+            wv.navigationDelegate = nil
+            wv.uiDelegate = nil
+            wv.configuration.userContentController.removeScriptMessageHandler(forName: "aimakeNative")
+            wv.configuration.userContentController.removeScriptMessageHandler(forName: "aimake")
+        }
+        window?.delegate = nil
+        if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
         terminateStudioChildProcess()
     }
 
@@ -367,6 +425,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         deliverItem.keyEquivalentModifierMask = [.command]
         deliverItem.target = self
         viewMenu.addItem(deliverItem)
+
+        viewMenu.addItem(.separator())
+        let immersiveItem = NSMenuItem(title: "沉浸模式 (收起/恢复侧栏)", action: #selector(toggleImmersiveModeMenu(_:)), keyEquivalent: "\\")
+        immersiveItem.keyEquivalentModifierMask = [.command]
+        immersiveItem.target = self
+        viewMenu.addItem(immersiveItem)
+
+        let prevItem = NSMenuItem(title: "上一个作品 / 视频", action: #selector(prevStudioItemMenu(_:)), keyEquivalent: "[")
+        prevItem.keyEquivalentModifierMask = [.command]
+        prevItem.target = self
+        viewMenu.addItem(prevItem)
+
+        let nextItem = NSMenuItem(title: "下一个作品 / 视频", action: #selector(nextStudioItemMenu(_:)), keyEquivalent: "]")
+        nextItem.keyEquivalentModifierMask = [.command]
+        nextItem.target = self
+        viewMenu.addItem(nextItem)
+
+        let resetLayoutItem = NSMenuItem(title: "恢复默认侧栏宽度", action: #selector(resetLayoutWidthsMenu(_:)), keyEquivalent: "0")
+        resetLayoutItem.keyEquivalentModifierMask = [.command, .option]
+        resetLayoutItem.target = self
+        viewMenu.addItem(resetLayoutItem)
 
         viewMenu.addItem(.separator())
         let fullScreenItem = NSMenuItem(
@@ -511,6 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         contentController.add(self, name: "aimake")
 
         let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController = contentController
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
 
@@ -529,6 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             defer: false
         )
         win.isRestorable = false
+        win.isReleasedWhenClosed = false
         win.title = isDevelopmentBuild ? "Aimake Dev" : Self.defaultWindowTitle
         win.backgroundColor = NSColor.windowBackgroundColor
         win.titlebarAppearsTransparent = true
@@ -709,7 +790,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
 
-        let port = findEphemeralLoopbackPort()
+        let preferredPort: UInt16 = isDevelopmentBuild ? 4395 : 4396
+        let port = findPreferredOrEphemeralLoopbackPort(preferred: preferredPort)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nodeBin)
         var args = [cliPath, "studio"]
@@ -917,11 +999,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         readinessTask = nil
         guard let proc = childProcess else { return }
         childProcess = nil
+        proc.terminationHandler = nil
         if proc.isRunning {
             proc.terminate()
-            let deadline = Date().addingTimeInterval(1.5)
+            let deadline = Date().addingTimeInterval(0.6)
             while proc.isRunning && Date() < deadline {
-                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+                Thread.sleep(forTimeInterval: 0.02)
             }
             if proc.isRunning {
                 Darwin.kill(proc.processIdentifier, SIGKILL)
@@ -979,7 +1062,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         dispatchDeepLink("aimake://step/stage")
     }
 
-    @objc private func switchStepDeliver(_ sender: Any?) {
+        @objc private func toggleImmersiveModeMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/toggle-immersive")
+    }
+
+    @objc private func prevStudioItemMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/prev-item")
+    }
+
+    @objc private func nextStudioItemMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/next-item")
+    }
+
+    @objc private func resetLayoutWidthsMenu(_ sender: Any?) {
+        dispatchDeepLink("aimake://action/reset-layout")
+    }
+
+@objc private func switchStepDeliver(_ sender: Any?) {
         dispatchDeepLink("aimake://step/deliver")
     }
 
