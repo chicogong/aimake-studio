@@ -684,7 +684,11 @@ export function buildPlaygroundShellFooterScript(): string {
       if (option) applyTemplateFromDrawer(option.dataset.drawerApply);
     });
     const drawerSearch = document.getElementById('drawer-search');
-    if (drawerSearch) drawerSearch.addEventListener('input', renderTemplateDrawer);
+    let drawerSearchTimer = 0;
+    if (drawerSearch) drawerSearch.addEventListener('input', () => {
+      clearTimeout(drawerSearchTimer);
+      drawerSearchTimer = setTimeout(renderTemplateDrawer, 80);
+    });
 
     const drawerCatPills = document.querySelectorAll('#drawer-cat-pills .cat-pill');
     drawerCatPills.forEach(pill => {
