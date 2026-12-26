@@ -580,7 +580,8 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 }
 
 /* Draggable sidebars & 1-click Immersive Mode */
-.v3-rail, .v3-works-list, .v3-works-qa, .v3-inspector { position: relative; }
+.v3-works-list, .v3-works-qa, .v3-inspector { position: relative; }
+@media (min-width: 800px) { .v3-rail { position: relative; } }
 .v3-resizer {
   position: absolute; top: 0; bottom: 0; width: 7px; z-index: 30;
   cursor: col-resize; background: transparent; transition: background .15s;

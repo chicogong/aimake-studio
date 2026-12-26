@@ -174,6 +174,7 @@ studioTest('v3 captures the selected playback time instead of the default poster
   const video = page.locator('.v3-stage-video');
   await expect(video).toHaveJSProperty('videoWidth', 160);
   await video.evaluate(async (el: HTMLVideoElement) => {
+    el.pause();
     await new Promise<void>(resolve => {
       el.addEventListener('seeked', () => resolve(), { once: true });
       el.currentTime = 1.5;

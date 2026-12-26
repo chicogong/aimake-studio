@@ -2155,7 +2155,7 @@ function renderStudio() {
     </details>
 
     <details class="v3-details-box">
-      <summary><span>高级属性与关联</span><span>▾</span></summary>
+      <summary data-inspector-tab="info"><span>高级属性与关联</span><span>▾</span></summary>
       \${asset.kind === "deck" ? \`
         <div class="v3-field">
           <label>切换版式</label>
