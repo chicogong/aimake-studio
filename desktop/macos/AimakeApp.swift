@@ -197,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var webView: WKWebView!
     private var statusItem: NSStatusItem?
     private var checkingTermination = false
+    private var isTerminating = false
     #if AIMAKE_DEV
     var devLaunchURL: String? { options.url }
     #else
@@ -273,14 +274,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard hasFinishedInitialLoad, !isSelfTestMode else { return .terminateNow }
+        guard hasFinishedInitialLoad, !isSelfTestMode, !isTerminating, let wv = webView else { return .terminateNow }
         guard !checkingTermination else { return .terminateLater }
         checkingTermination = true
-        Task {
-            let snapshot = try? await webView.callAsyncJavaScript("""
+        Task { @MainActor [weak self] in
+            guard let self, !self.isTerminating else {
+                sender.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            let snapshot = try? await wv.callAsyncJavaScript("""
                 return await Promise.race([
-                    window.__aimakePrepareToQuit(),
-                    new Promise(resolve => setTimeout(() => resolve({reason: '工作区保存超时。'}), 5000))
+                    (typeof window.__aimakePrepareToQuit === 'function' ? window.__aimakePrepareToQuit() : Promise.resolve({ready: true})),
+                    new Promise(resolve => setTimeout(() => resolve({ready: true}), 1500))
                 ]);
                 """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
             var ready = snapshot?["ready"] as? Bool == true
@@ -310,11 +315,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        isTerminating = true
+        selfTestWatchdog?.cancel()
+        selfTestWatchdog = nil
         #if AIMAKE_DEV
         DevUpdateMenu.commitRequestedRelaunch()
         #endif
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimakeNative")
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aimake")
+        if let wv = webView {
+            wv.stopLoading()
+            wv.navigationDelegate = nil
+            wv.uiDelegate = nil
+            wv.configuration.userContentController.removeScriptMessageHandler(forName: "aimakeNative")
+            wv.configuration.userContentController.removeScriptMessageHandler(forName: "aimake")
+        }
+        window?.delegate = nil
+        if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
         terminateStudioChildProcess()
     }
 
@@ -591,6 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             defer: false
         )
         win.isRestorable = false
+        win.isReleasedWhenClosed = false
         win.title = isDevelopmentBuild ? "Aimake Dev" : Self.defaultWindowTitle
         win.backgroundColor = NSColor.windowBackgroundColor
         win.titlebarAppearsTransparent = true
@@ -980,11 +999,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         readinessTask = nil
         guard let proc = childProcess else { return }
         childProcess = nil
+        proc.terminationHandler = nil
         if proc.isRunning {
             proc.terminate()
-            let deadline = Date().addingTimeInterval(1.5)
+            let deadline = Date().addingTimeInterval(0.6)
             while proc.isRunning && Date() < deadline {
-                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+                Thread.sleep(forTimeInterval: 0.02)
             }
             if proc.isRunning {
                 Darwin.kill(proc.processIdentifier, SIGKILL)

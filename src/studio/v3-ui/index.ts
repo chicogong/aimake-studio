@@ -807,6 +807,11 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (ev.key === "Escape" && state.immersive) {
+      ev.preventDefault();
+      toggleImmersiveMode();
+      return;
+    }
     if (ev.key === "f" || ev.key === "F") {
       if (state.view === "works" || state.view === "studio" || state.view === "library") {
         ev.preventDefault();
@@ -1897,7 +1902,7 @@ function renderLibrary() {
         <button class="v3-tab-link \${state.kindFilter === "kit" ? "active" : ""}" data-kind="kit" title="通用背景音 BGM、TTS 音色库、片头片尾、动效与品牌视觉">制作素材库 <span class="v3-count tabular">\${state.kitLoaded ? state.kitItems.length : "Kit"}</span></button>
         \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
-      <div class="v3-filter-right">
+      <div class="v3-filter-right" style="\${state.kindFilter === "kit" ? "display:none;" : ""}">
         \${activeProdObj ? '<span class="v3-scope-banner">当前项目：' + esc(activeProdObj.name) + ' <button type="button" id="btn-clear-prod-scope">看全部资产 ×</button></span>' : ""}
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">✨ 新 \${cntNew > 0 ? cntNew : ""}</button>
         \${cntComments > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:#4f46e5;font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">💬 待改 \${cntComments}</button>\` : ""}
@@ -1927,7 +1932,7 @@ function renderLibrary() {
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
-    b.onclick = () => { state.kindFilter = b.dataset.kind; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
+    b.onclick = () => { if (b.dataset.kind !== "kit") stopKitAudio(); state.kindFilter = b.dataset.kind; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
   });
   document.querySelectorAll("[data-status]").forEach((b) => {
     b.onclick = () => { state.statusFilter = b.dataset.status; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
@@ -7307,7 +7312,16 @@ function renderChannels() {
   });
 }
 
+function stopActiveStageMedia() {
+  try {
+    document.querySelectorAll("#content video, #content audio").forEach((m) => {
+      try { m.pause(); } catch {}
+    });
+  } catch {}
+  if (state.view !== "library" || state.kindFilter !== "kit") stopKitAudio();
+}
 function render() {
+  stopActiveStageMedia();
   const appEl = document.querySelector(".v3-app");
   if (appEl) appEl.classList.toggle("rail-collapsed", Boolean(state.railCollapsed));
   renderRail();
