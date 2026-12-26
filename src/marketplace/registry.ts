@@ -329,10 +329,10 @@ export const CURATED_TEMPLATE_PACKS: readonly TemplatePack[] = [
       ko: '중국 솔로프리너 · 샤오홍슈 + 위챗 올인원 팩',
     },
     description: {
-      zh: '囊括小红书 5 套差异化视觉体系与微信生态 3 套图文/白皮书主题，覆盖干货拆解、人文书卷、暗黑评测、暖阳画报与波普手账。',
-      en: 'Complete 8-template Chinese creator matrix spanning 5 Xiaohongshu visual systems and 3 WeChat editorial/digest formats.',
-      ja: '小紅書5種＋WeChat3種の計8テンプレートを収録した中国市場クリエイターパック。',
-      ko: '샤오홍슈 5종과 위챗 생태계 3종으로 구성된 8종 중국 크리에이터 팩.',
+      zh: '囊括小红书 6 套差异化视觉体系与微信生态 3 套图文/白皮书主题（共 9 套），覆盖干货拆解、人文书卷、暗黑评测、暖阳画报、波普手账与粉彩透视轮播。',
+      en: 'Complete 9-template Chinese creator matrix spanning 6 Xiaohongshu visual systems and 3 WeChat editorial/digest formats.',
+      ja: '小紅書6種＋WeChat3種の計9テンプレートを収録した中国市場クリエイターパック。',
+      ko: '샤오홍슈 6종과 위챗 생태계 3종으로 구성된 9종 중국 크리에이터 팩.',
     },
     locales: ['zh-CN'],
     templateIds: [
