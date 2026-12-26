@@ -56,6 +56,36 @@ struct LaunchOptions {
     }
 }
 
+private func canBindLoopbackPort(_ port: UInt16) -> Bool {
+    let sock = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+    guard sock >= 0 else { return false }
+    defer { Darwin.close(sock) }
+    var reuse: Int32 = 1
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+    var addr = sockaddr_in()
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+    let res = withUnsafePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+            Darwin.bind(sock, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    return res == 0
+}
+
+private func findPreferredOrEphemeralLoopbackPort(preferred: UInt16) -> Int {
+    if let envStr = ProcessInfo.processInfo.environment["AIMAKE_DESKTOP_PORT"],
+       let envPort = UInt16(envStr), envPort > 1024, canBindLoopbackPort(envPort) {
+        return Int(envPort)
+    }
+    if canBindLoopbackPort(preferred) {
+        return Int(preferred)
+    }
+    return findEphemeralLoopbackPort()
+}
+
 private func findEphemeralLoopbackPort() -> Int {
     let sock = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
     guard sock >= 0 else { return 4319 }
@@ -233,6 +263,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return isSelfTestMode
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showMainWindow(nil)
+        }
+        return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -734,7 +771,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
 
-        let port = findEphemeralLoopbackPort()
+        let preferredPort: UInt16 = isDevelopmentBuild ? 4395 : 4396
+        let port = findPreferredOrEphemeralLoopbackPort(preferred: preferredPort)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nodeBin)
         var args = [cliPath, "studio"]

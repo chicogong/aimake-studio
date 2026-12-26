@@ -1226,8 +1226,14 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
     });
   }
 
-  // 4. Custom workspace .aimake/kit/{intro_outro,motion_sfx,brand_visual,bgm,voice}
-  const kitRoot = path.join(absWs, '.aimake', 'kit');
+  // 4. Custom workspace + contentSource repo .aimake/kit/{intro_outro,motion_sfx,brand_visual,bgm,voice}
+  const sourcePaths = (brands.contentSources || []).map((src: string | { path?: string }) =>
+    expandHomePath(typeof src === 'string' ? src : (src?.path || ''))
+  ).filter(Boolean);
+  const kitRoots = Array.from(new Set([
+    path.join(absWs, '.aimake', 'kit'),
+    ...sourcePaths.map((sp: string) => path.join(path.resolve(sp, '..'), '.aimake', 'kit')),
+  ]));
   const folderCategories: Array<{ folder: string; cat: KitAssetCategory }> = [
     { folder: 'intro_outro', cat: 'intro_outro' },
     { folder: 'motion_sfx', cat: 'motion_sfx' },
@@ -1235,8 +1241,9 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
     { folder: 'bgm', cat: 'bgm' },
     { folder: 'voice', cat: 'voice' },
   ];
+  for (const rootDir of kitRoots) {
   for (const { folder, cat } of folderCategories) {
-    const dir = path.join(kitRoot, folder);
+    const dir = path.join(rootDir, folder);
     if (!fsSync.existsSync(dir)) continue;
     const files: string[] = [];
     walkFilesShallow(dir, 2, new Set(['.mp4', '.mov', '.webm', '.wav', '.mp3', '.png', '.jpg', '.jpeg', '.svg', '.webp']), files);
@@ -1263,16 +1270,23 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
     }
   }
 
-  // 5. Brand visuals (logos / icons from workspace & sibling products)
+  }
+
+  // 5. Brand visuals (logos / icons from workspace, promoDir & sibling products)
+  const brandBases = Array.from(new Set([
+    absWs,
+    ...(promoDir ? [promoDir] : []),
+    ...sourcePaths.map((sp: string) => path.resolve(sp, '..')),
+  ]));
   const brandVisualCandidates: Array<{ fp: string; title: string; subtitle: string; tags: string[] }> = [
     {
-      fp: path.resolve(absWs, '../../products/aimake-studio/desktop/macos/aimake-logo-mark.svg'),
+      fp: brandBases.map((b) => path.resolve(b, '../../products/aimake-studio/desktop/macos/aimake-logo-mark.svg')).find((p) => fsSync.existsSync(p)) || path.resolve(absWs, '../../products/aimake-studio/desktop/macos/aimake-logo-mark.svg'),
       title: 'Aimake Studio 矢量 Logo Mark',
       subtitle: 'SVG 矢量透明底 · 适用于封面水印与片头角标',
       tags: ['Brand Kit', 'SVG', 'Aimake'],
     },
     {
-      fp: path.resolve(absWs, '../../products/aimake-studio/desktop/macos/AppIconMaster.png'),
+      fp: brandBases.map((b) => path.resolve(b, '../../products/aimake-studio/desktop/macos/AppIconMaster.png')).find((p) => fsSync.existsSync(p)) || path.resolve(absWs, '../../products/aimake-studio/desktop/macos/AppIconMaster.png'),
       title: 'Aimake Studio 应用图标母版 (1024px)',
       subtitle: '高清 PNG · 适用于产品介绍卡与片尾角标',
       tags: ['Brand Kit', 'PNG', 'Aimake'],
