@@ -6,7 +6,7 @@
 
 [웹 플레이그라운드](https://aimake.cc/playground/) · [macOS 다운로드 (v2.3.1)](https://github.com/chicogong/aimake-studio/releases/latest) · [문서](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
-![Aimake Studio macOS 스테이지의 Open Bench 에디토리얼 예시](./docs/assets/desktop-open-bench.jpg)
+![Aimake Studio V3 macOS 데스크톱 에셋 라이브러리](./docs/assets/desktop-v3-library.jpg)
 
 ## 빠른 시작
 

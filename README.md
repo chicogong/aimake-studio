@@ -6,19 +6,19 @@ Create course handouts, travel and lifestyle guides, brand launch lookbooks, rea
 
 [Try the web playground](https://aimake.cc/playground/) · [AI Setup Guide](./docs/guides/AI_SETUP_GUIDE.md) · [macOS Preview](https://github.com/chicogong/aimake-studio/releases/latest) · [Documentation](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
-![Open Bench editorial deck on the Aimake Studio macOS stage](./docs/assets/desktop-open-bench.jpg)
+![Aimake Studio V3 native macOS desktop asset library](./docs/assets/desktop-v3-library.jpg)
 
-*Editorial 16:9 stage in the Aimake Studio macOS app. Explore all five starter packs ([course handouts, lifestyle & travel guides, brand launches, reading notes](./examples/workspace-starters/), and the [technology journal](./examples/news-cygnus-xl/)).*
+*Aimake Studio V3 native macOS desktop app: unified monochrome icon system, zero-copy local media indexing across videos, carousels, voiceovers, and Production Kit, plus five ready-to-edit starter packs ([course handouts, lifestyle & travel guides, brand launches, reading notes](./examples/workspace-starters/), and the [technology journal](./examples/news-cygnus-xl/)).*
 
 ## Showcase
 
-| 3:4 Warm-Paper Editorial Magazine | 16:9 Visual Storytelling |
+| V3 Studio Reviewer Mode (Borderless Stage & AI Comment Loop) | Works & Preflight Gate (Multi-Platform Preview & Guardrails) |
 | --- | --- |
-| ![3:4 warm-paper editorial card with source radar and export list](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 Bento visual story deck](./docs/assets/desktop-desk-lighting.jpg) |
-| **V3 Reviewer Mode (Audit, Comments & Shortcuts)** | **Multi-Modal Local Delivery** |
-| ![V3 Reviewer Mode with silent video audit, comment-resolve loop, and keyboard shortcuts](./docs/assets/studio-v3-reviewer-mode.jpg) | ![Multi-modal export drawer for WeChat HTML, 3x PNG, PDF, PPTX, MP4, and CapCut](./docs/assets/desktop-open-bench-export.jpg) |
-| **BYOA AI Copilot & Inline Diff** | **Creator Control Plane** |
-| ![Local AI copilot inline diff and one-click apply](./docs/assets/desktop-portrait-review-ai-result.jpg) | Local-first asset review queue (`GET /api/v3/review-queue`), silent-video audio audit, draggable split panes, and keyboard review shortcuts (`←`/`→`, `1`–`5`, `L`, `P`, `C`, `R`). See [Creator Control Plane Guide](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md). |
+| ![V3 Studio Reviewer Mode with borderless video stage, cover capture, fullscreen, and AI review comments](./docs/assets/desktop-v3-studio-reviewer.jpg) | ![Works editor with live preflight guardrails, multi-platform tabs, and linked assets](./docs/assets/desktop-v3-works.jpg) |
+| **Production Kit (Reusable BGM, TTS Voices & Brand Assets)** | **One-Click Publish Hub (Channel QA & Release Receipts)** |
+| ![Production Kit for reusable BGM beds, TTS voices, micro-SFX, and brand visuals](./docs/assets/desktop-v3-production-kit.jpg) | ![One-Click Publish Hub with per-work QA status, scheduling, and release receipts](./docs/assets/desktop-v3-publish-hub.jpg) |
+| **Immersive Stage (Distraction-Free Review & Fullscreen)** | **Creator Control Plane** |
+| ![Immersive full-width review stage with quick keyboard dock](./docs/assets/desktop-v3-immersive.jpg) | Local-first asset review queue (`GET /api/v3/review-queue`), silent-video audio audit, macOS `Cmd+=`/`Cmd+-`/`Cmd+0` zoom, native fullscreen, and keyboard review shortcuts (`←`/`→`, `1`–`5`, `L`, `P`, `C`, `R`). See [Creator Control Plane Guide](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md). |
 
 ## Get started
 
