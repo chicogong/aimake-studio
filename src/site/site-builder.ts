@@ -104,7 +104,6 @@ export async function buildStaticSite(
   const urls: string[] = [
     'https://aimake.cc/',
     'https://aimake.cc/playground/',
-    'https://aimake.cc/studio/',
   ];
   let pagesWritten = 0;
 
@@ -144,9 +143,25 @@ export async function buildStaticSite(
     }
   }
 
+  // Legacy /studio/ alias: keep a lightweight canonical redirect to /playground/ instead of duplicating the full bundle
   const studioDir = path.join(outDir, 'studio');
   await fs.mkdir(studioDir, { recursive: true });
-  await fs.writeFile(path.join(studioDir, 'index.html'), playgroundHtml, 'utf8');
+  const studioRedirectHtml = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex,follow" />
+  <link rel="canonical" href="https://aimake.cc/playground/" />
+  <meta http-equiv="refresh" content="0;url=/playground/" />
+  <title>Redirecting to Aimake Playground…</title>
+  <script>window.location.replace('/playground/' + window.location.search + window.location.hash);</script>
+</head>
+<body>
+  <p>Aimake Web Studio has moved to <a href="/playground/">/playground/</a>.</p>
+</body>
+</html>
+`;
+  await fs.writeFile(path.join(studioDir, 'index.html'), studioRedirectHtml, 'utf8');
   pagesWritten++;
 
   const templatesCtx = { packageRoot: PACKAGE_ROOT, getTemplatePalette };

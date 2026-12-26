@@ -24,9 +24,9 @@
 - Surface local backup repo status inside **Brand & Settings** (`品牌与设置`).
 - Publish this four-surface contract (`docs/FOUR_SURFACES_ARCHITECTURE.md`) as the governing architecture reference.
 
-### Phase 2 — Decompose `src/studio/v3-ui/index.ts` Monolith (Next)
-- Split the 300 KB inline HTML/CSS/JS string in `src/studio/v3-ui/index.ts` into modular TypeScript view files compiled into `dist/studio-ui/` (shared identically by `aimake studio` and `Aimake.app`).
-- Remove legacy `dist-site/studio/` static residue and wire `site:build` directly to the latest verified release manifest.
+### Phase 2 — Decompose `src/studio/v3-ui/index.ts` Monolith & Clean Legacy `/studio/` Residue (Shipped)
+- Split the 7,832-line monolith in `src/studio/v3-ui/index.ts` into `shell.ts` + 7 domain script modules under `src/studio/v3-ui/scripts/` with byte-for-byte identical output (reducing `index.ts` to a 38-line assembler shared identically by `aimake studio` and `Aimake.app`).
+- Replace the duplicate `dist-site/studio/index.html` playground copy with a lightweight `noindex,follow` canonical redirect to `/playground/` and remove `/studio/` from `sitemap.xml`.
 
 ### Phase 3 — Creator-First Navigation Simplification
 - Group the 10 flat sidebar views into 3 progressive tiers (**Create**: Library / Reviewer / Works; **Distribute**: Channels / Calendar / Publish Hub; **Review & Settings**: Timeline / Insights / Sources / Handoff / Local Backup), keeping advanced developer/BYOA diagnostics behind collapsible disclosures.
