@@ -274,6 +274,101 @@ export const SITE_SECTIONS_CSS = `
       transition: none !important;
     }
 
+
+    /* Bento Stage & AI Tool Monochrome Icon Badges */
+    .bento-stage-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .bento-stage-icon,
+    .ai-tool-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .ai-tool-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    /* CLI Quick-Start Pill Strip */
+    .cli-quick-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .cli-quick-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      text-decoration: none;
+      transition: border-color var(--duration-fast) ease, color var(--duration-fast) ease;
+    }
+    .cli-quick-meta:hover {
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+    .cli-quick-sep { opacity: 0.45; }
+    .cli-quick-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font: 12.5px/1.4 var(--mono);
+      cursor: pointer;
+      transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, transform var(--duration-fast) ease;
+    }
+    .cli-quick-pill code {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      background: transparent;
+      padding: 0;
+    }
+    .cli-quick-pill svg {
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: color var(--duration-fast) ease;
+    }
+    .cli-quick-pill:hover {
+      border-color: var(--border-strong);
+    }
+    .cli-quick-pill:hover svg {
+      color: var(--ink);
+    }
+    .cli-quick-pill:active {
+      transform: scale(0.985);
+    }
+    [data-theme="light"] .cli-quick-meta,
+    [data-theme="light"] .cli-quick-pill {
+      background: #ffffff;
+    }
+
     /* Primary AI Prompt Launcher & Tool Pairing Guide */
     .ai-prompt-shell {
       border: 1px solid var(--border-strong);
