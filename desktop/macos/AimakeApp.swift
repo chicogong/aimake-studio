@@ -448,6 +448,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         viewMenu.addItem(resetLayoutItem)
 
         viewMenu.addItem(.separator())
+        let zoomInItem = NSMenuItem(title: "放大界面 (Zoom In)", action: #selector(zoomInMenu(_:)), keyEquivalent: "=")
+        zoomInItem.keyEquivalentModifierMask = [.command]
+        zoomInItem.target = self
+        viewMenu.addItem(zoomInItem)
+
+        let zoomOutItem = NSMenuItem(title: "缩小界面 (Zoom Out)", action: #selector(zoomOutMenu(_:)), keyEquivalent: "-")
+        zoomOutItem.keyEquivalentModifierMask = [.command]
+        zoomOutItem.target = self
+        viewMenu.addItem(zoomOutItem)
+
+        let zoomResetItem = NSMenuItem(title: "实际大小 (Actual Size)", action: #selector(zoomResetMenu(_:)), keyEquivalent: "0")
+        zoomResetItem.keyEquivalentModifierMask = [.command]
+        zoomResetItem.target = self
+        viewMenu.addItem(zoomResetItem)
+
+        viewMenu.addItem(.separator())
         let fullScreenItem = NSMenuItem(
             title: "Toggle Full Screen",
             action: #selector(NSWindow.toggleFullScreen(_:)),
@@ -593,6 +609,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController = contentController
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        if #available(macOS 12.3, *) {
+            config.preferences.isElementFullscreenEnabled = true
+        }
 
         let initialRect = NSRect(x: 0, y: 0, width: 1440, height: 920)
         let webView = WKWebView(frame: initialRect, configuration: config)
@@ -618,6 +637,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         win.setContentSize(NSSize(width: 1440, height: 920))
         win.contentView = webView
         win.delegate = self
+        win.collectionBehavior.insert(.fullScreenPrimary)
+        let savedZoom = UserDefaults.standard.double(forKey: "aimake.desktop.pageZoom")
+        if savedZoom >= 0.65 && savedZoom <= 1.8 {
+            webView.pageZoom = savedZoom
+        }
         win.center()
 
         self.webView = webView
@@ -1072,6 +1096,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc private func nextStudioItemMenu(_ sender: Any?) {
         dispatchDeepLink("aimake://action/next-item")
+    }
+
+    @objc private func zoomInMenu(_ sender: Any?) {
+        guard let wv = webView else { return }
+        let next = min(1.8, (wv.pageZoom * 10.0).rounded() / 10.0 + 0.1)
+        wv.pageZoom = next
+        UserDefaults.standard.set(next, forKey: "aimake.desktop.pageZoom")
+    }
+
+    @objc private func zoomOutMenu(_ sender: Any?) {
+        guard let wv = webView else { return }
+        let next = max(0.65, (wv.pageZoom * 10.0).rounded() / 10.0 - 0.1)
+        wv.pageZoom = next
+        UserDefaults.standard.set(next, forKey: "aimake.desktop.pageZoom")
+    }
+
+    @objc private func zoomResetMenu(_ sender: Any?) {
+        guard let wv = webView else { return }
+        wv.pageZoom = 1.0
+        UserDefaults.standard.set(1.0, forKey: "aimake.desktop.pageZoom")
     }
 
     @objc private func resetLayoutWidthsMenu(_ sender: Any?) {
