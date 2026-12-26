@@ -452,7 +452,7 @@ export function buildPlaygroundRenderScript(): string {
       if (!edits.length) return;
       applySlideEdits(manuscript, slide, edits);
       isApplyingFromCard = true;
-      try { compileNow(); } finally { isApplyingFromCard = false; }
+      try { scheduleCompile(); } finally { isApplyingFromCard = false; }
     }
 
     for (const control of [cardEyebrow, cardTitle, cardSubtitle, cardBullets, cardExtra]) {

@@ -1714,61 +1714,44 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/publish-queue') {
-          const assetsDoc = await loadV3Assets(workspaceDir);
-          const readyAssets = (assetsDoc.assets || [])
-            .filter((a) => Boolean(a.readyToPublish) && a.status !== 'published')
-            .map((a) => ({
-              id: a.id,
-              title: a.title,
-              kind: a.kind,
-              productId: a.productId,
-              filePath: a.filePath,
-              coverPath: a.coverPath,
-              favorite: Boolean(a.favorite),
-              rating: Number(a.rating || 0),
-              status: a.status,
-              readyToPublish: true,
-              updatedAt: a.updatedAt,
-            }));
-          const scannedWorks = await scanCreatorWorks({ workspaceDir });
-          const ratingsMap = await readAllWorkRatings(workspaceDir);
-          const readyWorks = (scannedWorks.works || [])
-            .filter((w) => Boolean(ratingsMap.get(w.workId)?.readyToPublish))
-            .map((w) => {
-              const r = ratingsMap.get(w.workId);
-              return {
-                workId: w.workId,
-                title: w.title,
-                dirPath: w.dirPath,
-                stars: r?.stars || 0,
-                publishWeight: r?.publishWeight || 0,
-                publishTier: r?.publishTier || 'ready',
-                readyToPublish: true,
-                platforms: Object.keys(w.channels || {}),
-                updatedAt: w.updatedAt,
-              };
-            });
-          sendJson(res, 200, {
-            ok: true,
-            generatedAt: new Date().toISOString(),
-            totalReady: readyAssets.length + readyWorks.length,
-            assets: readyAssets,
-            works: readyWorks,
-          });
+          await serveV3Cached(req, res, workspaceDir, 'publish-queue', 15_000, async () => {
+            const [assetsDoc, scannedWorks, ratingsMap] = await Promise.all([
+              loadV3Assets(workspaceDir),
+              scanCreatorWorks({ workspaceDir }),
+              readAllWorkRatings(workspaceDir),
+            ]);
+            const readyAssets = (assetsDoc.assets || [])
+              .filter((a) => Boolean(a.readyToPublish) && a.status !== 'published')
+              .map((a) => ({
+                id: a.id, title: a.title, kind: a.kind, productId: a.productId,
+                filePath: a.filePath, coverPath: a.coverPath, favorite: Boolean(a.favorite),
+                rating: Number(a.rating || 0), status: a.status, readyToPublish: true, updatedAt: a.updatedAt,
+              }));
+            const readyWorks = (scannedWorks.works || [])
+              .filter((w) => Boolean(ratingsMap.get(w.workId)?.readyToPublish))
+              .map((w) => {
+                const r = ratingsMap.get(w.workId);
+                return {
+                  workId: w.workId, title: w.title, dirPath: w.dirPath,
+                  stars: r?.stars || 0, publishWeight: r?.publishWeight || 0,
+                  publishTier: r?.publishTier || 'ready', readyToPublish: true,
+                  platforms: Object.keys(w.channels || {}), updatedAt: w.updatedAt,
+                };
+              });
+            return { ok: true, generatedAt: new Date().toISOString(), totalReady: readyAssets.length + readyWorks.length, assets: readyAssets, works: readyWorks };
+          }, 'v3pq');
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/kit') {
           const force = url.searchParams.get('refresh') === '1';
-          const items = await listV3KitAssets(workspaceDir, force);
-          const counts = {
-            all: items.length,
-            bgm: items.filter((i) => i.category === 'bgm').length,
-            voice: items.filter((i) => i.category === 'voice').length,
-            intro_outro: items.filter((i) => i.category === 'intro_outro').length,
-            motion_sfx: items.filter((i) => i.category === 'motion_sfx').length,
-            brand_visual: items.filter((i) => i.category === 'brand_visual').length,
-          };
-          sendJson(res, 200, { ok: true, items, counts });
+          await serveV3Cached(req, res, workspaceDir, 'kit', 30_000, async () => {
+            const items = await listV3KitAssets(workspaceDir, force);
+            const counts = { all: items.length, bgm: 0, voice: 0, intro_outro: 0, motion_sfx: 0, brand_visual: 0 };
+            for (const i of items) {
+              if (i.category in counts) counts[i.category as keyof typeof counts]++;
+            }
+            return { ok: true, items, counts };
+          }, 'v3kit', force);
           return;
         }
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/kit/stream') {
@@ -1820,29 +1803,21 @@ export async function startStudioServer(
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/review-queue') {
-          const store = await loadV3Assets(workspaceDir);
-          const items = store.assets
-            .map((a) => {
-              const allComments = Array.isArray(a.comments) ? a.comments : [];
-              const openComments = allComments.filter((c) => !c.resolved);
-              const resolvedCount = allComments.length - openComments.length;
-              return {
-                id: a.id,
-                title: a.title,
-                kind: a.kind,
-                productId: a.productId,
-                filePath: a.filePath,
-                hasAudio: a.hasAudio,
-                audioNote: a.audioNote,
-                redoRequested: Boolean(a.redoRequested),
-                redoNote: a.redoNote || '',
-                openComments,
-                resolvedCount,
-                updatedAt: a.updatedAt,
-              };
-            })
-            .filter((x) => x.openComments.length > 0 || x.redoRequested);
-          sendJson(res, 200, { ok: true, count: items.length, items });
+          await serveV3Cached(req, res, workspaceDir, 'review-queue', 15_000, async () => {
+            const store = await loadV3Assets(workspaceDir);
+            const items = store.assets
+              .map((a) => {
+                const allComments = Array.isArray(a.comments) ? a.comments : [];
+                const openComments = allComments.filter((c) => !c.resolved);
+                return {
+                  id: a.id, title: a.title, kind: a.kind, productId: a.productId, filePath: a.filePath,
+                  hasAudio: a.hasAudio, audioNote: a.audioNote, redoRequested: Boolean(a.redoRequested),
+                  redoNote: a.redoNote || '', openComments, resolvedCount: allComments.length - openComments.length, updatedAt: a.updatedAt,
+                };
+              })
+              .filter((x) => x.openComments.length > 0 || x.redoRequested);
+            return { ok: true, count: items.length, items };
+          }, 'v3rq');
           return;
         }
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
@@ -2465,8 +2440,7 @@ export async function startStudioServer(
           return 500;
         };
         if (req.method === 'GET' && url.pathname === '/api/v3/byoa/jobs') {
-          const result = await listByoaJobs(workspaceDir);
-          sendJson(res, byoaHttpStatus(result), result);
+          await serveV3Cached(req, res, workspaceDir, 'byoa-jobs', 15_000, () => listByoaJobs(workspaceDir), 'v3bj');
           return;
         }
         const byoaJobDetailMatch = url.pathname.match(/^\/api\/v3\/byoa\/jobs\/([^/]+)$/);
