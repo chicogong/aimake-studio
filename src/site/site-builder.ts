@@ -203,7 +203,31 @@ export async function buildStaticSite(
   await fs.writeFile(path.join(outDir, 'CNAME'), 'aimake.cc\n', 'utf8');
   await fs.writeFile(
     path.join(outDir, 'robots.txt'),
-    'User-agent: *\nAllow: /\nSitemap: https://aimake.cc/sitemap.xml\n',
+    [
+      'User-agent: *',
+      'Allow: /',
+      '',
+      'User-agent: OAI-SearchBot',
+      'Allow: /',
+      '',
+      'User-agent: GPTBot',
+      'Allow: /',
+      '',
+      'User-agent: ChatGPT-User',
+      'Allow: /',
+      '',
+      'User-agent: ClaudeBot',
+      'Allow: /',
+      '',
+      'User-agent: PerplexityBot',
+      'Allow: /',
+      '',
+      'User-agent: Google-Extended',
+      'Allow: /',
+      '',
+      'Sitemap: https://aimake.cc/sitemap.xml',
+      '',
+    ].join('\n'),
     'utf8'
   );
   await fs.writeFile(path.join(outDir, 'llms.txt'), buildLlmsTxt(templates.length, packs.length), 'utf8');
