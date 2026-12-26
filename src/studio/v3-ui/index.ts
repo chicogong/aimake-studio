@@ -3330,7 +3330,7 @@ function renderWorks() {
                   '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-next-item" title="下一篇作品 (↓ / J / ⌘])">下一篇 ›</button>' +
                 '</div>'
               : '') +
-            '<button type="button" class="v3-btn v3-btn-sm v3-work-ready-btn ' + (work.rating && work.rating.readyToPublish ? "active" : "") + '" id="btn-work-ready-toggle" title="告诉 AI：这篇作品已审定，可在合适时机发布">' + (work.rating && work.rating.readyToPublish ? "' + uiIcon('check-circle', 13) + ' 已标可发布（AI 待发）" : "' + uiIcon('send', 13) + ' 标为可发布") + '</button>' +
+            '<button type="button" class="v3-btn v3-btn-sm v3-work-ready-btn ' + (work.rating && work.rating.readyToPublish ? "active" : "") + '" id="btn-work-ready-toggle" title="告诉 AI：这篇作品已审定，可在合适时机发布">' + (work.rating && work.rating.readyToPublish ? (uiIcon('check-circle', 13) + ' 已标可发布（AI 待发）') : (uiIcon('send', 13) + ' 标为可发布')) + '</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-cal">去排期 →</button>' +
             '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-work-to-pub">去发布台 →</button>' +
           '</div>' +
