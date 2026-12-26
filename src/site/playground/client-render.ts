@@ -451,6 +451,9 @@ export function buildPlaygroundRenderScript(): string {
       const edits = patchCardField(slide, field, event.target.value);
       if (!edits.length) return;
       applySlideEdits(manuscript, slide, edits);
+      // Persist immediately: the preview render stays debounced, but a reload right
+      // after a card edit must not lose the patched manuscript.
+      rememberDraft();
       isApplyingFromCard = true;
       try { scheduleCompile(); } finally { isApplyingFromCard = false; }
     }
