@@ -18,7 +18,7 @@ import {
   renderTemplatesSection,
   type TemplatesSectionContext,
 } from '../sections/templates-gallery.js';
-import { renderEcosystemSection, renderSiteFooter } from '../sections/ecosystem.js';
+import { renderEcosystemSection, renderMakerAndCompanionSection, renderSiteFooter } from '../sections/ecosystem.js';
 import { languages, UI_COPY, type SiteLang } from './i18n.js';
 import { sharedSiteCss } from './styles.js';
 
@@ -92,13 +92,16 @@ export function renderLandingHtml(
         '@type': 'Person',
         '@id': 'https://chico.aimake.cc/#person',
         name: 'Chico Gong',
-        alternateName: 'chicogong',
+        alternateName: ['chicogong', 'Haoran Gong', '宫浩然'],
+        jobTitle: 'Realtime Voice & AI Systems Engineer',
         url: 'https://chico.aimake.cc/',
         sameAs: [
           'https://github.com/chicogong',
           'https://blog.aimake.cc/',
           'https://products.aimake.cc/',
           'https://books.aimake.cc/',
+          'https://realtime-ai.chat/',
+          'https://aidone.cc/',
         ],
       },
       {
@@ -131,6 +134,8 @@ ${renderAiAndCliSection(copy)}
 ${renderTemplatesSection(lang, copy, templates, packs, ctx)}
 
 ${renderEcosystemSection(copy)}
+
+${renderMakerAndCompanionSection(copy)}
 
 ${renderSiteFooter(lang, copy)}
 

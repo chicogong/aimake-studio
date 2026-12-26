@@ -29,6 +29,54 @@ export function renderEcosystemSection(copy: LangCopy): string {
   </section>`;
 }
 
+export function renderMakerAndCompanionSection(copy: LangCopy): string {
+  const m = copy.makerSection;
+  return `  <!-- SISTER PRODUCT & MAKER -->
+  <section id="maker" class="section-block maker-section" data-testid="maker-companion-section">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">${esc(m.eyebrow)}</div>
+        <h2>${esc(m.heading)}</h2>
+      </div>
+      <div class="maker-grid">
+        <article class="maker-card maker-card-companion" data-testid="maker-workdeck-card">
+          <div class="maker-card-body">
+            <span class="family-badge">${esc(m.workdeckBadge)}</span>
+            <h3>${esc(m.workdeckTitle)}</h3>
+            <p>${esc(m.workdeckDesc)}</p>
+            <div class="maker-tags">
+              ${m.workdeckTags.map((tag) => `<span class="maker-tag">${esc(tag)}</span>`).join('')}
+            </div>
+          </div>
+          <a class="btn-secondary" style="width:fit-content;height:36px;" href="${esc(m.workdeckHref)}" target="_blank" rel="noopener">${esc(m.workdeckCta)} <span aria-hidden="true">↗</span></a>
+        </article>
+
+        <article class="maker-card maker-card-author" data-testid="maker-author-card">
+          <div class="maker-card-body">
+            <span class="family-badge">${esc(m.authorBadge)}</span>
+            <div class="maker-author-head">
+              <img class="maker-avatar" src="/brand/chico-avatar.png" alt="Chico Gong" width="52" height="52" loading="lazy" decoding="async" />
+              <div class="maker-author-meta">
+                <h3>${esc(m.authorName)}</h3>
+                <div class="maker-author-role">${esc(m.authorRole)}</div>
+              </div>
+            </div>
+            <p>${esc(m.authorBio)}</p>
+          </div>
+          <nav class="maker-links" aria-label="${esc(m.authorName)}">
+            ${m.authorLinks
+              .map(
+                (link) =>
+                  `<a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)} <span aria-hidden="true">↗</span></a>`
+              )
+              .join('')}
+          </nav>
+        </article>
+      </div>
+    </div>
+  </section>`;
+}
+
 export function renderSiteFooter(lang: SiteLang, copy: LangCopy): string {
   const langs = Object.keys(languages) as SiteLang[];
   return `  <!-- FOOTER -->
@@ -64,12 +112,24 @@ export function renderSiteFooter(lang: SiteLang, copy: LangCopy): string {
           </ul>
         </div>
         <div class="footer-col">
+          <h4>${esc(copy.footerEcosystemHeading)}</h4>
+          <ul>
+            <li><a href="${esc(copy.makerSection.workdeckHref)}" target="_blank" rel="noopener">WorkDeck</a></li>
+            ${copy.makerSection.authorLinks
+              .map(
+                (link) =>
+                  `<li><a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)}</a></li>`
+              )
+              .join('\n            ')}
+          </ul>
+        </div>
+        <div class="footer-col">
           <h4>${esc(copy.language)}</h4>
           <ul>${langs.map(code => `<li><a href="/${code}/" lang="${UI_COPY[code].htmlLang}"${code === lang ? ' aria-current="page"' : ''}>${languages[code]}</a></li>`).join('')}</ul>
         </div>
       </div>
       <div class="footer-bottom-bar">
-        <div>© 2026 Aimake Studio</div>
+        <div>© 2026 Aimake Studio · Made by <a href="https://chico.aimake.cc/" target="_blank" rel="noopener">Chico Gong</a></div>
       </div>
     </div>
   </footer>`;

@@ -64,7 +64,7 @@ export function renderPromoVideoSection(lang: SiteLang): string {
         <video
           controls
           playsinline
-          preload="metadata"
+          preload="none"
           crossorigin="anonymous"
           poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
           src="${MEDIA_CDN_BASE}/videos/aimake-studio/v6-calm-byoa/promo.mp4"

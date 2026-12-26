@@ -124,6 +124,16 @@ export function renderAiAndCliSection(copy: LangCopy): string {
             .join('')}
         </div>
         <p class="ai-tools-compat">${esc(copy.aiToolCompatLine)}</p>
+        <div class="workdeck-bridge" data-testid="workdeck-bridge">
+          <div class="workdeck-bridge-copy">
+            <span class="workdeck-bridge-badge">${esc(copy.workdeckBridge.badge)}</span>
+            <p>${esc(copy.workdeckBridge.text)}</p>
+          </div>
+          <a class="workdeck-bridge-link" href="${esc(copy.workdeckBridge.href)}" target="_blank" rel="noopener">
+            <span>${esc(copy.workdeckBridge.cta)}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </div>
 
       <p class="cli-ref-label">${esc(copy.cliRefLabel)}</p>
