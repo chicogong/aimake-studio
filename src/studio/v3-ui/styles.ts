@@ -590,9 +590,9 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 .v3-resizer:hover, .v3-resizer.dragging { background: rgba(59, 130, 246, .48); }
 body.v3-is-resizing { cursor: col-resize !important; user-select: none !important; }
 body.v3-is-resizing iframe { pointer-events: none !important; }
-.v3-app.immersive { grid-template-columns: 0px minmax(0, 1fr) !important; }
+.v3-app.immersive { grid-template-columns: minmax(0, 1fr) !important; }
 .v3-app.immersive .v3-rail { display: none !important; }
-.v3-app.immersive .v3-works-layout { grid-template-columns: 0px minmax(0, 1fr) 0px !important; }
+.v3-app.immersive .v3-works-layout { grid-template-columns: minmax(0, 1fr) !important; }
 .v3-app.immersive .v3-works-list, .v3-app.immersive .v3-works-qa { display: none !important; }
 .v3-app.immersive .v3-studio-split { grid-template-columns: minmax(0, 1fr) !important; }
 .v3-app.immersive .v3-inspector { display: none !important; }
