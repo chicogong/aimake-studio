@@ -2154,7 +2154,7 @@ function renderStudio() {
            <button type="button" class="v3-btn v3-btn-sm" id="btn-gen-copy" style="width:100%;">✨ 让 AI 自动补全四端文案</button>\`}
     </details>
 
-    <details class="v3-details-box">
+    <details class="v3-details-box" \${state.studioInfoOpen ? "open" : ""} id="det-studio-info">
       <summary data-inspector-tab="info"><span>高级属性与关联</span><span>▾</span></summary>
       \${asset.kind === "deck" ? \`
         <div class="v3-field">
@@ -2388,7 +2388,10 @@ function renderStudio() {
     };
   }
 
+  const detStudioInfo = $("#det-studio-info");
+  if (detStudioInfo) detStudioInfo.ontoggle = () => { state.studioInfoOpen = detStudioInfo.open; };
   document.querySelectorAll("[data-inspector-tab]").forEach((btn) => {
+    if (btn.tagName === "SUMMARY") return;
     btn.onclick = () => { state.inspectorTab = btn.dataset.inspectorTab; renderStudio(); };
   });
 
@@ -3323,7 +3326,7 @@ function renderWorks() {
           (xhsNeedsCarousel
             ? '<button type="button" class="v3-btn v3-btn-sm" id="btn-copy-xhs-carousel-prompt" style="align-self:flex-start">复制小红书补图指令</button>'
             : '') +
-          '<details class="v3-qa-disclosure">' +
+          '<details class="v3-qa-disclosure" open>' +
             '<summary>自定义隐私红线词复检</summary>' +
             '<div style="display:flex;gap:6px;">' +
               '<input class="v3-input" id="input-work-forbidden" placeholder="例如：真名,前司名" value="' + esc(state.workForbidden) + '" />' +
