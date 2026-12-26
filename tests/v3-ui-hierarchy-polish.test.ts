@@ -1,3 +1,4 @@
+import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -32,7 +33,7 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
   });
 
   it("enforces single L1 CTA, instant-save 3-tier + star rating, collapsible dimensions, and clean work card footer", () => {
-    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+    const src = renderV3StudioHtml();
 
     // Sort & tier filter controls use L2 segmented/chip classes instead of v3-btn-primary
     expect(src).toContain('class="v3-seg-btn ');
@@ -60,7 +61,7 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
   });
 
   it("docks theme toggle in rail footer, aligns full-bleed stage bar, and renders clean device preview body", () => {
-    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+    const src = renderV3StudioHtml();
 
     // Theme toggle lives once inside .v3-rail-footer-row rather than repeated in view topbars
     expect(src).toContain('class="v3-rail-footer-row"');
@@ -77,7 +78,7 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
   });
 
   it("reparents the single #btn-theme-toggle into mobile topbar when viewport <= 799px so mobile users and E2E can toggle theme without opening the off-canvas rail", () => {
-    const src = readFileSync(resolve(ROOT, "src/studio/v3-ui/index.ts"), "utf-8");
+    const src = renderV3StudioHtml();
     expect(src).toContain("function syncThemeTogglePlacement()");
     expect(src).toContain("window.innerWidth <= 799");
     expect(src).toContain('window.addEventListener("resize", syncThemeTogglePlacement)');

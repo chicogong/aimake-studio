@@ -370,6 +370,8 @@ async function api(path, opts = {}) {
   if (isGet) {
     _apiInFlight.set(path, reqP);
     reqP.finally(() => _apiInFlight.delete(path));
+  } else {
+    reqP.finally(() => invalidateClientApiCache());
   }
   return reqP;
 }

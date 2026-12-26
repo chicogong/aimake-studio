@@ -1236,8 +1236,10 @@ export async function getCreatorGitStatus(targetDir: string, bypassCache = false
     return { isGitRepo: false, changedCount: 0, stagedCount: 0, untrackedCount: 0, clean: true };
   }
   const repoRoot = top.stdout;
-  const branchRes = await runGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const statusRes = await runGit(repoRoot, ['status', '--porcelain']);
+  const [branchRes, statusRes] = await Promise.all([
+    runGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']),
+    runGit(repoRoot, ['status', '--porcelain']),
+  ]);
   const lines = statusRes.ok && statusRes.stdout ? statusRes.stdout.split(/\r?\n/).filter(Boolean) : [];
   let stagedCount = 0;
   let untrackedCount = 0;
