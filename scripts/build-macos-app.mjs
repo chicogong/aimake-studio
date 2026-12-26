@@ -387,9 +387,24 @@ async function generateAppIconIcns(targetIcnsPath) {
       }
     }
 
-    execFileSync('/usr/bin/iconutil', ['-c', 'icns', iconsetDir, '-o', targetIcnsPath], {
-      stdio: 'pipe',
-    });
+    try {
+      execFileSync('/usr/bin/iconutil', ['-c', 'icns', iconsetDir, '-o', targetIcnsPath], {
+        stdio: 'pipe',
+      });
+    } catch {
+      // Fallback for sandboxed builds where iconutil cannot access CoreGraphics profiles:
+      // write a standard Apple ICNS container embedding the 1024x1024 PNG as an 'ic10' chunk.
+      const pngBytes = await fs.readFile(masterPngPath);
+      const chunkLen = 8 + pngBytes.length;
+      const totalLen = 8 + chunkLen;
+      const icns = Buffer.alloc(totalLen);
+      icns.write('icns', 0, 'ascii');
+      icns.writeUInt32BE(totalLen, 4);
+      icns.write('ic10', 8, 'ascii');
+      icns.writeUInt32BE(chunkLen, 12);
+      pngBytes.copy(icns, 16);
+      await fs.writeFile(targetIcnsPath, icns);
+    }
     return iconSource;
   } finally {
     await fs.rm(tmpWorkDir, { recursive: true, force: true });

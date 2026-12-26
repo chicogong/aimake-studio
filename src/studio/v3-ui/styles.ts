@@ -916,4 +916,26 @@ body.v3-is-resizing iframe { pointer-events: none !important; }
   color: var(--ink);
   margin: 8px 0;
 }
+
+/* Production Kit (BGM / TTS Voices / Brand Assets) */
+.v3-kit-subbar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 0 14px; padding:10px 14px; border-radius:12px; background:var(--surface-2, rgba(0,0,0,.03)); border:1px solid var(--border); }
+.v3-kit-pills { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.v3-kit-pill { border:1px solid var(--border); background:var(--surface); color:var(--ink-2); font-size:12px; font-weight:500; padding:5px 11px; border-radius:999px; cursor:pointer; transition:all .15s ease; }
+.v3-kit-pill:hover { border-color:var(--ink-3); color:var(--ink); }
+.v3-kit-pill.active { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.v3-kit-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; }
+.v3-kit-card { content-visibility:auto; contain-intrinsic-size:290px 136px; display:flex; flex-direction:column; gap:10px; padding:14px; border-radius:12px; background:var(--surface); border:1px solid var(--border); transition:border-color .15s ease, transform .15s ease; }
+.v3-kit-card:hover { border-color:var(--ink-3); transform:translateY(-1px); }
+.v3-kit-card.playing { border-color:#2563eb; box-shadow:0 0 0 2px rgba(37,99,235,.14); }
+.v3-kit-head { display:flex; align-items:flex-start; gap:10px; }
+.v3-kit-icon { width:40px; height:40px; border-radius:10px; flex:0 0 40px; display:flex; align-items:center; justify-content:center; font-size:18px; background:var(--surface-2, rgba(0,0,0,.04)); border:1px solid var(--border); overflow:hidden; }
+.v3-kit-icon img { width:100%; height:100%; object-fit:contain; padding:4px; }
+.v3-kit-meta { min-width:0; flex:1; }
+.v3-kit-title { font-size:13px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v3-kit-sub { font-size:11.5px; color:var(--ink-3); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v3-kit-tags { display:flex; gap:5px; flex-wrap:wrap; }
+.v3-kit-tag { font-size:10.5px; padding:2px 7px; border-radius:6px; background:var(--surface-2, rgba(0,0,0,.05)); color:var(--ink-2); }
+.v3-kit-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:4px; }
+.v3-kit-play { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink); font-size:12px; font-weight:600; cursor:pointer; text-decoration:none; }
+.v3-kit-play.active { background:#2563eb; border-color:#2563eb; color:#fff; }
 `;

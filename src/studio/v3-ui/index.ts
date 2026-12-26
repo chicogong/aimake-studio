@@ -578,6 +578,11 @@ const state = {
   kindFilter: "all",
   silentOnly: false,
   commentOnly: false,
+  kitCategory: "all",
+  kitItems: [],
+  kitCounts: null,
+  kitLoaded: false,
+  kitPlayingId: null,
   statusFilter: "all",
   localeFilter: "all",
   favOnly: false,
@@ -1661,9 +1666,126 @@ function renderCardThumb(a, prod) {
   \`;
 }
 
+let _kitAudioPlayer = null;
+function stopKitAudio() {
+  if (_kitAudioPlayer) { try { _kitAudioPlayer.pause(); } catch {} _kitAudioPlayer = null; }
+  state.kitPlayingId = null;
+}
+function toggleKitAudio(kitId) {
+  if (state.kitPlayingId === kitId && _kitAudioPlayer) {
+    stopKitAudio();
+    renderKitBody();
+    return;
+  }
+  stopKitAudio();
+  const src = "/api/v3/kit/stream?kitId=" + encodeURIComponent(kitId);
+  const au = new Audio(src);
+  _kitAudioPlayer = au;
+  state.kitPlayingId = kitId;
+  au.onended = () => { state.kitPlayingId = null; _kitAudioPlayer = null; renderKitBody(); };
+  au.onerror = () => { state.kitPlayingId = null; _kitAudioPlayer = null; toast("音频加载失败", true); renderKitBody(); };
+  au.play().catch(() => { toast("请点击播放以试听", false); });
+  renderKitBody();
+}
+async function ensureKitLoaded(force) {
+  if (state.kitLoaded && !force) return;
+  try {
+    const res = await api("/api/v3/kit" + (force ? "?refresh=1" : ""));
+    if (res && res.ok) {
+      state.kitItems = res.items || [];
+      state.kitCounts = res.counts || {};
+      state.kitLoaded = true;
+    }
+  } catch (e) {
+    toast("加载制作素材库失败：" + (e && e.message ? e.message : e), true);
+  }
+}
+function fmtKitBytes(n) {
+  if (!n) return "";
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  return Math.max(1, Math.round(n / 1024)) + " KB";
+}
+function renderKitBody() {
+  const host = $("#lib-grid-host");
+  if (!host) return;
+  if (!state.kitLoaded) {
+    host.innerHTML = '<div style="padding:36px;text-align:center;color:var(--ink-3);font-size:13px;">正在扫描 BGM、TTS 音色与品牌素材...</div>';
+    ensureKitLoaded(false).then(() => { renderLibrary(); });
+    return;
+  }
+  const counts = state.kitCounts || {};
+  const cats = [
+    ["all", "全部素材", counts.all != null ? counts.all : state.kitItems.length],
+    ["bgm", "🎵 背景音 BGM", counts.bgm || 0],
+    ["voice", "🎙️ TTS 音色", counts.voice || 0],
+    ["intro_outro", "🎬 片头片尾", counts.intro_outro || 0],
+    ["motion_sfx", "✨ 动效与音效", counts.motion_sfx || 0],
+    ["brand_visual", "🎨 品牌视觉", counts.brand_visual || 0],
+  ];
+  const q = (state.search || "").trim().toLowerCase();
+  const filtered = state.kitItems.filter((it) => {
+    if (state.kitCategory !== "all" && it.category !== state.kitCategory) return false;
+    if (q && !(String(it.title || "") + " " + String(it.subtitle || "") + " " + (it.tags || []).join(" ")).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const iconFor = (it) => {
+    if (it.mimeKind === "image") return '<img decoding="async" loading="lazy" src="/api/v3/kit/stream?kitId=' + encodeURIComponent(it.id) + '" alt="">';
+    if (it.category === "bgm") return "🎵";
+    if (it.category === "voice") return "🎙️";
+    if (it.category === "intro_outro") return "🎬";
+    if (it.category === "motion_sfx") return "✨";
+    return "🎨";
+  };
+  const pillsHtml = cats.map(([k, label, cnt]) =>
+    '<button type="button" class="v3-kit-pill ' + (state.kitCategory === k ? "active" : "") + '" data-kit-cat="' + k + '">' + label + ' (' + cnt + ')</button>'
+  ).join("");
+  const cardsHtml = filtered.length === 0
+    ? '<div style="padding:48px 16px;text-align:center;color:var(--ink-3);font-size:13px;">该分类暂无素材。将文件放入工作区 <code>.aimake/kit/' + esc(state.kitCategory === "all" ? "intro_outro" : state.kitCategory) + '/</code> 后点击「刷新素材」即可自动收录。</div>'
+    : '<div class="v3-kit-grid">' + filtered.map((it) => {
+        const isPlaying = state.kitPlayingId === it.id;
+        const tagsHtml = (it.tags || []).slice(0, 4).map((t) => '<span class="v3-kit-tag">' + esc(t) + '</span>').join("");
+        const actionBtn = it.mimeKind === "audio"
+          ? '<button type="button" class="v3-kit-play ' + (isPlaying ? "active" : "") + '" data-kit-play="' + esc(it.id) + '">' + (isPlaying ? "⏸ 暂停试听" : "▶ 立即试听") + '</button>'
+          : '<a class="v3-kit-play" href="/api/v3/kit/stream?kitId=' + encodeURIComponent(it.id) + '" target="_blank" rel="noreferrer">👁 预览原件</a>';
+        return '<div class="v3-kit-card ' + (isPlaying ? "playing" : "") + '">' +
+          '<div class="v3-kit-head"><div class="v3-kit-icon">' + iconFor(it) + '</div>' +
+          '<div class="v3-kit-meta"><div class="v3-kit-title" title="' + esc(it.title) + '">' + esc(it.title) + '</div>' +
+          '<div class="v3-kit-sub" title="' + esc(it.subtitle) + '">' + esc(it.subtitle) + ' · ' + fmtKitBytes(it.sizeBytes) + '</div></div></div>' +
+          '<div class="v3-kit-tags">' + tagsHtml + '</div>' +
+          '<div class="v3-kit-actions">' + actionBtn +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" data-kit-copy="' + esc(it.id) + '" title="复制给 AI 直接复用该素材">复制 AI 引用</button></div></div>';
+      }).join("") + '</div>';
+  host.innerHTML = '<div class="v3-kit-subbar"><div class="v3-kit-pills">' + pillsHtml + '</div>' +
+    '<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-3);">' +
+    '<span>自定义素材可放入 <code>.aimake/kit/</code></span>' +
+    '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-kit-refresh">刷新素材</button></div></div>' + cardsHtml;
+  host.querySelectorAll("[data-kit-cat]").forEach((b) => {
+    b.onclick = () => { state.kitCategory = b.dataset.kitCat; renderKitBody(); };
+  });
+  if ($("#btn-kit-refresh")) {
+    $("#btn-kit-refresh").onclick = async () => { await ensureKitLoaded(true); renderLibrary(); toast("已刷新制作素材库"); };
+  }
+  host.querySelectorAll("[data-kit-play]").forEach((b) => {
+    b.onclick = () => toggleKitAudio(b.dataset.kitPlay);
+  });
+  host.querySelectorAll("[data-kit-copy]").forEach((b) => {
+    b.onclick = () => {
+      const it = state.kitItems.find((x) => x.id === b.dataset.kitCopy);
+      if (!it) return;
+      const snippet = "请复用制作素材库 [" + it.title + "]（分类: " + it.category + "，路径: " + it.filePath + (it.recommendedGainDb ? ("，推荐音量: " + it.recommendedGainDb + " dB") : "") + "）";
+      copyText(snippet);
+      toast("已复制素材引用指令");
+    };
+  });
+}
+
 function renderLibraryBody() {
   const host = $("#lib-grid-host");
   if (!host) return;
+  if (state.kindFilter === "kit") {
+    renderKitBody();
+    return;
+  }
   const list = filteredAssets();
   if (!list.length) {
     host.innerHTML = '<div class="v3-empty">当前筛选条件下暂无素材。点右上角「同步最新素材」或「+ 导入 / 新建」。</div>';
@@ -1772,6 +1894,7 @@ function renderLibrary() {
         <button class="v3-tab-link \${state.kindFilter === "video" ? "active" : ""}" data-kind="video">视频 <span class="v3-count tabular">\${cntV}</span></button>
         <button class="v3-tab-link \${state.kindFilter === "deck" ? "active" : ""}" data-kind="deck">图文卡 <span class="v3-count tabular">\${cntD}</span></button>
         <button class="v3-tab-link \${state.kindFilter === "voiceover" ? "active" : ""}" data-kind="voiceover">配音 <span class="v3-count tabular">\${cntA}</span></button>
+        <button class="v3-tab-link \${state.kindFilter === "kit" ? "active" : ""}" data-kind="kit" title="通用背景音 BGM、TTS 音色库、片头片尾、动效与品牌视觉">制作素材库 <span class="v3-count tabular">\${state.kitLoaded ? state.kitItems.length : "Kit"}</span></button>
         \${state.works.length > 0 ? \`<button class="v3-tab-link" data-jump-works="1" title="前往作品原稿查看全部图文作品包">作品原稿 <span class="v3-count tabular">\${state.works.length}</span> →</button>\` : ""}
       </div>
       <div class="v3-filter-right">
@@ -2297,6 +2420,15 @@ function renderStudio() {
   const stageVideo = document.querySelector(".v3-stage-video");
   if (stageVideo) {
     stageVideo.addEventListener("focus", () => { try { stageVideo.blur(); } catch {} });
+    try {
+      const pp = stageVideo.play();
+      if (pp && typeof pp.catch === "function") {
+        pp.catch(() => {
+          stageVideo.muted = true;
+          stageVideo.play().catch(() => {});
+        });
+      }
+    } catch {}
     try {
       const fl = filteredAssets().filter((x) => !x.__fromWork && x.kind === "video");
       const curI = fl.findIndex((x) => x.id === asset.id);

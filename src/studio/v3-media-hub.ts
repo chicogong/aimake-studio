@@ -5,7 +5,8 @@ import { expandHomePath, loadStudioUserConfig } from './works-hub.js';
 
 const ensuredBrandDirs = new Set<string>();
 const brandsFileCache = new Map<string, { sig: string; store: V3BrandStore }>();
-const assetsFileCache = new Map<string, { sig: string; store: V3AssetStore }>();
+const assetsFileCache = new Map<string, { sig: string; store: V3AssetStore; byId: Map<string, StudioAsset> }>();
+const kitAssetsCache = new Map<string, { expiresAt: number; items: KitAsset[]; byId: Map<string, KitAsset> }>();
 
 function fileStatSig(filePath: string): string | null {
   try {
@@ -21,6 +22,7 @@ export function invalidateV3MediaCaches(workspaceDir?: string): void {
     ensuredBrandDirs.clear();
     brandsFileCache.clear();
     assetsFileCache.clear();
+    kitAssetsCache.clear();
     return;
   }
   const abs = path.resolve(workspaceDir);
@@ -765,7 +767,9 @@ export async function loadV3Assets(workspaceDir: string): Promise<V3AssetStore> 
     const raw = await fs.readFile(assetsFile, 'utf-8');
     const parsed = JSON.parse(raw) as V3AssetStore;
     if (parsed && Array.isArray(parsed.assets)) {
-      assetsFileCache.set(assetsFile, { sig, store: parsed });
+      const byId = new Map<string, StudioAsset>();
+      for (const a of parsed.assets) byId.set(a.id, a);
+      assetsFileCache.set(assetsFile, { sig, store: parsed, byId });
       return { ...parsed, assets: parsed.assets.slice() };
     }
   } catch {
@@ -899,7 +903,17 @@ export async function patchV3Asset(
 }
 
 export async function getV3AssetById(workspaceDir: string, assetId: string): Promise<StudioAsset | null> {
+  const { assetsFile } = storePaths(path.resolve(workspaceDir));
+  const sig = fileStatSig(assetsFile);
+  if (sig) {
+    const cached = assetsFileCache.get(assetsFile);
+    if (cached && cached.sig === sig) {
+      return cached.byId.get(assetId) || null;
+    }
+  }
   const store = await loadV3Assets(workspaceDir);
+  const cachedAfter = assetsFileCache.get(assetsFile);
+  if (cachedAfter) return cachedAfter.byId.get(assetId) || null;
   return store.assets.find((a) => a.id === assetId) || null;
 }
 
@@ -1050,4 +1064,243 @@ export function computeV3Analytics(assets: StudioAsset[]): V3AnalyticsSummary {
     productsCovered: map.size,
     byProduct: Array.from(map.values()).sort((a, b) => b.total - a.total),
   };
+}
+
+export type KitAssetCategory = 'bgm' | 'voice' | 'intro_outro' | 'motion_sfx' | 'brand_visual';
+
+export interface KitAsset {
+  id: string;
+  category: KitAssetCategory;
+  title: string;
+  subtitle: string;
+  filePath: string;
+  mimeKind: 'audio' | 'video' | 'image';
+  sizeBytes: number;
+  productId?: string;
+  tags: string[];
+  recommendedGainDb?: number;
+  engine?: string;
+  language?: string;
+}
+
+function walkFilesShallow(dir: string, maxDepth: number, exts: Set<string>, out: string[], depth = 0): void {
+  if (depth > maxDepth || !fsSync.existsSync(dir)) return;
+  let entries: fsSync.Dirent[];
+  try {
+    entries = fsSync.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of entries) {
+    if (ent.name.startsWith('.') || ent.name === 'node_modules' || ent.name === 'dist-cdn') continue;
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      walkFilesShallow(full, maxDepth, exts, out, depth + 1);
+    } else if (ent.isFile()) {
+      const ext = path.extname(ent.name).toLowerCase();
+      if (exts.has(ext)) out.push(full);
+    }
+  }
+}
+
+export async function listV3KitAssets(workspaceDir: string, forceRefresh = false): Promise<KitAsset[]> {
+  const absWs = path.resolve(workspaceDir);
+  const now = Date.now();
+  const cached = kitAssetsCache.get(absWs);
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return cached.items.slice();
+  }
+
+  const items: KitAsset[] = [];
+  const seenPaths = new Set<string>();
+  const seenBgmSizes = new Set<number>();
+  const brands = await loadV3Brands(absWs);
+  const promoDir = (brands.promoStudioDir || '').trim()
+    ? expandHomePath(brands.promoStudioDir!.trim())
+    : path.resolve(absWs, '../promo-studio');
+
+  const pushItem = (item: KitAsset) => {
+    const norm = path.resolve(item.filePath);
+    if (seenPaths.has(norm)) return;
+    seenPaths.add(norm);
+    items.push({ ...item, filePath: norm });
+  };
+
+  // 1. Optional user-curated .aimake/brand-kit.json
+  const customKitFile = path.join(absWs, '.aimake', 'brand-kit.json');
+  if (fsSync.existsSync(customKitFile)) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(customKitFile, 'utf-8')) as { items?: KitAsset[] };
+      for (const it of parsed.items || []) {
+        if (it?.id && it?.filePath && fsSync.existsSync(it.filePath)) {
+          const st = fsSync.statSync(it.filePath);
+          pushItem({ ...it, sizeBytes: st.size });
+        }
+      }
+    } catch {
+      // ignore malformed custom kit file
+    }
+  }
+
+  // 2. BGM & SFX from promo-studio/products/*/renders/*/bgm*.wav
+  const promoProductsDir = path.join(promoDir, 'products');
+  if (fsSync.existsSync(promoProductsDir)) {
+    const audioFiles: string[] = [];
+    walkFilesShallow(promoProductsDir, 4, new Set(['.wav', '.mp3', '.m4a']), audioFiles);
+    for (const fp of audioFiles) {
+      const base = path.basename(fp).toLowerCase();
+      if (!base.includes('bgm') && !base.includes('sfx') && !base.includes('music')) continue;
+      let st: fsSync.Stats;
+      try { st = fsSync.statSync(fp); } catch { continue; }
+      if (st.size < 20_000) continue;
+      const rel = path.relative(promoProductsDir, fp);
+      const parts = rel.split(path.sep);
+      const prod = parts[0] || 'general';
+      const variant = parts[2] || '';
+      const isSfx = base.includes('sfx');
+      if (!isSfx && seenBgmSizes.has(st.size)) continue;
+      if (!isSfx) seenBgmSizes.add(st.size);
+      const id = `kit:${isSfx ? 'sfx' : 'bgm'}:${prod}:${variant || base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_');
+      pushItem({
+        id,
+        category: isSfx ? 'motion_sfx' : 'bgm',
+        title: isSfx ? `${prod} 动效微音效 (${variant || base})` : `${prod} 专属背景音 (${variant || 'default'})`,
+        subtitle: isSfx ? '转场 / 点击 / 提示微音效混轨' : '宣传片级衬底 BGM · 建议压低至 -22 dB',
+        filePath: fp,
+        mimeKind: 'audio',
+        sizeBytes: st.size,
+        productId: normalizeProductId(prod),
+        tags: isSfx ? ['SFX', '微音效', prod] : ['BGM', '可循环', prod],
+        recommendedGainDb: isSfx ? -14 : -22,
+      });
+    }
+  }
+
+  // 3. TTS Voice samples from creator-ops/social-works/*/*-vo.wav & promo-studio/inbox-vo/*.wav
+  const voCandidates: Array<{ fp: string; source: string }> = [];
+  const socialDir = path.join(absWs, 'social-works');
+  if (fsSync.existsSync(socialDir)) {
+    const swAudio: string[] = [];
+    walkFilesShallow(socialDir, 2, new Set(['.wav', '.mp3']), swAudio);
+    for (const fp of swAudio) voCandidates.push({ fp, source: 'creator-ops' });
+  }
+  const inboxVoDir = path.join(promoDir, 'inbox-vo');
+  if (fsSync.existsSync(inboxVoDir)) {
+    const ivAudio: string[] = [];
+    walkFilesShallow(inboxVoDir, 1, new Set(['.wav', '.mp3']), ivAudio);
+    for (const fp of ivAudio) voCandidates.push({ fp, source: 'promo-studio' });
+  }
+  for (const { fp, source } of voCandidates) {
+    let st: fsSync.Stats;
+    try { st = fsSync.statSync(fp); } catch { continue; }
+    if (st.size < 10_000) continue;
+    const base = path.basename(fp, path.extname(fp));
+    const lower = base.toLowerCase();
+    const isEn = lower.includes('_en') || lower.includes('-en') || lower.includes('orus');
+    const engine = lower.includes('cosy') ? 'CosyVoice' : 'Gemini TTS';
+    const voiceLabel = lower.includes('aidone')
+      ? 'Puck · 中文科技男声'
+      : lower.includes('xiao-o')
+        ? 'Zephyr · 中文清亮女声'
+        : lower.includes('orus')
+          ? 'Orus · 英文稳重男声'
+          : isEn
+            ? 'EN Narrator · 英文旁白'
+            : 'ZH Narrator · 中文旁白';
+    pushItem({
+      id: `kit:voice:${base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+      category: 'voice',
+      title: `${voiceLabel} (${base})`,
+      subtitle: `${engine} · ${isEn ? 'English' : '简体中文'} · 来源 ${source}`,
+      filePath: fp,
+      mimeKind: 'audio',
+      sizeBytes: st.size,
+      tags: [engine, isEn ? 'EN' : 'ZH', '可试听'],
+      engine,
+      language: isEn ? 'en-US' : 'zh-CN',
+    });
+  }
+
+  // 4. Custom workspace .aimake/kit/{intro_outro,motion_sfx,brand_visual,bgm,voice}
+  const kitRoot = path.join(absWs, '.aimake', 'kit');
+  const folderCategories: Array<{ folder: string; cat: KitAssetCategory }> = [
+    { folder: 'intro_outro', cat: 'intro_outro' },
+    { folder: 'motion_sfx', cat: 'motion_sfx' },
+    { folder: 'brand_visual', cat: 'brand_visual' },
+    { folder: 'bgm', cat: 'bgm' },
+    { folder: 'voice', cat: 'voice' },
+  ];
+  for (const { folder, cat } of folderCategories) {
+    const dir = path.join(kitRoot, folder);
+    if (!fsSync.existsSync(dir)) continue;
+    const files: string[] = [];
+    walkFilesShallow(dir, 2, new Set(['.mp4', '.mov', '.webm', '.wav', '.mp3', '.png', '.jpg', '.jpeg', '.svg', '.webp']), files);
+    for (const fp of files) {
+      let st: fsSync.Stats;
+      try { st = fsSync.statSync(fp); } catch { continue; }
+      const ext = path.extname(fp).toLowerCase();
+      const mimeKind: 'audio' | 'video' | 'image' = ['.mp4', '.mov', '.webm'].includes(ext)
+        ? 'video'
+        : ['.wav', '.mp3'].includes(ext)
+          ? 'audio'
+          : 'image';
+      const base = path.basename(fp, ext);
+      pushItem({
+        id: `kit:${cat}:${base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+        category: cat,
+        title: base,
+        subtitle: `工作区自定义素材 · ${folder}`,
+        filePath: fp,
+        mimeKind,
+        sizeBytes: st.size,
+        tags: [cat, ext.replace('.', '').toUpperCase()],
+      });
+    }
+  }
+
+  // 5. Brand visuals (logos / icons from workspace & sibling products)
+  const brandVisualCandidates: Array<{ fp: string; title: string; subtitle: string; tags: string[] }> = [
+    {
+      fp: path.resolve(absWs, '../../products/aimake-studio/desktop/macos/aimake-logo-mark.svg'),
+      title: 'Aimake Studio 矢量 Logo Mark',
+      subtitle: 'SVG 矢量透明底 · 适用于封面水印与片头角标',
+      tags: ['Brand Kit', 'SVG', 'Aimake'],
+    },
+    {
+      fp: path.resolve(absWs, '../../products/aimake-studio/desktop/macos/AppIconMaster.png'),
+      title: 'Aimake Studio 应用图标母版 (1024px)',
+      subtitle: '高清 PNG · 适用于产品介绍卡与片尾角标',
+      tags: ['Brand Kit', 'PNG', 'Aimake'],
+    },
+  ];
+  for (const c of brandVisualCandidates) {
+    if (fsSync.existsSync(c.fp)) {
+      const st = fsSync.statSync(c.fp);
+      pushItem({
+        id: `kit:brand:${path.basename(c.fp)}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+        category: 'brand_visual',
+        title: c.title,
+        subtitle: c.subtitle,
+        filePath: c.fp,
+        mimeKind: 'image',
+        sizeBytes: st.size,
+        tags: c.tags,
+      });
+    }
+  }
+
+  const byId = new Map<string, KitAsset>();
+  for (const it of items) byId.set(it.id, it);
+  kitAssetsCache.set(absWs, { expiresAt: now + 15_000, items, byId });
+  return items.slice();
+}
+
+export async function getV3KitAssetById(workspaceDir: string, kitId: string): Promise<KitAsset | null> {
+  const absWs = path.resolve(workspaceDir);
+  const cached = kitAssetsCache.get(absWs);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.byId.get(kitId) || null;
+  }
+  await listV3KitAssets(absWs);
+  return kitAssetsCache.get(absWs)?.byId.get(kitId) || null;
 }
