@@ -6,19 +6,19 @@
 
 [在线工坊](https://aimake.cc/playground/) · [AI 一键配置指南](./docs/guides/AI_SETUP_GUIDE.zh-CN.md) · [macOS 技术预览版](https://github.com/chicogong/aimake-studio/releases/latest) · [AI 插件安装](./docs/guides/LOCAL_AI_PLUGIN.zh-CN.md) · [示例工作区指南](./docs/guides/STARTER_WORKSPACE.zh-CN.md) · [创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md) · [文档](./docs/DOCS_INDEX.md) · [讨论区](https://github.com/chicogong/aimake-studio/discussions)
 
-![Aimake Studio macOS 桌面端舞台中的《Open Bench》16:9 编辑风作品](./docs/assets/desktop-open-bench.jpg)
+![Aimake Studio V3 macOS 原生桌面端作品资产库](./docs/assets/desktop-v3-library.jpg)
 
-*Aimake Studio macOS 正式版 16:9 编辑风舞台实拍。内置五套开箱即用场景起步包（[课程讲义、探店旅行指南、品牌上新、读书笔记](./examples/workspace-starters/)，以及[科技图刊](./examples/news-cygnus-xl/)）。*
+*Aimake Studio V3 macOS 原生桌面端实拍：统一线性图标体系，本地零拷贝归档多产品视频、图文轮播、配音与制作素材库。内置五套开箱即用场景起步包（[课程讲义、探店旅行指南、品牌上新、读书笔记](./examples/workspace-starters/)，以及[科技图刊](./examples/news-cygnus-xl/)）。*
 
 ## 作品与界面预览
 
-| 3:4 暖阳杂志画报封面（含灵感雷达与素材库） | 16:9 视觉叙事与摄影构图 |
+| 单篇精修审查模式（零黑框舞台 · 快捷键打分与 AI 评论闭环） | 作品原稿与发布前红线质检（多平台预览 · 实时硬阻断） |
 | --- | --- |
-| ![3:4 暖阳杂志画报封面与灵感雷达](./docs/assets/desktop-ai-shopping.jpg) | ![16:9 桌面灯光视觉叙事样稿](./docs/assets/desktop-desk-lighting.jpg) |
-| **V3 审查审批模式（静音审计 / 评论打勾 / 快捷键）** | **一稿直出 6 种原生格式（含剪映草稿）** |
-| ![Aimake Studio V3 审查审批模式：静音审计、评论闭环与快捷键条](./docs/assets/studio-v3-reviewer-mode.jpg) | ![多模态成品交付面板：公众号 HTML、3x 高清图组、矢量 PDF、原生 PPTX、MP4、剪映草稿](./docs/assets/desktop-open-bench-export.jpg) |
-| **本机 AI 协同改稿与内联 Diff 一键应用** | **本地创作者控制面与审批队列** |
-| ![本机 OpenCode CLI 对话改稿与内联 Diff 对比](./docs/assets/desktop-portrait-review-ai-result.jpg) | 支持 `GET /api/v3/review-queue` 审批队列、静音视频自动标红、可拖拽双侧栏与键盘审片快捷键（`←`/`→`、`1`–`5`、`L`/`P`/`C`/`R`）。详见[创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md)。 |
+| ![单篇精修审查模式：零黑框视频舞台、截封面、全屏与 AI 评论闭环](./docs/assets/desktop-v3-studio-reviewer.jpg) | ![作品原稿与发布前红线质检：多平台文案与轮播图同屏预览](./docs/assets/desktop-v3-works.jpg) |
+| **制作素材库 Production Kit（BGM · TTS 音色 · 动效一键复用）** | **一键发布台（多渠道 QA 门禁与排期回执闭环）** |
+| ![制作素材库 Production Kit：背景音 BGM、TTS 音色与品牌视觉复用](./docs/assets/desktop-v3-production-kit.jpg) | ![一键发布台：多渠道红线检查、排期日历与上线回执闭环](./docs/assets/desktop-v3-publish-hub.jpg) |
+| **沉浸模式（无干扰全宽审片与全屏切换）** | **本地创作者控制面与审批队列** |
+| ![沉浸模式：无干扰全宽审片与底部快捷操作栏](./docs/assets/desktop-v3-immersive.jpg) | 支持 `GET /api/v3/review-queue` 审批队列、静音视频自动标红、macOS `Cmd+=`/`Cmd+-`/`Cmd+0` 缩放、全屏审片与键盘快捷键（`←`/`→`、`1`–`5`、`L`/`P`/`C`/`R`）。详见[创作者控制面指南](./docs/guides/CREATOR_CONTROL_PLANE.zh-CN.md)。 |
 
 ## 开始使用
 

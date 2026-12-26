@@ -6,7 +6,7 @@
 
 [Webプレイグラウンド](https://aimake.cc/playground/) · [macOS ダウンロード (v2.3.1)](https://github.com/chicogong/aimake-studio/releases/latest) · [ドキュメント](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 
-![Aimake Studio macOS ステージの Open Bench 作品例](./docs/assets/desktop-open-bench.jpg)
+![Aimake Studio V3 macOS デスクトップ・アセットライブラリ](./docs/assets/desktop-v3-library.jpg)
 
 ## クイックスタート
 
