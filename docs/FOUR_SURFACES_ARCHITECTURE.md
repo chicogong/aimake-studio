@@ -28,5 +28,5 @@
 - Split the 7,832-line monolith in `src/studio/v3-ui/index.ts` into `shell.ts` + 7 domain script modules under `src/studio/v3-ui/scripts/` with byte-for-byte identical output (reducing `index.ts` to a 38-line assembler shared identically by `aimake studio` and `Aimake.app`).
 - Replace the duplicate `dist-site/studio/index.html` playground copy with a lightweight `noindex,follow` canonical redirect to `/playground/` and remove `/studio/` from `sitemap.xml`.
 
-### Phase 3 — Creator-First Navigation Simplification
+### Phase 3 — Creator-First Navigation Simplification (Shipped)
 - Group the 10 flat sidebar views into 3 progressive tiers (**Create**: Library / Reviewer / Works; **Distribute**: Channels / Calendar / Publish Hub; **Review & Settings**: Timeline / Insights / Sources / Handoff / Local Backup), keeping advanced developer/BYOA diagnostics behind collapsible disclosures.

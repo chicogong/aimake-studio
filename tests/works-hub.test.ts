@@ -275,6 +275,8 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       expect(html).toContain('btn-pick-content-dir');
       expect(html).toContain('v3-git-bar');
       expect(html).toContain('确认本地版本存档');
+    expect(html).toContain('id="v3-nav-more"');
+    expect(html).toContain('复盘与高级工具');
     } finally {
       await fs.rm(repoRoot, { recursive: true, force: true });
     }

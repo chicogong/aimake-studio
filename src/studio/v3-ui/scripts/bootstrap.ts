@@ -7,7 +7,26 @@ export const V3_SCRIPT_BOOTSTRAP = `function stopActiveStageMedia() {
   } catch {}
   if (state.view !== "library" || state.kindFilter !== "kit") stopKitAudio();
 }
+const V3_SECONDARY_VIEWS = new Set(["timeline", "insights", "sources", "handoff"]);
+function syncNavDisclosure() {
+  const det = document.getElementById("v3-nav-more");
+  if (!det) return;
+  if (V3_SECONDARY_VIEWS.has(state.view)) {
+    det.open = true;
+  } else if (!det.dataset.userToggled) {
+    try { det.open = localStorage.getItem("aimake_v3_nav_more_open") === "1"; } catch {}
+  }
+  if (!det.dataset.bound) {
+    det.dataset.bound = "1";
+    det.addEventListener("toggle", () => {
+      det.dataset.userToggled = "1";
+      try { localStorage.setItem("aimake_v3_nav_more_open", det.open ? "1" : "0"); } catch {}
+    });
+  }
+}
+
 function render() {
+  syncNavDisclosure();
   stopActiveStageMedia();
   const appEl = document.querySelector(".v3-app");
   if (appEl) appEl.classList.toggle("rail-collapsed", Boolean(state.railCollapsed));

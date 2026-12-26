@@ -1,5 +1,13 @@
 // Studio V3 shell markup & view-specific style overrides.
-export const V3_STUDIO_EXTRA_CSS = `/* BYOA F: Channels, Preview, Schedule & Receipts */
+export const V3_STUDIO_EXTRA_CSS = `/* Phase 3: Creator-first progressive sidebar disclosure */
+.v3-nav-disclosure{margin-top:6px;border-top:1px solid var(--border);padding-top:6px;}
+.v3-nav-disclosure>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:5px 10px;border-radius:7px;font-size:11px;font-weight:600;letter-spacing:0.04em;color:var(--ink-muted);cursor:pointer;user-select:none;transition:background 120ms,color 120ms;}
+.v3-nav-disclosure>summary::-webkit-details-marker{display:none;}
+.v3-nav-disclosure>summary:hover{background:var(--bg-subtle);color:var(--ink-secondary);}
+.v3-nav-disclosure>summary .v3-disc-chevron{width:12px;height:12px;transition:transform 160ms ease;opacity:0.75;}
+.v3-nav-disclosure[open]>summary .v3-disc-chevron{transform:rotate(90deg);}
+.v3-nav-disclosure-body{display:flex;flex-direction:column;gap:2px;margin-top:2px;}
+/* BYOA F: Channels, Preview, Schedule & Receipts */
 .v3-ch-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.35);color:var(--ink,#1e293b);font-size:13px;margin-bottom:14px;flex-wrap:wrap;}
 [data-theme="dark"] .v3-ch-banner{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fde68a;}
 .v3-ch-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
@@ -123,22 +131,7 @@ export const V3_STUDIO_BODY_HTML = `<body>
           </span>
           <span class="v3-count tabular is-zero" id="nav-count-works" aria-hidden="true">0</span>
         </button>
-        <div class="v3-nav-group-label">素材与协作</div>
-        <button class="v3-nav-btn" data-view="sources">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            <span>资料库</span>
-          </span>
-          <span class="v3-count tabular is-zero" id="nav-count-sources" aria-hidden="true">0</span>
-        </button>
-        <button class="v3-nav-btn" data-view="handoff">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
-            <span>Agent 交接</span>
-          </span>
-          <span class="v3-count tabular is-zero" id="nav-count-handoff" aria-hidden="true">0</span>
-        </button>
-        <div class="v3-nav-group-label">分发与复盘</div>
+        <div class="v3-nav-group-label">分发</div>
         <button class="v3-nav-btn" data-view="channels">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
@@ -153,20 +146,6 @@ export const V3_STUDIO_BODY_HTML = `<body>
           </span>
           <span class="v3-count tabular is-zero" id="nav-count-calendar" aria-hidden="true">0</span>
         </button>
-        <button class="v3-nav-btn" data-view="timeline">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-            <span>上线记录</span>
-          </span>
-          <span class="v3-count tabular is-zero" id="nav-count-timeline" aria-hidden="true">0</span>
-        </button>
-        <button class="v3-nav-btn" data-view="insights">
-          <span class="v3-nav-btn-left">
-            <svg class="v3-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-            <span>数据复盘</span>
-          </span>
-          <span class="v3-count tabular is-zero" id="nav-count-insights" aria-hidden="true">0</span>
-        </button>
         <button class="v3-nav-btn" data-view="publish" title="批量检查并分发作品与素材">
           <span class="v3-nav-btn-left">
             <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
@@ -174,6 +153,42 @@ export const V3_STUDIO_BODY_HTML = `<body>
           </span>
           <span class="v3-count tabular is-zero" id="nav-count-pub" aria-hidden="true"></span>
         </button>
+        <details class="v3-nav-disclosure" id="v3-nav-more">
+          <summary title="展开或收起复盘与高级协作工具">
+            <span>复盘与高级工具</span>
+            <svg class="v3-disc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </summary>
+          <div class="v3-nav-disclosure-body">
+            <button class="v3-nav-btn" data-view="timeline">
+              <span class="v3-nav-btn-left">
+                <svg class="v3-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                <span>上线记录</span>
+              </span>
+              <span class="v3-count tabular is-zero" id="nav-count-timeline" aria-hidden="true">0</span>
+            </button>
+            <button class="v3-nav-btn" data-view="insights">
+              <span class="v3-nav-btn-left">
+                <svg class="v3-ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                <span>数据复盘</span>
+              </span>
+              <span class="v3-count tabular is-zero" id="nav-count-insights" aria-hidden="true">0</span>
+            </button>
+            <button class="v3-nav-btn" data-view="sources">
+              <span class="v3-nav-btn-left">
+                <svg class="v3-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>资料库</span>
+              </span>
+              <span class="v3-count tabular is-zero" id="nav-count-sources" aria-hidden="true">0</span>
+            </button>
+            <button class="v3-nav-btn" data-view="handoff">
+              <span class="v3-nav-btn-left">
+                <svg class="v3-ico" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+                <span>Agent 交接</span>
+              </span>
+              <span class="v3-count tabular is-zero" id="nav-count-handoff" aria-hidden="true">0</span>
+            </button>
+          </div>
+        </details>
       </nav>
 
       <div class="v3-rail-section">
