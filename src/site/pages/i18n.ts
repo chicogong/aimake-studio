@@ -157,6 +157,28 @@ export interface LangCopy {
   tplExpandAll: string;
   tplCollapse: string;
   ecosystemCards: Array<{ badge: string; title: string; desc: string; cta: string; href: string; isExternal?: boolean }>;
+  workdeckBridge: {
+    badge: string;
+    text: string;
+    cta: string;
+    href: string;
+  };
+  makerSection: {
+    eyebrow: string;
+    heading: string;
+    workdeckBadge: string;
+    workdeckTitle: string;
+    workdeckDesc: string;
+    workdeckTags: string[];
+    workdeckCta: string;
+    workdeckHref: string;
+    authorBadge: string;
+    authorName: string;
+    authorRole: string;
+    authorBio: string;
+    authorLinks: Array<{ label: string; href: string }>;
+  };
+  footerEcosystemHeading: string;
 }
 
 export const terminalExamples = {
@@ -455,6 +477,33 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     specLabel: '画布规格与导出介质',
     deliverablesLabel: '支持原生导出',
     footerLine: 'Aimake Studio · 本地优先的 Markdown 排版与交付工坊',
+    footerEcosystemHeading: 'Aimake 生态',
+    workdeckBridge: {
+      badge: 'BUILDER ⇄ SELLER',
+      text: '同时跑多个 AI Agent 开发？搭配 WorkDeck 统一管理任务看板、Git Worktree 隔离与定时巡检，再交给 Aimake Studio 把成果编成图刊与视频。',
+      cta: '了解 WorkDeck',
+      href: 'https://products.aimake.cc/workdeck/',
+    },
+    makerSection: {
+      eyebrow: 'COMPANION & MAKER',
+      heading: '姐妹产品与作者',
+      workdeckBadge: 'COMPANION · BUILDER HUB',
+      workdeckTitle: 'WorkDeck',
+      workdeckDesc: '本地优先的多 Agent 任务协作与开发调度台。把 Claude Code、Codex、Gemini 等 Agent 的任务认领、Git Worktree 隔离与定时巡检收进一套透明看板。',
+      workdeckTags: ['任务看板', 'Git Worktree', '定时巡检'],
+      workdeckCta: '了解 WorkDeck',
+      workdeckHref: 'https://products.aimake.cc/workdeck/',
+      authorBadge: 'MADE BY',
+      authorName: 'Chico Gong · 宫浩然',
+      authorRole: '实时语音与 AI 系统工程师 · 独立产品开发者',
+      authorBio: '专注语音 AI、Agent 工程与本地优先的创作者工具，持续打造 Builder × Seller 独立产品矩阵。',
+      authorLinks: [
+        { label: '个人主页', href: 'https://chico.aimake.cc/' },
+        { label: '技术博客', href: 'https://blog.aimake.cc/' },
+        { label: '图解 Agent 系统', href: 'https://books.aimake.cc/' },
+        { label: '全部产品', href: 'https://products.aimake.cc/' },
+      ],
+    },
     tplCtaRemix: '套用此模板',
     tplCtaDetail: '详情',
     tplCtaDesktop: '在 Aimake 桌面端打开',
@@ -707,6 +756,33 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     specLabel: 'Canvas & Output Specs',
     deliverablesLabel: 'Native Deliverables',
     footerLine: 'Aimake.cc · Local-First Multimodal Creator & LLM Wiki Studio · All Rights Reserved',
+    footerEcosystemHeading: 'Ecosystem',
+    workdeckBridge: {
+      badge: 'BUILDER ⇄ SELLER',
+      text: 'Running multiple AI coding agents in parallel? Pair with WorkDeck for local-first task boards, Git Worktree isolation, and scheduled checks—then publish results with Aimake Studio.',
+      cta: 'Explore WorkDeck',
+      href: 'https://products.aimake.cc/workdeck/en.html',
+    },
+    makerSection: {
+      eyebrow: 'COMPANION & MAKER',
+      heading: 'Sister Product & Maker',
+      workdeckBadge: 'COMPANION · BUILDER HUB',
+      workdeckTitle: 'WorkDeck',
+      workdeckDesc: 'A local-first multi-agent task network and engineering hub. Coordinate Claude Code, Codex, and Gemini across Kanban boards, isolated Git Worktrees, and recurring schedules.',
+      workdeckTags: ['Kanban', 'Git Worktree', 'Schedules'],
+      workdeckCta: 'Explore WorkDeck',
+      workdeckHref: 'https://products.aimake.cc/workdeck/en.html',
+      authorBadge: 'MADE BY',
+      authorName: 'Chico Gong',
+      authorRole: 'Realtime Voice & AI Systems Engineer · Indie Product Builder',
+      authorBio: 'Building voice AI, agent systems, and local-first tools for creators and solo builders across the Aimake ecosystem.',
+      authorLinks: [
+        { label: 'Homepage', href: 'https://chico.aimake.cc/' },
+        { label: 'Blog', href: 'https://blog.aimake.cc/' },
+        { label: 'Agent Systems Book', href: 'https://books.aimake.cc/' },
+        { label: 'All Products', href: 'https://products.aimake.cc/' },
+      ],
+    },
     tplCtaRemix: 'Use Template →',
     tplCtaDetail: 'Details',
     tplCtaDesktop: 'Open in Aimake Desktop',
@@ -951,6 +1027,33 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     specLabel: 'キャンバス仕様',
     deliverablesLabel: '対応出力フォーマット',
     footerLine: 'Aimake.cc · ローカルファースト・マルチモーダル制作スタジオ · All Rights Reserved',
+    footerEcosystemHeading: 'エコシステム',
+    workdeckBridge: {
+      badge: 'BUILDER ⇄ SELLER',
+      text: '複数の AI コーディングエージェントを並行運用するなら WorkDeck でタスク看板・Git Worktree 隔離・定期巡回を統括し、成果を Aimake Studio で図解や動画に仕上げられます。',
+      cta: 'WorkDeck を見る',
+      href: 'https://products.aimake.cc/workdeck/en.html',
+    },
+    makerSection: {
+      eyebrow: 'COMPANION & MAKER',
+      heading: '姉妹プロダクトと開発者',
+      workdeckBadge: 'COMPANION · BUILDER HUB',
+      workdeckTitle: 'WorkDeck',
+      workdeckDesc: 'ローカルファーストのマルチエージェント開発ハブ。Claude Code・Codex・Gemini のタスク割当、Git Worktree 隔離、定期スケジュールを一元管理します。',
+      workdeckTags: ['タスク看板', 'Git Worktree', '定期巡回'],
+      workdeckCta: 'WorkDeck を見る',
+      workdeckHref: 'https://products.aimake.cc/workdeck/en.html',
+      authorBadge: 'MADE BY',
+      authorName: 'Chico Gong',
+      authorRole: 'リアルタイム音声 & AI システムエンジニア · 個人開発者',
+      authorBio: '音声 AI・Agent エンジニアリング・ローカルファーストのクリエイター向けツールを継続的に開発しています。',
+      authorLinks: [
+        { label: 'プロフィール', href: 'https://chico.aimake.cc/' },
+        { label: '技術ブログ', href: 'https://blog.aimake.cc/' },
+        { label: '図解 Agent システム', href: 'https://books.aimake.cc/' },
+        { label: 'プロダクト一覧', href: 'https://products.aimake.cc/' },
+      ],
+    },
     tplCtaRemix: 'この型で作る →',
     tplCtaDetail: '詳細',
     tplCtaDesktop: 'Aimake デスクトップで開く',
@@ -1195,6 +1298,33 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     specLabel: '캔버스 규격',
     deliverablesLabel: '네이티브 출력 포맷',
     footerLine: 'Aimake.cc · 로컬 퍼스트 멀티모달 제작 & LLM 위키 스튜디오 · All Rights Reserved',
+    footerEcosystemHeading: '에코시스템',
+    workdeckBridge: {
+      badge: 'BUILDER ⇄ SELLER',
+      text: '여러 AI 코딩 에이전트를 함께 돌린다면 WorkDeck으로 태스크 보드·Git Worktree 격리·정기 점검을 관리하고, 결과물은 Aimake Studio로 카드와 영상으로 발행하세요.',
+      cta: 'WorkDeck 살펴보기',
+      href: 'https://products.aimake.cc/workdeck/en.html',
+    },
+    makerSection: {
+      eyebrow: 'COMPANION & MAKER',
+      heading: '자매 제품 & 개발자',
+      workdeckBadge: 'COMPANION · BUILDER HUB',
+      workdeckTitle: 'WorkDeck',
+      workdeckDesc: '로컬 퍼스트 멀티 에이전트 작업 허브. Claude Code·Codex·Gemini의 태스크 할당, Git Worktree 격리, 정기 스케줄을 투명한 보드에서 통합 운영합니다.',
+      workdeckTags: ['태스크 보드', 'Git Worktree', '정기 점검'],
+      workdeckCta: 'WorkDeck 살펴보기',
+      workdeckHref: 'https://products.aimake.cc/workdeck/en.html',
+      authorBadge: 'MADE BY',
+      authorName: 'Chico Gong',
+      authorRole: '실시간 음성 & AI 시스템 엔지니어 · 인디 프로덕트 빌더',
+      authorBio: '음성 AI, 에이전트 엔지니어링, 로컬 퍼스트 크리에이터 도구를 중심으로 Aimake 생태계 제품을 만들고 있습니다.',
+      authorLinks: [
+        { label: '개인 홈페이지', href: 'https://chico.aimake.cc/' },
+        { label: '기술 블로그', href: 'https://blog.aimake.cc/' },
+        { label: '도해 Agent 시스템', href: 'https://books.aimake.cc/' },
+        { label: '전체 제품', href: 'https://products.aimake.cc/' },
+      ],
+    },
     tplCtaRemix: '템플릿 사용 →',
     tplCtaDetail: '상세보기',
     tplCtaDesktop: 'Aimake 데스크톱에서 열기',
