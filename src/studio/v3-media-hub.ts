@@ -1115,9 +1115,14 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
   const seenPaths = new Set<string>();
   const seenBgmSizes = new Set<number>();
   const brands = await loadV3Brands(absWs);
-  const promoDir = (brands.promoStudioDir || '').trim()
+  const rawPromo = (brands.promoStudioDir || '').trim()
     ? expandHomePath(brands.promoStudioDir!.trim())
     : path.resolve(absWs, '../promo-studio');
+  const promoDir = fsSync.existsSync(path.join(rawPromo, 'products'))
+    ? rawPromo
+    : fsSync.existsSync(path.join(path.dirname(rawPromo), 'products'))
+      ? path.dirname(rawPromo)
+      : path.resolve(absWs, '../promo-studio');
 
   const pushItem = (item: KitAsset) => {
     const norm = path.resolve(item.filePath);
