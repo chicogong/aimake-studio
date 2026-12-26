@@ -3197,6 +3197,7 @@ function renderWorks() {
           (typeof w.publishWeight === "number" ? '<span>· ★' + (w.rating?.stars || 0) + '</span>' : '') +
           (!pf.ok ? '<span class="v3-dot-err">· ' + pf.errorCount + '红线</span>' : '') +
         '</div>' +
+        (platLineText ? '<div class="v3-work-plats-line">' + esc(platLineText) + '</div>' : '') +
       '</div>' +
     '</button>';
   }).join("");
