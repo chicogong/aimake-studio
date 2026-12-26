@@ -527,6 +527,9 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 
 .v3-prod-item { transition: background 100ms ease, color 100ms ease, transform 90ms ease; }
 .v3-prod-item:active { transform: scale(0.985); }
+.v3-card-del { margin-left: auto; height: 22px; padding: 0 6px; font-size: 11px; color: var(--ink-muted); opacity: 0.45; transition: opacity 120ms, color 120ms; }
+.v3-card:hover .v3-card-del { opacity: 0.78; }
+.v3-card-del:hover { opacity: 1 !important; color: #dc2626 !important; }
 .v3-card:active { transform: scale(0.992); }
 
 .v3-thumb-fav { position: absolute; top: 8px; right: 8px; z-index: 4; width: 28px; height: 28px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(15,16,20,.58); backdrop-filter: blur(6px); color: rgba(255,255,255,.85); font-size: 13px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 140ms, background 140ms, color 140ms; }

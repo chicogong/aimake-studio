@@ -55,7 +55,7 @@ export const V3_SCRIPT_LIBRARY_STUDIO = `function renderTopbar() {
       </div>
       <div class="v3-topbar-right">
         <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
-        <button class="v3-btn v3-btn-primary" id="btn-go-publish">一键发布台</button>
+        <button class="v3-btn" id="btn-go-publish">一键发布台</button>
       </div>
     \`;
     $("#btn-back-lib").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
@@ -166,8 +166,10 @@ export const V3_SCRIPT_LIBRARY_STUDIO = `function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + slotCount + ' 条待发计划 · 已发布内容见时间线</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn' + (state.calendarMode === "week" ? " v3-btn-primary" : "") + '" id="btn-cal-week">波次/周视图</button>' +
-        '<button class="v3-btn' + (state.calendarMode === "month" ? " v3-btn-primary" : "") + '" id="btn-cal-month">月视图</button>' +
+        '<div class="v3-mode-seg" role="tablist" aria-label="日历视图切换">' +
+          '<button type="button" class="v3-mode-seg-btn' + (state.calendarMode === "week" ? " active" : "") + '" id="btn-cal-week">波次/周视图</button>' +
+          '<button type="button" class="v3-mode-seg-btn' + (state.calendarMode === "month" ? " active" : "") + '" id="btn-cal-month">月视图</button>' +
+        '</div>' +
         '<button class="v3-btn" id="btn-cal-refresh">刷新</button>' +
       '</div>';
     $("#btn-cal-week").onclick = () => { state.calendarMode = "week"; render(); };
@@ -181,8 +183,10 @@ export const V3_SCRIPT_LIBRARY_STUDIO = `function renderTopbar() {
         '<span class="v3-meta-inline tabular">' + pubCount + ' 条已上线 · 点击平台徽标直达原文</span>' +
       '</div>' +
       '<div class="v3-topbar-right">' +
-        '<button class="v3-btn' + (state.timelineMode === "feed" ? " v3-btn-primary" : "") + '" id="btn-tl-feed">全局时间流</button>' +
-        '<button class="v3-btn' + (state.timelineMode === "story" ? " v3-btn-primary" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
+        '<div class="v3-mode-seg" role="tablist" aria-label="时间线视图切换">' +
+          '<button type="button" class="v3-mode-seg-btn' + (state.timelineMode === "feed" ? " active" : "") + '" id="btn-tl-feed">全局时间流</button>' +
+          '<button type="button" class="v3-mode-seg-btn' + (state.timelineMode === "story" ? " active" : "") + '" id="btn-tl-story">单作品生命周期</button>' +
+        '</div>' +
         '<button class="v3-btn" id="btn-tl-refresh">刷新</button>' +
       '</div>';
     $("#btn-tl-feed").onclick = () => { state.timelineMode = "feed"; render(); };
@@ -439,7 +443,7 @@ function renderLibraryBody() {
               const lw = (a.kind === "voiceover" || a.kind === "video") ? inferLinkedWork(a) : null;
               return lw ? '<span title="关联作品：' + esc(cleanTitle(lw.title)) + '" style="color:#4f46e5;font-weight:500;">· ' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 12)) + '</span>' : (hasCopy ? '<span>· 文案就绪</span>' : '');
             })()}
-            \${!a.__fromWork ? \`<button type="button" class="v3-btn v3-btn-ghost" data-delete-asset="\${esc(a.id)}" data-delete-title="\${esc(a.title)}" title="移除资产" style="margin-left:auto;height:22px;padding:0 6px;font-size:11px;color:#b91c1c;">移除</button>\` : ''}
+            \${!a.__fromWork ? \`<button type="button" class="v3-btn v3-btn-ghost v3-card-del" data-delete-asset="\${esc(a.id)}" data-delete-title="\${esc(a.title)}" title="移除资产">移除</button>\` : ''}
           </div>
         </div>
       </article>
@@ -504,7 +508,8 @@ function renderLibrary() {
   const c = $("#content");
   c.classList.remove("flush");
   const _allUnified = getUnifiedLibraryItems();
-  const allScope = state.productFilter === "all" ? _allUnified : _allUnified.filter((a) => a.productId === state.productFilter);
+  const _aliasSet = brandAliasSet(state.productFilter);
+  const allScope = _aliasSet ? _allUnified.filter((a) => _aliasSet.has(a.productId)) : _allUnified;
   const cntV = allScope.filter((a) => a.kind === "video").length;
   const cntD = allScope.filter((a) => a.kind === "deck").length;
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
@@ -749,7 +754,7 @@ function renderStudio() {
       </div>
       <textarea class="v3-comment-input" id="review-comment-input" placeholder="按 C 聚焦，写下修改意见（如：开头节奏太慢 / 需要加配音），⌘+Enter 提交给 AI..."></textarea>
       <div style="display:flex;justify-content:flex-end;gap:6px;">
-        <button type="button" class="v3-btn v3-btn-primary v3-btn-sm" id="btn-add-comment">提交评论</button>
+        <button type="button" class="v3-btn v3-btn-sm" id="btn-add-comment" disabled>提交评论</button>
       </div>
       \${openComments.length > 0 ? \`<div class="v3-comment-list">\${openComments.map(renderCommentItem).join("")}</div>\` : '<div style="font-size:11.5px;color:var(--ink-muted);padding:2px 0;">暂无待改评论；有问题直接写一条，AI 优化后会打勾 ✓。</div>'}
       \${resolvedComments.length > 0 ? \`
@@ -1193,6 +1198,12 @@ function renderStudio() {
     };
     if ($("#btn-add-comment")) $("#btn-add-comment").onclick = submitComment;
     if ($("#review-comment-input")) {
+      const _syncCmtBtn = () => {
+        const b = $("#btn-add-comment");
+        const has = Boolean($("#review-comment-input")?.value.trim());
+        if (b) { b.disabled = !has; b.classList.toggle("v3-btn-primary", has); }
+      };
+      $("#review-comment-input").addEventListener("input", _syncCmtBtn);
       $("#review-comment-input").addEventListener("keydown", (ev) => {
         if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") {
           ev.preventDefault();

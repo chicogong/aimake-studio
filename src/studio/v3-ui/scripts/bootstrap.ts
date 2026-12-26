@@ -87,7 +87,7 @@ async function refreshAll() {
     refreshByoaChannels(false),
   ]).then(() => {
     renderRail();
-    if (["works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
+    if (["library", "works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
       render();
     }
   });
