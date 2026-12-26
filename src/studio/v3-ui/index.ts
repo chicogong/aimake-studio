@@ -1879,7 +1879,7 @@ function renderStudio() {
   if (asset.kind === "video") {
     const src = "/api/v3/media/stream?assetId=" + encodeURIComponent(asset.id);
     const cover = src + "&part=cover";
-    stageHtml = \`<video class="v3-stage-video" controls preload="auto" playsinline tabindex="-1" poster="\${cover}" src="\${src}"></video>\`;
+    stageHtml = \`<video class="v3-stage-video" controls autoplay preload="auto" playsinline tabindex="-1" poster="\${cover}" src="\${src}"></video>\`;
     dockHtml = \`
       <div class="v3-stage-dock">
         <span class="v3-dock-counter">\${esc(asset.aspectRatio || "16:9")} · \${fmtDur(asset.durationSec) || "Video"}\${(asset.variants && (asset.variants["4k"] || asset.variants["2k"])) ? (" · " + (asset.variants["4k"] ? "4K 母版" : "2K 母版")) : ""}</span>

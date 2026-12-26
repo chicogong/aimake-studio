@@ -535,6 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         contentController.add(self, name: "aimake")
 
         let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController = contentController
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
 
