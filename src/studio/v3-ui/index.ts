@@ -2899,7 +2899,10 @@ function openBrandModal() {
     $("#workspace-dirs-box").innerHTML =
       '<div style="color:var(--text);font-weight:600;margin-bottom:4px;">根目录：' + esc(state.workspace.workspaceDir) + '</div>' +
       dirs.map((d) => '<div>• ' + esc(d.label) + '</div>').join('') +
-      '<div style="margin-top:4px;color:var(--text-3);">视频源：' + esc(state.workspace.promoStudioDir || '未配置') + '</div>';
+      '<div style="margin-top:4px;color:var(--text-3);">视频源：' + esc(state.workspace.promoStudioDir || '未配置') + '</div>' +
+      (state.gitStatus && state.gitStatus.isGitRepo
+        ? '<div style="margin-top:4px;color:var(--text-3);">本地存档仓：' + esc((state.gitStatus.repoName || 'git') + ' (' + (state.gitStatus.branch || 'main') + ') · ' + (state.gitStatus.clean ? '已存档' : state.gitStatus.changedCount + ' 项未存')) + '</div>'
+        : '');
     if ($("#btn-open-workspace-dir")) {
       $("#btn-open-workspace-dir").onclick = () => revealPathInFinder(state.workspace.workspaceDir);
     }
@@ -7498,28 +7501,51 @@ function renderGitBar() {
     return;
   }
   bar.style.display = "block";
+  const repoLabel = g.repoName || (g.repoRoot ? String(g.repoRoot).split("/").filter(Boolean).pop() : "作品仓");
+  const branchName = g.branch || "main";
   const statusText = g.clean
-    ? '<span style="color:#16a34a;">已同步</span>'
-    : '<span style="color:#d97706;">' + g.changedCount + ' 改动</span>';
-  const branchName = esc(g.branch || "main");
-  const titleTip = g.clean ? ("git:" + branchName + " · 工作区已同步") : ("git:" + branchName + " · " + g.changedCount + " 处未提交改动");
+    ? '<span style="color:#16a34a;">已存档</span>'
+    : '<span style="color:#d97706;">' + g.changedCount + ' 项未存</span>';
+  const titleTip = esc(
+    "本地版本存档：" + repoLabel + " (" + branchName + ")" +
+    (g.repoRoot ? " · " + g.repoRoot : "") +
+    (g.clean ? " · 当前已全部存档" : " · " + g.changedCount + " 项未存档，仅本地 commit 不推送")
+  );
   bar.innerHTML =
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;" title="' + titleTip + '">' +
       '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;">' +
-        '<strong style="color:var(--text);">git:' + branchName + '</strong> · ' + statusText +
+        '<strong style="color:var(--text);">' + esc(repoLabel) + '</strong> · ' + statusText +
       '</div>' +
       (!g.clean
-        ? '<button class="v3-btn" id="btn-git-snapshot" title="一键保存 Git 快照" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">快照</button>'
+        ? '<button class="v3-btn" id="btn-git-snapshot" title="预览改动并保存本地版本快照（不推送远端）" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">存档</button>'
         : '') +
     '</div>';
   if ($("#btn-git-snapshot")) {
     $("#btn-git-snapshot").onclick = async () => {
+      const files = Array.isArray(g.changedFiles) ? g.changedFiles : [];
+      const previewLines = files.slice(0, 8).map((f) => "• " + f);
+      if (g.changedCount > previewLines.length) {
+        previewLines.push("… 以及另外 " + (g.changedCount - previewLines.length) + " 项改动");
+      }
+      const msg =
+        "目标目录：" + repoLabel + " (" + branchName + ")" +
+        (g.repoRoot ? "\\n路径：" + g.repoRoot : "") +
+        "\\n待存档改动（共 " + g.changedCount + " 项）：\\n" +
+        (previewLines.length ? previewLines.join("\\n") : "• 未列出具体文件") +
+        "\\n\\n说明：此操作仅在本地创建 Git 存档点，不会推送到远端。";
+      const ok = await v3Dialog({
+        title: "确认本地版本存档",
+        message: msg,
+        okText: "确认本地存档",
+        cancelText: "取消",
+      });
+      if (!ok) return;
       try {
         const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
         if (res.status) state.gitStatus = res.status;
         renderGitBar();
-        toast(res.nothingToCommit ? "工作区已干净，无需快照" : "已保存 Git 快照：" + (res.commitSha || "OK"));
-      } catch (e) { toast("快照失败：" + e.message); }
+        toast(res.nothingToCommit ? "工作区已干净，无需存档" : "已保存本地存档：" + (res.commitSha || "OK") + "（未推送远端）");
+      } catch (e) { toast("存档失败：" + e.message); }
     };
   }
 }

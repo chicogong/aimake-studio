@@ -260,6 +260,9 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       const dirtyStatus = await getCreatorGitStatus(repoRoot, true);
       expect(dirtyStatus.clean).toBe(false);
       expect(dirtyStatus.changedCount).toBeGreaterThanOrEqual(1);
+      expect(dirtyStatus.repoName).toBe(path.basename(repoRoot));
+      expect(Array.isArray(dirtyStatus.changedFiles)).toBe(true);
+      expect((dirtyStatus.changedFiles || []).some((f) => f.includes('notes.md'))).toBe(true);
 
       const snap = await createCreatorGitSnapshot(repoRoot, 'chore(works): test snapshot');
       expect(snap.ok).toBe(true);
@@ -271,6 +274,7 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       const html = renderV3StudioHtml();
       expect(html).toContain('btn-pick-content-dir');
       expect(html).toContain('v3-git-bar');
+      expect(html).toContain('确认本地版本存档');
     } finally {
       await fs.rm(repoRoot, { recursive: true, force: true });
     }
