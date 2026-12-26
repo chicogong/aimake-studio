@@ -9,13 +9,23 @@ export function renderFlywheelSection(copy: LangCopy): string {
   const flywheelStages = copy.bentoItems.slice(0, 4);
   const privacyItem = copy.bentoItems[4];
 
+  const stageIcons = [
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+  ];
+
   const bentoHtml = flywheelStages
-    .map((item) => {
+    .map((item, idx) => {
       return `
       <div class="bento-card">
         <div>
           <div class="bento-card-head">
-            <div class="bento-stage-tag">${esc(item.stage)}</div>
+            <div class="bento-stage-wrap">
+              <span class="bento-stage-icon">${stageIcons[idx % stageIcons.length]}</span>
+              <div class="bento-stage-tag">${esc(item.stage)}</div>
+            </div>
             <span class="bento-badge">${esc(item.badge)}</span>
           </div>
           <h3>${esc(item.title)}</h3>
@@ -73,10 +83,22 @@ export function renderAiAndCliSection(copy: LangCopy): string {
       <div class="section-head">
         <h2>${esc(copy.terminalHeading)}</h2>
         <p>${esc(copy.terminalSub)}</p>
-        <p><a href="https://www.npmjs.com/package/aimake-studio">npm</a> · Node.js 22+<br>
-          <code>npx aimake-studio@latest studio --demo</code><br>
-          <code>npm install -g aimake-studio@latest</code>
-        </p>
+        <div class="cli-quick-strip" aria-label="npm quick start">
+          <a class="cli-quick-meta" href="https://www.npmjs.com/package/aimake-studio" target="_blank" rel="noopener">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <span>npm</span>
+            <span class="cli-quick-sep">·</span>
+            <span>Node.js 22+</span>
+          </a>
+          <button type="button" class="cli-quick-pill" data-copy="npx aimake-studio@latest studio --demo" title="Click to copy">
+            <code>npx aimake-studio@latest studio --demo</code>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button type="button" class="cli-quick-pill" data-copy="npm install -g aimake-studio@latest" title="Click to copy">
+            <code>npm install -g aimake-studio@latest</code>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="ai-prompt-shell" id="ai-prompt-shell">
@@ -111,16 +133,25 @@ export function renderAiAndCliSection(copy: LangCopy): string {
         </div>
         <div class="ai-tools-grid">
           ${copy.aiToolGuide
-            .map(
-              (tool) => `<article class="ai-tool-card">
+            .map((tool, idx) => {
+              const toolIcons = [
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3 1.7 6-4.5-3.4L7.5 20l1.7-6L4 10.7l6.1-1.9L12 3z"/></svg>',
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+              ];
+              return `<article class="ai-tool-card">
             <div class="ai-tool-card-top">
-              <span class="ai-tool-name">${esc(tool.name)}</span>
+              <div class="ai-tool-title-wrap">
+                <span class="ai-tool-icon">${toolIcons[idx % toolIcons.length]}</span>
+                <span class="ai-tool-name">${esc(tool.name)}</span>
+              </div>
               <span class="ai-tool-badge">${esc(tool.badge)}</span>
             </div>
             <p class="ai-tool-best">${esc(tool.bestFor)}</p>
             <p class="ai-tool-workflow">${esc(tool.workflow)}</p>
-          </article>`
-            )
+          </article>`;
+            })
             .join('')}
         </div>
         <p class="ai-tools-compat">${esc(copy.aiToolCompatLine)}</p>
