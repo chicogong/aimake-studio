@@ -66,7 +66,7 @@ export function renderPromoVideoSection(lang: SiteLang): string {
           playsinline
           preload="none"
           crossorigin="anonymous"
-          poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
+          poster="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/poster.jpg?v=20261227"
           src="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/promo.mp4?v=20261227"
           aria-label="${esc(promoVideoLabels.aria)}"
         >
