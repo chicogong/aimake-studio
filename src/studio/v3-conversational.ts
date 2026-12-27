@@ -390,12 +390,14 @@ export interface CreatePlainMarkdownWorkOptions {
   kind?: 'article' | 'work-pack';
   locale?: 'zh-CN' | 'en';
   sourceFilePath?: string;
+  author?: string;
 }
 
 export interface CreatePlainMarkdownWorkResult {
   workId: string;
   legacySlug: string;
   title: string;
+  author?: string;
   dirPath: string;
   filePath: string;
   manuscriptState: 'draft';
@@ -427,6 +429,7 @@ export async function createPlainMarkdownWork(
   await fs.mkdir(dirPath, { recursive: true });
 
   const locale = options.locale === 'en' ? 'en' : 'zh-CN';
+  const cleanAuthor = typeof options.author === 'string' ? options.author.replace(/\s+/g, ' ').trim().slice(0, 64) : '';
   const filePath = path.join(dirPath, 'POST-PACK.md');
 
   // Preserve user body verbatim; if empty, leave body section empty instead of fabricating prose.
@@ -436,6 +439,7 @@ export async function createPlainMarkdownWork(
     `kind: ${JSON.stringify(options.kind || 'article')}`,
     `locale: ${JSON.stringify(locale)}`,
     `manuscriptState: "draft"`,
+    cleanAuthor ? `author: ${JSON.stringify(cleanAuthor)}` : '',
     options.sourceFilePath ? `importedFrom: ${JSON.stringify(path.basename(options.sourceFilePath))}` : '',
     '---',
     '',
@@ -458,12 +462,14 @@ export async function createPlainMarkdownWork(
     relativePath: legacySlug,
     legacySlug,
     contentHash: crypto.createHash('sha256').update(bodyText).digest('hex'),
+    ...(cleanAuthor ? { author: cleanAuthor } : {}),
   });
 
   return {
     workId: identity.workId,
     legacySlug,
     title: cleanTitle,
+    ...(cleanAuthor ? { author: cleanAuthor } : {}),
     dirPath,
     filePath,
     manuscriptState: 'draft',

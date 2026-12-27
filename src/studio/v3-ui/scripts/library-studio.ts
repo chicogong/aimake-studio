@@ -93,7 +93,7 @@ function renderTopbar() {
         <button class="v3-btn v3-btn-ghost" id="btn-back-lib">← 资产库</button>
         \${prod ? \`<span class="v3-dot" style="background:\${esc(prod.color)}"></span>\` : ""}
         <h1 class="v3-page-title">\${esc(asset ? asset.title : "单篇精修")}</h1>
-        \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
+        \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\${authorBadgeHtml(asset.author)}\` : ""}
       </div>
       <div class="v3-topbar-right">
         \${asset ? \`<button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${(!state.immersive && state.showRightPanel) ? "收起发稿栏" : "展开发稿栏"}</button>\` : ""}
@@ -490,6 +490,7 @@ function renderLibraryBody() {
             <span>·</span>
             <span class="v3-status-dot \${esc(a.status)}"></span>
             <span>\${statusLabel(a.status)}</span>
+            \${a.author ? authorBadgeHtml(a.author, true) : ""}
             \${(() => {
               if (a.__fromWork) return a.readyToPublish ? '<span style="color:var(--pass-ink);font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
               const lw = (a.kind === "voiceover" || a.kind === "video") ? inferLinkedWork(a) : null;
@@ -559,11 +560,15 @@ function renderLibraryBody() {
 }
 
 function renderLibrary() {
+  syncAuthorPresetsDatalist();
   const c = $("#content");
   c.classList.remove("flush");
   const _allUnified = getUnifiedLibraryItems();
   const _aliasSet = brandAliasSet(state.productFilter);
   const allScope = _aliasSet ? _allUnified.filter((a) => _aliasSet.has(a.productId)) : _allUnified;
+  const authorScoped = allScope.filter((a) => state.kindFilter === "all" || state.kindFilter === "kit" || a.kind === state.kindFilter);
+  const authorStats = collectAuthorStats(authorScoped);
+  const curAuthorFilter = state.authorFilter || "all";
   const cntV = allScope.filter((a) => a.kind === "video").length;
   const cntD = allScope.filter((a) => a.kind === "deck").length;
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
@@ -607,6 +612,13 @@ function renderLibrary() {
       </div>
     </div>
 
+    <div class="v3-author-subbar" style="\${(state.kindFilter === "kit" || (authorStats.list.length === 0 && curAuthorFilter === "all")) ? "display:none;" : ""}" role="group" aria-label="按作者筛选">
+      <span class="v3-author-subbar-label">作者：</span>
+      <button type="button" class="v3-author-chip \${curAuthorFilter === "all" ? "active" : ""}" data-lib-author="all">全部作者 <span class="v3-count tabular">\${authorScoped.length}</span></button>
+      \${authorStats.list.map((a) => \`<button type="button" class="v3-author-chip \${curAuthorFilter.toLowerCase() === a.name.toLowerCase() ? "active" : ""}" data-lib-author="\${esc(a.name)}">\${esc(a.name)} <span class="v3-count tabular">\${a.count}</span></button>\`).join("")}
+      \${authorStats.missingCount > 0 ? \`<button type="button" class="v3-author-chip \${curAuthorFilter === "__none__" ? "active" : ""}" data-lib-author="__none__">未标作者 <span class="v3-count tabular">\${authorStats.missingCount}</span></button>\` : ""}
+    </div>
+
     <div id="lib-grid-host"></div>
   \`;
   if ($("#btn-clear-prod-scope")) $("#btn-clear-prod-scope").onclick = () => { state.productFilter = "all"; syncLibraryUrl(); render(); };
@@ -627,6 +639,9 @@ function renderLibrary() {
   });
   document.querySelectorAll("[data-loc]").forEach((b) => {
     b.onclick = () => { state.localeFilter = b.dataset.loc; renderLibrary(); renderTopbar(); };
+  });
+  document.querySelectorAll("[data-lib-author]").forEach((b) => {
+    b.onclick = () => { state.authorFilter = b.dataset.libAuthor || "all"; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
   });
   renderLibraryBody();
   ensureImmersiveTopbarBtn();
@@ -806,6 +821,21 @@ function renderStudio() {
       </div>
     </div>
 
+    <div class="v3-review-card" id="card-asset-author">
+      <div class="v3-review-row">
+        <span style="font-size:12px;font-weight:600;color:var(--ink);">作者归属 <span style="font-weight:400;color:var(--ink-muted);">(WorkDeck 同款)</span></span>
+        \${asset.author ? authorBadgeHtml(asset.author) : '<span style="font-size:11px;color:var(--ink-muted);">未指定</span>'}
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input class="v3-input" id="ins-author-quick" list="v3-author-presets" value="\${esc(asset.author || "")}" placeholder="输入或选 Agent / 作者（如 gemini / codex / human）" style="font-size:12px;" />
+        <button type="button" class="v3-btn v3-btn-sm" id="btn-save-asset-author">保存</button>
+      </div>
+      <div class="v3-author-quick-pills">
+        \${["gemini", "codex", "claude", "human"].map((p) => \`<button type="button" class="v3-author-quick-btn \${normalizeAuthor(asset.author).toLowerCase() === p ? "active" : ""}" data-quick-asset-author="\${esc(p)}">\${esc(p)}</button>\`).join("")}
+        \${asset.author ? '<button type="button" class="v3-author-quick-btn" data-quick-asset-author="">清除</button>' : ""}
+      </div>
+    </div>
+
     <div class="v3-comment-section">
       <div class="v3-review-row">
         <span style="font-size:12.5px;font-weight:600;">审查评论 & AI 优化 \${openComments.length > 0 ? \`<span style="color:var(--accent);">(\${openComments.length} 待改)</span>\` : ""}</span>
@@ -861,6 +891,10 @@ function renderStudio() {
       <div class="v3-field">
         <label>标题</label>
         <input class="v3-input" id="ins-title" value="\${esc(asset.title)}" />
+      </div>
+      <div class="v3-field">
+        <label>作者 / 创建者</label>
+        <input class="v3-input" id="ins-author" list="v3-author-presets" value="\${esc(asset.author || "")}" placeholder="如 gemini / codex / human" />
       </div>
       <div class="v3-field">
         <label>归属项目</label>
@@ -1348,6 +1382,31 @@ function renderStudio() {
     if (selTpl) selTpl.onchange = onDeckStyleChange;
     if (selAsp) selAsp.onchange = onDeckStyleChange;
 
+    const saveQuickAssetAuthor = async (val) => {
+      const clean = normalizeAuthor(val);
+      try {
+        const res = await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+          method: "PATCH",
+          body: JSON.stringify({ author: clean }),
+        });
+        asset.author = res.asset ? res.asset.author : clean;
+        renderTopbar();
+        renderStudio();
+        toast(clean ? ("已标记作者：" + clean) : "已清除资产作者");
+      } catch (e) { toast("保存作者失败：" + e.message); }
+    };
+    if ($("#btn-save-asset-author")) {
+      $("#btn-save-asset-author").onclick = () => saveQuickAssetAuthor($("#ins-author-quick") ? $("#ins-author-quick").value : "");
+    }
+    if ($("#ins-author-quick")) {
+      $("#ins-author-quick").onkeydown = (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); saveQuickAssetAuthor($("#ins-author-quick").value); }
+      };
+    }
+    document.querySelectorAll("[data-quick-asset-author]").forEach((btn) => {
+      btn.onclick = () => saveQuickAssetAuthor(btn.dataset.quickAssetAuthor || "");
+    });
+
     if ($("#btn-save-meta")) {
       $("#btn-save-meta").onclick = async () => {
         try {
@@ -1355,6 +1414,7 @@ function renderStudio() {
             method: "PATCH",
             body: JSON.stringify({
               title: $("#ins-title").value.trim(),
+              author: $("#ins-author") ? $("#ins-author").value.trim() : undefined,
               productId: $("#ins-product").value,
               status: $("#ins-status").value,
               linkedWorkId: $("#ins-linked-work") ? $("#ins-linked-work").value : "",
@@ -1397,6 +1457,7 @@ function renderPublish() {
                   <span class="v3-pill \${pf.ok ? "pass" : "err"}">\${pf.ok ? "QA PASS" : (pf.errorCount || 1) + " 项红线阻断"}</span>
                   <span>\${esc(w.manuscriptState === "draft" ? "草稿" : w.manuscriptState)}</span>
                   <span>· \${plats.length} 渠道</span>
+                  \${w.author ? authorBadgeHtml(w.author, true) : ""}
                 </div>
               </div>
               <div class="v3-pub-actions">
@@ -1443,6 +1504,7 @@ function renderPublish() {
                 <span>·</span>
                 <span class="v3-status-dot \${esc(a.status)}"></span>
                 <span>\${statusLabel(a.status)}</span>
+                \${a.author ? authorBadgeHtml(a.author, true) : ""}
               </div>
             </div>
             <div class="v3-ch-dots">
@@ -1523,6 +1585,7 @@ function renderPublish() {
 }
 
 function openImportModal(defaultTab = "plain-md") {
+  syncAuthorPresetsDatalist();
   const prods = state.brands.products.length > 0
     ? state.brands.products
     : [{ id: "neutral", name: "默认中性品牌" }];
