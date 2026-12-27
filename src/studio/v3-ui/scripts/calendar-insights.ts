@@ -40,6 +40,15 @@ function parseByoaSlotMeta(slot) {
   }
 }
 
+function formatTimelineNotes(notes) {
+  if (!notes || typeof notes !== "string") return "";
+  if (!notes.startsWith("BYOA_F:")) return notes;
+  const meta = parseByoaSlotMeta({ notes });
+  if (!meta) return "本机模拟草稿";
+  const extra = meta.note && meta.note !== "local_sandbox_draft" ? " · " + meta.note : "";
+  return "本机模拟草稿" + extra;
+}
+
 function isSimulatedCalendarSlot(slot) {
   const meta = parseByoaSlotMeta(slot);
   if (meta && meta.simulated) return true;
@@ -411,7 +420,7 @@ function renderTimeline() {
           '<div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--text-2);">' +
             '<span style="font-family:var(--font-mono);color:var(--text-3);">' + esc(e.workId) + '</span>' +
             (mTxt ? '<span style="color:var(--text);font-weight:600;">' + uiIcon('chart', 12) + ' ' + esc(mTxt) + '</span>' : '') +
-            (e.notes ? '<span>' + esc(e.notes) + '</span>' : '') +
+            (formatTimelineNotes(e.notes) ? '<span>' + esc(formatTimelineNotes(e.notes)) + '</span>' : '') +
           '</div>' +
         '</div>';
       }

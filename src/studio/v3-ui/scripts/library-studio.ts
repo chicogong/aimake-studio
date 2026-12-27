@@ -1,13 +1,23 @@
 // Topbar, media library, kit audio, Studio previewer, Publish & modals
-export const V3_SCRIPT_LIBRARY_STUDIO = `function renderTopbar() {
+export const V3_SCRIPT_LIBRARY_STUDIO = `function filteredKitItems() {
+  const q = (state.search || "").trim().toLowerCase();
+  return (state.kitItems || []).filter((it) => {
+    if (state.kitCategory !== "all" && it.category !== state.kitCategory) return false;
+    if (q && !(String(it.title || "") + " " + String(it.subtitle || "") + " " + (it.tags || []).join(" ")).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderTopbar() {
   const tb = $("#topbar");
   if (state.view === "library") {
-    const prod = state.productFilter === "all" ? "全部项目" : getProduct(state.productFilter).name;
-    const list = filteredAssets();
+    const isKit = state.kindFilter === "kit";
+    const prod = isKit ? "制作素材库" : (state.productFilter === "all" ? "全部项目" : getProduct(state.productFilter).name);
+    const listLen = isKit ? (state.kitLoaded ? filteredKitItems().length : (state.kitCounts?.all ?? 0)) : filteredAssets().length;
     tb.innerHTML = \`
       <div class="v3-topbar-left">
         <h1 class="v3-page-title">\${esc(prod)}</h1>
-        <span class="v3-meta-inline tabular">\${list.length} 项</span>
+        <span class="v3-meta-inline tabular">\${listLen} 项</span>
       </div>
       <div class="v3-topbar-right">
         <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
@@ -24,7 +34,7 @@ export const V3_SCRIPT_LIBRARY_STUDIO = `function renderTopbar() {
       clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => {
         const countEl = $("#topbar .v3-meta-inline");
-        if (countEl) countEl.textContent = filteredAssets().length + " 项";
+        if (countEl) countEl.textContent = (state.kindFilter === "kit" ? filteredKitItems().length : filteredAssets().length) + " 项";
         renderLibraryBody();
       }, 60);
     };
@@ -342,7 +352,7 @@ function renderKitBody() {
   if (!host) return;
   if (!state.kitLoaded) {
     host.innerHTML = '<div style="padding:36px;text-align:center;color:var(--ink-3);font-size:13px;">正在扫描 BGM、TTS 音色与品牌素材...</div>';
-    ensureKitLoaded(false).then(() => { renderLibrary(); });
+    ensureKitLoaded(false).then(() => { renderLibrary(); renderTopbar(); });
     return;
   }
   const counts = state.kitCounts || {};
@@ -354,12 +364,7 @@ function renderKitBody() {
     ["motion_sfx", "动效与音效", counts.motion_sfx || 0],
     ["brand_visual", "品牌视觉", counts.brand_visual || 0],
   ];
-  const q = (state.search || "").trim().toLowerCase();
-  const filtered = state.kitItems.filter((it) => {
-    if (state.kitCategory !== "all" && it.category !== state.kitCategory) return false;
-    if (q && !(String(it.title || "") + " " + String(it.subtitle || "") + " " + (it.tags || []).join(" ")).toLowerCase().includes(q)) return false;
-    return true;
-  });
+  const filtered = filteredKitItems();
   const iconFor = (it) => {
     if (it.mimeKind === "image") return '<img decoding="async" loading="lazy" src="/api/v3/kit/stream?kitId=' + encodeURIComponent(it.id) + '" alt="">';
     if (it.category === "bgm") return uiIcon("music", 18);
@@ -392,10 +397,10 @@ function renderKitBody() {
     '<span>自定义素材可放入 <code>.aimake/kit/</code></span>' +
     '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-kit-refresh">刷新素材</button></div></div>' + cardsHtml;
   host.querySelectorAll("[data-kit-cat]").forEach((b) => {
-    b.onclick = () => { state.kitCategory = b.dataset.kitCat; renderKitBody(); };
+    b.onclick = () => { state.kitCategory = b.dataset.kitCat; renderKitBody(); renderTopbar(); };
   });
   if ($("#btn-kit-refresh")) {
-    $("#btn-kit-refresh").onclick = async () => { await ensureKitLoaded(true); renderLibrary(); toast("已刷新制作素材库"); };
+    $("#btn-kit-refresh").onclick = async () => { await ensureKitLoaded(true); renderLibrary(); renderTopbar(); toast("已刷新制作素材库"); };
   }
   host.querySelectorAll("[data-kit-play]").forEach((b) => {
     b.onclick = () => toggleKitAudio(b.dataset.kitPlay);
@@ -441,7 +446,7 @@ function renderLibraryBody() {
             \${(() => {
               if (a.__fromWork) return a.readyToPublish ? '<span style="color:#059669;font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
               const lw = (a.kind === "voiceover" || a.kind === "video") ? inferLinkedWork(a) : null;
-              return lw ? '<span title="关联作品：' + esc(cleanTitle(lw.title)) + '" style="color:#4f46e5;font-weight:500;">· ' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 12)) + '</span>' : (hasCopy ? '<span>· 文案就绪</span>' : '');
+              return lw ? '<span class="v3-card-sub-link" title="关联作品：' + esc(cleanTitle(lw.title)) + '">· ' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 12)) + '</span>' : (hasCopy ? '<span class="v3-card-sub-shrink">· 文案就绪</span>' : '');
             })()}
             \${!a.__fromWork ? \`<button type="button" class="v3-btn v3-btn-ghost v3-card-del" data-delete-asset="\${esc(a.id)}" data-delete-title="\${esc(a.title)}" title="移除资产">移除</button>\` : ''}
           </div>
