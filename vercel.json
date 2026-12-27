@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "BASE=\"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\"; git rev-parse --verify \"$BASE\" >/dev/null 2>&1 && git diff --quiet \"$BASE\" HEAD -- src/analytics src/marketplace src/publisher src/renderer src/samples src/sanitizer src/schema src/site src/speech src/studio/calm-ui src/studio/creator-ledger.ts src/studio/v3-flagship.ts src/studio/v3-media-hub.ts src/studio/work-rating.ts src/studio/works-hub.ts src/version.ts src/wiki src/workspace src/cli.ts templates assets/brand examples package.json pnpm-lock.yaml tsconfig.json vercel.json",
+  "ignoreCommand": "sh scripts/vercel-ignore.sh",
   "buildCommand": "pnpm site:build",
   "outputDirectory": "dist-site"
 }
