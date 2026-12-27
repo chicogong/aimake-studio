@@ -767,7 +767,8 @@ function setNavCount(selector, count, tooltipFn) {
 }
 
 function renderRail() {
-  setNavCount("#nav-count-all", state.assets.length, (n) => "共 " + n + " 项素材资产");
+  const unifiedItems = getUnifiedLibraryItems();
+  setNavCount("#nav-count-all", unifiedItems.length, (n) => "共 " + n + " 项素材资产");
   setNavCount("#nav-count-works", state.works.length, (n) => "共 " + n + " 篇作品原稿");
   const chScheduled = (state.channelCalendarSlots || []).filter((x) => x.status === "scheduled").length;
   const baseScheduled = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter((x) => x.status === "scheduled").length : 0);
@@ -807,9 +808,9 @@ function renderRail() {
   });
 
   const counts = {};
-  for (const a of state.assets) counts[a.productId] = (counts[a.productId] || 0) + 1;
+  for (const a of unifiedItems) counts[a.productId] = (counts[a.productId] || 0) + 1;
   const rows = [
-    { id: "all", name: "全部项目", color: "#6f6e6a", count: state.assets.length },
+    { id: "all", name: "全部项目", color: "#6f6e6a", count: unifiedItems.length },
     ...normalizedBrandProducts().map((p) => ({ id: p.id, name: p.name, color: p.color, count: p.aliasIds.reduce((sum, id) => sum + (counts[id] || 0), 0) })),
   ];
   $("#product-list").innerHTML = rows.map((r) => \`
@@ -831,7 +832,8 @@ function renderRail() {
         const countEl = $("#topbar .v3-meta-inline");
         if (titleEl) titleEl.textContent = prodName;
         if (countEl) countEl.textContent = filteredAssets().length + " 项";
-        const scoped = nextProd === "all" ? state.assets : state.assets.filter((a) => a.productId === nextProd);
+        const aliasSet = brandAliasSet(nextProd);
+        const scoped = aliasSet ? getUnifiedLibraryItems().filter((a) => aliasSet.has(a.productId)) : getUnifiedLibraryItems();
         const kindCounts = {
           all: scoped.length,
           video: scoped.filter((a) => a.kind === "video").length,

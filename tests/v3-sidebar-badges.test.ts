@@ -34,4 +34,11 @@ describe("Studio V3 sidebar badge polish", () => {
     expect(html).toContain("条待发布排期");
     expect(html).toContain("已记录 \" + n + \" 条上线回执");
   });
+
+  it("uses unified library items for rail asset, project directory, and scoped tab counts", () => {
+    expect(html).toContain("const unifiedItems = getUnifiedLibraryItems();");
+    expect(html).toContain('setNavCount("#nav-count-all", unifiedItems.length');
+    expect(html).toContain('{ id: "all", name: "全部项目", color: "#6f6e6a", count: unifiedItems.length }');
+    expect(html).toContain("const scoped = aliasSet ? getUnifiedLibraryItems().filter((a) => aliasSet.has(a.productId)) : getUnifiedLibraryItems();");
+  });
 });
