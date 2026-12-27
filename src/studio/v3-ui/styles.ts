@@ -110,9 +110,10 @@ button { cursor: pointer; }
 .v3-deck-mini-cell span { font-size: 11px; color: #71717a; }
 .v3-wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 36px; }
 .v3-wave span { width: 2.5px; border-radius: 999px; background: var(--ink-muted); opacity: 0.65; }
-.v3-card-meta { display: flex; flex-direction: column; gap: 2px; padding: 0 1px; min-width: 0; }
+.v3-card-meta { display: flex; flex-direction: column; gap: 2px; padding: 0 1px; min-width: 0; width: 100%; max-width: 100%; }
 .v3-card-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v3-card-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.v3-card-sub { display: flex; align-items: center; gap: 5px; min-width: 0; width: 100%; max-width: 100%; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.v3-card-sub-fixed { flex-shrink: 0; white-space: nowrap; }
 .v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
 html[data-theme="dark"] .v3-card-sub-link { color: #818cf8; }
 .v3-card-sub-shrink { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -968,7 +969,7 @@ body.v3-is-resizing iframe { pointer-events: none !important; }
 .v3-author-chip.active { background:var(--btn-primary-bg); color:var(--btn-primary-ink); border-color:transparent; font-weight:600; }
 .v3-author-chip .v3-count { font-size:11px; opacity:0.78; }
 .v3-author-badge { display:inline-flex; align-items:center; gap:4px; padding:1px 6px; border-radius:5px; border:1px solid var(--border); background:var(--bg-subtle, rgba(15,23,42,.04)); color:var(--ink-secondary); font-size:11px; font-weight:600; line-height:1.35; flex-shrink:0; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.v3-author-badge.is-compact { font-size:11px; padding:0 5px; max-width:82px; flex-shrink:1; min-width:0; }
+.v3-author-badge.is-compact { font-size:11px; padding:0 5px; max-width:90px; flex-shrink:0; }
 .v3-author-dot { width:6px; height:6px; border-radius:999px; flex-shrink:0; background:#64748b; }
 .v3-author-badge.tone-gemini { border-color:rgba(37,99,235,.28); background:rgba(37,99,235,.08); color:#1d4ed8; }
 .v3-author-badge.tone-gemini .v3-author-dot { background:#2563eb; }

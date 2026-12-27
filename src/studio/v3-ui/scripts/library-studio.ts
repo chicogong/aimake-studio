@@ -485,11 +485,11 @@ function renderLibraryBody() {
           <div class="v3-card-title" title="\${esc(a.title)}">\${esc(a.title)}</div>
           <div class="v3-card-sub">
             <span class="v3-dot" style="background:\${esc(prod.color)}"></span>
-            <span>\${esc(prod.name)}</span>
-            \${a.aspectRatio ? \`<span>· \${esc(a.aspectRatio)}</span>\` : ""}
-            <span>·</span>
+            <span class="v3-card-sub-shrink" title="\${esc(prod.name)}">\${esc(prod.name)}</span>
+            \${a.aspectRatio ? \`<span class="v3-card-sub-fixed">· \${esc(a.aspectRatio)}</span>\` : ""}
+            <span class="v3-card-sub-fixed">·</span>
             <span class="v3-status-dot \${esc(a.status)}"></span>
-            <span>\${statusLabel(a.status)}</span>
+            <span class="v3-card-sub-fixed">\${statusLabel(a.status)}</span>
             \${a.author ? authorBadgeHtml(a.author, true) : ""}
             \${(() => {
               if (a.__fromWork) return a.readyToPublish ? '<span style="color:var(--pass-ink);font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
