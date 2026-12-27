@@ -18,6 +18,7 @@ import {
   appendLedgerEvent,
   buildCalendarPlan,
   buildPublishedTimeline,
+  listPendingDrafts,
   normalizeExtendedPlatform,
   readLedgerEvents,
   type ReceiptStatus,
@@ -3400,6 +3401,17 @@ export async function startStudioServer(
           }, 'v3tl');
           return;
         }
+        if (req.method === 'GET' && url.pathname === '/api/v3/drafts/pending') {
+          const customDir = url.searchParams.get('dir')?.trim();
+          const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(customDir);
+          const [scanned, events] = await Promise.all([
+            scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
+            readLedgerEvents(ledgerPath),
+          ]);
+          const drafts = listPendingDrafts(events, await identifyScannedWorks(workspaceDir, scanned.works));
+          sendJson(res, 200, { ok: true, ledgerPath, count: drafts.length, drafts });
+          return;
+        }
         if (req.method === 'POST' && url.pathname === '/api/v3/receipts') {
           const body = await readJsonBody(req);
           const workId = String(body.workId || '').trim();
@@ -3421,26 +3433,65 @@ export async function startStudioServer(
               return;
             }
           }
+          const draftId = typeof body.draftId === 'string' ? body.draftId.trim() || undefined : undefined;
+          const draftEditUrl = typeof body.draftEditUrl === 'string' ? body.draftEditUrl.trim() || undefined : undefined;
+          const draftPreviewUrl = typeof body.draftPreviewUrl === 'string' ? body.draftPreviewUrl.trim() || undefined : undefined;
+          const firstReplyCopy = typeof body.firstReplyCopy === 'string' ? body.firstReplyCopy.trim() || undefined : undefined;
+          const explicitAssetId = typeof body.assetId === 'string' ? body.assetId.trim() || undefined : undefined;
           const event = await appendLedgerEvent(ledgerPath, {
             type: 'receipt',
             workId,
             workTitle: typeof body.workTitle === 'string' ? body.workTitle.trim() || undefined : undefined,
+            assetId: explicitAssetId,
             platform,
             status,
-            postUrl: typeof body.postUrl === 'string' ? body.postUrl.trim() || undefined : undefined,
+            postUrl: link || undefined,
             postId: typeof body.postId === 'string' ? body.postId.trim() || undefined : undefined,
+            draftId,
+            draftEditUrl,
+            draftPreviewUrl,
+            firstReplyCopy,
+            preflightPassed: typeof body.preflightPassed === 'boolean' ? body.preflightPassed : undefined,
             account: typeof body.account === 'string' ? body.account.trim() || undefined : undefined,
+            wave: typeof body.wave === 'string' ? body.wave.trim() || undefined : undefined,
             publishedAt:
               typeof body.publishedAt === 'string' && body.publishedAt.trim()
                 ? body.publishedAt.trim()
-                : new Date().toISOString(),
+                : status === 'published'
+                  ? new Date().toISOString()
+                  : undefined,
             screenshotPath:
               typeof body.screenshotPath === 'string' && body.screenshotPath.trim()
                 ? path.resolve(body.screenshotPath.trim())
                 : undefined,
             notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
           });
-          sendJson(res, 200, { ok: true, ledgerPath, event });
+          let syncedAssetId: string | undefined;
+          try {
+            let targetAssetId = explicitAssetId;
+            if (!targetAssetId) {
+              const store = await loadV3Assets(workspaceDir);
+              const matched = store.assets.find((a) => a.linkedWorkId === workId || a.id === workId);
+              if (matched) targetAssetId = matched.id;
+            }
+            if (targetAssetId) {
+              const updated = await recordV3Receipt(workspaceDir, targetAssetId, {
+                channel: platform,
+                status: status === 'published' ? 'published' : 'drafted',
+                url: link || draftEditUrl || draftPreviewUrl,
+                draftId,
+                draftEditUrl,
+                draftPreviewUrl,
+                firstReplyCopy,
+                publishedAt: event.publishedAt,
+                notes: event.notes,
+              });
+              if (updated) syncedAssetId = updated.id;
+            }
+          } catch {
+            // non-fatal dual-write
+          }
+          sendJson(res, 200, { ok: true, ledgerPath, event, syncedAssetId });
           return;
         }
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/receipts/screenshot') {

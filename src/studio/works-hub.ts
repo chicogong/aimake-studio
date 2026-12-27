@@ -10,13 +10,16 @@ import type { PublishTier, WorkQualityRating } from './work-rating.js';
 
 export type WorkPlatformKey =
   | 'xhs'
+  | 'douyin'
   | 'jike'
   | 'wechat'
   | 'x'
   | 'zhihu'
   | 'juejin'
   | 'devto'
-  | 'bilibili';
+  | 'bilibili'
+  | 'youtube'
+  | 'bluesky';
 
 export const WORK_PLATFORM_META: Record<
   WorkPlatformKey,
@@ -36,6 +39,14 @@ export const WORK_PLATFORM_META: Record<
     defaultMethod: 'byo-cua',
     aspectHint: '3:4',
     titleMax: 20,
+    bodyMax: 1000,
+  },
+  douyin: {
+    label: '抖音',
+    shortLabel: '抖音',
+    defaultMethod: 'byo-cua',
+    aspectHint: '3:4',
+    titleMax: 30,
     bodyMax: 1000,
   },
   jike: {
@@ -71,6 +82,7 @@ export const WORK_PLATFORM_META: Record<
     shortLabel: '掘金',
     defaultMethod: 'byo-cua',
     aspectHint: '16:9',
+    summaryMax: 100,
   },
   devto: {
     label: 'Dev.to',
@@ -84,6 +96,20 @@ export const WORK_PLATFORM_META: Record<
     defaultMethod: 'byo-cua',
     aspectHint: '16:9',
     titleMax: 80,
+  },
+  youtube: {
+    label: 'YouTube',
+    shortLabel: 'YouTube',
+    defaultMethod: 'postiz',
+    aspectHint: '16:9',
+    titleMax: 100,
+  },
+  bluesky: {
+    label: 'Bluesky',
+    shortLabel: 'Bluesky',
+    defaultMethod: 'postiz',
+    aspectHint: '16:9',
+    bodyMax: 300,
   },
 };
 
@@ -386,12 +412,15 @@ export async function seedStarterWorkPack(targetRootDir: string): Promise<{ work
 function detectPlatformFromHeading(heading: string): WorkPlatformKey | null {
   const h = heading.toLowerCase();
   if (/小红书|xiaohongshu|\bxhs\b/.test(h)) return 'xhs';
+  if (/抖音|douyin/.test(h)) return 'douyin';
   if (/即刻|\bjike\b/.test(h)) return 'jike';
   if (/公众号|微信|wechat/.test(h)) return 'wechat';
   if (/知乎|zhihu/.test(h)) return 'zhihu';
   if (/掘金|juejin/.test(h)) return 'juejin';
   if (/dev\.to|\bdevto\b/.test(h)) return 'devto';
   if (/b站|bilibili|哔哩/.test(h)) return 'bilibili';
+  if (/youtube|\byt\b|油管/.test(h)) return 'youtube';
+  if (/bluesky|\bbsky\b/.test(h)) return 'bluesky';
   if (/(?:^|[\s、/（(])x(?:$|[\s、/）)（:])|twitter|thread/.test(h)) return 'x';
   return null;
 }

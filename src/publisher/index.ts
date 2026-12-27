@@ -4,3 +4,6 @@ export * from './browser-publisher.js';
 export * from './publisher-engine.js';
 export * from './adapters/index.js';
 export * from './seller-router.js';
+export * from './platform-registry.js';
+export * from './platform-compiler.js';
+export * from './style-registry.js';
