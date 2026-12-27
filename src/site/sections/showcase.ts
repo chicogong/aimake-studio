@@ -67,10 +67,10 @@ export function renderPromoVideoSection(lang: SiteLang): string {
           preload="none"
           crossorigin="anonymous"
           poster="${MEDIA_CDN_BASE}/covers/aimake-studio/cover-16x9.png"
-          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v6-calm-byoa/promo.mp4"
+          src="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/promo.mp4?v=20261227"
           aria-label="${esc(promoVideoLabels.aria)}"
         >
-          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v6-calm-byoa/subtitles.vtt" srclang="zh" label="中文字幕" />
+          <track kind="subtitles" src="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/subtitles.vtt?v=20261227" srclang="zh" label="中文字幕" />
         </video>
       </div>
     </div>

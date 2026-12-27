@@ -222,26 +222,26 @@ export const PROMO_VIDEO_LABELS: Record<
   { eyebrow: string; heading: string; sub: string; aria: string }
 > = {
   zh: {
-    eyebrow: 'PRODUCT FILM · 42S',
-    heading: '42 秒看完整工作流',
+    eyebrow: 'PRODUCT FILM · 73S',
+    heading: '73 秒看完整工作流',
     sub: '从一份本地 .deck.md 原稿出发，直接产出图文、演示稿与旁白短视频。',
     aria: 'Aimake Studio 产品演示视频',
   },
   en: {
-    eyebrow: 'PRODUCT FILM · 42S',
-    heading: 'See the workflow in 42 seconds',
+    eyebrow: 'PRODUCT FILM · 73S',
+    heading: 'See the workflow in 73 seconds',
     sub: 'Start from one local .deck.md file and export social cards, newsletter HTML, editable PPTX, and video.',
     aria: 'Aimake Studio product film',
   },
   ja: {
-    eyebrow: 'PRODUCT FILM · 42S',
-    heading: '42秒で見る制作ワークフロー',
+    eyebrow: 'PRODUCT FILM · 73S',
+    heading: '73秒で見る制作ワークフロー',
     sub: 'ローカルの .deck.md 原稿から、SNSカード・記事HTML・編集可能PPTX・ショート動画まで一括出力。',
     aria: 'Aimake Studio プロダクト紹介動画',
   },
   ko: {
-    eyebrow: 'PRODUCT FILM · 42S',
-    heading: '42초로 보는 전체 워크플로우',
+    eyebrow: 'PRODUCT FILM · 73S',
+    heading: '73초로 보는 전체 워크플로우',
     sub: '로컬 .deck.md 원고 하나로 소셜 카드, 인라인 HTML, 편집 가능한 PPTX, 숏폼 영상까지 한 번에 출력합니다.',
     aria: 'Aimake Studio 제품 소개 영상',
   },
