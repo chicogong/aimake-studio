@@ -105,7 +105,9 @@ button { cursor: pointer; }
 .v3-wave span { width: 2.5px; border-radius: 999px; background: var(--ink-muted); opacity: 0.65; }
 .v3-card-meta { display: flex; flex-direction: column; gap: 2px; padding: 0 1px; min-width: 0; }
 .v3-card-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v3-card-sub { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v3-card-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
+.v3-card-sub-shrink { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-status-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--ink-muted); }
 .v3-status-dot.published { background: var(--live); }
 .v3-status-dot.review { background: var(--warn); }
@@ -527,7 +529,7 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 
 .v3-prod-item { transition: background 100ms ease, color 100ms ease, transform 90ms ease; }
 .v3-prod-item:active { transform: scale(0.985); }
-.v3-card-del { margin-left: auto; height: 22px; padding: 0 6px; font-size: 11px; color: var(--ink-muted); opacity: 0.45; transition: opacity 120ms, color 120ms; }
+.v3-card-del { margin-left: auto; flex-shrink: 0; height: 22px; padding: 0 6px; font-size: 11px; color: var(--ink-muted); opacity: 0.45; transition: opacity 120ms, color 120ms; }
 .v3-card:hover .v3-card-del { opacity: 0.78; }
 .v3-card-del:hover { opacity: 1 !important; color: #dc2626 !important; }
 .v3-card:active { transform: scale(0.992); }

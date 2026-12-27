@@ -83,4 +83,14 @@ describe("Aimake Studio V3 UI hierarchy polish & DESIGN.md", () => {
     expect(src).toContain("window.innerWidth <= 799");
     expect(src).toContain('window.addEventListener("resize", syncThemeTogglePlacement)');
   });
+
+  it("syncs Production Kit topbar count, prevents card delete clipping, and formats BYOA_F timeline notes", () => {
+    const html = renderV3StudioHtml();
+    expect(html).toContain("function filteredKitItems()");
+    expect(html).toContain('const prod = isKit ? "制作素材库"');
+    expect(html).toContain(".v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis;");
+    expect(html).toContain(".v3-card-del { margin-left: auto; flex-shrink: 0;");
+    expect(html).toContain("function formatTimelineNotes(notes)");
+    expect(html).toContain("formatTimelineNotes(e.notes)");
+  });
 });
