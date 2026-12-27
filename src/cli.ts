@@ -2730,6 +2730,21 @@ async function loadCompileInputFromTarget(
   const absMaybeFile = path.resolve(target);
   if (fsSync.existsSync(absMaybeFile) && fsSync.statSync(absMaybeFile).isFile()) {
     const raw = await fs.readFile(absMaybeFile, 'utf8');
+    if (absMaybeFile.toLowerCase().endsWith('.json')) {
+      const parsed = JSON.parse(raw) as Partial<CompileWorkInput>;
+      return {
+        ...parsed,
+        workId: parsed.workId || path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        title: parsed.title || path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        body: parsed.body || '',
+        styleId: opts.style || parsed.styleId,
+        platforms: opts.platforms && opts.platforms !== 'all' ? platforms : (parsed.platforms || platforms),
+        accountProfiles: {
+          ...(parsed.accountProfiles || {}),
+          ...accountProfiles,
+        },
+      };
+    }
     const h1 = raw.match(/^#\s+(.+)$/m)?.[1]?.trim();
     const title = h1 || path.basename(absMaybeFile, path.extname(absMaybeFile));
     return {
