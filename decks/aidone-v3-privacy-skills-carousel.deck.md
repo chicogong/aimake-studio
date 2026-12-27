@@ -106,7 +106,7 @@ aidone 本地处理 :: 二进制扫描 EXIF 与 GPS，一键彻底剥离 | 二�
 
 ```bash
 # 一行命令安装隐私工具箱 Skill 到 Claude Code / Gemini / Codex
-curl -fsSL https://aidone.cc/skills/aidone-privacy-toolbox/SKILL.md \
+curl -fsSL --create-dirs https://aidone.cc/skills/aidone-privacy-toolbox/SKILL.md \
   -o ~/.claude/skills/aidone-privacy-toolbox/SKILL.md
 
 # 同时支持 Cursor Rules (.mdc) 与完整机器索引
