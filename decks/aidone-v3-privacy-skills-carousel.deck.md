@@ -44,7 +44,7 @@ watermark: true
 - **EXIF 清理与压图**：解析二进制 GPS 经纬度一键抹除，精准压至目标 KB
 
 ::: speech
-打开 F12 看 Network 面板：拖入任何敏感证件图，网络请求始终为 0。
+打开 F12 看 Network 面板：拖入任何敏感证件图，图像处理与导出过程 0 字节上传。
 :::
 
 > “不收钱、不登录、不上传，3 分钟解决日常最烦人的隐私杂活。” — Chico Gong
@@ -81,7 +81,7 @@ aidone 本地处理 :: 二进制扫描 EXIF 与 GPS，一键彻底剥离 | 二�
 ## 告别打印店高价排版与模糊拉伸，手机电脑都能直接出冲印级成品
 
 ```metric
-- 身份证物理比例: 1:1 A4 (85.6×54mm · 300 DPI)
+- 身份证物理比例: 85.6×54mm (300 DPI 精准 1:1)
 - 内置证件照规格: 8 大标准 (申根/美签/日签/英签/护照/雅思/1寸/2寸)
 - 手机端导出方式: 1 键直存 (Web Share 原生存相册)
 ```
@@ -105,17 +105,18 @@ aidone 本地处理 :: 二进制扫描 EXIF 与 GPS，一键彻底剥离 | 二�
 ## 不仅给人用，还通过标准 SKILL.md 与 llms-full.txt 接入主流 AI 助手
 
 ```bash
-# 一行命令安装隐私工具箱 Skill 到 Claude Code / Gemini / Codex
+# Claude Code (~/.claude/skills)
 curl -fsSL --create-dirs https://aidone.cc/skills/aidone-privacy-toolbox/SKILL.md \
   -o ~/.claude/skills/aidone-privacy-toolbox/SKILL.md
 
-# 同时支持 Cursor Rules (.mdc) 与完整机器索引
-# https://aidone.cc/skills/index.json
+# Gemini CLI & Codex (~/.agents/skills)
+curl -fsSL --create-dirs https://aidone.cc/skills/aidone-privacy-toolbox/SKILL.md \
+  -o ~/.agents/skills/aidone-privacy-toolbox/SKILL.md
 ```
 
 - **4 套旗舰隐私技能**：`aidone-privacy-toolbox`、证件照合规核查、文档脱敏预检、EXIF 图片卫生
-- **16 套高频生活技能**：覆盖签证材料核对、求职简历脱敏、文件整理等真实日常工作流
-- **全站 GEO/SEO 友好**：提供 12.7KB `llms-full.txt`，别人问 AI 怎么安全给身份证打码也能直接调起
+- **16 套高频生活技能**：覆盖签证材料核对、求职简历脱敏、文件整理，亦支持 Cursor Rules (`.mdc`)
+- **全站 GEO/SEO 友好**：提供 `llms-full.txt` 与 `/skills/index.json`，问 AI 怎么给证件打码也能直接调起
 
 ::: speech
 以前是人找工具；装上 SKILL.md 后，你的 AI 助手干活前就会主动帮你做隐私预检。
