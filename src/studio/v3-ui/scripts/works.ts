@@ -156,6 +156,11 @@ function formatDevicePreviewBody(raw, titleText) {
 
 function renderWorks() {
   const c = $("#content");
+  const prevListEl = c.querySelector(".v3-works-list");
+  const prevStageEl = c.querySelector(".v3-stage-scroll");
+  const prevListScroll = prevListEl ? prevListEl.scrollTop : 0;
+  const prevStageScroll = prevStageEl ? prevStageEl.scrollTop : 0;
+  const prevRootScroll = c.scrollTop || 0;
   c.classList.add("flush");
   const q = state.workSearch.trim().toLowerCase();
   const tierFilter = state.workTierFilter || "all";
@@ -615,6 +620,12 @@ function renderWorks() {
             : '') +
         '</div>'
       : '');
+
+  const nextListEl = c.querySelector(".v3-works-list");
+  const nextStageEl = c.querySelector(".v3-stage-scroll");
+  if (nextListEl && prevListScroll > 0) nextListEl.scrollTop = prevListScroll;
+  if (nextStageEl && prevStageScroll > 0) nextStageEl.scrollTop = prevStageScroll;
+  if (prevRootScroll > 0) c.scrollTop = prevRootScroll;
 
   c.querySelectorAll("[data-work-sort]").forEach((el) => {
     el.onclick = () => {

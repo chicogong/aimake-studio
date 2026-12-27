@@ -3436,6 +3436,14 @@ export async function startStudioServer(
           const draftId = typeof body.draftId === 'string' ? body.draftId.trim() || undefined : undefined;
           const draftEditUrl = typeof body.draftEditUrl === 'string' ? body.draftEditUrl.trim() || undefined : undefined;
           const draftPreviewUrl = typeof body.draftPreviewUrl === 'string' ? body.draftPreviewUrl.trim() || undefined : undefined;
+          for (const extraUrl of [draftEditUrl, draftPreviewUrl]) {
+            if (!extraUrl) continue;
+            const parsedExtra = URL.canParse(extraUrl) ? new URL(extraUrl) : null;
+            if (!parsedExtra || !['https:', 'http:'].includes(parsedExtra.protocol) || parsedExtra.username || parsedExtra.password) {
+              sendJson(res, 400, { ok: false, error: '草稿编辑/预览链接必须是无凭据的 HTTP(S) URL。' });
+              return;
+            }
+          }
           const firstReplyCopy = typeof body.firstReplyCopy === 'string' ? body.firstReplyCopy.trim() || undefined : undefined;
           const explicitAssetId = typeof body.assetId === 'string' ? body.assetId.trim() || undefined : undefined;
           const event = await appendLedgerEvent(ledgerPath, {

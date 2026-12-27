@@ -11,6 +11,7 @@ import {
   resolveEffectiveCapabilities,
 } from '../src/publisher/platform-registry.js';
 import {
+  compileMarkdownToInlineHtml,
   compileSinglePlatform,
   compileWorkForPlatforms,
   stripMarkdownForZhihu,
@@ -372,5 +373,26 @@ describe('creator-ledger normalization, pending drafts & studio-server dual-writ
     } finally {
       await fs.rm(tmpWs, { recursive: true, force: true });
     }
+  });
+
+  it('escapes WeChat fenced code blocks/quotes and Dev.to YAML backslashes/newlines cleanly', () => {
+    const html = compileMarkdownToInlineHtml("It's a test\n\n```ts\nconst x = '<a>';\n```");
+    expect(html).toContain('&#39;');
+    expect(html).toContain('<pre ');
+    expect(html).toContain('&lt;a&gt;');
+    expect(html).not.toContain('```');
+
+    const devto = compileSinglePlatform(
+      {
+        workId: 'test-yaml-escape',
+        title: 'WorkDeck \\ "CLI"\nPipeline',
+        body: 'Ship faster with WorkDeck and Aimake CLI.',
+        tags: ['dev', 'ai'],
+        coverPaths: ['https://example.com/cover.png'],
+      },
+      'devto'
+    );
+    expect(devto.frontmatterMarkdown).toContain('title: "WorkDeck \\\\ \\"CLI\\" Pipeline"');
+    expect(devto.preflight.ok).toBe(true);
   });
 });

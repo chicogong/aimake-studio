@@ -99,7 +99,8 @@ function escapeHtml(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function stripProtocolFromUrls(text: string): string {
@@ -150,6 +151,8 @@ export function compileMarkdownToInlineHtml(md: string): string {
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const htmlParts: string[] = [];
   let inList = false;
+  let inCodeBlock = false;
+  let codeLines: string[] = [];
 
   const inlineFormat = (line: string): string =>
     escapeHtml(line)
@@ -164,8 +167,31 @@ export function compileMarkdownToInlineHtml(md: string): string {
     }
   };
 
+  const flushCodeBlock = () => {
+    if (!inCodeBlock) return;
+    htmlParts.push(
+      `<pre style="background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.55;margin:12px 0;"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`
+    );
+    inCodeBlock = false;
+    codeLines = [];
+  };
+
   for (const rawLine of lines) {
     const line = rawLine.trim();
+    if (line.startsWith('```')) {
+      closeList();
+      if (inCodeBlock) {
+        flushCodeBlock();
+      } else {
+        inCodeBlock = true;
+        codeLines = [];
+      }
+      continue;
+    }
+    if (inCodeBlock) {
+      codeLines.push(rawLine);
+      continue;
+    }
     if (!line) {
       closeList();
       continue;
@@ -202,6 +228,7 @@ export function compileMarkdownToInlineHtml(md: string): string {
       `<p style="margin:12px 0;color:#1f2937;font-size:15px;line-height:1.8;">${inlineFormat(line)}</p>`
     );
   }
+  flushCodeBlock();
   closeList();
   return `<section style="font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',sans-serif;max-width:680px;margin:0 auto;">${htmlParts.join('\n')}</section>`;
 }
@@ -603,7 +630,7 @@ export function compileSinglePlatform(
       tags = fmTags;
       const fmLines = [
         '---',
-        `title: "${title.replace(/"/g, '\\"')}"`,
+        `title: "${title.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ')}"`,
         'published: false',
         ...(fmTags.length > 0 ? [`tags: ${fmTags.join(', ')}`] : []),
         ...(coverPaths[0] && isPublicHttpUrl(coverPaths[0]) ? [`cover_image: ${coverPaths[0]}`] : []),

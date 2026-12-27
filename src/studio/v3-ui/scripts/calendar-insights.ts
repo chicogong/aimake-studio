@@ -137,6 +137,7 @@ function renderCalendar() {
       '<option value="jike">即刻（人工交接）</option>' +
       '<option value="zhihu">知乎（人工交接）</option>' +
       '<option value="juejin">稀土掘金（人工交接）</option>' +
+      '<option value="douyin">抖音（人工交接）</option>' +
       '<option value="bilibili">B 站（人工交接）</option>' +
       '<option value="x">X (Twitter)（自动接口）</option>' +
       '<option value="devto">Dev.to（自动接口）</option>' +
@@ -372,8 +373,8 @@ function renderTimeline() {
     '<select class="v3-p2-select" id="rcpt-work-select">' + (workOptions || '<option value="">请选择作品</option>') + '</select>' +
     '<select class="v3-p2-select" id="rcpt-platform-select">' +
       '<option value="xhs">小红书</option><option value="wechat">微信公众号</option><option value="zhihu">知乎</option>' +
-      '<option value="juejin">稀土掘金</option><option value="jike">即刻</option><option value="bilibili">B 站</option>' +
-      '<option value="x">X (Twitter)</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option>' +
+      '<option value="juejin">稀土掘金</option><option value="jike">即刻</option><option value="douyin">抖音</option><option value="bilibili">B 站</option>' +
+      '<option value="x">X (Twitter)</option><option value="youtube">YouTube</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option>' +
     '</select>' +
     '<input type="url" class="v3-p2-input" id="rcpt-url-input" placeholder="线上原文 URL" style="min-width:240px;flex:1;" />' +
     '<input type="text" class="v3-p2-input" id="rcpt-shot-input" placeholder="可选：本地留证截图绝对路径" style="width:200px;" />' +
@@ -401,7 +402,9 @@ function renderTimeline() {
               const mTxt = formatMetricsText(ch.metrics);
               const badge = safePost(ch.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(ch.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + (mTxt ? ' · ' + esc(mTxt) : '') + ' ↗</a>'
-                : '<span class="v3-ch-badge v3-ch-cua">' + esc(ch.platformLabel) + ' (' + esc(ch.status) + ')' + (mTxt ? ' · ' + esc(mTxt) : '') + '</span>';
+                : safePost(ch.draftEditUrl)
+                  ? '<a class="v3-tl-link" href="' + esc(ch.draftEditUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + ' 草稿 ↗</a>'
+                  : '<span class="v3-ch-badge v3-ch-cua">' + esc(ch.platformLabel) + ' (' + esc(ch.status) + ')' + (mTxt ? ' · ' + esc(mTxt) : '') + '</span>';
               const shotBtn = ch.screenshotPath
                 ? ' <button class="v3-btn" data-shot-path="' + esc(ch.screenshotPath) + '" data-shot-title="' + esc(ch.workTitle + ' · ' + ch.platformLabel) + '" style="height:22px;padding:0 6px;font-size:11px;">留证图</button>'
                 : '';
@@ -432,7 +435,9 @@ function renderTimeline() {
               (safePost(e.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
-                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' · ' + esc(e.status === "published" ? "已发布" : e.status === "draft" ? "草稿" : e.status === "scheduled" ? "已排期" : e.status) + '</span>') +
+                : safePost(e.draftEditUrl)
+                  ? '<a class="v3-tl-link" href="' + esc(e.draftEditUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' 草稿编辑 ↗</a>'
+                  : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' · ' + esc(e.status === "published" ? "已发布" : e.status === "draft" ? "草稿" : e.status === "scheduled" ? "已排期" : e.status) + '</span>') +
               (e.screenshotPath
                 ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
                 : '') +
@@ -870,7 +875,7 @@ function renderInsights() {
   html += '<div class="v3-p2-bar" style="flex-wrap:wrap;gap:6px;">' +
     '<strong style="font-size:12.5px;">录入巡检快照：</strong>' +
     '<select class="v3-p2-select" id="met-work">' + (workOptions || '<option value="">请选择作品</option>') + '</select>' +
-    '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
+    '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="jike">即刻</option><option value="juejin">掘金</option><option value="douyin">抖音</option><option value="bilibili">B 站</option><option value="x">X</option><option value="youtube">YouTube</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
     '<input type="text" class="v3-p2-input" id="met-account" placeholder="账号（可选）" style="width:110px;" />' +
     '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:204px;" />' +
