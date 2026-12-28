@@ -4,10 +4,14 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderV3StudioHtml } from '../src/studio/v3-ui/index.js';
 import { getV3KitAssetById, listV3KitAssets } from '../src/studio/v3-media-hub.js';
-import { adjustWorkRating, readWorkRating, resolveWorkTarget } from '../src/studio/work-rating.js';
+import { adjustWorkRating, migrateLegacyWorkRating, readWorkRating, resolveWorkTarget } from '../src/studio/work-rating.js';
 import { createPlainMarkdownWork } from '../src/studio/v3-conversational.js';
 import { scanCreatorWorks } from '../src/studio/works-hub.js';
 import { identifyScannedWorks } from '../src/studio/work-identity.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const tempDirs: string[] = [];
 
@@ -110,5 +114,61 @@ describe('P1 Studio V3 Kit, Cache, Rating & WorkId Regressions (#206/#205/#200/#
       expect(targetBySlug).not.toBeNull();
       expect(targetBySlug!.work.workId).toBe(created.workId);
     }
+  });
+
+  it('#192: --above resolves a reference work by UUID or legacy slug and reads its canonical rating', async () => {
+    const ws = await makeTempWorkspace();
+    const a = await createPlainMarkdownWork(ws, { title: '相对评分甲', body: '# 甲\n\n正文', kind: 'article', locale: 'zh-CN' });
+    const b = await createPlainMarkdownWork(ws, { title: '相对评分乙', body: '# 乙\n\n正文', kind: 'article', locale: 'zh-CN' });
+    const cliBin = path.resolve(process.cwd(), 'dist/cli.js');
+    const runCli = async (args: string[]) => {
+      const env = { ...process.env };
+      delete env.VITEST;
+      delete env.VITEST_WORKER_ID;
+      const { stdout } = await execFileAsync(process.execPath, [cliBin, ...args], { env });
+      return JSON.parse(stdout);
+    };
+    const ratedB = await runCli(['cua', 'rate', b.workId, '--score', '85', '-w', ws, '--json']);
+    expect(ratedB.rating.userScore).toBe(85);
+    const bySlug = await runCli(['cua', 'rate', a.workId, '--above', b.legacySlug, '-w', ws, '--json']);
+    expect(bySlug.ok).toBe(true);
+    expect(bySlug.rating.userScore).toBeGreaterThan(85);
+    const byUuid = await runCli(['cua', 'rate', a.workId, '--above', b.workId, '-w', ws, '--json']);
+    expect(byUuid.ok).toBe(true);
+    expect(byUuid.rating.userScore).toBeGreaterThan(85);
+  });
+
+  it('#192: delta uses a legacy slug rating when the canonical UUID rating is absent', async () => {
+    const ws = await makeTempWorkspace();
+    const created = await createPlainMarkdownWork(ws, { title: '旧评分迁移', body: '# 旧\n\n正文', kind: 'article', locale: 'zh-CN' });
+    const legacyDir = path.join(ws, '.aimake', 'works', created.legacySlug);
+    await fs.mkdir(legacyDir, { recursive: true });
+    await fs.writeFile(
+      path.join(legacyDir, 'rating.json'),
+      JSON.stringify({
+        workId: created.legacySlug,
+        stars: 4,
+        userScore: 85,
+        autoPreflightScore: 70,
+        publishWeight: 80,
+        publishTier: 'ready',
+        updatedAt: '2026-12-28T00:00:00.000Z',
+      }, null, 2) + '\n',
+      'utf-8'
+    );
+    const migrated = await migrateLegacyWorkRating(ws, created.workId, created.legacySlug);
+    expect(migrated).toBe(true);
+    const copied = await readWorkRating(ws, created.workId);
+    expect(copied?.userScore).toBe(85);
+
+    await fs.rm(path.join(ws, '.aimake', 'works', created.workId), { recursive: true, force: true });
+    const cliBin = path.resolve(process.cwd(), 'dist/cli.js');
+    const env = { ...process.env };
+    delete env.VITEST;
+    delete env.VITEST_WORKER_ID;
+    const { stdout } = await execFileAsync(process.execPath, [cliBin, 'cua', 'rate', created.workId, '--delta', '5', '-w', ws, '--json'], { env });
+    const delta = JSON.parse(stdout);
+    expect(delta.before.userScore).toBe(85);
+    expect(delta.rating.userScore).toBe(90);
   });
 });

@@ -337,6 +337,80 @@ export async function readWorkRating(
   }
 }
 
+async function ratingFileExists(filePath: string): Promise<boolean> {
+  try {
+    const st = await fs.stat(filePath);
+    return st.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function legacyRatingCandidates(workspaceDir: string, legacySlug: string): string[] {
+  const root = path.join(path.resolve(workspaceDir), '.aimake', 'works');
+  const candidates = new Set<string>();
+  try {
+    candidates.add(getWorkRatingFilePath(workspaceDir, legacySlug));
+  } catch {
+    // Ignore slugs that cannot be sanitized into a rating directory.
+  }
+  if (!legacySlug.includes('/') && !legacySlug.includes('\\') && legacySlug !== '.' && legacySlug !== '..') {
+    candidates.add(path.join(root, legacySlug, 'rating.json'));
+  }
+  return [...candidates];
+}
+
+/** Copy a legacy slug rating onto the canonical UUID path when the canonical file is absent. */
+export async function migrateLegacyWorkRating(
+  workspaceDir: string,
+  workId: string,
+  legacySlug?: string | null
+): Promise<boolean> {
+  if (!legacySlug || legacySlug === workId) return false;
+  const canonicalPath = getWorkRatingFilePath(workspaceDir, workId);
+  if (await ratingFileExists(canonicalPath)) return false;
+  for (const legacyPath of legacyRatingCandidates(workspaceDir, legacySlug)) {
+    if (legacyPath === canonicalPath) continue;
+    if (!(await ratingFileExists(legacyPath))) continue;
+    const raw = await fs.readFile(legacyPath, 'utf-8');
+    await fs.mkdir(path.dirname(canonicalPath), { recursive: true });
+    await fs.writeFile(canonicalPath, raw, 'utf-8');
+    return true;
+  }
+  return false;
+}
+
+export async function readWorkRatingPreferCanonical(
+  workspaceDir: string,
+  workId: string,
+  legacySlug?: string | null
+): Promise<WorkQualityRating | null> {
+  const canonical = await readWorkRating(workspaceDir, workId);
+  if (canonical) return canonical;
+  if (!legacySlug || legacySlug === workId) return null;
+  for (const legacyPath of legacyRatingCandidates(workspaceDir, legacySlug)) {
+    try {
+      const raw = await fs.readFile(legacyPath, 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
+      const base = parseRatingSnapshot(parsed, legacySlug);
+      if (!base) continue;
+      const prev =
+        parsed.previous === null
+          ? null
+          : parsed.previous && typeof parsed.previous === 'object'
+            ? parseRatingSnapshot(parsed.previous, base.workId)
+            : undefined;
+      return {
+        ...base,
+        ...(prev !== undefined ? { previous: prev } : {}),
+      };
+    } catch {
+      // Try the next legacy location.
+    }
+  }
+  return null;
+}
+
 export async function writeWorkRating(
   workspaceDir: string,
   workId: string,
