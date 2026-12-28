@@ -56,6 +56,8 @@ export interface CompileWorkInput {
   platforms?: CanonicalPlatformKey[];
   accountProfiles?: Partial<Record<CanonicalPlatformKey, PlatformAccountProfile>>;
   channelOverrides?: Partial<Record<CanonicalPlatformKey, PlatformChannelOverride>>;
+  /** When true (e.g. CLI --unverified-youtube), strip https:// even from existing channelOverrides.youtube.body. */
+  stripUnverifiedYoutubeLinks?: boolean;
 }
 
 export interface CompiledPlatformPackage {
@@ -89,8 +91,64 @@ export interface CompiledMultiPlatformBundle {
   packages: Record<string, CompiledPlatformPackage>;
 }
 
-const URL_RE = /\bhttps?:\/\/[^\s<>()]+/gi;
-const URL_TEST_RE = /\bhttps?:\/\/[^\s<>()]+/i;
+const URL_RE = /\bhttps?:\/\/[^\s<>()[\]{}"'，。！？；：、（）【】《》\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/gi;
+const URL_TEST_RE = /\bhttps?:\/\/[^\s<>()[\]{}"'，。！？；：、（）【】《》\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/i;
+
+function extractUrls(text: string): string[] {
+  const matches = text.match(URL_RE) || [];
+  return matches
+    .map((u) => u.replace(/[.,;:!?]+$/, ''))
+    .filter((u) => /^https?:\/\/[^\s]+/i.test(u));
+}
+
+function isDoubleWeightChar(ch: string): boolean {
+  const cp = ch.codePointAt(0) ?? 0;
+  // CJK Unified Ideographs, Hiragana/Katakana, Hangul, Fullwidth Forms, CJK Punctuation, and astral emoji
+  return (
+    cp > 0xffff ||
+    (cp >= 0x1100 && cp <= 0x11ff) ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7af) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6)
+  );
+}
+
+/** Measure X (Twitter) weighted character length (CJK/fullwidth/emoji = 2, ASCII/Latin = 1). */
+export function measureXWeightedLength(text: string): number {
+  let weight = 0;
+  for (const ch of Array.from(text)) {
+    weight += isDoubleWeightChar(ch) ? 2 : 1;
+  }
+  return weight;
+}
+
+/** Surrogate-safe truncation by Unicode code points (never splits emoji surrogate pairs). */
+function truncateCodePoints(text: string, maxCodePoints: number, suffix = '…'): string {
+  const chars = Array.from(text);
+  if (chars.length <= maxCodePoints) return text;
+  const suffixChars = Array.from(suffix);
+  const keep = Math.max(0, maxCodePoints - suffixChars.length);
+  return chars.slice(0, keep).join('').trimEnd() + suffix;
+}
+
+/** Surrogate-safe truncation by X weighted length (never splits emoji surrogate pairs). */
+function truncateByWeightedLength(text: string, maxWeight: number, suffix = '...'): string {
+  if (measureXWeightedLength(text) <= maxWeight) return text;
+  const suffixWeight = measureXWeightedLength(suffix);
+  const budget = Math.max(0, maxWeight - suffixWeight);
+  let acc = '';
+  let weight = 0;
+  for (const ch of Array.from(text)) {
+    const w = isDoubleWeightChar(ch) ? 2 : 1;
+    if (weight + w > budget) break;
+    acc += ch;
+    weight += w;
+  }
+  return acc.trimEnd() + suffix;
+}
 const MD_IMG_DEST_RE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)/g;
 const UNRESOLVED_PLACEHOLDER_RE = /\[(?:TBD|TODO|Insert[^\]]*|待补充|待填写|XX)\]|\{\{[A-Za-z0-9_.-]+\}\}/i;
 const MOJIBAKE_RE = /\uFFFD/;
@@ -128,12 +186,17 @@ function cleanTags(tags: string[] | undefined, maxCount?: number, mode: 'hash' |
 
 /** Convert Markdown into clean plain paragraphs for Zhihu so raw `**` / `#` / `` ` `` never leak. */
 export function stripMarkdownForZhihu(md: string): string {
-  return md
+  const codeBlocks: string[] = [];
+  const withPlaceholders = md
     .replace(/\r\n/g, '\n')
     .replace(/```[\s\S]*?```/g, (block) => {
       const inner = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '').trim();
-      return inner ? `\n${inner}\n` : '';
-    })
+      if (!inner) return '';
+      const idx = codeBlocks.push(inner) - 1;
+      return `\n\u0000AIMAKE_CODEBLOCK_${idx}\u0000\n`;
+    });
+
+  const stripped = withPlaceholders
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) => (alt ? `[配图：${alt}]` : ''))
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1（$2）')
     .replace(/^#{1,6}\s+/gm, '')
@@ -145,6 +208,8 @@ export function stripMarkdownForZhihu(md: string): string {
     .replace(/^[-*+]\s+/gm, '• ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  return stripped.replace(/\u0000AIMAKE_CODEBLOCK_(\d+)\u0000/g, (_, idx) => codeBlocks[Number(idx)] ?? '');
 }
 
 /** Convert Markdown into safe inline-styled HTML suitable for WeChat MP or Zhihu rich paste. */
@@ -243,25 +308,28 @@ function buildAutoSummary(body: string, targetMax = 65): string {
   const plain = stripMarkdownForZhihu(body).replace(/\s+/g, ' ').trim();
   if (!plain) return '';
   if (plain.length <= targetMax) return plain;
-  return plain.slice(0, Math.max(10, targetMax - 1)).trim() + '…';
+  return truncateCodePoints(plain, Math.max(10, targetMax), '…');
 }
 
-function splitXPostAndReply(
+export function splitXPostAndReply(
   title: string,
   body: string,
   canonicalUrl?: string,
   explicitFirstReply?: string
 ): { mainPost: string; firstReplyCopy: string } {
-  const foundUrls = Array.from(new Set([...(body.match(URL_RE) || []), ...(canonicalUrl ? [canonicalUrl] : [])]));
+  const foundUrls = Array.from(new Set([...extractUrls(body), ...(canonicalUrl ? [canonicalUrl] : [])]));
   const bodyWithoutUrls = body
-    .replace(URL_RE, '')
+    .replace(URL_RE, (match) => {
+      const trailing = match.match(/[.,;:!?]+$/)?.[0] || '';
+      return trailing;
+    })
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
   let mainPost = bodyWithoutUrls || title.trim();
-  if (mainPost.length > 280) {
-    mainPost = mainPost.slice(0, 277).trim() + '...';
+  if (measureXWeightedLength(mainPost) > 280) {
+    mainPost = truncateByWeightedLength(mainPost, 280, '...');
   }
   const firstReplyCopy =
     explicitFirstReply?.trim() ||
@@ -471,12 +539,13 @@ export function lintCompiledPackage(
 
     case 'x': {
       const main = pkg.mainPost ?? pkg.body;
-      if (main.length > 280) {
+      const weightedLen = measureXWeightedLength(main);
+      if (weightedLen > 280) {
         issues.push({
           severity: 'error',
           code: 'X_MAIN_POST_OVER_280',
           platform: 'x',
-          message: `[X] 主帖 ${main.length} 字符，超出 280 字符上限。`,
+          message: `[X] 主帖加权长度 ${weightedLen}（原始 ${Array.from(main).length} 字符），超出 280 上限。`,
         });
       }
       if (capabilities.disallowsMainPostLinks && URL_TEST_RE.test(main)) {
@@ -532,6 +601,48 @@ export function lintCompiledPackage(
 
     default:
       break;
+  }
+
+  // Enforce registry-defined title/body/summary limits for platforms not covered by a dedicated code above
+  const titleLen = Array.from(pkg.title.trim()).length;
+  if (
+    spec.titleMax &&
+    titleLen > spec.titleMax &&
+    !issues.some((i) => i.code.includes('TITLE_OVER_'))
+  ) {
+    issues.push({
+      severity: 'error',
+      code: `${pkg.platform.toUpperCase()}_TITLE_OVER_${spec.titleMax}`,
+      platform: pkg.platform,
+      message: `[${spec.label}] 标题 ${titleLen} 字，超出 ${spec.titleMax} 字上限。`,
+    });
+  }
+  const bodyLen = Array.from(pkg.body.trim()).length;
+  if (
+    spec.bodyMax &&
+    pkg.platform !== 'x' &&
+    bodyLen > spec.bodyMax &&
+    !issues.some((i) => i.code.includes('BODY_OVER_'))
+  ) {
+    issues.push({
+      severity: 'error',
+      code: `${pkg.platform.toUpperCase()}_BODY_OVER_${spec.bodyMax}`,
+      platform: pkg.platform,
+      message: `[${spec.label}] 正文 ${bodyLen} 字，超出 ${spec.bodyMax} 字上限。`,
+    });
+  }
+  const summaryLen = Array.from((pkg.summary || '').trim()).length;
+  if (
+    spec.summaryMax &&
+    summaryLen > spec.summaryMax &&
+    !issues.some((i) => i.code.includes('SUMMARY_OVER_'))
+  ) {
+    issues.push({
+      severity: 'error',
+      code: `${pkg.platform.toUpperCase()}_SUMMARY_OVER_${spec.summaryMax}`,
+      platform: pkg.platform,
+      message: `[${spec.label}] 摘要 ${summaryLen} 字，超出 ${spec.summaryMax} 字上限。`,
+    });
   }
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;
@@ -633,7 +744,7 @@ export function compileSinglePlatform(
 
     case 'juejin': {
       const autoSum = rawSummary || buildAutoSummary(rawBody, 96);
-      summary = autoSum.length > 100 && !override?.summary ? autoSum.slice(0, 99) + '…' : autoSum;
+      summary = Array.from(autoSum).length > 100 && !override?.summary ? truncateCodePoints(autoSum, 100, '…') : autoSum;
       break;
     }
 
@@ -669,8 +780,8 @@ export function compileSinglePlatform(
 
     case 'youtube': {
       let ytBody = rawBody;
-      if (!capabilities.httpsLinksAllowed) {
-        if (!override?.body) {
+      if (!capabilities.httpsLinksAllowed && (!override?.body || input.stripUnverifiedYoutubeLinks)) {
+        if (URL_TEST_RE.test(ytBody)) {
           ytBody = stripProtocolFromUrls(ytBody);
           metadata.linksStrippedForUnverifiedAccount = true;
         }
@@ -686,11 +797,11 @@ export function compileSinglePlatform(
       const suffix = input.canonicalUrl ? `\n\n${input.canonicalUrl}` : '';
       if (override?.body !== undefined) {
         body = override.body.trim();
-      } else if (plain.length + suffix.length <= 300) {
+      } else if (Array.from(plain).length + Array.from(suffix).length <= 300) {
         body = `${plain}${suffix}`.trim();
       } else {
-        const budget = Math.max(20, 300 - suffix.length - 1);
-        body = `${plain.slice(0, budget).trim()}…${suffix}`.trim();
+        const budget = Math.max(20, 300 - Array.from(suffix).length);
+        body = `${truncateCodePoints(plain, budget, '…')}${suffix}`.trim();
       }
       metadata.canonicalUrl = input.canonicalUrl;
       break;
