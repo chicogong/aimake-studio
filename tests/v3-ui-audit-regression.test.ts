@@ -88,10 +88,10 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(mediaHubSrc).toContain('await fs.rename(');
   });
 
-  it("exposes Studio Overview dashboard from top-right button, brand header, ⌘K, and ⌘0", () => {
+  it("exposes Studio Overview dashboard from top-right button, brand header, ⌘K, and ⌘⇧O", () => {
     expect(html).toContain('ovBtn.id = "btn-open-overview";');
     expect(html).toContain('function renderOverview()');
-    expect(html).toContain('function openOverview(toggle)');
+    expect(html).toContain('function openOverview(toggle, skipConfirm)');
     expect(html).toContain('工作室大盘（总览）');
     expect(html).toContain('今日排期（');
     expect(html).toContain('红线阻断待处理（');
@@ -114,7 +114,7 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(missingInAttrLight).toEqual([]);
     expect(stylesSrc).not.toContain('[data-theme="dark"] { --bg: #111317;');
     expect(stylesSrc).toContain(".v3-topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }");
-    expect(html).toContain(".v3-ov-ok{color:var(--pass-ink,#059669);}");
+    expect(html).toContain(".v3-ov-ok,.v3-ov-empty.v3-ov-ok{color:var(--pass-ink,#059669);}");
     expect(html).toContain('state.statusFilter = "review"');
     expect(html).toContain('const V3_VALID_VIEWS = new Set(["overview", "library", "studio", "works"');
     expect(html).toContain('if (state.view === "overview") renderOverview();');
@@ -147,6 +147,38 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('if (state.view === "works" && state.worksSubMode !== "editor") renderWorks();');
     expect(html).toContain('setTimeout(() => URL.revokeObjectURL(url), 1000);');
     expect(html).toContain('syncWorkUrl(state.selectedWorkId, "overview");');
+  });
+
+  it("guards #226 overview regressions, #218 deck redo/delete actions, and #217 active filter chip retention", () => {
+    // #226: #btn-open-overview persists across direct renderTopbar() calls
+    const topbarIdx = html.indexOf("function renderTopbar()");
+    const ovBtnIdx = html.indexOf('ovBtn.id = "btn-open-overview";');
+    expect(topbarIdx).toBeGreaterThan(-1);
+    expect(ovBtnIdx).toBeGreaterThan(topbarIdx);
+    // #226: ⌘K arrow-key scrolling uses listEl (never undefined list)
+    expect(html).toContain('const act = listEl.querySelector(".v3-cmd-item.active");');
+    expect(html).not.toContain('const act = list.querySelector(".v3-cmd-item.active");');
+    // #226: ⌘0 / Ctrl+0 is not intercepted; overview uses ⌘⇧O with typing & modal guards
+    expect(html).not.toContain('(e.metaKey || e.ctrlKey) && e.key === "0"');
+    expect(html).toContain('(e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "o"');
+    // #226: overview refresh bypasses 8s cache and awaits Phase 2 + git
+    expect(html).toContain('await refreshAll({ force: true, awaitSecondary: true });');
+    expect(html).toContain('if (force) invalidateClientApiCache();');
+    expect(html).toContain('if (awaitSecondary) {');
+    // #226: ⌘K skips duplicate unsaved-draft confirmation; sidebar project click leaves overview; publish syncs URL
+    expect(html).toContain('run: () => openOverview(false, true)');
+    expect(html).toContain('if (state.view === "studio" || state.view === "overview") state.view = "library";');
+    expect(html).toContain('syncWorkUrl(state.selectedWorkId, "publish");');
+    expect(html.indexOf(".v3-ov-empty{")).toBeLessThan(html.indexOf(".v3-ov-ok,.v3-ov-empty.v3-ov-ok{"));
+    // #218: deck assets expose redo/delete handlers directly on both dock and review panel
+    expect(html).toContain("const triggerStudioAssetRedo = async () => {");
+    expect(html).toContain("const triggerStudioAssetDelete = async () => {");
+    expect(html).toContain('if ($("#btn-rev-redo")) $("#btn-rev-redo").onclick = triggerStudioAssetRedo;');
+    expect(html).toContain('if ($("#btn-rev-del")) $("#btn-rev-del").onclick = triggerStudioAssetDelete;');
+    // #217: active filter chips stay visible even when count drops to 0 on another kind tab
+    expect(html).toContain('(cntComments > 0 || state.commentOnly)');
+    expect(html).toContain('(cntSilent > 0 || state.silentOnly)');
+    expect(html).toContain('(cntRedo > 0 || state.redoOnly)');
   });
 
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {

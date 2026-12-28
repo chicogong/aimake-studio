@@ -55,21 +55,10 @@ function render() {
     tbLeft.insertBefore(rb, tbLeft.firstChild);
   }
   injectResponsiveTopbarControls();
-  const tbRight = document.querySelector("#topbar .v3-topbar-right");
-  if (tbRight && !tbRight.querySelector("#btn-open-overview")) {
-    const ovBtn = document.createElement("button");
-    ovBtn.type = "button";
-    ovBtn.id = "btn-open-overview";
-    ovBtn.className = "v3-btn" + (state.view === "overview" ? " v3-btn-ov-active" : "");
-    ovBtn.title = state.view === "overview" ? "返回上一视图 (⌘0)" : "打开工作室大盘 (⌘0)";
-    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>' + (state.view === "overview" ? "返回" : "大盘") + '</span>';
-    ovBtn.onclick = () => openOverview(true);
-    tbRight.appendChild(ovBtn);
-  }
   const brandHdr = document.querySelector(".v3-brand-header");
   if (brandHdr && !brandHdr.dataset.ovBound) {
     brandHdr.dataset.ovBound = "1";
-    brandHdr.title = "打开工作室大盘 (⌘0)";
+    brandHdr.title = "打开工作室大盘 (⌘⇧O)";
     brandHdr.addEventListener("click", () => openOverview(true));
   }
   document.querySelectorAll("#content video, #content audio").forEach((m) => { try { m.pause(); } catch {} });
@@ -87,9 +76,12 @@ function render() {
   else renderPublish();
 }
 
-async function refreshAll() {
+async function refreshAll(opts = {}) {
+  const force = Boolean(opts && opts.force);
+  const awaitSecondary = Boolean(opts && opts.awaitSecondary);
+  if (force) invalidateClientApiCache();
   // Phase 1: Single-roundtrip /api/v3/bootstrap (gzip + ETag/304) for instant first paint.
-  const boot = await api("/api/v3/bootstrap");
+  const boot = await api(force ? "/api/v3/bootstrap?refresh=1" : "/api/v3/bootstrap");
   const brandsRes = boot.brands || {};
   state.brands = {
     creator: brandsRes.creator || brandsRes.umbrella || {},
@@ -105,7 +97,7 @@ async function refreshAll() {
   state.analytics = boot.analytics || null;
   state.workspace = boot.workspace && boot.workspace.ok ? boot.workspace : null;
   // Phase 2: Hydrate secondary tabs and git status non-blockingly in background after first paint.
-  Promise.allSettled([
+  const phase2Promise = Promise.allSettled([
     refreshWorks(),
     refreshCalendarAndTimeline(),
     refreshMountedSources(),
@@ -117,9 +109,12 @@ async function refreshAll() {
       render();
     }
   });
-  api("/api/v3/git/status")
+  const gitPromise = api(force ? "/api/v3/git/status?refresh=1" : "/api/v3/git/status")
     .then((gs) => { state.gitStatus = gs; renderGitBar(); if (state.view === "overview") renderOverview(); })
     .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); if (state.view === "overview") renderOverview(); });
+  if (awaitSecondary) {
+    await Promise.allSettled([phase2Promise, gitPromise]);
+  }
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
     try {
@@ -437,7 +432,7 @@ refreshAll();
   function getItems(q) {
     const query = (q || "").trim().toLowerCase();
     const views = [
-      { label: "工作室大盘（总览）", sub: "总览", run: () => openOverview(false) },
+      { label: "工作室大盘（总览）", sub: "总览", run: () => openOverview(false, true) },
       { label: "作品原稿", sub: "创作", run: () => { state.view = "works"; render(); } },
       { label: "资产库", sub: "创作", run: () => { state.view = "library"; render(); } },
       { label: "单篇精修", sub: "创作", run: () => { state.view = "studio"; render(); } },
@@ -492,7 +487,7 @@ refreshAll();
   modal.onclick = (e) => { if (e.target === modal) closeCmd(); };
   input.oninput = () => { activeIdx = 0; renderCmdList(); };
   const scrollCmdActive = () => {
-    const act = list.querySelector(".v3-cmd-item.active");
+    const act = listEl.querySelector(".v3-cmd-item.active");
     if (act && typeof act.scrollIntoView === "function") act.scrollIntoView({ block: "nearest" });
   };
   input.onkeydown = (e) => {
@@ -503,7 +498,13 @@ refreshAll();
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };
   document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
+      if (e.isComposing || e.keyCode === 229) return;
+      const t = e.target;
+      const tag = (t && t.tagName) ? t.tagName.toLowerCase() : "";
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || Boolean(t && t.isContentEditable);
+      const hasModal = Boolean(modal.classList.contains("open") || document.querySelector(".v3-modal-backdrop.open"));
+      if (typing || hasModal) return;
       e.preventDefault();
       openOverview(true);
       return;
