@@ -132,7 +132,7 @@ function formatDevicePreviewBody(raw, titleText) {
     }
     if (skipNextTitleLine) {
       skipNextTitleLine = false;
-      if (!/^#{1,4}\s/.test(trimmed)) {
+      if (!/^#{1,4}\\s/.test(trimmed)) {
         continue;
       }
     }
@@ -292,9 +292,14 @@ function renderWorks() {
   }
 
   const chIssues = (work.preflight?.issues || []).filter((it) => !it.channel || it.channel === state.workPlatform);
-  const qaHtml = chIssues.length === 0
+  const otherErrs = (work.preflight?.issues || []).filter((it) => it.channel && it.channel !== state.workPlatform && it.severity === "error");
+  const qaHtml = (chIssues.length === 0
     ? '<div class="v3-pill pass" style="align-self:flex-start">✓ 当前渠道红线质检全部通过</div>'
-    : chIssues.map((it) => '<div class="v3-qa-issue ' + esc(it.severity) + '">' + esc(it.message) + '</div>').join("");
+    : chIssues.map((it) => '<div class="v3-qa-issue ' + esc(it.severity) + '">' + esc(it.message) + '</div>').join("")) +
+    (otherErrs.length > 0
+      ? '<div style="margin-top:6px;font-size:11.5px;color:var(--ink-muted);">其他渠道红线阻断（' + otherErrs.length + ' 项）：</div>' +
+        otherErrs.map((it) => '<div class="v3-qa-issue error">' + esc(it.message) + '</div>').join("")
+      : "");
 
   const tierLabel = (tier) => tier === "priority" ? "优先" : tier === "ready" ? "可发" : tier === "polish" ? "打磨" : "";
   const tierPillCls = (tier) => tier === "priority" ? "pass" : tier === "ready" ? "pass" : tier === "polish" ? "warn" : "";

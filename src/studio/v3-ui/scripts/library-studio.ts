@@ -64,12 +64,21 @@ function renderTopbar() {
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
+        \${asset ? \`<button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${(!state.immersive && state.showRightPanel) ? "收起发稿栏" : "展开发稿栏"}</button>\` : ""}
         <button class="v3-btn" id="btn-go-publish">一键发布台</button>
       </div>
     \`;
     $("#btn-back-lib").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
-    $("#btn-toggle-panel").onclick = () => { state.showRightPanel = !state.showRightPanel; render(); };
+    const togglePanelBtn = $("#btn-toggle-panel");
+    if (togglePanelBtn) togglePanelBtn.onclick = () => {
+      if (state.immersive) {
+        toggleImmersiveMode();
+        state.showRightPanel = true;
+      } else {
+        state.showRightPanel = !state.showRightPanel;
+      }
+      render();
+    };
     $("#btn-go-publish").onclick = () => { state.view = "publish"; render(); };
   } else if (state.view === "works") {
     tb.innerHTML =
@@ -239,6 +248,9 @@ function renderTopbar() {
       } catch (e) { toast("同步失败：" + e.message); }
     };
     $("#btn-pub-back").onclick = () => { state.view = "library"; render(); };
+  }
+  if ((state.view === "library" && state.kindFilter !== "kit") || state.view === "studio" || state.view === "works") {
+    ensureImmersiveTopbarBtn();
   }
   const tbThemeBtn = $("#btn-theme-toggle");
   if (tbThemeBtn && !tbThemeBtn.onclick) {

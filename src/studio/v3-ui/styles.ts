@@ -77,7 +77,7 @@ button { cursor: pointer; }
 .v3-search:focus { border-color: var(--border-strong); }
 .v3-search::placeholder { color: var(--ink-muted); }
 .v3-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 22px 18px; }
-.v3-card { content-visibility:auto; contain: layout style paint; contain-intrinsic-size:280px 240px; transition: transform 110ms ease; display: flex; flex-direction: column; gap: 8px; cursor: pointer; min-width: 0; content-visibility: auto; contain-intrinsic-size: 240px; }
+.v3-card { content-visibility: auto; contain: layout style paint; contain-intrinsic-size: 280px 240px; transition: transform 110ms ease; display: flex; flex-direction: column; gap: 8px; cursor: pointer; min-width: 0; }
 .v3-thumb { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; transition: border-color 140ms, transform 140ms; }
 .v3-card:hover .v3-thumb { border-color: var(--border-strong); }
 .v3-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -107,6 +107,7 @@ button { cursor: pointer; }
 .v3-card-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v3-card-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
 .v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
+html[data-theme="dark"] .v3-card-sub-link { color: #818cf8; }
 .v3-card-sub-shrink { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-status-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--ink-muted); }
 .v3-status-dot.published { background: var(--live); }
@@ -529,7 +530,8 @@ body.v3-rail-open .v3-rail-backdrop { display: block; position: fixed; inset: 0;
 
 .v3-prod-item { transition: background 100ms ease, color 100ms ease, transform 90ms ease; }
 .v3-prod-item:active { transform: scale(0.985); }
-.v3-card-del { margin-left: auto; flex-shrink: 0; height: 22px; padding: 0 6px; font-size: 11px; color: var(--ink-muted); opacity: 0.45; transition: opacity 120ms, color 120ms; }
+.v3-card-del { margin-left: auto; flex-shrink: 0; height: 22px; padding: 0 6px; font-size: 11px; color: var(--ink-muted); opacity: 0.55; transition: opacity 120ms, color 120ms; }
+html[data-theme="dark"] .v3-card-del { opacity: 0.72; }
 .v3-card:hover .v3-card-del { opacity: 0.78; }
 .v3-card-del:hover { opacity: 1 !important; color: #dc2626 !important; }
 .v3-card:active { transform: scale(0.992); }

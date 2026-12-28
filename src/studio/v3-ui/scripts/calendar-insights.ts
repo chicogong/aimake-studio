@@ -150,7 +150,7 @@ function renderCalendar() {
   '</div>';
 
   if (state.calendarMode === "month") {
-    const anchor = dates[0] || todayStr;
+    const anchor = state.calendarMonth || todayStr.slice(0, 7);
     const yr = Number(anchor.slice(0, 4)) || new Date().getFullYear();
     const mo = (Number(anchor.slice(5, 7)) || (new Date().getMonth() + 1)) - 1;
     const firstDay = new Date(Date.UTC(yr, mo, 1));
@@ -159,7 +159,14 @@ function renderCalendar() {
     const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
     const monthLabel = yr + ' 年 ' + String(mo + 1).padStart(2, '0') + ' 月（点击任意日期可直接填入排期）';
     html += '<div class="v3-month-wrap">' +
-      '<div style="font-size:13px;font-weight:700;color:var(--text-1);">' + esc(monthLabel) + '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div style="font-size:13px;font-weight:700;color:var(--text-1);">' + esc(monthLabel) + '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;">' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-prev-month">‹ 上月</button>' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-this-month">本月</button>' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-next-month">下月 ›</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="v3-month-hd"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
       '<div class="v3-month-grid">';
     for (let i = 0; i < totalCells; i++) {
@@ -298,6 +305,20 @@ function renderCalendar() {
       toast("已选中排期日期：" + state.selectedMonthDate);
     };
   });
+  const shiftCalMonth = (delta) => {
+    const cur = state.calendarMonth || todayStr.slice(0, 7);
+    const y = Number(cur.slice(0, 4)) || new Date().getFullYear();
+    const m = (Number(cur.slice(5, 7)) || (new Date().getMonth() + 1)) - 1;
+    const dt = new Date(Date.UTC(y, m + delta, 1));
+    state.calendarMonth = dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0");
+    renderCalendar();
+  };
+  const btnPrevM = $("#btn-cal-prev-month");
+  if (btnPrevM) btnPrevM.onclick = () => shiftCalMonth(-1);
+  const btnThisM = $("#btn-cal-this-month");
+  if (btnThisM) btnThisM.onclick = () => { state.calendarMonth = todayStr.slice(0, 7); state.selectedMonthDate = todayStr; renderCalendar(); };
+  const btnNextM = $("#btn-cal-next-month");
+  if (btnNextM) btnNextM.onclick = () => shiftCalMonth(1);
   const btnDayCua = $("#btn-copy-day-cua");
   if (btnDayCua) {
     btnDayCua.onclick = async () => {
@@ -839,7 +860,7 @@ function renderInsights() {
   const cleanTitle = (w) => {
     const t = String(w && w.title || "").trim();
     if (!t) return "未命名作品";
-    return t.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[-_·]?\s*/i, "").trim() || t.slice(0, 20);
+    return t.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\s*[-_·]?\\s*/i, "").trim() || t.slice(0, 20);
   };
   const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(cleanTitle(w)) + '</option>').join("");
 

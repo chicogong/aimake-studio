@@ -82,9 +82,9 @@ export const V3_STUDIO_EXTRA_CSS = `/* Phase 3: Creator-first progressive sideba
 .v3-cmd-box{width:min(520px,92vw);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,0.22);overflow:hidden;}
 .v3-cmd-input{width:100%;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);padding:13px 16px;font-size:14px;outline:none;}
 .v3-cmd-list{max-height:300px;overflow-y:auto;padding:6px 6px 12px;}
-.v3-cmd-item{width:100%;border:0;background:transparent;color:var(--ink);padding:9px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;font-size:13px;cursor:pointer;text-align:left;}
+.v3-cmd-item{width:100%;border:0;background:transparent;color:var(--ink);padding:9px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;cursor:pointer;text-align:left;}
 .v3-cmd-item:hover,.v3-cmd-item.active{background:var(--surface-active);}
-.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);}`;
+.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;flex-shrink:0;}`;
 
 export const V3_STUDIO_BODY_HTML = `<body>
   <div class="v3-app">

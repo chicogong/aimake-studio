@@ -556,7 +556,7 @@ function statusLabel(s) {
 }
 
 function cleanTitle(raw, maxLen) {
-  const s = String(raw || "").replace(/\`/g, "").replace(/\s+/g, " ").trim();
+  const s = String(raw || "").replace(/\`/g, "").replace(/\\s+/g, " ").trim();
   if (!maxLen || s.length <= maxLen) return s;
   return s.slice(0, Math.max(1, maxLen - 1)).trimEnd() + "…";
 }
@@ -888,6 +888,10 @@ function toggleImmersiveMode() {
   if (btn) {
     btn.classList.toggle("active", state.immersive);
     btn.innerHTML = state.immersive ? (uiIcon("panel", 13) + " 恢复侧栏") : (uiIcon("maximize", 13) + " 沉浸模式");
+  }
+  const panelBtn = document.getElementById("btn-toggle-panel");
+  if (panelBtn) {
+    panelBtn.textContent = (!state.immersive && state.showRightPanel) ? "收起发稿栏" : "展开发稿栏";
   }
 }
 function bindOneResizer(panelSel, side, cssVar, saveKey, minW, maxW, defaultW) {
