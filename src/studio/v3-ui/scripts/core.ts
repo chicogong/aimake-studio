@@ -813,13 +813,22 @@ function renderRail() {
     { id: "all", name: "全部项目", color: "#6f6e6a", count: unifiedItems.length },
     ...normalizedBrandProducts().map((p) => ({ id: p.id, name: p.name, color: p.color, count: p.aliasIds.reduce((sum, id) => sum + (counts[id] || 0), 0) })),
   ];
-  $("#product-list").innerHTML = rows.map((r) => \`
+  const MAX_VISIBLE_PRODS = 12;
+  const visibleRows = (state.expandAllProducts || rows.length <= MAX_VISIBLE_PRODS)
+    ? rows
+    : rows.filter((r, i) => i < MAX_VISIBLE_PRODS || r.id === state.productFilter);
+  const hiddenProdCount = Math.max(0, rows.length - visibleRows.length);
+  $("#product-list").innerHTML = visibleRows.map((r) => \`
     <button class="v3-prod-item \${state.productFilter === r.id ? "active" : ""}" data-prod="\${esc(r.id)}">
       <span class="v3-dot" style="background:\${esc(r.color)}"></span>
       <span class="v3-prod-name">\${esc(r.name)}</span>
       <span class="v3-count tabular\${r.count <= 0 ? " is-zero" : ""}"\${r.count <= 0 ? ' aria-hidden="true"' : ' title="共 ' + r.count + ' 项素材"'}>\${r.count}</span>
     </button>
-  \`).join("");
+  \`).join("") + (rows.length > MAX_VISIBLE_PRODS
+    ? \`<button type="button" class="v3-prod-item" id="btn-toggle-more-prods" style="color:var(--ink-muted);font-size:12px;">\${state.expandAllProducts ? "收起项目目录" : ("展开更多 " + hiddenProdCount + " 个项目…")}</button>\`
+    : "");
+  const moreProdBtn = $("#btn-toggle-more-prods");
+  if (moreProdBtn) moreProdBtn.onclick = () => { state.expandAllProducts = !state.expandAllProducts; renderRail(); };
   document.querySelectorAll("[data-prod]").forEach((el) => {
     el.onclick = () => {
       const nextProd = el.dataset.prod;

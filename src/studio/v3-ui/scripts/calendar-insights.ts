@@ -432,7 +432,7 @@ function renderTimeline() {
               (safePost(e.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
-                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel) + ' · ' + esc(e.status) + '</span>') +
+                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' · ' + esc(e.status === "published" ? "已发布" : e.status === "draft" ? "草稿" : e.status === "scheduled" ? "已排期" : e.status) + '</span>') +
               (e.screenshotPath
                 ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
                 : '') +
@@ -873,7 +873,7 @@ function renderInsights() {
     '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
     '<input type="text" class="v3-p2-input" id="met-account" placeholder="账号（可选）" style="width:110px;" />' +
-    '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:140px;" />' +
+    '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:204px;" />' +
     '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
     '<input type="number" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +

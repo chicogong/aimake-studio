@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
 
@@ -29,5 +30,27 @@ describe("Aimake Studio V3 UI audit regressions", () => {
 
   it("surfaces other-channel red-line blockers in works preflight card", () => {
     expect(html).toContain('其他渠道红线阻断');
+  });
+
+  it("adds search clear button, kind-scoped filter counts, chunked grid load-more, sidebar collapse, and localized timeline badges", () => {
+    expect(html).toContain('id="btn-search-clear"');
+    expect(html).toContain('const kindScope =');
+    expect(html).toContain('id="btn-lib-load-more"');
+    expect(html).toContain('id="btn-empty-go-lib"');
+    expect(html).toContain('id="btn-toggle-more-prods"');
+    expect(html).toContain('renderRail();');
+    expect(html).not.toContain('renderSidebar()');
+    expect(html).toContain('.v3-deck-mini-kicker { padding-left: 42px; }');
+    expect(html).toContain('e.platformLabel === "douyin" ? "抖音"');
+    expect(html).toContain('style="width:204px;"');
+  });
+  it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
+    const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const code of scripts) {
+      if (code.trim()) {
+        expect(() => new vm.Script(code)).not.toThrow();
+      }
+    }
   });
 });
