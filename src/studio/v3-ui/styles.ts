@@ -117,7 +117,7 @@ button { cursor: pointer; }
 .v3-card-sub-fixed { flex-shrink: 0; white-space: nowrap; }
 .v3-card-foot { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; min-height: 22px; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
 .v3-card-ready-pill { display: inline-flex; align-items: center; gap: 3px; color: var(--pass-ink); font-weight: 600; flex-shrink: 0; }
-.v3-card-sub-link { display: inline-flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
+.v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: #4f46e5; font-weight: 500; }
 html[data-theme="dark"] .v3-card-sub-link { color: #818cf8; }
 .v3-card-sub-shrink { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-status-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--ink-muted); }
