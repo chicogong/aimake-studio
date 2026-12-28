@@ -396,3 +396,71 @@ describe('creator-ledger normalization, pending drafts & studio-server dual-writ
     expect(devto.preflight.ok).toBe(true);
   });
 });
+
+describe('codex review regressions for publish compiler', () => {
+  it('keeps placeholder and URL preflight stable across repeated lint calls', () => {
+    const input = {
+      workId: 'repeat-lint',
+      title: 'Repeat lint',
+      body: 'Draft still has [TODO] and see https://example.com/demo',
+      accountProfiles: { youtube: { platform: 'youtube', verified: false } },
+      channelOverrides: { x: { body: 'Launch https://example.com/demo' } },
+    };
+    const firstDevto = compileSinglePlatform({ ...input, body: 'Draft still has [TODO]' }, 'devto');
+    const secondDevto = compileSinglePlatform({ ...input, body: 'Draft still has [TODO]' }, 'devto');
+    expect(firstDevto.preflight.issues.some((i) => i.code === 'UNRESOLVED_PLACEHOLDER')).toBe(true);
+    expect(secondDevto.preflight.issues.some((i) => i.code === 'UNRESOLVED_PLACEHOLDER')).toBe(true);
+
+    const firstX = compileSinglePlatform(input, 'x');
+    const secondX = compileSinglePlatform(input, 'x');
+    expect(firstX.preflight.issues.some((i) => i.code === 'X_MAIN_POST_CONTAINS_URL')).toBe(true);
+    expect(secondX.preflight.issues.some((i) => i.code === 'X_MAIN_POST_CONTAINS_URL')).toBe(true);
+
+    const firstYt = compileSinglePlatform({
+      ...input,
+      channelOverrides: { youtube: { body: 'Forced link https://example.com/demo' } },
+    }, 'youtube');
+    const secondYt = compileSinglePlatform({
+      ...input,
+      channelOverrides: { youtube: { body: 'Forced link https://example.com/demo' } },
+    }, 'youtube');
+    expect(firstYt.preflight.issues.some((i) => i.code === 'YOUTUBE_UNVERIFIED_HTTPS_LINK')).toBe(true);
+    expect(secondYt.preflight.issues.some((i) => i.code === 'YOUTUBE_UNVERIFIED_HTTPS_LINK')).toBe(true);
+  });
+
+  it('keeps the scanned video when channel overrides only carry cover images', () => {
+    for (const platform of ['youtube', 'bilibili', 'douyin'] as const) {
+      const pkg = compileSinglePlatform({
+        workId: 'video-override',
+        title: 'Video work',
+        body: 'Video description',
+        coverImage: 'cover.png',
+        videoPath: 'demo.mp4',
+        channelOverrides: {
+          [platform]: { mediaPaths: ['cover.png'], coverPaths: ['cover.png'] },
+        },
+      }, platform);
+      expect(pkg.mediaPaths).toEqual(['demo.mp4']);
+    }
+  });
+
+  it('renders Markdown images before converting ordinary links', () => {
+    const html = compileMarkdownToInlineHtml('See ![chart](https://example.org/chart.png) and [docs](https://example.org/docs).');
+    expect(html).toContain('<img src="https://example.org/chart.png" alt="chart"');
+    expect(html).not.toContain('!chart');
+    expect(html).toContain('docs (https://example.org/docs)');
+  });
+
+  it('flags bare relative Dev.to image paths', () => {
+    for (const body of ['![chart](images/chart.png)', '![chart](chart.png)']) {
+      const pkg = compileSinglePlatform({ workId: 'devto-rel', title: 'Relative image', body }, 'devto');
+      expect(pkg.preflight.issues.some((i) => i.code === 'DEVTO_LOCAL_IMAGE_PATH')).toBe(true);
+    }
+    const remote = compileSinglePlatform({
+      workId: 'devto-remote',
+      title: 'Remote image',
+      body: '![chart](https://example.org/chart.png)',
+    }, 'devto');
+    expect(remote.preflight.issues.some((i) => i.code === 'DEVTO_LOCAL_IMAGE_PATH')).toBe(false);
+  });
+});

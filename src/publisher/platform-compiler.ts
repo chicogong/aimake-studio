@@ -90,8 +90,9 @@ export interface CompiledMultiPlatformBundle {
 }
 
 const URL_RE = /\bhttps?:\/\/[^\s<>()]+/gi;
-const LOCAL_MD_IMG_RE = /!\[[^\]]*\]\(((?:\/Users\/|\/home\/|\/tmp\/|~\/|\.\.?\/|[A-Za-z]:\\)[^)]+)\)/g;
-const UNRESOLVED_PLACEHOLDER_RE = /\[(?:TBD|TODO|Insert[^\]]*|待补充|待填写|XX)\]|\{\{[A-Za-z0-9_.-]+\}\}/gi;
+const URL_TEST_RE = /\bhttps?:\/\/[^\s<>()]+/i;
+const MD_IMG_DEST_RE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)/g;
+const UNRESOLVED_PLACEHOLDER_RE = /\[(?:TBD|TODO|Insert[^\]]*|待补充|待填写|XX)\]|\{\{[A-Za-z0-9_.-]+\}\}/i;
 const MOJIBAKE_RE = /\uFFFD/;
 
 function escapeHtml(text: string): string {
@@ -158,6 +159,11 @@ export function compileMarkdownToInlineHtml(md: string): string {
     escapeHtml(line)
       .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#111827;font-weight:700;">$1</strong>')
       .replace(/`([^`]+)`/g, '<code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:13px;">$1</code>')
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt, src) => {
+        const safeSrc = String(src || '').trim();
+        if (!/^https?:\/\//i.test(safeSrc)) return alt ? ('[配图：' + alt + ']') : '';
+        return '<img src="' + safeSrc + '" alt="' + alt + '" style="max-width:100%;height:auto;display:block;margin:12px 0;" />';
+      })
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
 
   const closeList = () => {
@@ -440,8 +446,9 @@ export function lintCompiledPackage(
         });
       }
       if (capabilities.requiresPublicImageUrls) {
-        const localImgs = pkg.body.match(LOCAL_MD_IMG_RE);
-        if (localImgs && localImgs.length > 0) {
+        MD_IMG_DEST_RE.lastIndex = 0;
+        const localImgs = Array.from(pkg.body.matchAll(MD_IMG_DEST_RE)).map((m) => m[1]).filter((src) => src && !isPublicHttpUrl(src));
+        if (localImgs.length > 0) {
           issues.push({
             severity: 'error',
             code: 'DEVTO_LOCAL_IMAGE_PATH',
@@ -472,7 +479,7 @@ export function lintCompiledPackage(
           message: `[X] 主帖 ${main.length} 字符，超出 280 字符上限。`,
         });
       }
-      if (capabilities.disallowsMainPostLinks && URL_RE.test(main)) {
+      if (capabilities.disallowsMainPostLinks && URL_TEST_RE.test(main)) {
         issues.push({
           severity: 'error',
           code: 'X_MAIN_POST_CONTAINS_URL',
@@ -492,7 +499,7 @@ export function lintCompiledPackage(
           message: `[YouTube] 标题 ${pkg.title.trim().length} 字符，超出 100 字符上限。`,
         });
       }
-      if (!capabilities.httpsLinksAllowed && URL_RE.test(pkg.body)) {
+      if (!capabilities.httpsLinksAllowed && URL_TEST_RE.test(pkg.body)) {
         issues.push({
           severity: 'error',
           code: 'YOUTUBE_UNVERIFIED_HTTPS_LINK',
@@ -555,11 +562,16 @@ export function compileSinglePlatform(
       ? [input.coverImage]
       : [];
   const coverPaths = override?.coverPaths ?? (input.coverImage ? [input.coverImage] : defaultImages.slice(0, 1));
+  const videoPrimary = spec.contentKinds[0] === 'video';
+  const overrideMedia = override?.mediaPaths;
+  const overrideHasVideo = Boolean(overrideMedia?.some((m) => /\.(mp4|mov|webm)$/i.test(m)));
   const mediaPaths =
-    override?.mediaPaths ??
-    (spec.contentKinds[0] === 'video' && input.videoPath
+    videoPrimary && input.videoPath && overrideMedia && !overrideHasVideo
       ? [input.videoPath]
-      : defaultImages);
+      : overrideMedia ??
+        (videoPrimary && input.videoPath
+          ? [input.videoPath]
+          : defaultImages);
 
   let title = rawTitle;
   let body = rawBody;
