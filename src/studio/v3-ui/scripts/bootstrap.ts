@@ -105,13 +105,13 @@ async function refreshAll() {
     refreshByoaChannels(false),
   ]).then(() => {
     renderRail();
-    if (["library", "works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
+    if (["overview", "library", "works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
       render();
     }
   });
   api("/api/v3/git/status")
-    .then((gs) => { state.gitStatus = gs; renderGitBar(); })
-    .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); });
+    .then((gs) => { state.gitStatus = gs; renderGitBar(); if (state.view === "overview") renderOverview(); })
+    .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); if (state.view === "overview") renderOverview(); });
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
     try {
@@ -138,7 +138,7 @@ async function refreshAll() {
       if (qAsset) {
         state.selectedAssetId = qAsset;
       }
-      if (qView && ["library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && ["overview", "library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
         state.view = qView;
       } else if (qAsset) {
         state.view = "studio";
@@ -210,6 +210,7 @@ function renderGitBar() {
         const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
         if (res.status) state.gitStatus = res.status;
         renderGitBar();
+        if (state.view === "overview") renderOverview();
         toast(res.nothingToCommit ? "工作区已干净，无需存档" : "已保存本地存档：" + (res.commitSha || "OK") + "（未推送远端）");
       } catch (e) { toast("存档失败：" + e.message); }
     };

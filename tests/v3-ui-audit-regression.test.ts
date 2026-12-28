@@ -101,6 +101,27 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('.v3-filter-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;');
   });
 
+  it("defines every referenced CSS variable across :root and [data-theme=light], enforces dark contrast and nowrap hardening, and keeps Overview/Library in sync", () => {
+    const stylesSrc = fs.readFileSync(path.resolve("src/studio/v3-ui/styles.ts"), "utf-8");
+    const lines = stylesSrc.split("\n");
+    const rootDefs = new Set([...lines[1].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const lightMediaDefs = new Set([...lines[3].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const lightAttrDefs = new Set([...lines[5].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const usedVars = new Set([...stylesSrc.matchAll(/var\((--[a-zA-Z0-9_-]+)\)/g)].map((m) => m[1]));
+    const undefinedVars = [...usedVars].filter((v) => !rootDefs.has(v));
+    expect(undefinedVars).toEqual([]);
+    const missingInAttrLight = [...lightMediaDefs].filter((v) => !lightAttrDefs.has(v));
+    expect(missingInAttrLight).toEqual([]);
+    expect(stylesSrc).not.toContain('[data-theme="dark"] { --bg: #111317;');
+    expect(stylesSrc).toContain(".v3-topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }");
+    expect(html).toContain(".v3-ov-ok{color:var(--pass-ink,#059669);}");
+    expect(html).toContain('state.statusFilter = "review"');
+    expect(html).toContain('if (["overview", "library", "works"');
+    expect(html).toContain('if (state.view === "overview") renderOverview();');
+    expect(html).toContain('state.localeFilter === "zh-CN" ? "active" : ""');
+    expect(html).toContain('state.localeFilter === "en" ? "active" : ""');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

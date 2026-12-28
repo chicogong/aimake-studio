@@ -602,8 +602,8 @@ function renderLibrary() {
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "published" ? "active" : ""}" style="\${state.statusFilter === "published" ? "color:var(--ink)" : ""}" data-status="published">已发布</button>
         <span style="opacity:.25;margin:0 2px;">|</span>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.localeFilter === "all" ? "active" : ""}" style="\${state.localeFilter === "all" ? "color:var(--ink)" : ""}" data-loc="all">全语种</button>
-        <button class="v3-btn v3-btn-ghost v3-btn-sm" style="\${state.localeFilter === "zh-CN" ? "color:var(--ink)" : ""}" data-loc="zh-CN">中文</button>
-        <button class="v3-btn v3-btn-ghost v3-btn-sm" style="\${state.localeFilter === "en" ? "color:var(--ink)" : ""}" data-loc="en">EN</button>
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.localeFilter === "zh-CN" ? "active" : ""}" style="\${state.localeFilter === "zh-CN" ? "color:var(--ink)" : ""}" data-loc="zh-CN">中文</button>
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.localeFilter === "en" ? "active" : ""}" style="\${state.localeFilter === "en" ? "color:var(--ink)" : ""}" data-loc="en">EN</button>
       </div>
     </div>
 

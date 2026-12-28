@@ -24,8 +24,8 @@ function renderOverview() {
   const videoCount = assets.filter((a) => a.kind === "video").length;
   const deckCount = assets.filter((a) => a.kind === "deck").length;
   const audioCount = assets.filter((a) => a.kind === "voiceover" || a.kind === "audio").length;
-  const newCount = assets.filter((a) => !a.status || a.status === "new" || a.status === "review").length;
-  const readyCount = assets.filter((a) => a.readyToPublish || a.status === "ready").length;
+  const reviewCount = assets.filter((a) => a.status === "review").length;
+  const readyCount = assets.filter((a) => a.readyToPublish).length;
   const starredCount = assets.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
 
   const blockedWorks = works.filter((w) => {
@@ -93,7 +93,7 @@ function renderOverview() {
         '</button>' +
         '<button type="button" class="v3-ov-kpi" data-ov-go="library-new">' +
           '<div class="v3-ov-kpi-label">待审与可发布</div>' +
-          '<div class="v3-ov-kpi-val tabular">' + newCount + '<span class="v3-ov-kpi-unit">待审</span></div>' +
+          '<div class="v3-ov-kpi-val tabular">' + reviewCount + '<span class="v3-ov-kpi-unit">待审</span></div>' +
           '<div class="v3-ov-kpi-sub">可发布 ' + readyCount + ' · 精选 ' + starredCount + '</div>' +
         '</button>' +
         '<button type="button" class="v3-ov-kpi" data-ov-go="works">' +
@@ -192,15 +192,30 @@ function renderOverview() {
       '</div>' +
     '</div>';
 
+  const resetLibFilters = () => {
+    state.productFilter = "all";
+    state.kindFilter = "all";
+    state.statusFilter = "all";
+    state.localeFilter = "all";
+    state.search = "";
+    state.newOnly = false;
+    state.readyOnly = false;
+    state.favOnly = false;
+    state.commentOnly = false;
+    state.silentOnly = false;
+    state.redoOnly = false;
+    const searchEl = $("#search");
+    if (searchEl) searchEl.value = "";
+  };
   c.querySelectorAll("[data-ov-go]").forEach((el) => {
     el.onclick = () => {
       const target = el.getAttribute("data-ov-go");
-      if (target === "library-all") { state.view = "library"; state.productFilter = "all"; state.kindFilter = "all"; state.search = ""; state.newOnly = false; state.readyOnly = false; syncLibraryUrl(); render(); }
-      else if (target === "library-new") { state.view = "library"; state.productFilter = "all"; state.kindFilter = "all"; state.search = ""; state.newOnly = true; state.readyOnly = false; syncLibraryUrl(); render(); }
-      else if (target === "works") { state.view = "works"; render(); }
-      else if (target === "calendar") { state.view = "calendar"; state.calendarMode = "month"; render(); }
-      else if (target === "timeline") { state.view = "timeline"; render(); }
-      else if (target === "insights") { state.view = "insights"; render(); }
+      if (target === "library-all") { resetLibFilters(); state.view = "library"; syncLibraryUrl(); render(); }
+      else if (target === "library-new") { resetLibFilters(); state.view = "library"; state.statusFilter = "review"; syncLibraryUrl(); render(); }
+      else if (target === "works") { state.view = "works"; syncWorkUrl(state.selectedWorkId, "works"); render(); }
+      else if (target === "calendar") { state.view = "calendar"; state.calendarMode = "month"; syncWorkUrl(state.selectedWorkId, "calendar"); render(); }
+      else if (target === "timeline") { state.view = "timeline"; syncWorkUrl(state.selectedWorkId, "timeline"); render(); }
+      else if (target === "insights") { state.view = "insights"; syncWorkUrl(state.selectedWorkId, "insights"); render(); }
     };
   });
   c.querySelectorAll("[data-ov-work]").forEach((el) => {
@@ -210,6 +225,7 @@ function renderOverview() {
       state.view = "works";
       state.selectedWorkId = wid;
       state.worksSubMode = "pack";
+      syncWorkUrl(wid, "works");
       render();
     };
   });
@@ -217,12 +233,9 @@ function renderOverview() {
     el.onclick = () => {
       const pid = el.getAttribute("data-ov-prod");
       if (!pid) return;
+      resetLibFilters();
       state.view = "library";
       state.productFilter = pid;
-      state.kindFilter = "all";
-      state.search = "";
-      state.newOnly = false;
-      state.readyOnly = false;
       syncLibraryUrl();
       render();
     };
