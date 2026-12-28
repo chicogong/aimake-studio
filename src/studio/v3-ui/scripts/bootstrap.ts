@@ -8,6 +8,12 @@ export const V3_SCRIPT_BOOTSTRAP = `function stopActiveStageMedia() {
   if (state.view !== "library" || state.kindFilter !== "kit") stopKitAudio();
 }
 const V3_SECONDARY_VIEWS = new Set(["timeline", "insights", "sources", "handoff"]);
+const V3_VALID_VIEWS = new Set(["overview", "library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"]);
+async function runWithButtonLock(btn, fn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try { return await fn(); } finally { btn.disabled = false; }
+}
 function syncNavDisclosure() {
   const det = document.getElementById("v3-nav-more");
   if (!det) return;
@@ -49,7 +55,27 @@ function render() {
     tbLeft.insertBefore(rb, tbLeft.firstChild);
   }
   injectResponsiveTopbarControls();
-  if (state.view === "library") renderLibrary();
+  const tbRight = document.querySelector("#topbar .v3-topbar-right");
+  if (tbRight && !tbRight.querySelector("#btn-open-overview")) {
+    const ovBtn = document.createElement("button");
+    ovBtn.type = "button";
+    ovBtn.id = "btn-open-overview";
+    ovBtn.className = "v3-btn" + (state.view === "overview" ? " v3-btn-ov-active" : "");
+    ovBtn.title = state.view === "overview" ? "返回上一视图 (⌘0)" : "打开工作室大盘 (⌘0)";
+    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>' + (state.view === "overview" ? "返回" : "大盘") + '</span>';
+    ovBtn.onclick = () => openOverview(true);
+    tbRight.appendChild(ovBtn);
+  }
+  const brandHdr = document.querySelector(".v3-brand-header");
+  if (brandHdr && !brandHdr.dataset.ovBound) {
+    brandHdr.dataset.ovBound = "1";
+    brandHdr.title = "打开工作室大盘 (⌘0)";
+    brandHdr.addEventListener("click", () => openOverview(true));
+  }
+  document.querySelectorAll("#content video, #content audio").forEach((m) => { try { m.pause(); } catch {} });
+  if ((state.view !== "library" || state.kindFilter !== "kit") && typeof stopKitAudio === "function") stopKitAudio();
+  if (state.view === "overview") renderOverview();
+  else if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
   else if (state.view === "sources") renderSources();
@@ -87,13 +113,13 @@ async function refreshAll() {
     refreshByoaChannels(false),
   ]).then(() => {
     renderRail();
-    if (["library", "works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
+    if (V3_VALID_VIEWS.has(state.view) && state.view !== "studio") {
       render();
     }
   });
   api("/api/v3/git/status")
-    .then((gs) => { state.gitStatus = gs; renderGitBar(); })
-    .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); });
+    .then((gs) => { state.gitStatus = gs; renderGitBar(); if (state.view === "overview") renderOverview(); })
+    .catch(() => { state.gitStatus = { isGitRepo: false, branch: "", changedCount: 0, clean: true }; renderGitBar(); if (state.view === "overview") renderOverview(); });
   if (!state.initialViewPicked) {
     state.initialViewPicked = true;
     try {
@@ -120,7 +146,7 @@ async function refreshAll() {
       if (qAsset) {
         state.selectedAssetId = qAsset;
       }
-      if (qView && ["library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && V3_VALID_VIEWS.has(qView)) {
         state.view = qView;
       } else if (qAsset) {
         state.view = "studio";
@@ -153,7 +179,7 @@ function renderGitBar() {
   const branchName = g.branch || "main";
   const statusText = g.clean
     ? '<span style="color:#16a34a;">已存档</span>'
-    : '<span style="color:#d97706;">' + g.changedCount + ' 项未存</span>';
+    : '<span style="color:var(--warn-ink);">' + g.changedCount + ' 项未存</span>';
   const titleTip = esc(
     "本地版本存档：" + repoLabel + " (" + branchName + ")" +
     (g.repoRoot ? " · " + g.repoRoot : "") +
@@ -168,8 +194,9 @@ function renderGitBar() {
         ? '<button class="v3-btn" id="btn-git-snapshot" title="预览改动并保存本地版本快照（不推送远端）" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">存档</button>'
         : '') +
     '</div>';
-  if ($("#btn-git-snapshot")) {
-    $("#btn-git-snapshot").onclick = async () => {
+  const btnGitSnap = $("#btn-git-snapshot");
+  if (btnGitSnap) {
+    btnGitSnap.onclick = () => runWithButtonLock(btnGitSnap, async () => {
       const files = Array.isArray(g.changedFiles) ? g.changedFiles : [];
       const previewLines = files.slice(0, 8).map((f) => "• " + f);
       if (g.changedCount > previewLines.length) {
@@ -192,9 +219,10 @@ function renderGitBar() {
         const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
         if (res.status) state.gitStatus = res.status;
         renderGitBar();
+        if (state.view === "overview") renderOverview();
         toast(res.nothingToCommit ? "工作区已干净，无需存档" : "已保存本地存档：" + (res.commitSha || "OK") + "（未推送远端）");
       } catch (e) { toast("存档失败：" + e.message); }
-    };
+    });
   }
 }
 
@@ -284,8 +312,9 @@ document.querySelectorAll("[data-import-tab]").forEach((b) => {
     $("#import-pane-ai-deck").style.display = b.dataset.importTab === "ai-deck" ? "flex" : "none";
   };
 });
-if ($("#btn-create-markdown")) {
-  $("#btn-create-markdown").onclick = async () => {
+const btnCreateMd = $("#btn-create-markdown");
+if (btnCreateMd) {
+  btnCreateMd.onclick = () => runWithButtonLock(btnCreateMd, async () => {
     const title = ($("#md-title")?.value || "").trim();
     const body = $("#md-body")?.value || "";
     const sourceFilePath = ($("#md-source-path")?.value || "").trim();
@@ -303,9 +332,10 @@ if ($("#btn-create-markdown")) {
       openWork(res.workId || res.legacySlug, "works");
       toast("已创建作品：" + res.title);
     } catch (e) { toast("创建失败：" + e.message); }
-  };
+  });
 }
-$("#btn-submit-import").onclick = async () => {
+const btnSubmitImp = $("#btn-submit-import");
+btnSubmitImp.onclick = () => runWithButtonLock(btnSubmitImp, async () => {
   const title = $("#imp-title").value.trim();
   const filePath = $("#imp-path").value.trim();
   if (!title || !filePath) return toast("请填写标题和本地文件路径");
@@ -325,8 +355,9 @@ $("#btn-submit-import").onclick = async () => {
     openAssetInStudio(res.asset.id);
     toast("素材已导入");
   } catch (e) { toast("导入失败：" + e.message); }
-};
-$("#btn-create-deck").onclick = async () => {
+});
+const btnCreateDeck = $("#btn-create-deck");
+btnCreateDeck.onclick = () => runWithButtonLock(btnCreateDeck, async () => {
   const prompt = $("#modal-deck-prompt").value.trim();
   if (!prompt) return toast("请输入一句宣发主题");
   toast("正在按品牌套件生成图文...");
@@ -338,7 +369,7 @@ $("#btn-create-deck").onclick = async () => {
     openAssetInStudio(created.asset.id);
     toast("已生成：" + created.asset.title);
   } catch (e) { toast("生成失败：" + e.message); }
-};
+});
 if ($("#btn-pick-content-dir")) {
   $("#btn-pick-content-dir").onclick = async () => {
     if (typeof window.__aimakeInvokeNative === "function") {
@@ -406,6 +437,7 @@ refreshAll();
   function getItems(q) {
     const query = (q || "").trim().toLowerCase();
     const views = [
+      { label: "工作室大盘（总览）", sub: "总览", run: () => openOverview(false) },
       { label: "作品原稿", sub: "创作", run: () => { state.view = "works"; render(); } },
       { label: "资产库", sub: "创作", run: () => { state.view = "library"; render(); } },
       { label: "单篇精修", sub: "创作", run: () => { state.view = "studio"; render(); } },
@@ -459,13 +491,23 @@ refreshAll();
   if (trigger) trigger.onclick = openCmd;
   modal.onclick = (e) => { if (e.target === modal) closeCmd(); };
   input.oninput = () => { activeIdx = 0; renderCmdList(); };
+  const scrollCmdActive = () => {
+    const act = list.querySelector(".v3-cmd-item.active");
+    if (act && typeof act.scrollIntoView === "function") act.scrollIntoView({ block: "nearest" });
+  };
   input.onkeydown = (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); }
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); scrollCmdActive(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); scrollCmdActive(); }
     else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };
   document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+      e.preventDefault();
+      openOverview(true);
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       modal.classList.contains("open") ? closeCmd() : openCmd();

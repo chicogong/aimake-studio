@@ -6,6 +6,7 @@ import { V3_SCRIPT_WORKS } from './scripts/works.js';
 import { V3_SCRIPT_CALENDAR_INSIGHTS } from './scripts/calendar-insights.js';
 import { V3_SCRIPT_SOURCES_EDITOR } from './scripts/sources-editor.js';
 import { V3_SCRIPT_HANDOFF_CHANNELS } from './scripts/handoff-channels.js';
+import { V3_SCRIPT_OVERVIEW } from './scripts/overview.js';
 import { V3_SCRIPT_BOOTSTRAP } from './scripts/bootstrap.js';
 
 const V3_CLIENT_SCRIPT = [
@@ -15,6 +16,7 @@ const V3_CLIENT_SCRIPT = [
   V3_SCRIPT_CALENDAR_INSIGHTS,
   V3_SCRIPT_SOURCES_EDITOR,
   V3_SCRIPT_HANDOFF_CHANNELS,
+  V3_SCRIPT_OVERVIEW,
   V3_SCRIPT_BOOTSTRAP,
 ].join('\n');
 

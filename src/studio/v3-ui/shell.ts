@@ -84,7 +84,49 @@ export const V3_STUDIO_EXTRA_CSS = `/* Phase 3: Creator-first progressive sideba
 .v3-cmd-list{max-height:300px;overflow-y:auto;padding:6px 6px 12px;}
 .v3-cmd-item{width:100%;border:0;background:transparent;color:var(--ink);padding:9px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;cursor:pointer;text-align:left;}
 .v3-cmd-item:hover,.v3-cmd-item.active{background:var(--surface-active);}
-.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;flex-shrink:0;}`;
+.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;flex-shrink:0;}
+/* Studio Overview Dashboard */
+.v3-brand-header{cursor:pointer;}
+.v3-ov-root{display:flex;flex-direction:column;gap:16px;max-width:1280px;margin:0 auto;padding-bottom:24px;}
+.v3-ov-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+.v3-ov-kpi{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:border-color 120ms,background 120ms,transform 100ms;}
+.v3-ov-kpi:hover{border-color:var(--border-strong);background:var(--surface-hover);}
+.v3-ov-kpi:active{transform:scale(0.99);}
+.v3-ov-kpi-label{font-size:12px;font-weight:600;color:var(--ink-secondary);}
+.v3-ov-kpi-val{font-size:26px;font-weight:700;color:var(--ink);line-height:1.15;display:flex;align-items:baseline;gap:6px;}
+.v3-ov-kpi-unit{font-size:12px;font-weight:500;color:var(--ink-muted);}
+.v3-ov-kpi-sub{font-size:12px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v3-ov-grid{display:grid;grid-template-columns:1.1fr 0.9fr;gap:14px;align-items:start;}
+.v3-ov-col{display:flex;flex-direction:column;gap:14px;min-width:0;}
+.v3-ov-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;}
+.v3-ov-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.v3-ov-card-head h3{margin:0;font-size:13.5px;font-weight:700;color:var(--ink);}
+.v3-ov-list{display:flex;flex-direction:column;gap:6px;}
+.v3-ov-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-subtle);min-width:0;}
+.v3-ov-row-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
+.v3-ov-row-title{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v3-ov-row-meta{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v3-ov-err{color:var(--err-ink,#dc2626);font-weight:600;}
+.v3-ov-ok{color:var(--pass-ink,#059669);}
+.v3-ov-empty{font-size:12.5px;color:var(--ink-muted);padding:10px 2px;}
+.v3-ov-bars{display:flex;flex-direction:column;gap:8px;}
+.v3-ov-bar-row{border:0;background:transparent;padding:4px 2px;cursor:pointer;display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;}
+.v3-ov-bar-row:hover .v3-ov-bar-top{color:var(--ink);}
+.v3-ov-bar-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-secondary);}
+.v3-ov-bar-top span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v3-ov-bar-track{height:6px;border-radius:999px;background:var(--bg-subtle);border:1px solid var(--border);overflow:hidden;}
+.v3-ov-bar-fill{height:100%;border-radius:999px;background:var(--ink-secondary);opacity:0.72;}
+.v3-ov-git-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:12px;color:var(--ink-secondary);}
+.v3-btn-ov-active{background:var(--surface-active);border-color:var(--border-strong);color:var(--ink);font-weight:600;}
+@media (max-width: 1120px){
+  .v3-ov-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width: 960px){
+  .v3-ov-grid{grid-template-columns:1fr;}
+}
+@media (max-width: 560px){
+  .v3-ov-kpi-grid{grid-template-columns:1fr;}
+}`;
 
 export const V3_STUDIO_BODY_HTML = `<body>
   <div class="v3-app">

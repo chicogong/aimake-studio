@@ -121,7 +121,7 @@ function renderSourceWizard() {
         (p.gitMeta && p.gitMeta.isGitRepo ? '<span class="v3-source-badge">Git: ' + esc(p.gitMeta.branch || "HEAD") + (p.gitMeta.dirty ? " · 脏工作区" : " · 干净") + '</span>' : '<span class="v3-source-badge">非 Git 目录</span>') +
       '</div>' +
       (p.conflicts && p.conflicts.length > 0
-        ? '<div style="margin-bottom:10px;font-size:12px;color:#b45309;"><strong>发现冲突 / 提示 (' + p.conflicts.length + ')：</strong><br/>' + p.conflicts.slice(0, 5).map((cf) => esc(cf.detail)).join("<br/>") + '</div>'
+        ? '<div style="margin-bottom:10px;font-size:12px;color:var(--warn-ink);"><strong>发现冲突 / 提示 (' + p.conflicts.length + ')：</strong><br/>' + p.conflicts.slice(0, 5).map((cf) => esc(cf.detail)).join("<br/>") + '</div>'
         : '') +
       '<div style="max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">' +
         (p.works.length === 0 ? '<div>未发现可索引作品（仅媒体或空目录）</div>' : p.works.slice(0, 12).map((item) =>
@@ -282,7 +282,7 @@ function renderSources() {
 
   let readerHtml = '<div style="padding:32px;text-align:center;opacity:0.7;font-size:13px;">点击左侧任意书稿、MDX 或作品包，在此直接只读预览目录与原稿正文（不执行 MDX，不修改原文件）。</div>';
   if (reader && reader.error) {
-    readerHtml = '<div style="padding:24px;color:#b45309;">' + esc(reader.error) + '</div>';
+    readerHtml = '<div style="padding:24px;color:var(--warn-ink);">' + esc(reader.error) + '</div>';
   } else if (reader && reader.work) {
     const rw = reader.work;
     const chapters = Array.isArray(rw.chapters) ? rw.chapters : [];
@@ -919,7 +919,7 @@ function renderWorkUnifiedEditor(work, list) {
     a.href = url;
     a.download = "aimake-handbooks-export.json";
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   c.querySelectorAll("[data-rule-action]").forEach((btn) => {
     btn.onclick = async () => {

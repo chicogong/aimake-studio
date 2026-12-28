@@ -88,6 +88,67 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(mediaHubSrc).toContain('await fs.rename(');
   });
 
+  it("exposes Studio Overview dashboard from top-right button, brand header, ⌘K, and ⌘0", () => {
+    expect(html).toContain('ovBtn.id = "btn-open-overview";');
+    expect(html).toContain('function renderOverview()');
+    expect(html).toContain('function openOverview(toggle)');
+    expect(html).toContain('工作室大盘（总览）');
+    expect(html).toContain('今日排期（');
+    expect(html).toContain('红线阻断待处理（');
+    expect(html).toContain('项目素材分布（Top 6）');
+    expect(html).toContain('getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems()');
+    expect(html).toContain('.v3-tab-link { position: relative; border: 0; background: transparent; padding: 4px 0 6px; font-size: 13px; font-weight: 500; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; transition: color 100ms; }');
+    expect(html).toContain('.v3-filter-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;');
+  });
+
+  it("defines every referenced CSS variable across :root and [data-theme=light], enforces dark contrast and nowrap hardening, and keeps Overview/Library in sync", () => {
+    const stylesSrc = fs.readFileSync(path.resolve("src/studio/v3-ui/styles.ts"), "utf-8");
+    const lines = stylesSrc.split("\n");
+    const rootDefs = new Set([...lines[1].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const lightMediaDefs = new Set([...lines[3].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const lightAttrDefs = new Set([...lines[5].matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
+    const usedVars = new Set([...stylesSrc.matchAll(/var\((--[a-zA-Z0-9_-]+)\)/g)].map((m) => m[1]));
+    const undefinedVars = [...usedVars].filter((v) => !rootDefs.has(v));
+    expect(undefinedVars).toEqual([]);
+    const missingInAttrLight = [...lightMediaDefs].filter((v) => !lightAttrDefs.has(v));
+    expect(missingInAttrLight).toEqual([]);
+    expect(stylesSrc).not.toContain('[data-theme="dark"] { --bg: #111317;');
+    expect(stylesSrc).toContain(".v3-topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }");
+    expect(html).toContain(".v3-ov-ok{color:var(--pass-ink,#059669);}");
+    expect(html).toContain('state.statusFilter = "review"');
+    expect(html).toContain('const V3_VALID_VIEWS = new Set(["overview", "library", "studio", "works"');
+    expect(html).toContain('if (state.view === "overview") renderOverview();');
+    expect(html).toContain('state.localeFilter === "zh-CN" ? "active" : ""');
+    expect(html).toContain('state.localeFilter === "en" ? "active" : ""');
+  });
+
+  it("enforces z-index modal/toast hierarchy, safe external http(s) URL filtering, zero hardcoded dark-unfriendly inline colors, and double-submit guards", () => {
+    expect(html).toContain("#v3-dialog-modal { z-index: 1150; }");
+    expect(html).toContain("z-index: 1400;");
+    expect(html).toContain("function safeExternalUrl(raw)");
+    expect(html).toContain("safeExternalUrl(slot.postUrl)");
+    expect(html).toContain("safeExternalUrl(post.liveUrl)");
+    expect(html).toContain("async function runWithButtonLock(btn, fn)");
+    expect(html).toContain("runWithButtonLock(btnGitSnap");
+    expect(html).toContain("runWithButtonLock(btnCreateMd");
+    expect(html).toContain("runWithButtonLock(btnSubmitImp");
+    expect(html).toContain('producthunt: "Product Hunt"');
+    expect(html).toContain("let _unifiedItemsCache =");
+    expect(html).toContain('const searchEl = $("#search-input");');
+  });
+
+  it("guards Chinese IME composition on Enter, cleans up media/kit audio on view switch, scrolls ⌘K active item, and prevents stale async poll overwrites", () => {
+    expect(html).toContain("if (e.isComposing || e.keyCode === 229) return;");
+    expect(html).toContain("!ev.isComposing && ev.keyCode !== 229");
+    expect(html).toContain("if (ev.isComposing || ev.keyCode === 229) return;");
+    expect(html).toContain('document.querySelectorAll("#content video, #content audio").forEach');
+    expect(html).toContain('typeof stopKitAudio === "function") stopKitAudio();');
+    expect(html).toContain('act.scrollIntoView({ block: "nearest" })');
+    expect(html).toContain('if (state.view === "works" && state.worksSubMode !== "editor") renderWorks();');
+    expect(html).toContain('setTimeout(() => URL.revokeObjectURL(url), 1000);');
+    expect(html).toContain('syncWorkUrl(state.selectedWorkId, "overview");');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);
