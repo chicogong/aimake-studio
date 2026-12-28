@@ -1,6 +1,6 @@
-// Studio Overview Dashboard (accessible from top-right button, brand header, ⌘K, or ⌘0)
-export const V3_SCRIPT_OVERVIEW = `function openOverview(toggle) {
-  if (!confirmDiscardUnsavedDraft()) return;
+// Studio Overview Dashboard (accessible from top-right button, brand header, ⌘K, or ⌘⇧O)
+export const V3_SCRIPT_OVERVIEW = `function openOverview(toggle, skipConfirm) {
+  if (!skipConfirm && !confirmDiscardUnsavedDraft()) return;
   if (toggle && state.view === "overview") {
     state.view = state.prevView && state.prevView !== "overview" ? state.prevView : "library";
     if (state.view === "library") syncLibraryUrl(); else syncWorkUrl(state.selectedWorkId, state.view);

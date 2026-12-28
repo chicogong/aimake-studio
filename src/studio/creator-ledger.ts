@@ -259,8 +259,31 @@ export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>, opts?:
     const v = a ?? b;
     return typeof v === 'string' && v.trim() ? v.trim() : undefined;
   };
+  const strOrNum = (a: unknown, b?: unknown) => {
+    const v = a ?? b;
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+  };
+
+  const KNOWN_OR_LEGACY_KEYS = new Set([
+    'eventId', 'event_id', 'type', 'ts', 'timestamp', 'createdAt', 'created_at',
+    'workId', 'work_id', 'workTitle', 'work_title', 'assetId', 'asset_id',
+    'platform', 'channel', 'status', 'channelType', 'postUrl', 'post_url', 'url',
+    'postId', 'post_id', 'draftId', 'draft_id', 'draftEditUrl', 'draft_edit_url',
+    'draftPreviewUrl', 'draft_preview_url', 'firstReplyCopy', 'first_reply_copy',
+    'preflightPassed', 'account', 'wave', 'scheduledAt', 'scheduled_at',
+    'publishedAt', 'published_at', 'screenshotPath', 'screenshot_path',
+    'window', 'metrics', 'topComments', 'notes',
+  ]);
+  const extraFields: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rawObj)) {
+    if (!KNOWN_OR_LEGACY_KEYS.has(k) && v !== undefined) {
+      extraFields[k] = v;
+    }
+  }
 
   const normalized: CreatorLedgerEvent = {
+    ...extraFields,
     eventId,
     type,
     ts,
@@ -271,8 +294,8 @@ export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>, opts?:
     status: mappedStatus,
     channelType: (rawObj.channelType as DeliveryChannelType | undefined) || meta.channelType,
     postUrl: str(rawObj.postUrl, rawObj.post_url ?? rawObj.url),
-    postId: str(rawObj.postId, rawObj.post_id),
-    draftId: str(rawObj.draftId, rawObj.draft_id),
+    postId: strOrNum(rawObj.postId, rawObj.post_id),
+    draftId: strOrNum(rawObj.draftId, rawObj.draft_id),
     draftEditUrl: str(rawObj.draftEditUrl, rawObj.draft_edit_url),
     draftPreviewUrl: str(rawObj.draftPreviewUrl, rawObj.draft_preview_url),
     firstReplyCopy: str(rawObj.firstReplyCopy, rawObj.first_reply_copy),
@@ -301,7 +324,11 @@ export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>, opts?:
     rawStatus === 'drafted' ||
     'work_id' in rawObj ||
     'post_url' in rawObj ||
-    'draft_id' in rawObj;
+    'draft_id' in rawObj ||
+    typeof rawObj.postId === 'number' ||
+    typeof rawObj.post_id === 'number' ||
+    typeof rawObj.draftId === 'number' ||
+    typeof rawObj.draft_id === 'number';
 
   return { event: normalized, changed };
 }
@@ -377,6 +404,7 @@ export async function normalizeLedgerFile(
       const { event, changed } = normalizeRawLedgerRecord(parsed);
       if (!event) {
         skippedCount += 1;
+        rewritten.push(line);
         continue;
       }
       if (changed) normalizedCount += 1;
@@ -384,10 +412,11 @@ export async function normalizeLedgerFile(
       rewritten.push(JSON.stringify(event));
     } catch {
       skippedCount += 1;
+      rewritten.push(line);
     }
   }
 
-  if (!dryRun && (normalizedCount > 0 || skippedCount > 0)) {
+  if (!dryRun && normalizedCount > 0) {
     const tmpPath = `${absPath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     await fs.writeFile(tmpPath, rewritten.join('\n') + (rewritten.length ? '\n' : ''), 'utf8');
     await fs.rename(tmpPath, absPath);

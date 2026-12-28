@@ -24,8 +24,8 @@ function renderTopbar() {
         '<button type="button" class="v3-btn" id="btn-ov-publish">一键发布台</button>' +
       '</div>';
     if ($("#btn-ov-back")) $("#btn-ov-back").onclick = () => openOverview(true);
-    if ($("#btn-ov-refresh")) $("#btn-ov-refresh").onclick = async () => { await refreshAll(); toast("大盘数据已刷新"); };
-    if ($("#btn-ov-publish")) $("#btn-ov-publish").onclick = () => { state.view = "publish"; render(); };
+    if ($("#btn-ov-refresh")) $("#btn-ov-refresh").onclick = () => runWithButtonLock($("#btn-ov-refresh"), async () => { await refreshAll({ force: true, awaitSecondary: true }); toast("大盘数据已刷新"); });
+    if ($("#btn-ov-publish")) $("#btn-ov-publish").onclick = () => { state.view = "publish"; syncWorkUrl(state.selectedWorkId, "publish"); render(); };
   } else if (state.view === "library") {
     const isKit = state.kindFilter === "kit";
     const prod = isKit ? "制作素材库" : (state.productFilter === "all" ? "全部项目" : getProduct(state.productFilter).name);
@@ -291,6 +291,17 @@ function renderTopbar() {
       renderTopbar();
     };
   }
+  const tbRightOv = $("#topbar .v3-topbar-right");
+  if (tbRightOv && !tbRightOv.querySelector("#btn-open-overview")) {
+    const ovBtn = document.createElement("button");
+    ovBtn.type = "button";
+    ovBtn.id = "btn-open-overview";
+    ovBtn.className = "v3-btn" + (state.view === "overview" ? " v3-btn-ov-active" : "");
+    ovBtn.title = state.view === "overview" ? "返回上一视图 (⌘⇧O)" : "打开工作室大盘 (⌘⇧O)";
+    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>' + (state.view === "overview" ? "返回" : "大盘") + '</span>';
+    ovBtn.onclick = () => openOverview(true);
+    tbRightOv.appendChild(ovBtn);
+  }
   injectResponsiveTopbarControls();
 }
 
@@ -450,12 +461,28 @@ function renderKitBody() {
     b.onclick = () => toggleKitAudio(b.dataset.kitPlay);
   });
   host.querySelectorAll("[data-kit-copy]").forEach((b) => {
-    b.onclick = () => {
+    b.onclick = async () => {
       const it = state.kitItems.find((x) => x.id === b.dataset.kitCopy);
       if (!it) return;
       const snippet = "请复用制作素材库 [" + it.title + "]（分类: " + it.category + "，路径: " + it.filePath + (it.recommendedGainDb ? ("，推荐音量: " + it.recommendedGainDb + " dB") : "") + "）";
-      copyText(snippet);
-      toast("已复制素材引用指令");
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(snippet);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = snippet;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          if (!ok) throw new Error("execCommand copy failed");
+        }
+        toast("已复制素材引用指令");
+      } catch {
+        toast("复制失败，请手动复制", true);
+      }
     };
   });
 }
@@ -595,9 +622,9 @@ function renderLibrary() {
       <div class="v3-filter-right" style="\${state.kindFilter === "kit" ? "display:none;" : ""}">
         \${activeProdObj ? '<span class="v3-scope-banner">当前项目：' + esc(activeProdObj.name) + ' <button type="button" id="btn-clear-prod-scope">看全部资产 ×</button></span>' : ""}
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:var(--err-ink);font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">\${uiIcon("sparkles", 13)} 新 \${cntNew > 0 ? cntNew : ""}</button>
-        \${cntComments > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:var(--accent);font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">\${uiIcon("comment", 13)} 待改 \${cntComments}</button>\` : ""}
-        \${cntSilent > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.silentOnly ? "active" : ""}" style="\${state.silentOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-silent-only" title="仅看检测到无声音/静音需要配音的视频">\${uiIcon("volume-x", 13)} 缺配音 \${cntSilent}</button>\` : ""}
-        \${cntRedo > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.redoOnly ? "active" : ""}" style="\${state.redoOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-redo-only" title="仅看已标记待重做的视频/素材">\${uiIcon("redo", 13)} 待重做 \${cntRedo}</button>\` : ""}
+        \${(cntComments > 0 || state.commentOnly) ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:var(--accent);font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">\${uiIcon("comment", 13)} 待改 \${cntComments}</button>\` : ""}
+        \${(cntSilent > 0 || state.silentOnly) ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.silentOnly ? "active" : ""}" style="\${state.silentOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-silent-only" title="仅看检测到无声音/静音需要配音的视频">\${uiIcon("volume-x", 13)} 缺配音 \${cntSilent}</button>\` : ""}
+        \${(cntRedo > 0 || state.redoOnly) ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.redoOnly ? "active" : ""}" style="\${state.redoOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-redo-only" title="仅看已标记待重做的视频/素材">\${uiIcon("redo", 13)} 待重做 \${cntRedo}</button>\` : ""}
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:var(--pass-ink);font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">\${uiIcon("send", 13)} 可发布 \${cntReady > 0 ? cntReady : ""}</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:var(--err-ink);font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">\${uiIcon("heart-filled", 13)} 精选 \${cntFav > 0 ? cntFav : ""}</button>
         <span style="opacity:.25;margin:0 2px;">|</span>
@@ -763,6 +790,9 @@ function renderStudio() {
         <button class="v3-dock-btn" data-export-fmt="pptx">PPTX</button>
         <div class="v3-dock-sep"></div>
         <a class="v3-dock-btn" href="\${esc(previewUrl)}" target="_blank" title="新窗口全屏">全屏</a>
+        <div class="v3-dock-sep"></div>
+        <button type="button" class="v3-dock-redo \${asset.redoRequested ? "active" : ""}" id="btn-dock-redo" title="标记这条图文需要重做并复制重做指令">\${asset.redoRequested ? (uiIcon("redo", 13) + " 已标重做") : (uiIcon("redo", 13) + " 打回重做")}</button>
+        <button type="button" class="v3-dock-del" id="btn-dock-del" title="删除此图文（移入 .aimake/trash）并自动切到下一条">\${uiIcon("trash", 13)} 删除</button>
       </div>
     \`;
   }
@@ -1009,58 +1039,56 @@ function renderStudio() {
   if ($("#btn-vo-jump-work")) {
     $("#btn-vo-jump-work").onclick = () => openWork($("#btn-vo-jump-work").dataset.voWork, "works");
   }
-  if ($("#btn-dock-redo")) {
-    $("#btn-dock-redo").onclick = async () => {
-      const note = await v3Dialog({
-        title: "标记重做（" + cleanTitle(asset.title, 20) + "）",
-        message: "填一句需要调整的地方（例如：去黑边 / 节奏加快 / 换配音），确认后会标为「待重做」并复制重做指令。",
-        input: true,
-        defaultValue: asset.redoNote || "",
-        placeholder: "例如：换轻快节奏、重新录配音、画面去黑边...",
-        okText: "确认标为重做",
+  const triggerStudioAssetRedo = async () => {
+    const note = await v3Dialog({
+      title: "标记重做（" + cleanTitle(asset.title, 20) + "）",
+      message: "填一句需要调整的地方（例如：去黑边 / 节奏加快 / 换配音），确认后会标为「待重做」并复制重做指令。",
+      input: true,
+      defaultValue: asset.redoNote || "",
+      placeholder: "例如：换轻快节奏、重新录配音、画面去黑边...",
+      okText: "确认标为重做",
+    });
+    if (note === null) return;
+    asset.redoRequested = true;
+    asset.redoNote = String(note || "").trim();
+    asset.status = "draft";
+    try {
+      await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
+        method: "PATCH",
+        body: JSON.stringify({ redoRequested: true, redoNote: asset.redoNote, status: "draft", readyToPublish: false }),
       });
-      if (note === null) return;
-      asset.redoRequested = true;
-      asset.redoNote = String(note || "").trim();
-      asset.status = "draft";
-      try {
-        await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
-          method: "PATCH",
-          body: JSON.stringify({ redoRequested: true, redoNote: asset.redoNote, status: "draft", readyToPublish: false }),
-        });
-        const cmd = "请重做素材「" + asset.title + "」（id: " + asset.id + "，路径: " + (asset.filePath || asset.mediaPath || "") + "）。修改要求：" + (asset.redoNote || "提升画质与节奏，确保无黑边");
-        await navigator.clipboard?.writeText(cmd).catch(() => {});
-        renderStudio();
-        toast("已标记「待重做」并复制重做指令");
-      } catch (e) { toast("保存失败：" + e.message, true); }
-    };
-  }
-  if ($("#btn-dock-del")) {
-    $("#btn-dock-del").onclick = async () => {
-      if (!(await v3Dialog({
-        title: "删除素材",
-        message: "确定删除「" + asset.title + "」？文件会安全移入 .aimake/trash，并自动切到下一条。",
-        okText: "确认删除",
-        danger: true,
-      }))) return;
-      try {
-        const fl = filteredAssets().filter((x) => !x.__fromWork);
-        const curIdx = fl.findIndex((x) => x.id === asset.id);
-        const nextCandidate = fl[curIdx + 1] || fl[curIdx - 1] || null;
-        await api("/api/v3/assets/" + encodeURIComponent(asset.id), { method: "DELETE" });
-        state.assets = state.assets.filter((x) => x.id !== asset.id);
-        renderRail();
-        if (nextCandidate) {
-          openAssetInStudio(nextCandidate.id);
-        } else {
-          state.selectedAssetId = null;
-          state.view = "library";
-          render();
-        }
-        toast("已删除：" + cleanTitle(asset.title, 22));
-      } catch (e) { toast("删除失败：" + e.message, true); }
-    };
-  }
+      const cmd = "请重做素材「" + asset.title + "」（id: " + asset.id + "，路径: " + (asset.filePath || asset.mediaPath || "") + "）。修改要求：" + (asset.redoNote || "提升画质与节奏，确保无黑边");
+      await navigator.clipboard?.writeText(cmd).catch(() => {});
+      renderStudio();
+      toast("已标记「待重做」并复制重做指令");
+    } catch (e) { toast("保存失败：" + e.message, true); }
+  };
+  const triggerStudioAssetDelete = async () => {
+    if (!(await v3Dialog({
+      title: "删除素材",
+      message: "确定删除「" + asset.title + "」？文件会安全移入 .aimake/trash，并自动切到下一条。",
+      okText: "确认删除",
+      danger: true,
+    }))) return;
+    try {
+      const fl = filteredAssets().filter((x) => !x.__fromWork);
+      const curIdx = fl.findIndex((x) => x.id === asset.id);
+      const nextCandidate = fl[curIdx + 1] || fl[curIdx - 1] || null;
+      await api("/api/v3/assets/" + encodeURIComponent(asset.id), { method: "DELETE" });
+      state.assets = state.assets.filter((x) => x.id !== asset.id);
+      renderRail();
+      if (nextCandidate) {
+        openAssetInStudio(nextCandidate.id);
+      } else {
+        state.selectedAssetId = null;
+        state.view = "library";
+        render();
+      }
+      toast("已删除：" + cleanTitle(asset.title, 22));
+    } catch (e) { toast("删除失败：" + e.message, true); }
+  };
+  if ($("#btn-dock-redo")) $("#btn-dock-redo").onclick = triggerStudioAssetRedo;
+  if ($("#btn-dock-del")) $("#btn-dock-del").onclick = triggerStudioAssetDelete;
   if ($("#btn-dock-fav")) {
     $("#btn-dock-fav").onclick = async () => {
       const nextFav = !asset.favorite;
@@ -1250,8 +1278,8 @@ function renderStudio() {
     });
     if ($("#btn-rev-fav")) $("#btn-rev-fav").onclick = applyToggleFav;
     if ($("#btn-rev-ready")) $("#btn-rev-ready").onclick = applyToggleReady;
-    if ($("#btn-rev-redo")) $("#btn-rev-redo").onclick = () => { const b = $("#btn-dock-redo"); if (b) b.click(); };
-    if ($("#btn-rev-del")) $("#btn-rev-del").onclick = () => { const b = $("#btn-dock-del"); if (b) b.click(); };
+    if ($("#btn-rev-redo")) $("#btn-rev-redo").onclick = triggerStudioAssetRedo;
+    if ($("#btn-rev-del")) $("#btn-rev-del").onclick = triggerStudioAssetDelete;
     if ($("#btn-clear-redo")) {
       $("#btn-clear-redo").onclick = async () => {
         asset.redoRequested = false;

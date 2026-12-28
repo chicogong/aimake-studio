@@ -1,8 +1,14 @@
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { normalizeAuthorName } from './author-attribution.js';
+
+function makeStableKitId(prefix: string, rawName: string, filePath: string): string {
+  const asciiSlug = rawName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  const hash = createHash('sha1').update(path.resolve(filePath)).digest('hex').slice(0, 10);
+  return asciiSlug ? `${prefix}:${asciiSlug}_${hash}` : `${prefix}:${hash}`;
+}
 import { expandHomePath, loadStudioUserConfig } from './works-hub.js';
 import {
   normalizePlatformKey,
@@ -168,7 +174,7 @@ export interface StudioAsset {
   publishCopies: Partial<Record<SocialChannelKey, { title?: string; body: string; tags?: string[] }>>;
   receipts: Array<{
     channel: string;
-    status: 'drafted' | 'published';
+    status: 'drafted' | 'published' | 'failed' | 'archived';
     url?: string;
     draftId?: string;
     draftEditUrl?: string;
@@ -684,9 +690,12 @@ export async function ensureV3WorkspaceLayout(workspaceDir: string): Promise<{
   };
 }
 
-export async function loadV3Brands(workspaceDir: string): Promise<V3BrandStore> {
+export async function loadV3Brands(
+  workspaceDir: string,
+  opts?: { readOnly?: boolean }
+): Promise<V3BrandStore> {
   const absWs = path.resolve(workspaceDir);
-  if (!ensuredBrandDirs.has(absWs)) {
+  if (!opts?.readOnly && !ensuredBrandDirs.has(absWs)) {
     await Promise.all([
       fs.mkdir(path.join(absWs, 'decks'), { recursive: true }),
       fs.mkdir(path.join(absWs, 'imports'), { recursive: true }),
@@ -1026,7 +1035,7 @@ export async function recordV3Receipt(
   assetId: string,
   receipt: {
     channel: string;
-    status: 'drafted' | 'published';
+    status: 'drafted' | 'published' | 'failed' | 'archived';
     url?: string;
     draftId?: string;
     draftEditUrl?: string;
@@ -1041,20 +1050,25 @@ export async function recordV3Receipt(
   const now = new Date().toISOString();
   const normalizedChannel = normalizePlatformKey(receipt.channel) || receipt.channel.trim().toLowerCase();
   const existing = Array.isArray(asset.receipts) ? [...asset.receipts] : [];
-  const nextEntry = {
+  const nextPatch: StudioAsset['receipts'][number] = {
     channel: normalizedChannel,
     status: receipt.status,
-    url: receipt.url?.trim() || undefined,
-    draftId: receipt.draftId?.trim() || undefined,
-    draftEditUrl: receipt.draftEditUrl?.trim() || undefined,
-    draftPreviewUrl: receipt.draftPreviewUrl?.trim() || undefined,
-    firstReplyCopy: receipt.firstReplyCopy?.trim() || undefined,
-    publishedAt: receipt.status === 'published' ? receipt.publishedAt || now : undefined,
-    notes: receipt.notes?.trim() || undefined,
   };
+  if (receipt.url?.trim()) nextPatch.url = receipt.url.trim();
+  if (receipt.draftId?.trim()) nextPatch.draftId = receipt.draftId.trim();
+  if (receipt.draftEditUrl?.trim()) nextPatch.draftEditUrl = receipt.draftEditUrl.trim();
+  if (receipt.draftPreviewUrl?.trim()) nextPatch.draftPreviewUrl = receipt.draftPreviewUrl.trim();
+  if (receipt.firstReplyCopy?.trim()) nextPatch.firstReplyCopy = receipt.firstReplyCopy.trim();
+  if (receipt.status === 'published') {
+    nextPatch.publishedAt = receipt.publishedAt || now;
+  } else if (receipt.publishedAt?.trim()) {
+    nextPatch.publishedAt = receipt.publishedAt.trim();
+  }
+  if (receipt.notes?.trim()) nextPatch.notes = receipt.notes.trim();
+
   const idx = existing.findIndex((r) => (normalizePlatformKey(r.channel) || r.channel) === normalizedChannel);
-  if (idx >= 0) existing[idx] = { ...existing[idx], ...nextEntry };
-  else existing.push(nextEntry);
+  if (idx >= 0) existing[idx] = { ...existing[idx], ...nextPatch };
+  else existing.push(nextPatch);
   const nextStatus = existing.some((r) => r.status === 'published') ? 'published' : asset.status;
   return patchV3Asset(workspaceDir, assetId, { receipts: existing, status: nextStatus });
 }
@@ -1212,7 +1226,7 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
       const isSfx = base.includes('sfx');
       if (!isSfx && seenBgmSizes.has(st.size)) continue;
       if (!isSfx) seenBgmSizes.add(st.size);
-      const id = `kit:${isSfx ? 'sfx' : 'bgm'}:${prod}:${variant || base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_');
+      const id = makeStableKitId(`kit:${isSfx ? 'sfx' : 'bgm'}:${prod.replace(/[^a-zA-Z0-9_-]+/g, '_')}`, variant || base, fp);
       pushItem({
         id,
         category: isSfx ? 'motion_sfx' : 'bgm',
@@ -1260,7 +1274,7 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
             ? 'EN Narrator · 英文旁白'
             : 'ZH Narrator · 中文旁白';
     pushItem({
-      id: `kit:voice:${base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+      id: makeStableKitId('kit:voice', base, fp),
       category: 'voice',
       title: `${voiceLabel} (${base})`,
       subtitle: `${engine} · ${isEn ? 'English' : '简体中文'} · 来源 ${source}`,
@@ -1305,7 +1319,7 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
           : 'image';
       const base = path.basename(fp, ext);
       pushItem({
-        id: `kit:${cat}:${base}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+        id: makeStableKitId(`kit:${cat}`, base, fp),
         category: cat,
         title: base,
         subtitle: `工作区自定义素材 · ${folder}`,
@@ -1343,7 +1357,7 @@ export async function listV3KitAssets(workspaceDir: string, forceRefresh = false
     if (fsSync.existsSync(c.fp)) {
       const st = fsSync.statSync(c.fp);
       pushItem({
-        id: `kit:brand:${path.basename(c.fp)}`.replace(/[^a-zA-Z0-9:_-]+/g, '_'),
+        id: makeStableKitId('kit:brand', path.basename(c.fp), c.fp),
         category: 'brand_visual',
         title: c.title,
         subtitle: c.subtitle,
