@@ -8,13 +8,12 @@ import {
   type CreatorWorkPack,
   type WorkPlatformKey,
 } from './works-hub.js';
+import {
+  normalizePlatformKey,
+  type CanonicalPlatformKey,
+} from '../publisher/platform-registry.js';
 
-export type ExtendedPlatformKey =
-  | WorkPlatformKey
-  | 'bluesky'
-  | 'linkedin'
-  | 'youtube'
-  | 'reddit';
+export type ExtendedPlatformKey = CanonicalPlatformKey;
 
 export type DeliveryChannelType = 'postiz_api' | 'byo_cua' | 'mcp_direct' | 'manual';
 
@@ -35,6 +34,12 @@ export const EXTENDED_PLATFORM_META: Record<ExtendedPlatformKey, PlatformChannel
     channelType: 'byo_cua',
     channelBadge: 'BYO-CUA',
     singleSessionLock: true,
+  },
+  douyin: {
+    key: 'douyin',
+    label: '抖音',
+    channelType: 'byo_cua',
+    channelBadge: 'BYO-CUA',
   },
   jike: {
     key: 'jike',
@@ -119,11 +124,17 @@ export interface CreatorLedgerEvent {
   ts: string;
   workId: string;
   workTitle?: string;
+  assetId?: string;
   platform: ExtendedPlatformKey;
   status?: ReceiptStatus;
   channelType?: DeliveryChannelType;
   postUrl?: string;
   postId?: string;
+  draftId?: string;
+  draftEditUrl?: string;
+  draftPreviewUrl?: string;
+  firstReplyCopy?: string;
+  preflightPassed?: boolean;
   account?: string;
   wave?: string;
   scheduledAt?: string;
@@ -139,6 +150,7 @@ export interface TimelineEntry {
   eventId: string;
   workId: string;
   workTitle: string;
+  assetId?: string;
   platform: ExtendedPlatformKey;
   platformLabel: string;
   channelType: DeliveryChannelType;
@@ -147,7 +159,13 @@ export interface TimelineEntry {
   status: ReceiptStatus;
   postUrl?: string;
   postId?: string;
+  draftId?: string;
+  draftEditUrl?: string;
+  draftPreviewUrl?: string;
+  firstReplyCopy?: string;
+  preflightPassed?: boolean;
   account?: string;
+  wave?: string;
   publishedAt: string;
   scheduledAt?: string;
   screenshotPath?: string;
@@ -201,21 +219,89 @@ export function defaultLedgerPath(socialWorksDir?: string): string {
 }
 
 export function normalizeExtendedPlatform(raw: string): ExtendedPlatformKey | null {
-  const s = raw.trim().toLowerCase();
-  if (!s) return null;
-  if (s === 'xhs' || s.includes('小红书') || s.includes('xiaohongshu')) return 'xhs';
-  if (s === 'jike' || s.includes('即刻')) return 'jike';
-  if (s === 'wechat' || s.includes('公众号') || s.includes('微信')) return 'wechat';
-  if (s === 'zhihu' || s.includes('知乎')) return 'zhihu';
-  if (s === 'juejin' || s.includes('掘金')) return 'juejin';
-  if (s === 'bilibili' || s.includes('b站') || s.includes('b 站')) return 'bilibili';
-  if (s === 'x' || s === 'twitter' || s.includes('x (twitter)') || s.includes('x / twitter')) return 'x';
-  if (s === 'devto' || s === 'dev.to') return 'devto';
-  if (s === 'bluesky' || s === 'bsky') return 'bluesky';
-  if (s === 'linkedin') return 'linkedin';
-  if (s === 'youtube' || s === 'yt') return 'youtube';
-  if (s === 'reddit') return 'reddit';
-  return null;
+  return normalizePlatformKey(raw);
+}
+
+export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>, opts?: { synthesizeEventId?: boolean }): { event: CreatorLedgerEvent | null; changed: boolean } {
+  if (!rawObj || typeof rawObj !== 'object') return { event: null, changed: false };
+  const workId = String(rawObj.workId ?? rawObj.work_id ?? '').trim();
+  const rawPlatform = String(rawObj.platform ?? rawObj.channel ?? '').trim();
+  const platform = normalizeExtendedPlatform(rawPlatform);
+  if (!workId || !platform) return { event: null, changed: false };
+
+  const rawType = String(rawObj.type ?? 'receipt').trim();
+  const type: CreatorLedgerEvent['type'] =
+    rawType === 'schedule' || rawType === 'metrics' ? rawType : 'receipt';
+  const rawStatus = String(rawObj.status ?? '').trim().toLowerCase();
+  const validStatuses: ReceiptStatus[] = ['draft', 'scheduled', 'published', 'archived', 'failed'];
+  const mappedStatus: ReceiptStatus | undefined =
+    rawStatus === 'drafted'
+      ? 'draft'
+      : validStatuses.includes(rawStatus as ReceiptStatus)
+        ? (rawStatus as ReceiptStatus)
+        : type === 'schedule'
+          ? 'scheduled'
+          : undefined;
+
+  const meta = getPlatformMeta(platform);
+  const ts = String(rawObj.ts ?? rawObj.timestamp ?? rawObj.publishedAt ?? rawObj.published_at ?? new Date().toISOString());
+  const explicitEventId = typeof (rawObj.eventId ?? rawObj.event_id) === 'string' && String(rawObj.eventId ?? rawObj.event_id).trim()
+    ? String(rawObj.eventId ?? rawObj.event_id).trim()
+    : undefined;
+  const synthesizeEventId = opts?.synthesizeEventId !== false;
+  const eventId = explicitEventId ?? (synthesizeEventId
+    ? `evt_${crypto.createHash('sha1').update(`${workId}:${platform}:${ts}`).digest('hex').slice(0, 12)}`
+    : (undefined as unknown as string));
+
+  const str = (a: unknown, b?: unknown) => {
+    const v = a ?? b;
+    return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+  };
+
+  const normalized: CreatorLedgerEvent = {
+    eventId,
+    type,
+    ts,
+    workId,
+    workTitle: str(rawObj.workTitle, rawObj.work_title),
+    assetId: str(rawObj.assetId, rawObj.asset_id),
+    platform,
+    status: mappedStatus,
+    channelType: (rawObj.channelType as DeliveryChannelType | undefined) || meta.channelType,
+    postUrl: str(rawObj.postUrl, rawObj.post_url ?? rawObj.url),
+    postId: str(rawObj.postId, rawObj.post_id),
+    draftId: str(rawObj.draftId, rawObj.draft_id),
+    draftEditUrl: str(rawObj.draftEditUrl, rawObj.draft_edit_url),
+    draftPreviewUrl: str(rawObj.draftPreviewUrl, rawObj.draft_preview_url),
+    firstReplyCopy: str(rawObj.firstReplyCopy, rawObj.first_reply_copy),
+    preflightPassed: typeof rawObj.preflightPassed === 'boolean' ? rawObj.preflightPassed : undefined,
+    account: str(rawObj.account),
+    wave: str(rawObj.wave),
+    scheduledAt: str(rawObj.scheduledAt, rawObj.scheduled_at),
+    publishedAt: str(rawObj.publishedAt, rawObj.published_at),
+    screenshotPath: str(rawObj.screenshotPath, rawObj.screenshot_path),
+    window: rawObj.window === 'T+24h' || rawObj.window === 'T+7d' || rawObj.window === 'T+30d' ? rawObj.window : undefined,
+    metrics: rawObj.metrics && typeof rawObj.metrics === 'object' ? (rawObj.metrics as MetricSnapshot) : undefined,
+    topComments: Array.isArray(rawObj.topComments) ? rawObj.topComments.map(String) : undefined,
+    notes: str(rawObj.notes),
+  };
+
+  for (const k of Object.keys(normalized) as Array<keyof CreatorLedgerEvent>) {
+    if (normalized[k] === undefined) delete normalized[k];
+  }
+
+  const changed =
+    !rawObj.workId ||
+    !rawObj.eventId ||
+    !rawObj.type ||
+    !rawObj.ts ||
+    rawPlatform !== platform ||
+    rawStatus === 'drafted' ||
+    'work_id' in rawObj ||
+    'post_url' in rawObj ||
+    'draft_id' in rawObj;
+
+  return { event: normalized, changed };
 }
 
 export function getPlatformMeta(platform: ExtendedPlatformKey): PlatformChannelMeta {
@@ -248,9 +334,10 @@ export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedge
       const trimmed = line.trim();
       if (!trimmed) continue;
       try {
-        const parsed = JSON.parse(trimmed) as CreatorLedgerEvent;
-        if (parsed && parsed.workId && parsed.platform && parsed.type) {
-          out.push(parsed);
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        const { event } = normalizeRawLedgerRecord(parsed, { synthesizeEventId: false });
+        if (event) {
+          out.push(event);
         }
       } catch {
         // skip malformed lines
@@ -262,6 +349,57 @@ export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedge
     LEDGER_CACHE.delete(absPath);
     return [];
   }
+}
+
+export async function normalizeLedgerFile(
+  ledgerPath: string,
+  opts?: { dryRun?: boolean }
+): Promise<{ ledgerPath: string; totalLines: number; normalizedCount: number; unchangedCount: number; skippedCount: number; dryRun: boolean }> {
+  const absPath = path.resolve(ledgerPath);
+  const dryRun = Boolean(opts?.dryRun);
+  let raw = '';
+  try {
+    raw = await fs.readFile(absPath, 'utf8');
+  } catch {
+    return { ledgerPath: absPath, totalLines: 0, normalizedCount: 0, unchangedCount: 0, skippedCount: 0, dryRun };
+  }
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const rewritten: string[] = [];
+  let normalizedCount = 0;
+  let unchangedCount = 0;
+  let skippedCount = 0;
+
+  for (const line of lines) {
+    try {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      const { event, changed } = normalizeRawLedgerRecord(parsed);
+      if (!event) {
+        skippedCount += 1;
+        continue;
+      }
+      if (changed) normalizedCount += 1;
+      else unchangedCount += 1;
+      rewritten.push(JSON.stringify(event));
+    } catch {
+      skippedCount += 1;
+    }
+  }
+
+  if (!dryRun && (normalizedCount > 0 || skippedCount > 0)) {
+    const tmpPath = `${absPath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    await fs.writeFile(tmpPath, rewritten.join('\n') + (rewritten.length ? '\n' : ''), 'utf8');
+    await fs.rename(tmpPath, absPath);
+    invalidateLedgerCache(absPath);
+  }
+
+  return {
+    ledgerPath: absPath,
+    totalLines: lines.length,
+    normalizedCount,
+    unchangedCount,
+    skippedCount,
+    dryRun,
+  };
 }
 
 export async function appendLedgerEvent(
@@ -323,6 +461,7 @@ export function buildPublishedTimeline(
       eventId: ev.eventId,
       workId: ev.workId,
       workTitle: ev.workTitle || prev?.workTitle || workTitleMap.get(ev.workId) || ev.workId,
+      assetId: ev.assetId || prev?.assetId,
       platform: ev.platform,
       platformLabel: meta.label,
       channelType: ev.channelType || meta.channelType,
@@ -331,7 +470,13 @@ export function buildPublishedTimeline(
       status: ev.status || prev?.status || 'published',
       postUrl: ev.postUrl || prev?.postUrl,
       postId: ev.postId || prev?.postId,
+      draftId: ev.draftId || prev?.draftId,
+      draftEditUrl: ev.draftEditUrl || prev?.draftEditUrl,
+      draftPreviewUrl: ev.draftPreviewUrl || prev?.draftPreviewUrl,
+      firstReplyCopy: ev.firstReplyCopy || prev?.firstReplyCopy,
+      preflightPassed: ev.preflightPassed ?? prev?.preflightPassed,
       account: ev.account || prev?.account,
+      wave: ev.wave || prev?.wave,
       publishedAt: ev.publishedAt || prev?.publishedAt || ev.ts,
       scheduledAt: ev.scheduledAt || prev?.scheduledAt,
       screenshotPath: ev.screenshotPath || prev?.screenshotPath,
@@ -378,6 +523,14 @@ export function buildPublishedTimeline(
     totalPublished: chronological.filter((e) => e.status === 'published').length,
     totalReceipts: chronological.length,
   };
+}
+
+export function listPendingDrafts(
+  events: CreatorLedgerEvent[],
+  works: CreatorWorkPack[] = []
+): TimelineEntry[] {
+  const timeline = buildPublishedTimeline(events, works);
+  return timeline.chronological.filter((entry) => entry.status === 'draft' || entry.status === 'scheduled');
 }
 
 function toIsoDateKey(isoOrDate?: string): string {

@@ -3,6 +3,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expandHomePath, loadStudioUserConfig } from './works-hub.js';
+import {
+  normalizePlatformKey,
+  type CanonicalPlatformKey,
+  type PlatformAccountProfile,
+} from '../publisher/platform-registry.js';
 
 const ensuredBrandDirs = new Set<string>();
 const brandsFileCache = new Map<string, { sig: string; store: V3BrandStore }>();
@@ -34,7 +39,7 @@ export function invalidateV3MediaCaches(workspaceDir?: string): void {
   assetsFileCache.delete(assetsFile);
 }
 
-export type SocialChannelKey = 'x' | 'xhs' | 'wechat' | 'youtube' | 'bilibili';
+export type SocialChannelKey = CanonicalPlatformKey;
 
 export interface CreatorProfile {
   name: string;
@@ -42,6 +47,7 @@ export interface CreatorProfile {
   avatarPath?: string;
   defaultLocale: 'zh-CN' | 'en';
   socialAccounts: Partial<Record<SocialChannelKey, string>>;
+  accountProfiles?: Partial<Record<CanonicalPlatformKey, PlatformAccountProfile>>;
 }
 
 export interface ProductBrand {
@@ -157,7 +163,17 @@ export interface StudioAsset {
   scriptPath?: string;
   status: 'draft' | 'review' | 'published';
   publishCopies: Partial<Record<SocialChannelKey, { title?: string; body: string; tags?: string[] }>>;
-  receipts: Array<{ channel: string; status: 'drafted' | 'published'; url?: string; publishedAt?: string }>;
+  receipts: Array<{
+    channel: string;
+    status: 'drafted' | 'published';
+    url?: string;
+    draftId?: string;
+    draftEditUrl?: string;
+    draftPreviewUrl?: string;
+    firstReplyCopy?: string;
+    publishedAt?: string;
+    notes?: string;
+  }>;
   updatedAt: string;
 }
 
@@ -998,20 +1014,36 @@ export async function importExternalAsset(
 export async function recordV3Receipt(
   workspaceDir: string,
   assetId: string,
-  receipt: { channel: string; status: 'drafted' | 'published'; url?: string; publishedAt?: string }
+  receipt: {
+    channel: string;
+    status: 'drafted' | 'published';
+    url?: string;
+    draftId?: string;
+    draftEditUrl?: string;
+    draftPreviewUrl?: string;
+    firstReplyCopy?: string;
+    publishedAt?: string;
+    notes?: string;
+  }
 ): Promise<StudioAsset | null> {
   const asset = await getV3AssetById(workspaceDir, assetId);
   if (!asset) return null;
   const now = new Date().toISOString();
+  const normalizedChannel = normalizePlatformKey(receipt.channel) || receipt.channel.trim().toLowerCase();
   const existing = Array.isArray(asset.receipts) ? [...asset.receipts] : [];
   const nextEntry = {
-    channel: receipt.channel,
+    channel: normalizedChannel,
     status: receipt.status,
     url: receipt.url?.trim() || undefined,
+    draftId: receipt.draftId?.trim() || undefined,
+    draftEditUrl: receipt.draftEditUrl?.trim() || undefined,
+    draftPreviewUrl: receipt.draftPreviewUrl?.trim() || undefined,
+    firstReplyCopy: receipt.firstReplyCopy?.trim() || undefined,
     publishedAt: receipt.status === 'published' ? receipt.publishedAt || now : undefined,
+    notes: receipt.notes?.trim() || undefined,
   };
-  const idx = existing.findIndex((r) => r.channel === receipt.channel);
-  if (idx >= 0) existing[idx] = nextEntry;
+  const idx = existing.findIndex((r) => (normalizePlatformKey(r.channel) || r.channel) === normalizedChannel);
+  if (idx >= 0) existing[idx] = { ...existing[idx], ...nextEntry };
   else existing.push(nextEntry);
   const nextStatus = existing.some((r) => r.status === 'published') ? 'published' : asset.status;
   return patchV3Asset(workspaceDir, assetId, { receipts: existing, status: nextStatus });

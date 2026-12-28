@@ -80,10 +80,26 @@ import {
   buildPublishedTimeline,
   defaultLedgerPath,
   importPublishingLedgerFile,
+  listPendingDrafts,
   normalizeExtendedPlatform,
+  normalizeLedgerFile,
   readLedgerEvents,
   type ReceiptStatus,
 } from './studio/creator-ledger.js';
+import { loadV3Brands, recordV3Receipt } from './studio/v3-media-hub.js';
+import {
+  compileWorkForPlatforms,
+  writeCompiledPackToDisk,
+  type CompileWorkInput,
+  type PlatformChannelOverride,
+} from './publisher/platform-compiler.js';
+import {
+  normalizePlatformKey,
+  parsePlatformList,
+  type CanonicalPlatformKey,
+  type PlatformAccountProfile,
+} from './publisher/platform-registry.js';
+import { listCreativeStylesAndSkills, resolveCreativeStyle } from './publisher/style-registry.js';
 import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
 import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/creator-insights.js';
 import type { ChatBackendId, ChatIntent } from './studio/chat-engine.js';
@@ -2682,16 +2698,268 @@ cuaCmd
   );
 
 
+async function loadCompileInputFromTarget(
+  target: string,
+  opts: {
+    dir?: string;
+    workspace?: string;
+    platforms?: string;
+    style?: string;
+    unverifiedYoutube?: boolean;
+  }
+): Promise<CompileWorkInput> {
+  const workspaceDir = path.resolve(opts.workspace || '.');
+  const platforms = parsePlatformList(opts.platforms);
+  const brands = await loadV3Brands(workspaceDir).catch(() => null);
+  const accountProfiles: Partial<Record<CanonicalPlatformKey, PlatformAccountProfile>> = {
+    ...(brands?.creator?.accountProfiles || {}),
+  };
+  if (opts.unverifiedYoutube) {
+    accountProfiles.youtube = {
+      ...(accountProfiles.youtube || { platform: 'youtube' }),
+      platform: 'youtube',
+      verified: false,
+      capabilities: {
+        ...(accountProfiles.youtube?.capabilities || {}),
+        httpsLinksAllowed: false,
+        customThumbnailAllowed: false,
+      },
+    };
+  }
+
+  const absMaybeFile = path.resolve(target);
+  if (fsSync.existsSync(absMaybeFile) && fsSync.statSync(absMaybeFile).isFile()) {
+    const raw = await fs.readFile(absMaybeFile, 'utf8');
+    if (absMaybeFile.toLowerCase().endsWith('.json')) {
+      const parsed = JSON.parse(raw) as Partial<CompileWorkInput>;
+      return {
+        ...parsed,
+        workId: parsed.workId || path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        title: parsed.title || path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        body: parsed.body || '',
+        styleId: opts.style || parsed.styleId,
+        platforms: opts.platforms && opts.platforms !== 'all' ? platforms : (parsed.platforms || platforms),
+        accountProfiles: {
+          ...(parsed.accountProfiles || {}),
+          ...accountProfiles,
+        },
+      };
+    }
+    const h1 = raw.match(/^#\s+(.+)$/m)?.[1]?.trim();
+    const title = h1 || path.basename(absMaybeFile, path.extname(absMaybeFile));
+    return {
+      workId: path.basename(absMaybeFile, path.extname(absMaybeFile)),
+      title,
+      body: raw,
+      styleId: opts.style,
+      platforms,
+      accountProfiles,
+    };
+  }
+
+  const scanned = await scanCreatorWorks({
+    workspaceDir,
+    socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+  });
+  const work = scanned.works.find((w) => w.workId === target || path.basename(w.dirPath) === target);
+  if (!work) {
+    throw new CliError(`Work or file "${target}" not found`, EXIT_CODES.NOT_FOUND);
+  }
+
+  const overrides: Partial<Record<CanonicalPlatformKey, PlatformChannelOverride>> = {};
+  let fallbackBody = '';
+  let fallbackTags: string[] = [];
+  for (const [k, ch] of Object.entries(work.channels)) {
+    if (!ch) continue;
+    const norm = normalizePlatformKey(k);
+    if (!norm) continue;
+    if (!fallbackBody && ch.body) fallbackBody = ch.body;
+    if (fallbackTags.length === 0 && ch.tags?.length) fallbackTags = ch.tags;
+    overrides[norm] = {
+      title: ch.title,
+      body: ch.body,
+      summary: ch.summary,
+      tags: ch.tags,
+      coverPaths: ch.assets?.length ? [ch.assets[0]] : undefined,
+      mediaPaths: ch.assets?.length ? ch.assets : undefined,
+      firstReplyCopy: ch.pinnedComment,
+    };
+  }
+
+  return {
+    workId: work.workId,
+    title: work.title,
+    body: fallbackBody || work.title,
+    tags: fallbackTags,
+    canonicalUrl: work.canonicalUrl,
+    coverImage: work.coverImage,
+    images: work.assets,
+    videoPath: work.videos[0],
+    styleId: opts.style || work.coverStyle,
+    platforms,
+    accountProfiles,
+    channelOverrides: overrides,
+  };
+}
+
+const packCmd = program
+  .command('pack')
+  .description('CLI-first 10-platform publishing pack compiler & preflight linter');
+
+packCmd
+  .command('compile <workOrFile>')
+  .description('Compile a creator work or Markdown file into 10-platform ready packages with preflight checks')
+  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)', 'all')
+  .option('--style <styleId>', 'Creative style or external skill ID (see `aimake style list`)')
+  .option('-o, --out <dir>', 'Optional output directory to write per-platform files')
+  .option('--dir <dir>', 'Social works directory')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--unverified-youtube', 'Enforce unverified YouTube account rules (strip https:// links, use video frame thumbnail)')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workOrFile: string,
+      opts: {
+        platforms?: string;
+        style?: string;
+        out?: string;
+        dir?: string;
+        workspace?: string;
+        unverifiedYoutube?: boolean;
+        json?: boolean;
+      }
+    ) => {
+      let resolvedStyleId = opts.style;
+      if (opts.style) {
+        const matchedStyle = await resolveCreativeStyle(opts.style, {
+          workspaceDir: opts.workspace ? path.resolve(opts.workspace) : process.cwd(),
+          repoRoot: REPO_ROOT,
+        });
+        if (matchedStyle) resolvedStyleId = matchedStyle.id;
+      }
+      const input = await loadCompileInputFromTarget(workOrFile, {
+        ...opts,
+        style: resolvedStyleId,
+      });
+      const bundle = compileWorkForPlatforms(input);
+      let written: { outDir: string; manifestPath: string; files: string[] } | undefined;
+      if (opts.out) {
+        written = await writeCompiledPackToDisk(bundle, opts.out);
+      }
+      const lines = [
+        `Compiled ${Object.keys(bundle.packages).length} platform package(s) for ${bundle.workId}` +
+          (bundle.styleId ? ` [style: ${bundle.styleId}]` : ''),
+        `Preflight: ${bundle.ok ? 'PASS' : 'BLOCKED'} (${bundle.totalErrors} error(s), ${bundle.totalWarnings} warning(s))`,
+        ...Object.values(bundle.packages).map(
+          (pkg) =>
+            `  • [${pkg.platform.padEnd(8)}] ${pkg.preflight.ok ? 'OK  ' : 'ERR '} | ${pkg.label} (${pkg.deliveryMode}) — title:${pkg.title.length} body:${pkg.body.length}` +
+            (pkg.preflight.issues.length ? ` | ${pkg.preflight.issues.map((i) => i.code).join(', ')}` : '')
+        ),
+        ...(written ? [`Written to: ${written.outDir} (${written.files.length} files)`] : []),
+      ];
+      printResult({ ok: bundle.ok, bundle, written }, opts.json, lines.join('\n'));
+    }
+  );
+
+packCmd
+  .command('lint <workOrFile>')
+  .description('Run 10-platform preflight linter on a work or Markdown file without writing outputs')
+  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)', 'all')
+  .option('--dir <dir>', 'Social works directory')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
+  .option('--unverified-youtube', 'Enforce unverified YouTube account rules')
+  .option('--strict', 'Exit with non-zero code if any preflight error exists')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (
+      workOrFile: string,
+      opts: {
+        platforms?: string;
+        dir?: string;
+        workspace?: string;
+        unverifiedYoutube?: boolean;
+        strict?: boolean;
+        json?: boolean;
+      }
+    ) => {
+      const input = await loadCompileInputFromTarget(workOrFile, opts);
+      const bundle = compileWorkForPlatforms(input);
+      const issues = Object.values(bundle.packages).flatMap((p) => p.preflight.issues);
+      const lines = [
+        `Preflight Lint for ${bundle.workId}: ${bundle.ok ? 'PASS' : 'FAIL'} (${bundle.totalErrors} errors, ${bundle.totalWarnings} warnings)`,
+        ...issues.map((i) => `  [${i.severity.toUpperCase()}] (${i.platform}) ${i.code}: ${i.message}`),
+      ];
+      printResult(
+        { ok: bundle.ok, workId: bundle.workId, totalErrors: bundle.totalErrors, totalWarnings: bundle.totalWarnings, issues },
+        opts.json,
+        lines.join('\n')
+      );
+      if (opts.strict && !bundle.ok) {
+        process.exitCode = EXIT_CODES.GENERAL_ERROR;
+      }
+    }
+  );
+
+const styleCmd = program
+  .command('style')
+  .description('Discover diverse creative aesthetics, Aimake flagship templates, and external SKILL.md creative skills');
+
+styleCmd
+  .command('list')
+  .description('List all available creative styles, built-in templates, and discovered external skills')
+  .option('-w, --workspace <dir>', 'Workspace directory to scan .agents/skills and .claude/skills', '.')
+  .option('--skills-dir <dir>', 'Additional external skills directory (repeatable)', (v, prev: string[]) => [...prev, v], [])
+  .option('--platform <platform>', 'Filter styles recommended for a specific platform')
+  .option('--source <source>', 'Filter by source: curated-aesthetic | aimake-template | external-skill')
+  .option('--json', 'Output machine-readable JSON')
+  .action(
+    async (opts: {
+      workspace?: string;
+      skillsDir?: string[];
+      platform?: string;
+      source?: string;
+      json?: boolean;
+    }) => {
+      const catalog = await listCreativeStylesAndSkills({
+        workspaceDir: opts.workspace ? path.resolve(opts.workspace) : process.cwd(),
+        extraSkillsDirs: opts.skillsDir,
+        repoRoot: REPO_ROOT,
+      });
+      const platformFilter = opts.platform ? normalizePlatformKey(opts.platform) : null;
+      let items = catalog.items;
+      if (platformFilter) {
+        items = items.filter((i) => i.recommendedPlatforms.includes(platformFilter));
+      }
+      if (opts.source) {
+        items = items.filter((i) => i.source === opts.source);
+      }
+      const lines = [
+        `Creative Styles & Skills (${items.length} shown / ${catalog.total} total | curated=${catalog.bySource['curated-aesthetic']}, templates=${catalog.bySource['aimake-template']}, skills=${catalog.bySource['external-skill']})`,
+        ...items.map(
+          (it) =>
+            `  • [${it.source.padEnd(17)}] ${it.id} — ${it.name} (${it.recommendedPlatforms.join(',')})`
+        ),
+      ];
+      printResult({ ok: true, total: items.length, bySource: catalog.bySource, items }, opts.json, lines.join('\n'));
+    }
+  );
+
 const receiptCmd = program
   .command('receipt')
   .description('Record and inspect append-only multi-platform publish receipts (ledger.jsonl)');
 
 receiptCmd
   .command('record <workId>')
-  .description('Append a publish receipt event to ledger.jsonl')
-  .requiredOption('--platform <platform>', 'Platform key (xhs, jike, wechat, zhihu, juejin, bilibili, x, devto, bluesky, linkedin, youtube, reddit)')
+  .description('Append a publish or draft receipt event to ledger.jsonl (with optional v3-assets.json dual-write)')
+  .requiredOption('--platform <platform>', 'Platform key (xhs, douyin, jike, wechat, zhihu, juejin, bilibili, x, devto, bluesky, linkedin, youtube, reddit)')
   .option('--url <postUrl>', 'Live published post URL')
   .option('--post-id <id>', 'Platform post ID or slug')
+  .option('--draft-id <id>', 'Platform draft ID')
+  .option('--edit-url <url>', 'Direct draft editor URL for human review')
+  .option('--preview-url <url>', 'Direct draft preview URL')
+  .option('--first-reply <text>', 'First reply copy (e.g. X link reply)')
+  .option('--asset-id <id>', 'Aimake Studio asset ID for dual-write into v3-assets.json')
+  .option('--wave <wave>', 'Release wave tag (e.g. wave-1)')
   .option('--status <status>', 'Receipt status: published | draft | scheduled | archived | failed', 'published')
   .option('--screenshot <path>', 'Local screenshot proof path')
   .option('--account <account>', 'Account handle or name')
@@ -2700,6 +2968,7 @@ receiptCmd
   .option('--published-at <iso>', 'Published ISO timestamp or YYYY-MM-DD')
   .option('--notes <text>', 'Optional notes')
   .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory for v3-assets.json dual-write')
   .option('--json', 'Output machine-readable JSON')
   .action(
     async (
@@ -2708,6 +2977,12 @@ receiptCmd
         platform: string;
         url?: string;
         postId?: string;
+        draftId?: string;
+        editUrl?: string;
+        previewUrl?: string;
+        firstReply?: string;
+        assetId?: string;
+        wave?: string;
         status?: string;
         screenshot?: string;
         account?: string;
@@ -2716,6 +2991,7 @@ receiptCmd
         publishedAt?: string;
         notes?: string;
         dir?: string;
+        workspace?: string;
         json?: boolean;
       }
     ) => {
@@ -2732,23 +3008,86 @@ receiptCmd
         type: 'receipt',
         workId,
         workTitle: opts.title,
+        assetId: opts.assetId,
         platform,
         status,
         postUrl: opts.url,
         postId: opts.postId,
+        draftId: opts.draftId,
+        draftEditUrl: opts.editUrl,
+        draftPreviewUrl: opts.previewUrl,
+        firstReplyCopy: opts.firstReply,
         account: opts.account,
+        wave: opts.wave,
         scheduledAt: opts.scheduledAt,
         publishedAt: opts.publishedAt || (status === 'published' ? new Date().toISOString() : undefined),
         screenshotPath: opts.screenshot ? path.resolve(opts.screenshot) : undefined,
         notes: opts.notes,
       });
+      let syncedAssetId: string | undefined;
+      if (opts.assetId && opts.workspace) {
+        const updated = await recordV3Receipt(path.resolve(opts.workspace), opts.assetId, {
+          channel: platform,
+          status: status === 'published' ? 'published' : 'drafted',
+          url: opts.url || opts.editUrl || opts.previewUrl,
+          draftId: opts.draftId,
+          draftEditUrl: opts.editUrl,
+          draftPreviewUrl: opts.previewUrl,
+          firstReplyCopy: opts.firstReply,
+          publishedAt: event.publishedAt,
+          notes: opts.notes,
+        }).catch(() => null);
+        if (updated) syncedAssetId = updated.id;
+      }
       printResult(
-        { ok: true, ledgerPath, event },
+        { ok: true, ledgerPath, event, syncedAssetId },
         opts.json,
-        `Recorded receipt ${event.eventId}: ${workId} [${platform}] -> ${status}${event.postUrl ? ` (${event.postUrl})` : ''}`
+        `Recorded receipt ${event.eventId}: ${workId} [${platform}] -> ${status}${event.postUrl ? ` (${event.postUrl})` : event.draftEditUrl ? ` (draft: ${event.draftEditUrl})` : ''}`
       );
     }
   );
+
+receiptCmd
+  .command('pending')
+  .description('List all pending draft/scheduled receipts awaiting human review and final publish')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--work <workId>', 'Filter by workId')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; work?: string; json?: boolean }) => {
+    const ledgerPath = defaultLedgerPath(opts.dir);
+    const events = await readLedgerEvents(ledgerPath);
+    let drafts = listPendingDrafts(events);
+    if (opts.work) {
+      drafts = drafts.filter((d) => d.workId === opts.work);
+    }
+    const lines = drafts.map(
+      (d) =>
+        `• [${d.platformLabel}] ${d.workId} (${d.status})` +
+        (d.draftEditUrl ? ` -> ${d.draftEditUrl}` : d.postUrl ? ` -> ${d.postUrl}` : '') +
+        (d.notes ? ` | ${d.notes}` : '')
+    );
+    printResult(
+      { ok: true, ledgerPath, count: drafts.length, drafts },
+      opts.json,
+      lines.length ? lines.join('\n') : `No pending drafts found in ${ledgerPath}`
+    );
+  });
+
+receiptCmd
+  .command('normalize')
+  .description('Normalize legacy ledger.jsonl rows (work_id -> workId, wechat_mp -> wechat, missing eventId/type)')
+  .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('--dry-run', 'Preview normalization counts without modifying ledger.jsonl')
+  .option('--json', 'Output machine-readable JSON')
+  .action(async (opts: { dir?: string; dryRun?: boolean; json?: boolean }) => {
+    const ledgerPath = defaultLedgerPath(opts.dir);
+    const res = await normalizeLedgerFile(ledgerPath, { dryRun: Boolean(opts.dryRun) });
+    printResult(
+      { ok: true, ...res },
+      opts.json,
+      `${res.dryRun ? '[DRY-RUN] ' : ''}Normalized ${res.normalizedCount}/${res.totalLines} row(s) (${res.unchangedCount} unchanged, ${res.skippedCount} skipped) in ${res.ledgerPath}`
+    );
+  });
 
 receiptCmd
   .command('list')

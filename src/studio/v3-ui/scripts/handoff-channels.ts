@@ -18,10 +18,19 @@ function byoaTierLabel(tier) {
 }
 
 function byoaChannelLabel(ch) {
-  if (ch === "wechat") return "微信公众号";
-  if (ch === "xhs" || ch === "xiaohongshu") return "小红书";
-  if (ch === "x" || ch === "twitter") return "X";
-  if (ch === "zhihu") return "知乎";
+  const k = String(ch || "").toLowerCase();
+  if (k === "wechat" || k === "wechat_mp") return "微信公众号";
+  if (k === "xhs" || k === "xiaohongshu") return "小红书";
+  if (k === "x" || k === "twitter") return "X";
+  if (k === "zhihu") return "知乎";
+  if (k === "jike") return "即刻";
+  if (k === "douyin" || k === "dy") return "抖音";
+  if (k === "bilibili" || k === "bili") return "B 站";
+  if (k === "juejin") return "稀土掘金";
+  if (k === "youtube" || k === "yt") return "YouTube";
+  if (k === "devto") return "Dev.to";
+  if (k === "bluesky" || k === "bsky") return "Bluesky";
+  if (k === "linkedin") return "LinkedIn";
   return ch || "未知渠道";
 }
 
