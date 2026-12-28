@@ -919,7 +919,7 @@ function renderWorkUnifiedEditor(work, list) {
     a.href = url;
     a.download = "aimake-handbooks-export.json";
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   c.querySelectorAll("[data-rule-action]").forEach((btn) => {
     btn.onclick = async () => {

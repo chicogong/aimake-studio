@@ -135,6 +135,18 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('if (k === "producthunt") return "Product Hunt";');
   });
 
+  it("guards Chinese IME composition on Enter, cleans up media/kit audio on view switch, scrolls ⌘K active item, and prevents stale async poll overwrites", () => {
+    expect(html).toContain("if (e.isComposing || e.keyCode === 229) return;");
+    expect(html).toContain("!ev.isComposing && ev.keyCode !== 229");
+    expect(html).toContain("if (ev.isComposing || ev.keyCode === 229) return;");
+    expect(html).toContain('document.querySelectorAll("#content video, #content audio").forEach');
+    expect(html).toContain('typeof stopKitAudio === "function") stopKitAudio();');
+    expect(html).toContain('act.scrollIntoView({ block: "nearest" })');
+    expect(html).toContain('if (state.view === "works" && state.worksSubMode !== "editor") renderWorks();');
+    expect(html).toContain('setTimeout(() => URL.revokeObjectURL(url), 1000);');
+    expect(html).toContain('syncWorkUrl(state.selectedWorkId, "overview");');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

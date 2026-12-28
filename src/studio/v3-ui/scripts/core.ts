@@ -418,7 +418,7 @@ function v3Dialog(opts = {}) {
     const cancel = () => done(opts.input ? null : false);
     const onKey = (ev) => {
       if (ev.key === "Escape") { ev.preventDefault(); cancel(); }
-      else if (ev.key === "Enter" && (!opts.input || document.activeElement === inp)) { ev.preventDefault(); submit(); }
+      else if (ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229 && (!opts.input || document.activeElement === inp)) { ev.preventDefault(); submit(); }
     };
     okBtn.onclick = submit;
     cancelBtn.onclick = cancel;

@@ -3,11 +3,13 @@ export const V3_SCRIPT_OVERVIEW = `function openOverview(toggle) {
   if (!confirmDiscardUnsavedDraft()) return;
   if (toggle && state.view === "overview") {
     state.view = state.prevView && state.prevView !== "overview" ? state.prevView : "library";
+    if (state.view === "library") syncLibraryUrl(); else syncWorkUrl(state.selectedWorkId, state.view);
     render();
     return;
   }
   if (state.view && state.view !== "overview") state.prevView = state.view;
   state.view = "overview";
+  syncWorkUrl(state.selectedWorkId, "overview");
   render();
 }
 

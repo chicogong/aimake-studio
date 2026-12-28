@@ -368,8 +368,8 @@ function toggleKitAudio(kitId) {
   const au = new Audio(src);
   _kitAudioPlayer = au;
   state.kitPlayingId = kitId;
-  au.onended = () => { state.kitPlayingId = null; _kitAudioPlayer = null; renderKitBody(); };
-  au.onerror = () => { state.kitPlayingId = null; _kitAudioPlayer = null; toast("音频加载失败", true); renderKitBody(); };
+  au.onended = () => { state.kitPlayingId = null; _kitAudioPlayer = null; if (state.view === "library" && state.kindFilter === "kit") renderKitBody(); };
+  au.onerror = () => { state.kitPlayingId = null; _kitAudioPlayer = null; toast("音频加载失败", true); if (state.view === "library" && state.kindFilter === "kit") renderKitBody(); };
   au.play().catch(() => { toast("请点击播放以试听", false); });
   renderKitBody();
 }

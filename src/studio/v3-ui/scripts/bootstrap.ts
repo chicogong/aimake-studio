@@ -66,6 +66,8 @@ function render() {
     brandHdr.title = "打开工作室大盘 (⌘0)";
     brandHdr.addEventListener("click", () => openOverview(true));
   }
+  document.querySelectorAll("#content video, #content audio").forEach((m) => { try { m.pause(); } catch {} });
+  if ((state.view !== "library" || state.kindFilter !== "kit") && typeof stopKitAudio === "function") stopKitAudio();
   if (state.view === "overview") renderOverview();
   else if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
@@ -495,9 +497,14 @@ refreshAll();
   if (trigger) trigger.onclick = openCmd;
   modal.onclick = (e) => { if (e.target === modal) closeCmd(); };
   input.oninput = () => { activeIdx = 0; renderCmdList(); };
+  const scrollCmdActive = () => {
+    const act = list.querySelector(".v3-cmd-item.active");
+    if (act && typeof act.scrollIntoView === "function") act.scrollIntoView({ block: "nearest" });
+  };
   input.onkeydown = (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); }
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); scrollCmdActive(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); scrollCmdActive(); }
     else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };

@@ -77,7 +77,7 @@ async function pollExternalWorkRatingUpdates() {
       for (const item of changed) {
         state.pulsedWorkIds[item.work.workId] = expireAt;
       }
-      renderWorks();
+      if (state.view === "works" && state.worksSubMode !== "editor") renderWorks();
       const first = changed[0];
       const rankIdx = (state.works || []).findIndex((w) => w.workId === first.work.workId);
       const rankTag = rankIdx >= 0 ? ("#" + (rankIdx + 1) + " ") : "";
@@ -715,6 +715,7 @@ function renderWorks() {
     };
     $("#rate-note").onblur = saveNoteIfChanged;
     $("#rate-note").onkeydown = (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === "Enter") {
         ev.preventDefault();
         $("#rate-note").blur();
