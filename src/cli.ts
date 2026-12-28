@@ -53,6 +53,7 @@ import {
   sanitizeContentForPR,
 } from './sanitizer/pr-sanitizer.js';
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
+import { identifyScannedWorks } from './studio/work-identity.js';
 import {
   defaultSocialWorksDir,
   buildByoCuaInspectPrompt,
@@ -2397,8 +2398,9 @@ cuaCmd
         readAllWorkRatings(workspaceDir),
         opts.viewOrder ? readStudioViewContext(workspaceDir) : Promise.resolve(null),
       ]);
-      let works = scanned.works.map((w) => {
-        const rawRating = ratingsMap.get(w.workId) || null;
+      const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+      let works = identifiedWorks.map((w) => {
+        const rawRating = ratingsMap.get(w.workId) || (w.legacySlug ? ratingsMap.get(w.legacySlug) : null) || null;
         const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
         const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
         return {
@@ -2515,7 +2517,8 @@ cuaCmd
         }),
         readStudioViewContext(workspaceDir),
       ]);
-      const resolved = resolveWorkTarget(target, scanned.works, studioCtx);
+      const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+      const resolved = resolveWorkTarget(target, identifiedWorks, studioCtx);
       if (!resolved) {
         throw new CliError(`Work target "${target}" not found`, 1);
       }

@@ -461,12 +461,28 @@ function renderKitBody() {
     b.onclick = () => toggleKitAudio(b.dataset.kitPlay);
   });
   host.querySelectorAll("[data-kit-copy]").forEach((b) => {
-    b.onclick = () => {
+    b.onclick = async () => {
       const it = state.kitItems.find((x) => x.id === b.dataset.kitCopy);
       if (!it) return;
       const snippet = "请复用制作素材库 [" + it.title + "]（分类: " + it.category + "，路径: " + it.filePath + (it.recommendedGainDb ? ("，推荐音量: " + it.recommendedGainDb + " dB") : "") + "）";
-      copyText(snippet);
-      toast("已复制素材引用指令");
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(snippet);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = snippet;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          if (!ok) throw new Error("execCommand copy failed");
+        }
+        toast("已复制素材引用指令");
+      } catch {
+        toast("复制失败，请手动复制", true);
+      }
     };
   });
 }
