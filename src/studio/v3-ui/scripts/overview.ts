@@ -203,6 +203,16 @@ function renderOverview() {
               '<span>' + esc(gitSummary) + '</span>' +
               (g.isGitRepo && !g.clean ? '<button type="button" class="v3-btn v3-btn-sm" id="btn-ov-git-snap">立即存档</button>' : '') +
             '</div>' +
+            ((() => {
+              const fu = (state.timelineData && state.timelineData.followups) || { overdueT24hCount: 0, overdueT7dCount: 0, totalOverdueMetricsCount: 0, pendingUrlCount: 0 };
+              if (!fu.totalOverdueMetricsCount && !fu.pendingUrlCount) return "";
+              return '<div class="v3-ov-git-strip" data-ov-traffic-followup="1" style="margin-top:6px;gap:6px;flex-wrap:wrap;">' +
+                '<span style="font-weight:600;">流量复盘待办：</span>' +
+                (fu.overdueT24hCount > 0 ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-tl-filter="overdue-24h">待补 T+24h (' + fu.overdueT24hCount + ')</button>' : '') +
+                (fu.overdueT7dCount > 0 ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-tl-filter="overdue-7d">待补 T+7d (' + fu.overdueT7dCount + ')</button>' : '') +
+                (fu.pendingUrlCount > 0 ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-tl-filter="pending-url">待补外链 (' + fu.pendingUrlCount + ')</button>' : '') +
+              '</div>';
+            })()) +
             (publishedEvents.length > 0
               ? '<div class="v3-ov-list">' + publishedEvents.slice(0, 5).map((e) => {
                   const extUrl = ovSafePostUrl(e.postUrl);
@@ -249,8 +259,17 @@ function renderOverview() {
       else if (target === "library-new") { resetLibFilters(); state.view = "library"; state.statusFilter = "review"; syncLibraryUrl(); render(); }
       else if (target === "works") { state.view = "works"; syncWorkUrl(state.selectedWorkId, "works"); render(); }
       else if (target === "calendar") { state.view = "calendar"; state.calendarMode = "month"; syncWorkUrl(state.selectedWorkId, "calendar"); render(); }
-      else if (target === "timeline") { state.view = "timeline"; syncWorkUrl(state.selectedWorkId, "timeline"); render(); }
+      else if (target === "timeline") { state.view = "timeline"; state.timelineFilter = "all"; syncWorkUrl(state.selectedWorkId, "timeline"); render(); }
       else if (target === "insights") { state.view = "insights"; syncWorkUrl(state.selectedWorkId, "insights"); render(); }
+    };
+  });
+  c.querySelectorAll("[data-ov-tl-filter]").forEach((el) => {
+    el.onclick = () => {
+      state.timelineFilter = el.getAttribute("data-ov-tl-filter") || "all";
+      state.timelineMode = "feed";
+      state.view = "timeline";
+      syncWorkUrl(state.selectedWorkId, "timeline");
+      render();
     };
   });
   c.querySelectorAll("[data-ov-work]").forEach((el) => {

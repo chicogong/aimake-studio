@@ -446,23 +446,55 @@ function renderTimeline() {
       html += '</div>';
     }
   } else {
-    const entries = tl.chronological || [];
+    const allEntries = tl.chronological || [];
+    const fu = tl.followups || { overdueT24hCount: 0, overdueT7dCount: 0, totalOverdueMetricsCount: 0, pendingUrlCount: 0 };
+    const activeFilter = state.timelineFilter || "all";
+    const filterDef = [
+      { key: "all", label: "全部 (" + allEntries.length + ")" },
+      { key: "overdue-metrics", label: "待补指标 (" + fu.totalOverdueMetricsCount + ")" },
+      { key: "overdue-24h", label: "T+24h 到期 (" + fu.overdueT24hCount + ")" },
+      { key: "overdue-7d", label: "T+7d 到期 (" + fu.overdueT7dCount + ")" },
+      { key: "pending-url", label: "待补外链 (" + fu.pendingUrlCount + ")" },
+    ];
+    html += '<div class="v3-p2-bar" data-tl-followup-filters="1" style="flex-wrap:wrap;gap:6px;">' +
+      '<strong style="font-size:12px;">复盘筛选：</strong>' +
+      filterDef.map((f) =>
+        '<button type="button" class="v3-btn ' + (activeFilter === f.key ? 'v3-btn-primary' : 'v3-btn-ghost') + '" data-tl-filter="' + f.key + '" style="height:26px;padding:0 10px;font-size:11.5px;">' + esc(f.label) + '</button>'
+      ).join("") +
+    '</div>';
+
+    const entries = allEntries.filter((e) => {
+      if (activeFilter === "overdue-metrics") return Boolean(e.metricsDue);
+      if (activeFilter === "overdue-24h") return e.metricsDue === "T+24h";
+      if (activeFilter === "overdue-7d") return e.metricsDue === "T+7d";
+      if (activeFilter === "pending-url") return Boolean(e.needsPublicUrl);
+      return true;
+    });
     if (entries.length === 0) {
-      html += '<div class="v3-tl-card">暂无已发布回执。可使用上方表单录入真实上线链接与留证截图。</div>';
+      html += '<div class="v3-tl-card">' + (activeFilter === "all" ? '暂无已发布回执。可使用上方表单录入真实上线链接与留证截图。' : '当前筛选条件下暂无待处理条目。') + '</div>';
     } else {
       html += '<div class="v3-tl-list">';
-      for (const e of entries) {
+      for (let idx = 0; idx < entries.length; idx++) {
+        const e = entries[idx];
         const mTxt = formatMetricsText(e.metrics);
-        html += '<div class="v3-tl-card">' +
+        const cardKey = "tlc_" + idx;
+        const defaultWin = e.metricsDue === "T+7d" ? "T+7d" : "T+24h";
+        html += '<div class="v3-tl-card" data-tl-card="' + cardKey + '">' +
           '<div class="v3-tl-head">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               '<span class="v3-meta-inline tabular">' + esc((e.publishedAt || "").slice(0, 10)) + '</span>' +
               '<strong>' + esc(e.workTitle) + '</strong>' +
               renderChannelBadgeHtml(e) +
+              (e.metricsDue ? '<span class="v3-ch-badge v3-ch-lock">待补 ' + esc(e.metricsDue) + '</span>' : '') +
+              (e.needsPublicUrl ? '<span class="v3-ch-badge v3-ch-lock">待补公开外链</span>' : '') +
             '</div>' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(e.workId) + '" style="height:24px;padding:0 8px;font-size:11px;">查看作品</button>' +
-              (safePost(e.postUrl)
+              (e.status === "published"
+                ? '<button type="button" class="v3-btn" data-toggle-inline-metrics="' + cardKey + '" style="height:26px;padding:0 9px;font-size:11.5px;">录指标</button>' +
+                  '<button type="button" class="v3-btn ' + (e.needsPublicUrl ? 'v3-btn-primary' : 'v3-btn-ghost') + '" data-toggle-inline-url="' + cardKey + '" style="height:26px;padding:0 9px;font-size:11.5px;">' + (e.needsPublicUrl ? '补外链' : '改外链') + '</button>'
+                : '') +
+              (safePost(e.postUrl) && !e.needsPublicUrl
                 ? '<a class="v3-tl-link" href="' + esc(safeExternalUrl(e.postUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
                 : safePost(e.draftEditUrl)
@@ -477,6 +509,23 @@ function renderTimeline() {
             '<span style="font-family:var(--font-mono);color:var(--text-3);">' + esc(e.workId) + '</span>' +
             (mTxt ? '<span style="color:var(--text);font-weight:600;">' + uiIcon('chart', 12) + ' ' + esc(mTxt) + '</span>' : '') +
             (formatTimelineNotes(e.notes) ? '<span>' + esc(formatTimelineNotes(e.notes)) + '</span>' : '') +
+          '</div>' +
+          '<div class="v3-inline-metrics-box" data-inline-metrics-box="' + cardKey + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border,#e2e8f0);flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '<select class="v3-p2-select" data-im-window style="height:28px;">' +
+              '<option value="T+24h"' + (defaultWin === "T+24h" ? ' selected' : '') + '>T+24h</option>' +
+              '<option value="T+7d"' + (defaultWin === "T+7d" ? ' selected' : '') + '>T+7d</option>' +
+              '<option value="T+30d">T+30d</option>' +
+            '</select>' +
+            '<input type="number" class="v3-p2-input" data-im-views placeholder="阅读" style="width:74px;height:28px;" value="' + esc(e.metrics && e.metrics.views != null ? String(e.metrics.views) : "") + '" />' +
+            '<input type="number" class="v3-p2-input" data-im-likes placeholder="赞" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.likes != null ? String(e.metrics.likes) : "") + '" />' +
+            '<input type="number" class="v3-p2-input" data-im-saves placeholder="藏" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.saves != null ? String(e.metrics.saves) : "") + '" />' +
+            '<input type="number" class="v3-p2-input" data-im-comments placeholder="评" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.comments != null ? String(e.metrics.comments) : "") + '" />' +
+            '<input type="number" class="v3-p2-input" data-im-clicks placeholder="点击" style="width:66px;height:28px;" value="' + esc(e.metrics && e.metrics.clicks != null ? String(e.metrics.clicks) : "") + '" />' +
+            '<button type="button" class="v3-btn v3-btn-primary" data-save-inline-metrics="' + cardKey + '" data-im-work="' + esc(e.workId) + '" data-im-title="' + esc(e.workTitle) + '" data-im-plat="' + esc(e.platform) + '" data-im-account="' + esc(e.account || "") + '" data-im-postid="' + esc(e.postId || "") + '" style="height:28px;padding:0 10px;font-size:11.5px;">保存指标</button>' +
+          '</div>' +
+          '<div class="v3-inline-url-box" data-inline-url-box="' + cardKey + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border,#e2e8f0);flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '<input type="url" class="v3-p2-input" data-iu-url placeholder="粘贴审核通过后的公开原文 URL (https://...)" style="min-width:260px;flex:1;height:28px;" value="' + esc(e.needsPublicUrl ? "" : (e.postUrl || "")) + '" />' +
+            '<button type="button" class="v3-btn v3-btn-primary" data-save-inline-url="' + cardKey + '" data-iu-work="' + esc(e.workId) + '" data-iu-title="' + esc(e.workTitle) + '" data-iu-plat="' + esc(e.platform) + '" data-iu-account="' + esc(e.account || "") + '" data-iu-pubat="' + esc(e.publishedAt || "") + '" style="height:28px;padding:0 10px;font-size:11.5px;">回填外链</button>' +
           '</div>' +
         '</div>';
       }
@@ -531,6 +580,89 @@ function renderTimeline() {
       } catch (e) { toast("写入失败：" + e.message); }
     };
   }
+
+  // 时间线筛选与行内补录控件只在 renderTimeline() 生成，绑定也必须在这里完成
+  c.querySelectorAll("[data-tl-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      state.timelineFilter = btn.dataset.tlFilter || "all";
+      renderTimeline();
+    };
+  });
+  c.querySelectorAll("[data-toggle-inline-metrics]").forEach((btn) => {
+    btn.onclick = () => {
+      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.toggleInlineMetrics + '"]');
+      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
+    };
+  });
+  c.querySelectorAll("[data-toggle-inline-url]").forEach((btn) => {
+    btn.onclick = () => {
+      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.toggleInlineUrl + '"]');
+      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
+    };
+  });
+  c.querySelectorAll("[data-save-inline-metrics]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.saveInlineMetrics + '"]');
+      if (!box) return;
+      const val = (sel) => {
+        const el = box.querySelector(sel);
+        return el && el.value !== "" ? el.value : undefined;
+      };
+      btn.disabled = true;
+      try {
+        await api("/api/v3/metrics", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: btn.dataset.imWork,
+            workTitle: btn.dataset.imTitle || undefined,
+            platform: btn.dataset.imPlat,
+            account: btn.dataset.imAccount || undefined,
+            postId: btn.dataset.imPostid || undefined,
+            window: val("[data-im-window]") || "T+24h",
+            views: val("[data-im-views]"),
+            likes: val("[data-im-likes]"),
+            saves: val("[data-im-saves]"),
+            comments: val("[data-im-comments]"),
+            clicks: val("[data-im-clicks]"),
+          }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已写入指标快照到 ledger.jsonl");
+      } catch (e) { toast("保存指标失败：" + e.message); }
+      finally { btn.disabled = false; }
+    };
+  });
+  c.querySelectorAll("[data-save-inline-url]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.saveInlineUrl + '"]');
+      const urlEl = box ? box.querySelector("[data-iu-url]") : null;
+      const postUrl = urlEl ? urlEl.value.trim() : "";
+      if (!postUrl) return toast("请输入公开原文 URL");
+      btn.disabled = true;
+      try {
+        await api("/api/v3/receipts", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: btn.dataset.iuWork,
+            workTitle: btn.dataset.iuTitle || undefined,
+            platform: btn.dataset.iuPlat,
+            account: btn.dataset.iuAccount || undefined,
+            publishedAt: btn.dataset.iuPubat || undefined,
+            status: "published",
+            postUrl,
+            notes: "Studio V3 快捷回填公开原文外链",
+          }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已回填公开外链并更新台账");
+      } catch (e) { toast("回填外链失败：" + e.message); }
+      finally { btn.disabled = false; }
+    };
+  });
 }
 
 
@@ -900,6 +1032,18 @@ function renderInsights() {
   const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(cleanTitle(w)) + '</option>').join("");
 
   let html = '<div class="v3-p2-wrap">';
+  const tlFu = (state.timelineData && state.timelineData.followups) || { overdueT24hCount: 0, overdueT7dCount: 0, totalOverdueMetricsCount: 0, pendingUrlCount: 0 };
+  if (tlFu.totalOverdueMetricsCount > 0 || tlFu.pendingUrlCount > 0) {
+    html += '<div class="v3-p2-bar" data-insights-followup-banner="1" style="flex-wrap:wrap;gap:8px;justify-content:space-between;">' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<strong style="font-size:12.5px;">流量复盘待办：</strong>' +
+        '<button type="button" class="v3-btn ' + (tlFu.overdueT24hCount > 0 ? 'v3-btn-primary' : 'v3-btn-ghost') + '" data-ins-tl-filter="overdue-24h" style="height:26px;padding:0 10px;font-size:11.5px;">T+24h 待补 (' + tlFu.overdueT24hCount + ')</button>' +
+        '<button type="button" class="v3-btn ' + (tlFu.overdueT7dCount > 0 ? 'v3-btn-primary' : 'v3-btn-ghost') + '" data-ins-tl-filter="overdue-7d" style="height:26px;padding:0 10px;font-size:11.5px;">T+7d 待补 (' + tlFu.overdueT7dCount + ')</button>' +
+        '<button type="button" class="v3-btn ' + (tlFu.pendingUrlCount > 0 ? 'v3-btn-primary' : 'v3-btn-ghost') + '" data-ins-tl-filter="pending-url" style="height:26px;padding:0 10px;font-size:11.5px;">待补公开外链 (' + tlFu.pendingUrlCount + ')</button>' +
+      '</div>' +
+      '<span class="v3-meta-inline">点击直达时间线行内快捷回填</span>' +
+    '</div>';
+  }
   html += renderByoaInsightsSection();
   html += renderWindowComparison();
   html += '<div class="v3-p2-bar" style="flex-wrap:wrap;gap:6px;">' +
@@ -980,6 +1124,15 @@ function renderInsights() {
   const nextListEl = $("#g-post-list");
   if (nextListEl && prevListScroll) nextListEl.scrollTop = prevListScroll;
 
+  c.querySelectorAll("[data-ins-tl-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      state.timelineFilter = btn.dataset.insTlFilter || "all";
+      state.timelineMode = "feed";
+      state.view = "timeline";
+      syncWorkUrl(state.selectedWorkId, "timeline");
+      render();
+    };
+  });
   c.querySelectorAll("[data-analyze-work]").forEach(b => b.onclick = () => openWork(b.dataset.analyzeWork));
   c.querySelectorAll("[data-g-open-work]").forEach(b => b.onclick = () => openWork(b.dataset.gOpenWork));
   const btnSave = $("#btn-save-metrics");
