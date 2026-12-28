@@ -6,6 +6,7 @@ import {
   getV3AssetById,
   importExternalAsset,
   loadV3Assets,
+  saveV3Assets,
   loadV3Brands,
   normalizeProductId,
   patchV3Asset,
@@ -261,5 +262,51 @@ describe('v3-media-hub', () => {
     expect(html).toContain('qs.get("product")');
     expect(html).toContain('qs.get("kind")');
     expect(html).toContain('qs.get("status")');
+  });
+
+  it('keeps concurrent atomic saves from colliding on the same temporary filename', async () => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-v3-atomic-'));
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      const brands = await loadV3Brands(tmpRoot);
+      await Promise.all(
+        Array.from({ length: 30 }, (_, i) =>
+          saveV3Brands(tmpRoot, { ...brands, contentSources: [`source-${i}`] })
+        )
+      );
+      const savedBrands = await loadV3Brands(tmpRoot);
+      expect(savedBrands.contentSources).toHaveLength(1);
+
+      await Promise.all(
+        Array.from({ length: 30 }, (_, i) =>
+          saveV3Assets(tmpRoot, {
+            assets: [
+              {
+                id: `asset-${i}`,
+                title: `Asset ${i}`,
+                kind: 'video',
+                productId: 'aimake-studio',
+                sourcePlatform: 'aimake',
+                locale: 'zh-CN',
+                status: 'review',
+                publishCopies: {},
+                receipts: [],
+                filePath: path.join(tmpRoot, `asset-${i}.png`),
+                createdAt: new Date(0).toISOString(),
+                updatedAt: new Date(0).toISOString(),
+              },
+            ],
+          })
+        )
+      );
+      const savedAssets = await loadV3Assets(tmpRoot);
+      expect(savedAssets.assets).toHaveLength(1);
+
+      const leftovers = (await fs.readdir(path.join(tmpRoot, '.aimake'))).filter((name) => name.endsWith('.tmp'));
+      expect(leftovers).toEqual([]);
+    } finally {
+      nowSpy.mockRestore();
+      await fs.rm(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

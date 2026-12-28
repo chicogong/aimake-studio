@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
@@ -46,6 +48,46 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('NOISE_BRAND_KEYS');
     expect(html).toContain('标为可发布 (P)');
   });
+  it("enforces Escape priority stack, escapes coverUrl/previewUrl, guards refreshWorks race, and improves dark mode contrast (PR #217)", () => {
+    expect(html).toContain('if (m.id !== "v3-dialog-modal") m.classList.remove("open");');
+    expect(html).toContain('const hasOpenOverlay = Boolean(document.querySelector(".v3-modal-backdrop.open") || state.workEditorOutlineOpen);');
+    expect(html).toContain('src="${esc(a.coverUrl)}"');
+    expect(html).toContain('src="${esc(previewUrl)}"');
+    expect(html).toContain('let _refreshWorksSeq = 0;');
+    expect(html).toContain('if (seq !== _refreshWorksSeq) return;');
+    expect(html).toContain('--ink-muted: #90929a;');
+    expect(html).toContain('color: var(--warn-ink);');
+  });
+
+  it("uses local timezone for calendar todayStr and guards ⌘K navigation against unsaved drafts", () => {
+    expect(html).not.toContain('const todayStr = new Date().toISOString().slice(0, 10);');
+    expect(html).toContain('const _now = new Date();');
+    expect(html).toContain('if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn();');
+  });
+
+  it("guards metrics submit button against double-submit and hardens all 6 createReadStream calls in studio-server", () => {
+    expect(html).toContain('if (btnSave.disabled) return;');
+    expect(html).toContain('finally { btnSave.disabled = false; }');
+    const serverSrc = fs.readFileSync(path.resolve("src/studio/studio-server.ts"), "utf-8");
+    const streamCount = (serverSrc.match(/createReadStream\(/g) || []).length;
+    const closeCleanupCount = (serverSrc.match(/res\.on\('close'/g) || []).length;
+    expect(streamCount).toBeGreaterThanOrEqual(6);
+    expect(closeCleanupCount).toBeGreaterThanOrEqual(streamCount);
+  });
+
+  it("sets dialog a11y attributes on all modals, guards #btn-save-brand double-submit, and anchors calendar focusDate to current month", () => {
+    for (const id of ["source-wizard-modal", "import-modal", "brand-modal", "v3-dialog-modal"]) {
+      expect(html).toContain(`id="${id}" role="dialog" aria-modal="true"`);
+    }
+    expect(html).toContain('<button type="button" class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>');
+    expect(html).toContain('if (btnSaveBrand.disabled) return;');
+    expect(html).toContain('finally { btnSaveBrand.disabled = false; }');
+    expect(html).toContain('const defaultFocusDate = (todayStr.startsWith(monthPrefix) && activeByDate[todayStr])');
+    const mediaHubSrc = fs.readFileSync(path.resolve("src/studio/v3-media-hub.ts"), "utf-8");
+    expect(mediaHubSrc).toContain('.tmp');
+    expect(mediaHubSrc).toContain('await fs.rename(');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

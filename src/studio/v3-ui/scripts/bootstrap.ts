@@ -362,6 +362,9 @@ if ($("#btn-pick-content-dir")) {
   };
 }
 $("#btn-save-brand").onclick = async () => {
+  const btnSaveBrand = $("#btn-save-brand");
+  if (btnSaveBrand.disabled) return;
+  btnSaveBrand.disabled = true;
   try {
     await api("/api/v3/brands", {
       method: "POST",
@@ -382,6 +385,7 @@ $("#btn-save-brand").onclick = async () => {
     await refreshAll();
     toast("设置已保存");
   } catch (e) { toast("保存失败：" + e.message); }
+  finally { btnSaveBrand.disabled = false; }
 };
 
 const closeShotBtn = $("#btn-close-shot");
@@ -436,6 +440,7 @@ refreshAll();
     listEl.querySelectorAll(".v3-cmd-item").forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.getAttribute("data-cmd-idx"));
+        if (!confirmDiscardUnsavedDraft()) return;
         closeCmd();
         if (currentItems[idx]) currentItems[idx].run();
       };
@@ -457,7 +462,7 @@ refreshAll();
   input.onkeydown = (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); }
-    else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
+    else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };
   document.addEventListener("keydown", (e) => {
@@ -468,7 +473,9 @@ refreshAll();
       if (modal.classList.contains("open")) {
         closeCmd();
       } else {
-        document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => {
+          if (m.id !== "v3-dialog-modal") m.classList.remove("open");
+        });
       }
     }
   });
