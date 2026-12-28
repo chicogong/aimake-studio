@@ -176,7 +176,7 @@ export async function buildStaticSite(
     pagesWritten++;
 
     if (lang === 'zh') {
-      const rootHtml = renderLandingHtml('zh', templates, packs, 'https://aimake.cc/', currentWorks, templatesCtx, heroWork);
+      const rootHtml = renderLandingHtml('zh', templates, packs, 'https://aimake.cc/zh/', currentWorks, templatesCtx, heroWork);
       await fs.writeFile(path.join(outDir, 'index.html'), rootHtml, 'utf8');
       pagesWritten++;
     }
@@ -212,9 +212,8 @@ export async function buildStaticSite(
     JSON.stringify({ status: 'ok', service: 'aimake-radar-api', timestamp: Date.now(), revision: /^[0-9a-f]{40}$/i.test(revision || '') ? revision : undefined }, null, 2),
     'utf8'
   );
-  urls.push('https://aimake.cc/api/radar.json');
 
-  await fs.writeFile(path.join(outDir, 'sitemap.xml'), buildSitemapXml(urls), 'utf8');
+  await fs.writeFile(path.join(outDir, 'sitemap.xml'), buildSitemapXml(urls, asOf.toISOString().slice(0, 10)), 'utf8');
   await fs.writeFile(path.join(outDir, 'CNAME'), 'aimake.cc\n', 'utf8');
   await fs.writeFile(
     path.join(outDir, 'robots.txt'),
