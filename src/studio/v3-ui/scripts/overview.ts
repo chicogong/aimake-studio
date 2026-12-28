@@ -204,8 +204,10 @@ function renderOverview() {
                 (fu.pendingUrlCount > 0 ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-tl-filter="pending-url">待补外链 (' + fu.pendingUrlCount + ')</button>' : '') +
               '</div>';
             })()) +
-            (tlEvents.length > 0
-              ? '<div class="v3-ov-list">' + tlEvents.slice(0, 5).map((e) => {
+            ((() => {
+              const recentPublished = tlEvents.filter((e) => e && e.status === "published");
+              return recentPublished.length > 0
+                ? '<div class="v3-ov-list">' + recentPublished.slice(0, 5).map((e) => {
                   const extUrl = ovSafePostUrl(e.postUrl);
                   return '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
@@ -218,7 +220,8 @@ function renderOverview() {
                     '</div>' +
                   '</div>';
                 }).join("") + '</div>'
-              : '<div class="v3-ov-empty">尚无上线回执记录。</div>') +
+                : '<div class="v3-ov-empty">尚无已上线回执记录。</div>';
+            })()) +
           '</div>' +
         '</div>' +
       '</div>' +

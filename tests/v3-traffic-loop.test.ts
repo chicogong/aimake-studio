@@ -180,6 +180,7 @@ describe('Studio V3 traffic metrics & pending-URL followups', () => {
     expect(V3_SCRIPT_CORE).toContain('timelineFilter: "all"');
     expect(V3_SCRIPT_OVERVIEW).toContain('data-ov-traffic-followup');
     expect(V3_SCRIPT_OVERVIEW).toContain('data-ov-tl-filter');
+    expect(V3_SCRIPT_OVERVIEW).toContain('recentPublished');
     expect(V3_SCRIPT_CALENDAR_INSIGHTS).toContain('data-tl-followup-filters');
     expect(V3_SCRIPT_CALENDAR_INSIGHTS).toContain('data-toggle-inline-metrics');
     expect(V3_SCRIPT_CALENDAR_INSIGHTS).toContain('data-toggle-inline-url');
