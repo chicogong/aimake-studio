@@ -75,6 +75,19 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(closeCleanupCount).toBeGreaterThanOrEqual(streamCount);
   });
 
+  it("sets dialog a11y attributes on all modals, guards #btn-save-brand double-submit, and anchors calendar focusDate to current month", () => {
+    for (const id of ["source-wizard-modal", "import-modal", "brand-modal", "v3-dialog-modal"]) {
+      expect(html).toContain(`id="${id}" role="dialog" aria-modal="true"`);
+    }
+    expect(html).toContain('<button type="button" class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>');
+    expect(html).toContain('if (btnSaveBrand.disabled) return;');
+    expect(html).toContain('finally { btnSaveBrand.disabled = false; }');
+    expect(html).toContain('const defaultFocusDate = (todayStr.startsWith(monthPrefix) && activeByDate[todayStr])');
+    const mediaHubSrc = fs.readFileSync(path.resolve("src/studio/v3-media-hub.ts"), "utf-8");
+    expect(mediaHubSrc).toContain('.tmp');
+    expect(mediaHubSrc).toContain('await fs.rename(');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

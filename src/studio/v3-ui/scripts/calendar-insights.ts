@@ -185,7 +185,11 @@ function renderCalendar() {
       '</div>';
     }
     html += '</div>';
-    const focusDate = state.selectedMonthDate || dates[0] || todayStr;
+    const monthPrefix = yr + '-' + String(mo + 1).padStart(2, '0') + '-';
+    const defaultFocusDate = (todayStr.startsWith(monthPrefix) && activeByDate[todayStr])
+      ? todayStr
+      : (dates.find((d) => d.startsWith(monthPrefix)) || (todayStr.startsWith(monthPrefix) ? todayStr : (dates[0] || todayStr)));
+    const focusDate = state.selectedMonthDate || defaultFocusDate;
     const focusSlots = activeByDate[focusDate] || [];
     html += '<div class="v3-tl-card" style="margin-top:4px;">' +
       '<div class="v3-tl-head">' +

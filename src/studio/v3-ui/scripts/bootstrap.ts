@@ -362,6 +362,9 @@ if ($("#btn-pick-content-dir")) {
   };
 }
 $("#btn-save-brand").onclick = async () => {
+  const btnSaveBrand = $("#btn-save-brand");
+  if (btnSaveBrand.disabled) return;
+  btnSaveBrand.disabled = true;
   try {
     await api("/api/v3/brands", {
       method: "POST",
@@ -382,6 +385,7 @@ $("#btn-save-brand").onclick = async () => {
     await refreshAll();
     toast("设置已保存");
   } catch (e) { toast("保存失败：" + e.message); }
+  finally { btnSaveBrand.disabled = false; }
 };
 
 const closeShotBtn = $("#btn-close-shot");
