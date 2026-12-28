@@ -147,6 +147,7 @@ export interface WorkPreflightSummary {
 export interface CreatorWorkPack {
   workId: string;
   title: string;
+  author?: string;
   sourceKind: 'social-works' | 'jobs' | 'blog';
   dirPath: string;
   packJsonPath?: string;
@@ -512,6 +513,23 @@ function extractBodyFromSection(section: string): string {
   return cleaned.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+function parseFrontmatterAuthor(markdown: string): string | undefined {
+  const fmMatch = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!fmMatch) return undefined;
+  const line = fmMatch[1].match(/^(?:author|actor)\s*:\s*(.+)$/im);
+  if (!line || !line[1]) return undefined;
+  let val = line[1].trim();
+  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+    try {
+      val = val.startsWith('"') ? JSON.parse(val) : val.slice(1, -1);
+    } catch {
+      val = val.slice(1, -1);
+    }
+  }
+  const cleaned = String(val || '').replace(/\s+/g, ' ').trim();
+  return cleaned ? cleaned.slice(0, 64) : undefined;
+}
+
 export function parseMarkdownWorkPack(
   markdown: string,
   dirPath: string,
@@ -519,11 +537,13 @@ export function parseMarkdownWorkPack(
   sourceFile: string
 ): {
   title: string;
+  author?: string;
   coverImage?: string;
   channels: Partial<Record<WorkPlatformKey, WorkChannelPack>>;
 } {
   const h1Match = markdown.match(/^#\s+(.+)$/m);
   const workTitle = h1Match ? h1Match[1].trim() : path.basename(dirPath);
+  const fmAuthor = parseFrontmatterAuthor(markdown);
 
   const coverRef = extractInlineField(markdown, /^\*\*封面图?\*\*[：:]\s*(.*)$/);
   let coverImage: string | undefined;
@@ -546,7 +566,7 @@ export function parseMarkdownWorkPack(
     channels.wechat = { platform: 'wechat', label: WORK_PLATFORM_META.wechat.label,
       title: workTitle, body, tags: [], assets: allImages, status: 'draft',
       method: WORK_PLATFORM_META.wechat.defaultMethod, sourceFile };
-    return { title: workTitle, coverImage, channels };
+    return { title: workTitle, ...(fmAuthor ? { author: fmAuthor } : {}), coverImage, channels };
   }
   const sectionParts = markdown.split(/\r?\n(?=##\s+)/);
 
@@ -621,7 +641,7 @@ export function parseMarkdownWorkPack(
     };
   }
 
-  return { title: workTitle, coverImage, channels };
+  return { title: workTitle, ...(fmAuthor ? { author: fmAuthor } : {}), coverImage, channels };
 }
 
 export function getEnvForbiddenTerms(): string[] {
@@ -881,6 +901,7 @@ async function scanSingleWorkDir(
   }
 
   let title = workId;
+  let author: string | undefined;
   let coverImage: string | undefined = images[0];
   let channels: Partial<Record<WorkPlatformKey, WorkChannelPack>> = {};
   let topicCluster: string | undefined;
@@ -891,6 +912,7 @@ async function scanSingleWorkDir(
     const rawMd = await fs.readFile(primaryMd, 'utf-8').catch(() => '');
     const parsed = parseMarkdownWorkPack(rawMd, dirPath, images, primaryMd);
     title = parsed.title;
+    if (parsed.author) author = parsed.author;
     coverImage = parsed.coverImage || coverImage;
     channels = parsed.channels;
   }
@@ -902,6 +924,7 @@ async function scanSingleWorkDir(
     if (baseLower === 'readme.md') continue;
     const rawExtra = await fs.readFile(mdFile, 'utf-8').catch(() => '');
     const parsedExtra = parseMarkdownWorkPack(rawExtra, dirPath, images, mdFile);
+    if (!author && parsedExtra.author) author = parsedExtra.author;
     for (const [k, v] of Object.entries(parsedExtra.channels)) {
       const pk = k as WorkPlatformKey;
       if (!channels[pk] && v) {
@@ -918,6 +941,10 @@ async function scanSingleWorkDir(
       const parsedJson = JSON.parse(rawJson) as Record<string, unknown>;
       if (typeof parsedJson.title === 'string' && parsedJson.title.trim()) {
         title = parsedJson.title.trim();
+      }
+      const jsonAuthor = typeof parsedJson.author === 'string' ? parsedJson.author : typeof parsedJson.actor === 'string' ? parsedJson.actor : '';
+      if (jsonAuthor.trim()) {
+        author = jsonAuthor.replace(/\s+/g, ' ').trim().slice(0, 64);
       }
       if (typeof parsedJson.topicCluster === 'string') topicCluster = parsedJson.topicCluster;
       if (typeof parsedJson.coverStyle === 'string') coverStyle = parsedJson.coverStyle;
@@ -992,6 +1019,7 @@ async function scanSingleWorkDir(
   return {
     workId,
     title,
+    ...(author ? { author } : {}),
     sourceKind,
     dirPath,
     packJsonPath,

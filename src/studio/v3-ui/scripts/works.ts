@@ -158,6 +158,7 @@ function formatDevicePreviewBody(raw, titleText) {
 }
 
 function renderWorks() {
+  syncAuthorPresetsDatalist();
   const c = $("#content");
   const prevListEl = c.querySelector(".v3-works-list");
   const prevStageEl = c.querySelector(".v3-stage-scroll");
@@ -167,13 +168,23 @@ function renderWorks() {
   c.classList.add("flush");
   const q = state.workSearch.trim().toLowerCase();
   const tierFilter = state.workTierFilter || "all";
+  const authorFilter = state.workAuthorFilter || "all";
+  const workAuthorStats = collectAuthorStats(state.works || []);
   let list = state.works.filter((w) => {
     if (tierFilter === "recent_new" && !isRecentNew(w.updatedAt)) return false;
     if (tierFilter === "ai_ready" && !(w.rating && w.rating.readyToPublish)) return false;
     if (tierFilter === "priority" && w.publishTier !== "priority") return false;
     if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
+    if (authorFilter !== "all") {
+      const wa = normalizeAuthor(w.author);
+      if (authorFilter === "__none__") {
+        if (wa) return false;
+      } else if (!wa || wa.toLowerCase() !== String(authorFilter).toLowerCase()) {
+        return false;
+      }
+    }
     if (!q) return true;
-    const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
+    const hay = (w.workId + " " + w.title + " " + (w.author || "") + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
     return hay.includes(q);
   });
   const getWorkPublishedCount = (w) => {
@@ -214,6 +225,7 @@ function renderWorks() {
       $("#btn-clear-work-filters").onclick = () => {
         state.workSearch = "";
         state.workTierFilter = "all";
+        state.workAuthorFilter = "all";
         if ($("#works-search-input")) $("#works-search-input").value = "";
         renderWorks();
       };
@@ -327,7 +339,15 @@ function renderWorks() {
     '</div>';
   syncStudioViewContext(list);
   const nowTs = Date.now();
-  const listHtml = listControlsHtml + list.map((w, idx) => {
+  const listHtml = listControlsHtml + (workAuthorStats.list.length > 0
+    ? '<div class="v3-filter-chips" role="group" aria-label="作者筛选" style="padding:0 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--border);">' +
+        '<button type="button" class="v3-author-chip ' + (authorFilter === "all" ? "active" : "") + '" data-work-author="all">全作者</button>' +
+        workAuthorStats.list.map((a) =>
+          '<button type="button" class="v3-author-chip ' + (authorFilter.toLowerCase() === a.name.toLowerCase() ? "active" : "") + '" data-work-author="' + esc(a.name) + '">' + esc(a.name) + ' <span class="v3-count tabular">' + a.count + '</span></button>'
+        ).join("") +
+        (workAuthorStats.missingCount > 0 ? '<button type="button" class="v3-author-chip ' + (authorFilter === "__none__" ? "active" : "") + '" data-work-author="__none__">未标</button>' : '') +
+      '</div>'
+    : '') + list.map((w, idx) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
     const platLineText = plats.map((p) => (w.channels && w.channels[p] && w.channels[p].label) ? w.channels[p].label : p).join(" · ");
@@ -351,6 +371,7 @@ function renderWorks() {
         '</div>' +
         '<div class="v3-work-meta-quiet">' +
           '<span>' + fmtTag + '</span>' +
+          (w.author ? '<span>·</span>' + authorBadgeHtml(w.author, true) : '') +
           (linkedCnt > 0 ? '<span>· ' + uiIcon('link', 11) + ' ' + linkedCnt + '</span>' : '') +
           (w.rating && w.rating.readyToPublish ? '<span class="v3-dot-ok">· ' + uiIcon("send", 11) + ' 可发</span>' : '') +
           (typeof w.publishWeight === "number" ? '<span>· ★' + (w.rating?.stars || 0) + '</span>' : '') +
@@ -446,7 +467,7 @@ function renderWorks() {
               ? '<div class="v3-media-pane">' + mediaHtml + '</div>' +
                 '<div class="v3-copy-pane">' +
                   '<div class="v3-device-head">' +
-                    '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+                    '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + (work.author ? ' · ' + authorBadgeHtml(work.author, true) : '') + '</span>' +
                     '<div>' + meterHtml + '</div>' +
                   '</div>' +
                   '<div class="v3-device-body">' +
@@ -458,7 +479,7 @@ function renderWorks() {
                   '</div>' +
                 '</div>'
               : '<div class="v3-device-head">' +
-                  '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + '</span>' +
+                  '<span>' + esc(ch.label || state.workPlatform) + ' · ' + esc(ch.method === "postiz" ? "API 渠道" : "本地 / 人工交接") + (work.author ? ' · ' + authorBadgeHtml(work.author, true) : '') + '</span>' +
                   '<div>' + meterHtml + '</div>' +
                 '</div>' +
                 mediaHtml +
@@ -505,6 +526,24 @@ function renderWorks() {
                     '<span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">' + (la.redoRequested ? "待重做" : (isRecentNew(la.updatedAt || la.createdAt) ? "新" : "打开 ›")) + '</span>' +
                   '</button>'
                 ).join("")) +
+          '</div>';
+        })() +
+        (() => {
+          const curWorkAuthor = normalizeAuthor(work.author);
+          const quickPresets = ["gemini", "codex", "claude", "human"];
+          return '<div class="v3-qa-card" id="card-work-author">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+              '<strong style="font-size:13px;">作者归属 · WorkDeck 同款</strong>' +
+              (curWorkAuthor ? authorBadgeHtml(curWorkAuthor) : '<span style="font-size:11px;color:var(--ink-muted);">未指定</span>') +
+            '</div>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<input class="v3-input" id="input-work-author" list="v3-author-presets" placeholder="输入或选 Agent / 作者（如 gemini）" value="' + esc(curWorkAuthor) + '" style="font-size:12px;" />' +
+              '<button type="button" class="v3-btn v3-btn-sm" id="btn-save-work-author">保存</button>' +
+            '</div>' +
+            '<div class="v3-author-quick-pills">' +
+              quickPresets.map((p) => '<button type="button" class="v3-author-quick-btn ' + (curWorkAuthor.toLowerCase() === p ? "active" : "") + '" data-quick-work-author="' + esc(p) + '">' + esc(p) + '</button>').join("") +
+              (curWorkAuthor ? '<button type="button" class="v3-author-quick-btn" data-quick-work-author="">清除</button>' : '') +
+            '</div>' +
           '</div>';
         })() +
         (() => {
@@ -641,6 +680,35 @@ function renderWorks() {
       state.workTierFilter = el.dataset.workTier || "all";
       renderWorks();
     };
+  });
+  c.querySelectorAll("[data-work-author]").forEach((el) => {
+    el.onclick = () => {
+      state.workAuthorFilter = el.dataset.workAuthor || "all";
+      renderWorks();
+    };
+  });
+  const saveWorkAuthorVal = async (val) => {
+    const clean = normalizeAuthor(val);
+    try {
+      await api("/api/v3/works/" + encodeURIComponent(work.workId) + "/author", {
+        method: "PATCH",
+        body: JSON.stringify({ author: clean }),
+      });
+      await refreshWorks();
+      renderWorks();
+      toast(clean ? ("已设置作者：" + clean) : "已清除作品作者");
+    } catch (e) { toast("保存作者失败：" + e.message); }
+  };
+  if ($("#btn-save-work-author")) {
+    $("#btn-save-work-author").onclick = () => saveWorkAuthorVal($("#input-work-author") ? $("#input-work-author").value : "");
+  }
+  if ($("#input-work-author")) {
+    $("#input-work-author").onkeydown = (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); saveWorkAuthorVal($("#input-work-author").value); }
+    };
+  }
+  c.querySelectorAll("[data-quick-work-author]").forEach((el) => {
+    el.onclick = () => saveWorkAuthorVal(el.dataset.quickWorkAuthor || "");
   });
   c.querySelectorAll("[data-select-work]").forEach((el) => {
     el.onclick = () => {
