@@ -20,6 +20,8 @@ export interface WorkQualityRatingSnapshot {
   publishTier: PublishTier;
   note?: string;
   readyToPublish?: boolean;
+  redoRequested?: boolean;
+  redoNote?: string;
   updatedAt: string;
 }
 
@@ -34,6 +36,8 @@ export interface WorkRatingInput {
   dimensions?: WorkRatingDimensions;
   note?: string;
   readyToPublish?: boolean;
+  redoRequested?: boolean;
+  redoNote?: string;
 }
 
 export interface WorkRatingAdjustmentInput extends WorkRatingInput {
@@ -230,6 +234,8 @@ export function buildWorkQualityRating(
     publishTier,
     ...(normalized.note ? { note: normalized.note } : {}),
     ...(typeof input.readyToPublish === 'boolean' ? { readyToPublish: input.readyToPublish } : {}),
+    ...(typeof input.redoRequested === 'boolean' ? { redoRequested: input.redoRequested } : {}),
+    ...(typeof input.redoNote === 'string' && input.redoNote.trim() ? { redoNote: input.redoNote.trim().slice(0, 500) } : {}),
     updatedAt: new Date().toISOString(),
     ...(previous !== undefined ? { previous } : {}),
   };
@@ -299,6 +305,9 @@ function parseRatingSnapshot(parsed: Partial<WorkQualityRatingSnapshot>, fallbac
     publishWeight,
     publishTier,
     ...(typeof parsed.note === 'string' && parsed.note.trim() ? { note: parsed.note.trim() } : {}),
+    ...(typeof parsed.readyToPublish === 'boolean' ? { readyToPublish: parsed.readyToPublish } : {}),
+    ...(typeof parsed.redoRequested === 'boolean' ? { redoRequested: parsed.redoRequested } : {}),
+    ...(typeof parsed.redoNote === 'string' && parsed.redoNote.trim() ? { redoNote: parsed.redoNote.trim() } : {}),
     updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
   };
 }
@@ -326,6 +335,80 @@ export async function readWorkRating(
   } catch {
     return null;
   }
+}
+
+async function ratingFileExists(filePath: string): Promise<boolean> {
+  try {
+    const st = await fs.stat(filePath);
+    return st.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function legacyRatingCandidates(workspaceDir: string, legacySlug: string): string[] {
+  const root = path.join(path.resolve(workspaceDir), '.aimake', 'works');
+  const candidates = new Set<string>();
+  try {
+    candidates.add(getWorkRatingFilePath(workspaceDir, legacySlug));
+  } catch {
+    // Ignore slugs that cannot be sanitized into a rating directory.
+  }
+  if (!legacySlug.includes('/') && !legacySlug.includes('\\') && legacySlug !== '.' && legacySlug !== '..') {
+    candidates.add(path.join(root, legacySlug, 'rating.json'));
+  }
+  return [...candidates];
+}
+
+/** Copy a legacy slug rating onto the canonical UUID path when the canonical file is absent. */
+export async function migrateLegacyWorkRating(
+  workspaceDir: string,
+  workId: string,
+  legacySlug?: string | null
+): Promise<boolean> {
+  if (!legacySlug || legacySlug === workId) return false;
+  const canonicalPath = getWorkRatingFilePath(workspaceDir, workId);
+  if (await ratingFileExists(canonicalPath)) return false;
+  for (const legacyPath of legacyRatingCandidates(workspaceDir, legacySlug)) {
+    if (legacyPath === canonicalPath) continue;
+    if (!(await ratingFileExists(legacyPath))) continue;
+    const raw = await fs.readFile(legacyPath, 'utf-8');
+    await fs.mkdir(path.dirname(canonicalPath), { recursive: true });
+    await fs.writeFile(canonicalPath, raw, 'utf-8');
+    return true;
+  }
+  return false;
+}
+
+export async function readWorkRatingPreferCanonical(
+  workspaceDir: string,
+  workId: string,
+  legacySlug?: string | null
+): Promise<WorkQualityRating | null> {
+  const canonical = await readWorkRating(workspaceDir, workId);
+  if (canonical) return canonical;
+  if (!legacySlug || legacySlug === workId) return null;
+  for (const legacyPath of legacyRatingCandidates(workspaceDir, legacySlug)) {
+    try {
+      const raw = await fs.readFile(legacyPath, 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<WorkQualityRating>;
+      const base = parseRatingSnapshot(parsed, legacySlug);
+      if (!base) continue;
+      const prev =
+        parsed.previous === null
+          ? null
+          : parsed.previous && typeof parsed.previous === 'object'
+            ? parseRatingSnapshot(parsed.previous, base.workId)
+            : undefined;
+      return {
+        ...base,
+        ...(prev !== undefined ? { previous: prev } : {}),
+      };
+    } catch {
+      // Try the next legacy location.
+    }
+  }
+  return null;
 }
 
 export async function writeWorkRating(
@@ -364,13 +447,17 @@ export async function adjustWorkRating(
     typeof adjustment.aboveUserScore === 'number' && Number.isFinite(adjustment.aboveUserScore);
   const hasAppendNote = typeof adjustment.appendNote === 'string' && adjustment.appendNote.trim().length > 0;
   const hasReady = typeof adjustment.readyToPublish === 'boolean';
+  const hasRedo = typeof adjustment.redoRequested === 'boolean';
+  const hasRedoNote = typeof adjustment.redoNote === 'string';
 
-  if (!hasExplicitAbsolute && !hasDelta && !hasTier && !hasAbove && !hasAppendNote && !hasReady) {
-    throw new Error('Adjustment requires delta, tier, aboveUserScore, appendNote, or absolute rating fields.');
+  if (!hasExplicitAbsolute && !hasDelta && !hasTier && !hasAbove && !hasAppendNote && !hasReady && !hasRedo && !hasRedoNote) {
+    throw new Error('Adjustment requires delta, tier, aboveUserScore, appendNote, readyToPublish, redoRequested, or absolute rating fields.');
   }
 
   let nextNote = adjustment.note !== undefined ? adjustment.note : existing?.note;
   const nextReady = hasReady ? adjustment.readyToPublish : existing?.readyToPublish;
+  const nextRedo = hasRedo ? adjustment.redoRequested : existing?.redoRequested;
+  const nextRedoNote = adjustment.redoNote !== undefined ? adjustment.redoNote : existing?.redoNote;
   if (hasAppendNote) {
     const addition = adjustment.appendNote!.trim();
     nextNote = nextNote && nextNote.trim() ? `${nextNote.trim()}；${addition}` : addition;
@@ -385,6 +472,8 @@ export async function adjustWorkRating(
       ...(adjustment.dimensions ? { dimensions: adjustment.dimensions } : {}),
       ...(nextNote !== undefined ? { note: nextNote } : {}),
       ...(typeof nextReady === 'boolean' ? { readyToPublish: nextReady } : {}),
+      ...(typeof nextRedo === 'boolean' ? { redoRequested: nextRedo } : {}),
+      ...(nextRedoNote !== undefined ? { redoNote: nextRedoNote } : {}),
     };
   } else {
     let targetUserScore = existing ? existing.userScore : DEFAULT_UNRATED_BASE_SCORE;
@@ -402,6 +491,8 @@ export async function adjustWorkRating(
       ...(existing?.dimensions && !hasDelta && !hasTier && !hasAbove ? { dimensions: existing.dimensions } : {}),
       ...(nextNote !== undefined ? { note: nextNote } : {}),
       ...(typeof nextReady === 'boolean' ? { readyToPublish: nextReady } : {}),
+      ...(typeof nextRedo === 'boolean' ? { redoRequested: nextRedo } : {}),
+      ...(nextRedoNote !== undefined ? { redoNote: nextRedoNote } : {}),
     };
   }
 
@@ -496,7 +587,7 @@ export async function writeStudioViewContext(
   return next;
 }
 
-export function resolveWorkTarget<T extends { workId: string }>(
+export function resolveWorkTarget<T extends { workId: string; legacySlug?: string }>(
   target: string,
   works: T[],
   context?: StudioViewContext | null
@@ -505,7 +596,13 @@ export function resolveWorkTarget<T extends { workId: string }>(
   if (!raw) return null;
 
   const findById = (id: string) =>
-    works.find((w) => w.workId === id || w.workId.endsWith(`/${id}`));
+    works.find(
+      (w) =>
+        w.workId === id ||
+        w.workId.endsWith(`/${id}`) ||
+        w.legacySlug === id ||
+        (typeof w.legacySlug === 'string' && w.legacySlug.endsWith(`/${id}`))
+    );
 
   const rankOf = (workId: string): number | undefined => {
     if (context && context.visibleWorks.length > 0) {

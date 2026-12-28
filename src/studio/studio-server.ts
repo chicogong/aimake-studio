@@ -1907,6 +1907,8 @@ export async function startStudioServer(
           if (authorInput) {
             await writeWorkAuthor(workspaceDir, created.workId, authorInput);
           }
+          invalidateWorksScanCache();
+          invalidateV3ReadCache(workspaceDir);
           sendJson(res, 200, { ok: true, ...created });
           return;
         }
@@ -1935,6 +1937,8 @@ export async function startStudioServer(
             if (derivedAuthor) {
               await writeWorkAuthor(workspaceDir, derived.workId, derivedAuthor);
             }
+            invalidateWorksScanCache();
+            invalidateV3ReadCache(workspaceDir);
             sendJson(res, 200, { ok: true, ...(derivedAuthor ? { author: derivedAuthor } : {}), ...derived });
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -3339,10 +3343,25 @@ export async function startStudioServer(
                 (k) => typeof rawDims[k] === 'number' && Number.isFinite(rawDims[k] as number)
               )
           );
-          if (!hasStars && !hasUserScore && !hasScore && !hasDims && !hasDelta && !hasTier && !hasAppendNote) {
+          const hasReadyToPublish = typeof body.readyToPublish === 'boolean';
+          const hasRedoRequested = typeof body.redoRequested === 'boolean';
+          const hasRedoNote = typeof body.redoNote === 'string';
+          if (
+            !hasStars &&
+            !hasUserScore &&
+            !hasScore &&
+            !hasDims &&
+            !hasDelta &&
+            !hasTier &&
+            !hasAppendNote &&
+            !hasReadyToPublish &&
+            !hasRedoRequested &&
+            !hasRedoNote
+          ) {
             sendJson(res, 400, {
               ok: false,
-              error: 'At least one of stars (1-5), userScore/score (0-100), dimensions, delta, tier, or appendNote is required',
+              error:
+                'At least one of stars (1-5), userScore/score (0-100), dimensions, delta, tier, appendNote, readyToPublish, or redoRequested is required',
             });
             return;
           }
@@ -3370,6 +3389,7 @@ export async function startStudioServer(
           };
           const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
           invalidateWorksScanCache();
+          invalidateV3ReadCache(workspaceDir);
           const preflight = applyRatingToPreflight(work.preflight, rating);
           sendJson(res, 200, {
             ok: true,
