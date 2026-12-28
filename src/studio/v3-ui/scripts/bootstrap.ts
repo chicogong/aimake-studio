@@ -171,7 +171,7 @@ function renderGitBar() {
   const branchName = g.branch || "main";
   const statusText = g.clean
     ? '<span style="color:#16a34a;">已存档</span>'
-    : '<span style="color:#d97706;">' + g.changedCount + ' 项未存</span>';
+    : '<span style="color:var(--warn-ink);">' + g.changedCount + ' 项未存</span>';
   const titleTip = esc(
     "本地版本存档：" + repoLabel + " (" + branchName + ")" +
     (g.repoRoot ? " · " + g.repoRoot : "") +
@@ -186,8 +186,10 @@ function renderGitBar() {
         ? '<button class="v3-btn" id="btn-git-snapshot" title="预览改动并保存本地版本快照（不推送远端）" style="height:22px;padding:0 7px;font-size:11px;flex-shrink:0;">存档</button>'
         : '') +
     '</div>';
-  if ($("#btn-git-snapshot")) {
-    $("#btn-git-snapshot").onclick = async () => {
+  const btnGitSnap = $("#btn-git-snapshot");
+  if (btnGitSnap) {
+    btnGitSnap.onclick = async () => {
+      if (btnGitSnap.disabled) return;
       const files = Array.isArray(g.changedFiles) ? g.changedFiles : [];
       const previewLines = files.slice(0, 8).map((f) => "• " + f);
       if (g.changedCount > previewLines.length) {
@@ -206,6 +208,7 @@ function renderGitBar() {
         cancelText: "取消",
       });
       if (!ok) return;
+      btnGitSnap.disabled = true;
       try {
         const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
         if (res.status) state.gitStatus = res.status;
@@ -213,6 +216,7 @@ function renderGitBar() {
         if (state.view === "overview") renderOverview();
         toast(res.nothingToCommit ? "工作区已干净，无需存档" : "已保存本地存档：" + (res.commitSha || "OK") + "（未推送远端）");
       } catch (e) { toast("存档失败：" + e.message); }
+      finally { btnGitSnap.disabled = false; }
     };
   }
 }
@@ -303,12 +307,15 @@ document.querySelectorAll("[data-import-tab]").forEach((b) => {
     $("#import-pane-ai-deck").style.display = b.dataset.importTab === "ai-deck" ? "flex" : "none";
   };
 });
-if ($("#btn-create-markdown")) {
-  $("#btn-create-markdown").onclick = async () => {
+const btnCreateMd = $("#btn-create-markdown");
+if (btnCreateMd) {
+  btnCreateMd.onclick = async () => {
+    if (btnCreateMd.disabled) return;
     const title = ($("#md-title")?.value || "").trim();
     const body = $("#md-body")?.value || "";
     const sourceFilePath = ($("#md-source-path")?.value || "").trim();
     if (!title && !sourceFilePath) return toast("请输入作品标题或选择本地 Markdown 文件");
+    btnCreateMd.disabled = true;
     try {
       const res = await api("/api/v3/works/create-markdown", {
         method: "POST",
@@ -322,12 +329,16 @@ if ($("#btn-create-markdown")) {
       openWork(res.workId || res.legacySlug, "works");
       toast("已创建作品：" + res.title);
     } catch (e) { toast("创建失败：" + e.message); }
+    finally { btnCreateMd.disabled = false; }
   };
 }
-$("#btn-submit-import").onclick = async () => {
+const btnSubmitImp = $("#btn-submit-import");
+btnSubmitImp.onclick = async () => {
+  if (btnSubmitImp.disabled) return;
   const title = $("#imp-title").value.trim();
   const filePath = $("#imp-path").value.trim();
   if (!title || !filePath) return toast("请填写标题和本地文件路径");
+  btnSubmitImp.disabled = true;
   try {
     const res = await api("/api/v3/assets/import", {
       method: "POST",
@@ -344,10 +355,14 @@ $("#btn-submit-import").onclick = async () => {
     openAssetInStudio(res.asset.id);
     toast("素材已导入");
   } catch (e) { toast("导入失败：" + e.message); }
+  finally { btnSubmitImp.disabled = false; }
 };
-$("#btn-create-deck").onclick = async () => {
+const btnCreateDeck = $("#btn-create-deck");
+btnCreateDeck.onclick = async () => {
+  if (btnCreateDeck.disabled) return;
   const prompt = $("#modal-deck-prompt").value.trim();
   if (!prompt) return toast("请输入一句宣发主题");
+  btnCreateDeck.disabled = true;
   toast("正在按品牌套件生成图文...");
   try {
     const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt, selectedProductId: state.productFilter && state.productFilter !== "all" ? state.productFilter : undefined }) });
@@ -357,6 +372,7 @@ $("#btn-create-deck").onclick = async () => {
     openAssetInStudio(created.asset.id);
     toast("已生成：" + created.asset.title);
   } catch (e) { toast("生成失败：" + e.message); }
+  finally { btnCreateDeck.disabled = false; }
 };
 if ($("#btn-pick-content-dir")) {
   $("#btn-pick-content-dir").onclick = async () => {

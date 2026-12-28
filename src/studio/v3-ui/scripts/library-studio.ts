@@ -491,7 +491,7 @@ function renderLibraryBody() {
             <span class="v3-status-dot \${esc(a.status)}"></span>
             <span>\${statusLabel(a.status)}</span>
             \${(() => {
-              if (a.__fromWork) return a.readyToPublish ? '<span style="color:#059669;font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
+              if (a.__fromWork) return a.readyToPublish ? '<span style="color:var(--pass-ink);font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
               const lw = (a.kind === "voiceover" || a.kind === "video") ? inferLinkedWork(a) : null;
               return lw ? '<span class="v3-card-sub-link" title="关联作品：' + esc(cleanTitle(lw.title)) + '">· ' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 12)) + '</span>' : (hasCopy ? '<span class="v3-card-sub-shrink">· 文案就绪</span>' : '');
             })()}
@@ -589,12 +589,12 @@ function renderLibrary() {
       </div>
       <div class="v3-filter-right" style="\${state.kindFilter === "kit" ? "display:none;" : ""}">
         \${activeProdObj ? '<span class="v3-scope-banner">当前项目：' + esc(activeProdObj.name) + ' <button type="button" id="btn-clear-prod-scope">看全部资产 ×</button></span>' : ""}
-        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">\${uiIcon("sparkles", 13)} 新 \${cntNew > 0 ? cntNew : ""}</button>
-        \${cntComments > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:#4f46e5;font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">\${uiIcon("comment", 13)} 待改 \${cntComments}</button>\` : ""}
-        \${cntSilent > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.silentOnly ? "active" : ""}" style="\${state.silentOnly ? "color:#b45309;font-weight:600;" : ""}" id="btn-lib-silent-only" title="仅看检测到无声音/静音需要配音的视频">\${uiIcon("volume-x", 13)} 缺配音 \${cntSilent}</button>\` : ""}
-        \${cntRedo > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.redoOnly ? "active" : ""}" style="\${state.redoOnly ? "color:#d97706;font-weight:600;" : ""}" id="btn-lib-redo-only" title="仅看已标记待重做的视频/素材">\${uiIcon("redo", 13)} 待重做 \${cntRedo}</button>\` : ""}
-        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:#059669;font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">\${uiIcon("send", 13)} 可发布 \${cntReady > 0 ? cntReady : ""}</button>
-        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:#e11d48;font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">\${uiIcon("heart-filled", 13)} 精选 \${cntFav > 0 ? cntFav : ""}</button>
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.newOnly ? "active" : ""}" style="\${state.newOnly ? "color:var(--err-ink);font-weight:600;" : ""}" id="btn-lib-new-only" title="仅看最近 48 小时新产出/更新的素材">\${uiIcon("sparkles", 13)} 新 \${cntNew > 0 ? cntNew : ""}</button>
+        \${cntComments > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.commentOnly ? "active" : ""}" style="\${state.commentOnly ? "color:var(--accent);font-weight:600;" : ""}" id="btn-lib-comment-only" title="仅看有待 AI 优化评论的素材">\${uiIcon("comment", 13)} 待改 \${cntComments}</button>\` : ""}
+        \${cntSilent > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.silentOnly ? "active" : ""}" style="\${state.silentOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-silent-only" title="仅看检测到无声音/静音需要配音的视频">\${uiIcon("volume-x", 13)} 缺配音 \${cntSilent}</button>\` : ""}
+        \${cntRedo > 0 ? \`<button class="v3-btn v3-btn-ghost v3-btn-sm \${state.redoOnly ? "active" : ""}" style="\${state.redoOnly ? "color:var(--warn-ink);font-weight:600;" : ""}" id="btn-lib-redo-only" title="仅看已标记待重做的视频/素材">\${uiIcon("redo", 13)} 待重做 \${cntRedo}</button>\` : ""}
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.readyOnly ? "active" : ""}" style="\${state.readyOnly ? "color:var(--pass-ink);font-weight:600;" : ""}" id="btn-lib-ready-only" title="仅看已标记「可发布」的素材（AI 可择机发布）">\${uiIcon("send", 13)} 可发布 \${cntReady > 0 ? cntReady : ""}</button>
+        <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.favOnly ? "active" : ""}" style="\${state.favOnly ? "color:var(--err-ink);font-weight:600;" : ""}" id="btn-lib-fav-only" title="仅看已点赞收藏或 4★ 以上高分素材">\${uiIcon("heart-filled", 13)} 精选 \${cntFav > 0 ? cntFav : ""}</button>
         <span style="opacity:.25;margin:0 2px;">|</span>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "all" ? "active" : ""}" style="\${state.statusFilter === "all" ? "color:var(--ink)" : ""}" data-status="all">全状态</button>
         <button class="v3-btn v3-btn-ghost v3-btn-sm \${state.statusFilter === "review" ? "active" : ""}" style="\${state.statusFilter === "review" ? "color:var(--ink)" : ""}" data-status="review">待审</button>
@@ -808,7 +808,7 @@ function renderStudio() {
 
     <div class="v3-comment-section">
       <div class="v3-review-row">
-        <span style="font-size:12.5px;font-weight:600;">审查评论 & AI 优化 \${openComments.length > 0 ? \`<span style="color:#4f46e5;">(\${openComments.length} 待改)</span>\` : ""}</span>
+        <span style="font-size:12.5px;font-weight:600;">审查评论 & AI 优化 \${openComments.length > 0 ? \`<span style="color:var(--accent);">(\${openComments.length} 待改)</span>\` : ""}</span>
         \${openComments.length > 0 ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-copy-comments-ai" style="height:24px;padding:0 8px;font-size:11px;">复制待改给 AI</button>' : ""}
       </div>
       <textarea class="v3-comment-input" id="review-comment-input" placeholder="按 C 聚焦，写下修改意见（如：开头节奏太慢 / 需要加配音），⌘+Enter 提交给 AI..."></textarea>

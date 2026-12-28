@@ -277,6 +277,10 @@ function uiIcon(name, size = 14) {
   return '<span class="v3-ico" aria-hidden="true"><svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || '') + '</svg></span>';
 }
 
+function safeExternalUrl(raw) {
+  const u = String(raw || "").trim();
+  return /^https?:\/\//i.test(u) ? u : "";
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
 function isEffectiveDarkTheme() {

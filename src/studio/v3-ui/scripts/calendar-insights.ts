@@ -79,7 +79,7 @@ function renderSlotActionHtml(slot, safePostFn) {
   if (sim) {
     parts.push('<span class="v3-meta-inline">模拟回执（非线上）</span>');
   } else if (safePostFn(slot.postUrl)) {
-    parts.push('<a class="v3-tl-link" href="' + esc(slot.postUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>');
+    if (safeExternalUrl(slot.postUrl)) parts.push('<a class="v3-tl-link" href="' + esc(safeExternalUrl(slot.postUrl)) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>');
   }
   return '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;">' + parts.join('') + '</span>';
 }
@@ -406,9 +406,9 @@ function renderTimeline() {
             st.channels.map((ch) => {
               const mTxt = formatMetricsText(ch.metrics);
               const badge = safePost(ch.postUrl)
-                ? '<a class="v3-tl-link" href="' + esc(ch.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + (mTxt ? ' · ' + esc(mTxt) : '') + ' ↗</a>'
+                ? '<a class="v3-tl-link" href="' + esc(safeExternalUrl(ch.postUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + (mTxt ? ' · ' + esc(mTxt) : '') + ' ↗</a>'
                 : safePost(ch.draftEditUrl)
-                  ? '<a class="v3-tl-link" href="' + esc(ch.draftEditUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + ' 草稿 ↗</a>'
+                  ? '<a class="v3-tl-link" href="' + esc(safeExternalUrl(ch.draftEditUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(ch.platformLabel) + ' 草稿 ↗</a>'
                   : '<span class="v3-ch-badge v3-ch-cua">' + esc(ch.platformLabel) + ' (' + esc(ch.status) + ')' + (mTxt ? ' · ' + esc(mTxt) : '') + '</span>';
               const shotBtn = ch.screenshotPath
                 ? ' <button class="v3-btn" data-shot-path="' + esc(ch.screenshotPath) + '" data-shot-title="' + esc(ch.workTitle + ' · ' + ch.platformLabel) + '" style="height:22px;padding:0 6px;font-size:11px;">留证图</button>'
@@ -438,10 +438,10 @@ function renderTimeline() {
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               '<button type="button" class="v3-btn v3-btn-ghost" data-jump-work="' + esc(e.workId) + '" style="height:24px;padding:0 8px;font-size:11px;">查看作品</button>' +
               (safePost(e.postUrl)
-                ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
+                ? '<a class="v3-tl-link" href="' + esc(safeExternalUrl(e.postUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
                 : safePost(e.draftEditUrl)
-                  ? '<a class="v3-tl-link" href="' + esc(e.draftEditUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' 草稿编辑 ↗</a>'
+                  ? '<a class="v3-tl-link" href="' + esc(safeExternalUrl(e.draftEditUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' 草稿编辑 ↗</a>'
                   : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' · ' + esc(e.status === "published" ? "已发布" : e.status === "draft" ? "草稿" : e.status === "scheduled" ? "已排期" : e.status) + '</span>') +
               (e.screenshotPath
                 ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
@@ -612,7 +612,7 @@ function renderByoaSelectedPostInnerHtml(post) {
       (post.seriesBreaks && post.seriesBreaks.length ? '<span class="v3-ch-badge v3-ch-lock">口径断开: ' + esc(post.seriesBreaks.join(",")) + '</span>' : '') +
       (post.backfillWindows && post.backfillWindows.length ? '<span class="v3-ch-badge v3-ch-cua">补录: ' + esc(post.backfillWindows.join(",")) + '</span>' : '') +
       (post.sourceWorkId ? '<button class="v3-btn" data-g-open-work="' + esc(post.sourceWorkId) + '" style="height:24px;padding:0 8px;font-size:11px;">回看来源稿' + (post.sourceBaseRev ? ' (' + esc(post.sourceBaseRev) + ')' : '') + '</button>' : '') +
-      (post.liveUrl ? '<a class="v3-btn" href="' + esc(post.liveUrl) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
+      (safeExternalUrl(post.liveUrl) ? '<a class="v3-btn" href="' + esc(safeExternalUrl(post.liveUrl)) + '" target="_blank" rel="noopener noreferrer" style="height:24px;padding:0 8px;font-size:11px;text-decoration:none;display:inline-flex;align-items:center;">上线链接</a>' : '') +
     '</div>' +
   '</div>' +
   renderByoaInsightsSvg(post) +
@@ -828,7 +828,7 @@ function renderByoaInsightsSection() {
           (lc.sampleSize ? (' · 样本 n=' + lc.sampleSize) : '') +
           (lc.expiresAt ? (' · 到期：' + esc(lc.expiresAt)) : '') +
           ' · 下轮单变量：' + esc(lc.nextVariableTest) + '</div>' +
-        (lc.counterEvidence && lc.counterEvidence.length ? '<div style="color:#b45309;margin-top:4px;">反例（' + lc.counterEvidence.length + '）：' + esc(lc.counterEvidence.map((ce) => ce.summary).join("；")) + '</div>' : '') +
+        (lc.counterEvidence && lc.counterEvidence.length ? '<div style="color:var(--warn-ink);margin-top:4px;">反例（' + lc.counterEvidence.length + '）：' + esc(lc.counterEvidence.map((ce) => ce.summary).join("；")) + '</div>' : '') +
         (showCounter ? (
           '<div data-g-counter-form="' + esc(lc.id) + '" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' +
             '<input data-g-counter-input="' + esc(lc.id) + '" class="v3-p2-input" style="flex:1;min-width:180px;" placeholder="输入新增反例说明" />' +

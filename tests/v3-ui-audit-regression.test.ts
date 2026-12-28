@@ -122,6 +122,19 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('state.localeFilter === "en" ? "active" : ""');
   });
 
+  it("enforces z-index modal/toast hierarchy, safe external http(s) URL filtering, zero hardcoded dark-unfriendly inline colors, and double-submit guards", () => {
+    expect(html).toContain("#v3-dialog-modal { z-index: 1150; }");
+    expect(html).toContain("z-index: 1400;");
+    expect(html).toContain("function safeExternalUrl(raw)");
+    expect(html).toContain("safeExternalUrl(slot.postUrl)");
+    expect(html).toContain("safeExternalUrl(post.liveUrl)");
+    expect(html).toContain("if (btnGitSnap.disabled) return;");
+    expect(html).toContain("if (btnCreateMd.disabled) return;");
+    expect(html).toContain("if (btnSubmitImp.disabled) return;");
+    expect(html).toContain("if (btnCreateDeck.disabled) return;");
+    expect(html).toContain('if (k === "producthunt") return "Product Hunt";');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

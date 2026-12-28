@@ -69,10 +69,17 @@ function renderOverview() {
     if (k === "douyin") return "抖音";
     if (k === "xhs" || k === "xiaohongshu") return "小红书";
     if (k === "wechat" || k === "weixin") return "微信公众号";
+    if (k === "shipinhao" || k === "wechat_channels" || k === "channels") return "视频号";
     if (k === "zhihu") return "知乎";
     if (k === "bilibili") return "B 站";
     if (k === "jike") return "即刻";
     if (k === "juejin") return "稀土掘金";
+    if (k === "x" || k === "twitter") return "X";
+    if (k === "youtube") return "YouTube";
+    if (k === "linkedin") return "LinkedIn";
+    if (k === "github") return "GitHub";
+    if (k === "producthunt") return "Product Hunt";
+    if (k === "hackernews" || k === "hn") return "Hacker News";
     return String(raw || "未知平台");
   };
   const statusLabel = (raw) => {
@@ -80,6 +87,10 @@ function renderOverview() {
     if (k === "published") return "已发布";
     if (k === "draft") return "草稿";
     if (k === "scheduled") return "已排期";
+    if (k === "review" || k === "pending") return "待审";
+    if (k === "ready") return "可发布";
+    if (k === "archived") return "已归档";
+    if (k === "failed") return "发布失败";
     return String(raw || "");
   };
 
