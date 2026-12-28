@@ -102,4 +102,4 @@ pnpm verify
 - 跟进桌面端、采集和发布工作。[项目看板](https://github.com/users/chicogong/projects/3) · [桌面端体验讨论](https://github.com/chicogong/aimake-studio/discussions/47) · [当前进展](https://github.com/chicogong/aimake-studio/discussions/63)
 - 查看资料采集、依赖和项目规范。[采集调研](./docs/INTAKE_ECOSYSTEM_RESEARCH.md) · [第三方声明](./THIRD_PARTY_NOTICES.md) · [安全](./SECURITY.md) · [行为准则](./CODE_OF_CONDUCT.md)
 
-[MIT 许可证](./LICENSE) © 2026 Aimake Labs / Chico Gong.
+[MIT 许可证](./LICENSE) © 2027 Aimake Labs / Chico Gong.
