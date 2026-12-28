@@ -53,6 +53,7 @@ import {
   sanitizeContentForPR,
 } from './sanitizer/pr-sanitizer.js';
 import { detectLocalHosts, installAimakeSkill } from './installer/host-installer.js';
+import { identifyScannedWorks } from './studio/work-identity.js';
 import {
   defaultSocialWorksDir,
   buildByoCuaInspectPrompt,
@@ -69,7 +70,8 @@ import {
   adjustWorkRating,
   DEFAULT_UNRATED_BASE_SCORE,
   readStudioViewContext,
-  readWorkRating,
+  migrateLegacyWorkRating,
+  readWorkRatingPreferCanonical,
   refreshRatingWithPreflight,
   resolveWorkTarget,
   undoWorkRating,
@@ -2407,8 +2409,9 @@ cuaCmd
         readAllWorkAuthors(workspaceDir),
         opts.viewOrder ? readStudioViewContext(workspaceDir) : Promise.resolve(null),
       ]);
-      let works = scanned.works.map((w) => {
-        const rawRating = ratingsMap.get(w.workId) || null;
+      const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+      let works = identifiedWorks.map((w) => {
+        const rawRating = ratingsMap.get(w.workId) || (w.legacySlug ? ratingsMap.get(w.legacySlug) : null) || null;
         const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
         const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
         const author = resolveEffectiveWorkAuthor([authorsMap.get(w.workId), w.author]);
@@ -2536,13 +2539,15 @@ cuaCmd
         }),
         readStudioViewContext(workspaceDir),
       ]);
-      const resolved = resolveWorkTarget(target, scanned.works, studioCtx);
+      const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+      const resolved = resolveWorkTarget(target, identifiedWorks, studioCtx);
       if (!resolved) {
         throw new CliError(`Work target "${target}" not found`, 1);
       }
       const { work, resolvedFrom, rank } = resolved;
 
       if (opts.undo) {
+        await migrateLegacyWorkRating(workspaceDir, work.workId, work.legacySlug);
         let undoneResult;
         try {
           undoneResult = await undoWorkRating(workspaceDir, work.workId, work.preflight);
@@ -2587,11 +2592,15 @@ cuaCmd
       const tier = rawTier ? (rawTier as PublishTier) : undefined;
       let aboveUserScore: number | undefined;
       if (opts.above) {
-        const refResolved = resolveWorkTarget(opts.above, scanned.works, studioCtx);
+        const refResolved = resolveWorkTarget(opts.above, identifiedWorks, studioCtx);
         if (!refResolved) {
           throw new CliError(`Reference work "${opts.above}" for --above not found`, 1);
         }
-        const refRating = await readWorkRating(workspaceDir, refResolved.work.workId);
+        const refRating = await readWorkRatingPreferCanonical(
+          workspaceDir,
+          refResolved.work.workId,
+          refResolved.work.legacySlug
+        );
         aboveUserScore = refRating ? refRating.userScore : DEFAULT_UNRATED_BASE_SCORE;
       }
       const hasDims = substance !== undefined || visual !== undefined || hook !== undefined;
@@ -2628,6 +2637,7 @@ cuaCmd
         ...(opts.note !== undefined ? { note: opts.note } : {}),
         ...(hasAppendNote ? { appendNote: opts.appendNote } : {}),
       };
+      await migrateLegacyWorkRating(workspaceDir, work.workId, work.legacySlug);
       const { before, rating } = await adjustWorkRating(workspaceDir, work.workId, adjInput, work.preflight);
       const preflight = applyRatingToPreflight(work.preflight, rating);
       const meta = PUBLISH_TIER_META[rating.publishTier];

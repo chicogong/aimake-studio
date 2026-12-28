@@ -958,7 +958,7 @@ function renderRail() {
         renderLibrary();
         return;
       }
-      if (state.view === "studio") state.view = "library";
+      if (state.view === "studio" || state.view === "overview") state.view = "library";
       if (state.view === "library") syncLibraryUrl();
       render();
     };
