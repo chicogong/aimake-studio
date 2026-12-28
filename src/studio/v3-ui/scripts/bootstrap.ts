@@ -49,7 +49,25 @@ function render() {
     tbLeft.insertBefore(rb, tbLeft.firstChild);
   }
   injectResponsiveTopbarControls();
-  if (state.view === "library") renderLibrary();
+  const tbRight = document.querySelector("#topbar .v3-topbar-right");
+  if (tbRight && !tbRight.querySelector("#btn-open-overview")) {
+    const ovBtn = document.createElement("button");
+    ovBtn.type = "button";
+    ovBtn.id = "btn-open-overview";
+    ovBtn.className = "v3-btn" + (state.view === "overview" ? " v3-btn-ov-active" : "");
+    ovBtn.title = state.view === "overview" ? "返回上一视图 (⌘0)" : "打开工作室大盘 (⌘0)";
+    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>' + (state.view === "overview" ? "返回" : "大盘") + '</span>';
+    ovBtn.onclick = () => openOverview(true);
+    tbRight.appendChild(ovBtn);
+  }
+  const brandHdr = document.querySelector(".v3-brand-header");
+  if (brandHdr && !brandHdr.dataset.ovBound) {
+    brandHdr.dataset.ovBound = "1";
+    brandHdr.title = "打开工作室大盘 (⌘0)";
+    brandHdr.addEventListener("click", () => openOverview(true));
+  }
+  if (state.view === "overview") renderOverview();
+  else if (state.view === "library") renderLibrary();
   else if (state.view === "studio") renderStudio();
   else if (state.view === "works") renderWorks();
   else if (state.view === "sources") renderSources();
@@ -406,6 +424,7 @@ refreshAll();
   function getItems(q) {
     const query = (q || "").trim().toLowerCase();
     const views = [
+      { label: "工作室大盘（总览）", sub: "总览", run: () => openOverview(false) },
       { label: "作品原稿", sub: "创作", run: () => { state.view = "works"; render(); } },
       { label: "资产库", sub: "创作", run: () => { state.view = "library"; render(); } },
       { label: "单篇精修", sub: "创作", run: () => { state.view = "studio"; render(); } },
@@ -466,6 +485,11 @@ refreshAll();
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };
   document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+      e.preventDefault();
+      openOverview(true);
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       modal.classList.contains("open") ? closeCmd() : openCmd();

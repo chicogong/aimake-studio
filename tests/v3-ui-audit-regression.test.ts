@@ -88,6 +88,16 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(mediaHubSrc).toContain('await fs.rename(');
   });
 
+  it("exposes Studio Overview dashboard from top-right button, brand header, ⌘K, and ⌘0", () => {
+    expect(html).toContain('ovBtn.id = "btn-open-overview";');
+    expect(html).toContain('function renderOverview()');
+    expect(html).toContain('function openOverview(toggle)');
+    expect(html).toContain('工作室大盘（总览）');
+    expect(html).toContain('今日排期（');
+    expect(html).toContain('红线阻断待处理（');
+    expect(html).toContain('项目素材分布（Top 6）');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

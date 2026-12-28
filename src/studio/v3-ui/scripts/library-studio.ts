@@ -10,7 +10,23 @@ export const V3_SCRIPT_LIBRARY_STUDIO = `function filteredKitItems() {
 
 function renderTopbar() {
   const tb = $("#topbar");
-  if (state.view === "library") {
+  if (state.view === "overview") {
+    const _d = new Date();
+    const todayLabel = _d.getFullYear() + "-" + String(_d.getMonth() + 1).padStart(2, "0") + "-" + String(_d.getDate()).padStart(2, "0");
+    tb.innerHTML =
+      '<div class="v3-topbar-left">' +
+        '<button type="button" class="v3-btn v3-btn-ghost" id="btn-ov-back">← 返回</button>' +
+        '<h1 class="v3-page-title">工作室大盘</h1>' +
+        '<span class="v3-meta-inline tabular">' + esc(todayLabel) + ' · 全局总览</span>' +
+      '</div>' +
+      '<div class="v3-topbar-right">' +
+        '<button type="button" class="v3-btn" id="btn-ov-refresh">刷新数据</button>' +
+        '<button type="button" class="v3-btn" id="btn-ov-publish">一键发布台</button>' +
+      '</div>';
+    if ($("#btn-ov-back")) $("#btn-ov-back").onclick = () => openOverview(true);
+    if ($("#btn-ov-refresh")) $("#btn-ov-refresh").onclick = async () => { await refreshAll(); toast("大盘数据已刷新"); };
+    if ($("#btn-ov-publish")) $("#btn-ov-publish").onclick = () => { state.view = "publish"; render(); };
+  } else if (state.view === "library") {
     const isKit = state.kindFilter === "kit";
     const prod = isKit ? "制作素材库" : (state.productFilter === "all" ? "全部项目" : getProduct(state.productFilter).name);
     const listLen = isKit ? (state.kitLoaded ? filteredKitItems().length : (state.kitCounts?.all ?? 0)) : filteredAssets().length;
