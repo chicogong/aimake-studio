@@ -1,7 +1,10 @@
 // Works Hub list, rating sync, device preview & works inspector
-export const V3_SCRIPT_WORKS = `async function refreshWorks() {
+export const V3_SCRIPT_WORKS = `let _refreshWorksSeq = 0;
+async function refreshWorks() {
+  const seq = ++_refreshWorksSeq;
   const q = state.workForbidden ? "?forbidden=" + encodeURIComponent(state.workForbidden) : "";
   const res = await api("/api/v3/works" + q).catch(() => ({ works: [] }));
+  if (seq !== _refreshWorksSeq) return;
   state.works = res.works || [];
   state.worksMeta = { socialWorksDir: res.socialWorksDir || "", jobsDir: res.jobsDir || "" };
   if (!state.selectedWorkId && state.works.length > 0) {

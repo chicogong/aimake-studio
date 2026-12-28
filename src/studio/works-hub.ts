@@ -4,6 +4,7 @@ const execFileAsync = promisify(execFile);
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { sanitizeContentForPR } from '../sanitizer/pr-sanitizer.js';
 import type { PublishTier, WorkQualityRating } from './work-rating.js';
@@ -265,7 +266,9 @@ export async function saveStudioUserConfig(next: Partial<StudioUserConfig>): Pro
   };
   const filePath = resolveStudioUserConfigPath();
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  const tmpCfg = `${filePath}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`;
+  await fs.writeFile(tmpCfg, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  await fs.rename(tmpCfg, filePath);
   STUDIO_USER_CFG_CACHE.delete(filePath);
   invalidateWorksScanCache();
   return merged;

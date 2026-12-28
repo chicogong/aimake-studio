@@ -1381,6 +1381,7 @@ export async function startStudioServer(
               if (!res.headersSent) res.writeHead(500);
               res.end();
             });
+            res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
             stream.pipe(res);
             return;
           }
@@ -1400,6 +1401,7 @@ export async function startStudioServer(
             if (!res.headersSent) res.writeHead(500);
             res.end();
           });
+          res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
           stream.pipe(res);
           return;
         }
@@ -1789,7 +1791,10 @@ export async function startStudioServer(
               'ETag': etag,
             });
             if (req.method === 'HEAD') { res.end(); return; }
-            fsSync.createReadStream(item.filePath, { start, end, highWaterMark: 256 * 1024 }).pipe(res);
+            const kitRangeStream = fsSync.createReadStream(item.filePath, { start, end, highWaterMark: 256 * 1024 });
+            kitRangeStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+            res.on('close', () => { if (!kitRangeStream.destroyed) kitRangeStream.destroy(); });
+            kitRangeStream.pipe(res);
             return;
           }
           res.writeHead(200, {
@@ -1800,7 +1805,10 @@ export async function startStudioServer(
             'ETag': etag,
           });
           if (req.method === 'HEAD') { res.end(); return; }
-          fsSync.createReadStream(item.filePath, { highWaterMark: 256 * 1024 }).pipe(res);
+          const kitStream = fsSync.createReadStream(item.filePath, { highWaterMark: 256 * 1024 });
+          kitStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+          res.on('close', () => { if (!kitStream.destroyed) kitStream.destroy(); });
+          kitStream.pipe(res);
           return;
         }
         if (req.method === 'GET' && url.pathname === '/api/v3/review-queue') {
@@ -3086,7 +3094,10 @@ export async function startStudioServer(
             res.end();
             return;
           }
-          fsSync.createReadStream(safeFile).pipe(res);
+          const workMediaStream = fsSync.createReadStream(safeFile);
+          workMediaStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+          res.on('close', () => { if (!workMediaStream.destroyed) workMediaStream.destroy(); });
+          workMediaStream.pipe(res);
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/works/preflight') {
@@ -3545,7 +3556,10 @@ export async function startStudioServer(
             res.end();
             return;
           }
-          fsSync.createReadStream(safe).pipe(res);
+          const shotStream = fsSync.createReadStream(safe);
+          shotStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+          res.on('close', () => { if (!shotStream.destroyed) shotStream.destroy(); });
+          shotStream.pipe(res);
           return;
         }
 

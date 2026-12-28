@@ -118,7 +118,8 @@ function renderCalendar() {
   }
   const dates = Object.keys(activeByDate).sort((a, b) => b.localeCompare(a));
   const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(cleanTitle(w.title || w.workId, 36)) + '</option>').join("");
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const _now = new Date();
+  const todayStr = _now.getFullYear() + "-" + String(_now.getMonth() + 1).padStart(2, "0") + "-" + String(_now.getDate()).padStart(2, "0");
 
   let html = '<div class="v3-p2-wrap">';
   html += '<div class="v3-lock-banner">' +
@@ -185,7 +186,11 @@ function renderCalendar() {
       '</div>';
     }
     html += '</div>';
-    const focusDate = state.selectedMonthDate || dates[0] || todayStr;
+    const monthPrefix = yr + '-' + String(mo + 1).padStart(2, '0') + '-';
+    const defaultFocusDate = (todayStr.startsWith(monthPrefix) && activeByDate[todayStr])
+      ? todayStr
+      : (dates.find((d) => d.startsWith(monthPrefix)) || (todayStr.startsWith(monthPrefix) ? todayStr : (dates[0] || todayStr)));
+    const focusDate = state.selectedMonthDate || defaultFocusDate;
     const focusSlots = activeByDate[focusDate] || [];
     html += '<div class="v3-tl-card" style="margin-top:4px;">' +
       '<div class="v3-tl-head">' +
@@ -884,7 +889,7 @@ function renderInsights() {
     '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
     '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:180px;flex:1;" />' +
-    '<button class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
+    '<button type="button" class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
   '</div>';
 
   if (r.sampleCount > 0) {
@@ -955,6 +960,8 @@ function renderInsights() {
   const btnSave = $("#btn-save-metrics");
   if (btnSave) {
     btnSave.onclick = async () => {
+      if (btnSave.disabled) return;
+      btnSave.disabled = true;
       try {
         const wId = $("#met-work").value;
         const wObj = (state.works || []).find((x) => x.workId === wId);
@@ -980,6 +987,7 @@ function renderInsights() {
         renderInsights();
         toast("已保存表现数据");
       } catch (e) { toast("写入失败：" + e.message); }
+      finally { btnSave.disabled = false; }
     };
   }
 

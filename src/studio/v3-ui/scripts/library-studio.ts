@@ -308,8 +308,8 @@ function renderCardThumb(a, prod) {
   }
   if (a.__fromWork && a.coverUrl) {
     return \`
-      <img class="v3-thumb-bg" src="\${a.coverUrl}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.hidden=true" />
-      <img class="v3-thumb-fg" src="\${a.coverUrl}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />
+      <img class="v3-thumb-bg" src="\${esc(a.coverUrl)}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.hidden=true" />
+      <img class="v3-thumb-fg" src="\${esc(a.coverUrl)}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true" />
       <span class="v3-thumb-kind">\${uiIcon("image", 12)} 图文 \${a.slideCount || 1}张</span>
     \`;
   }
@@ -601,7 +601,7 @@ function renderLibrary() {
   if ($("#btn-lib-ready-only")) $("#btn-lib-ready-only").onclick = () => { state.readyOnly = !state.readyOnly; renderLibrary(); renderTopbar(); };
   if ($("#btn-lib-fav-only")) $("#btn-lib-fav-only").onclick = () => { state.favOnly = !state.favOnly; renderLibrary(); renderTopbar(); };
   document.querySelectorAll("[data-kind]").forEach((b) => {
-    b.onclick = () => { if (b.dataset.kind !== "kit") stopKitAudio(); state.kindFilter = b.dataset.kind; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
+    b.onclick = () => { if (b.dataset.kind !== "kit") stopKitAudio(); state.kindFilter = b.dataset.kind; state.libVisibleLimit = 120; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
   });
   document.querySelectorAll("[data-status]").forEach((b) => {
     b.onclick = () => { state.statusFilter = b.dataset.status; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
@@ -717,7 +717,7 @@ function renderStudio() {
     stageHtml = \`
       <div class="v3-deck-viewport" id="deck-viewport">
         <div class="v3-deck-scale-box" id="deck-scale-box">
-          <iframe class="v3-deck-iframe" id="deck-iframe" src="\${previewUrl}"></iframe>
+          <iframe class="v3-deck-iframe" id="deck-iframe" src="\${esc(previewUrl)}"></iframe>
         </div>
       </div>
     \`;
@@ -731,7 +731,7 @@ function renderStudio() {
         <button class="v3-dock-btn" data-export-fmt="png">PNG</button>
         <button class="v3-dock-btn" data-export-fmt="pptx">PPTX</button>
         <div class="v3-dock-sep"></div>
-        <a class="v3-dock-btn" href="\${previewUrl}" target="_blank" title="新窗口全屏">全屏</a>
+        <a class="v3-dock-btn" href="\${esc(previewUrl)}" target="_blank" title="新窗口全屏">全屏</a>
       </div>
     \`;
   }

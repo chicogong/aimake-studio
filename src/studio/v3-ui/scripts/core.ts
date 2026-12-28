@@ -435,9 +435,12 @@ document.addEventListener("keydown", (ev) => {
   }
   if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
     if (ev.key === "Escape" && state.immersive) {
-      ev.preventDefault();
-      toggleImmersiveMode();
-      return;
+      const hasOpenOverlay = Boolean(document.querySelector(".v3-modal-backdrop.open") || state.workEditorOutlineOpen);
+      if (!hasOpenOverlay) {
+        ev.preventDefault();
+        toggleImmersiveMode();
+        return;
+      }
     }
     if (ev.key === "f" || ev.key === "F") {
       if (state.view === "works" || state.view === "studio" || state.view === "library") {
