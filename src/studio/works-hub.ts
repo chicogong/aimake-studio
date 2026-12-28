@@ -437,16 +437,20 @@ function stripBackticks(val: string): string {
   return trimmed;
 }
 
+function stripListPrefix(line: string): string {
+  return line.replace(/^\s*(?:[-*+]\s+|\d+\.\s+)/, '').trim();
+}
+
 function extractInlineField(section: string, labelPattern: RegExp): string {
   const lines = section.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i].trim();
+    const line = stripListPrefix(lines[i]);
     const match = line.match(labelPattern);
     if (!match) continue;
     const remainder = (match[1] || '').trim();
     if (remainder) return stripBackticks(remainder);
     for (let j = i + 1; j < lines.length; j += 1) {
-      const next = lines[j].trim();
+      const next = stripListPrefix(lines[j]);
       if (!next) continue;
       if (next.startsWith('**') || next.startsWith('#')) break;
       return stripBackticks(next);
@@ -484,11 +488,11 @@ function extractBodyFromSection(section: string): string {
     return fenced[1].trim();
   }
 
-  // 2. Look for **正文** or **文案** marker and capture until next bold metadata heading
-  const bodyMarker = section.match(/\*\*(?:正文|文案)[^*\n]*\*\*[：:]?\s*\r?\n([\s\S]*)/);
+  // 2. Look for **正文** or **文案** marker (tolerating Markdown list prefixes) and capture until next metadata heading
+  const bodyMarker = section.match(/(?:^|\r?\n)\s*(?:[-*+]\s+|\d+\.\s+)?\*\*(?:正文|文案)[^*\n]*\*\*[：:]?\s*\r?\n([\s\S]*)/);
   if (bodyMarker && bodyMarker[1]) {
     const raw = bodyMarker[1];
-    const stopIdx = raw.search(/\r?\n\*\*(?:⚠️|必绑|话题|发后|置顶|配图|封面|发布设置)/);
+    const stopIdx = raw.search(/\r?\n\s*(?:[-*+]\s+|\d+\.\s+)?\*\*(?:⚠️|必绑|话题|标签|发后|置顶|配图|封面|发布设置)/);
     return (stopIdx >= 0 ? raw.slice(0, stopIdx) : raw).trim();
   }
 
@@ -497,7 +501,7 @@ function extractBodyFromSection(section: string): string {
   const cleaned: string[] = [];
   let skipNextValueLine = false;
   for (const line of rawLines) {
-    const t = line.trim();
+    const t = stripListPrefix(line);
     if (/^---+$/.test(t)) continue;
     if (/^\*\*(?:配图|封面图?|标题|摘要|发布设置|⚠️|必绑|发后[^*]*置顶评论|置顶评论)/.test(t)) {
       // If the metadata line ends with colon and has no inline value, skip the immediate value line too
@@ -867,6 +871,9 @@ async function scanSingleWorkDir(
   const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => []);
   if (entries.length === 0) return null;
 
+  // Skip retired/superseded works marked with .archived so they don't pollute active preflight redlines
+  if (entries.some((e) => e.name === '.archived')) return null;
+
   const images: string[] = [];
   const videos: string[] = [];
   const mdFiles: string[] = [];
@@ -939,6 +946,7 @@ async function scanSingleWorkDir(
     try {
       const rawJson = await fs.readFile(packJsonPath, 'utf-8');
       const parsedJson = JSON.parse(rawJson) as Record<string, unknown>;
+      if (parsedJson.archived === true) return null;
       if (typeof parsedJson.title === 'string' && parsedJson.title.trim()) {
         title = parsedJson.title.trim();
       }
