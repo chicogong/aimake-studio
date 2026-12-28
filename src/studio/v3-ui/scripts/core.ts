@@ -809,9 +809,12 @@ function renderRail() {
 
   const counts = {};
   for (const a of unifiedItems) counts[a.productId] = (counts[a.productId] || 0) + 1;
+  const NOISE_BRAND_KEYS = new Set(["llm", "blog", "open"]);
   const rows = [
     { id: "all", name: "全部项目", color: "#6f6e6a", count: unifiedItems.length },
-    ...normalizedBrandProducts().map((p) => ({ id: p.id, name: p.name, color: p.color, count: p.aliasIds.reduce((sum, id) => sum + (counts[id] || 0), 0) })),
+    ...normalizedBrandProducts()
+      .map((p) => ({ id: p.id, name: p.name, color: p.color, count: p.aliasIds.reduce((sum, id) => sum + (counts[id] || 0), 0) }))
+      .filter((r) => r.id === state.productFilter || !NOISE_BRAND_KEYS.has(canonicalBrandKey(r.name))),
   ];
   const MAX_VISIBLE_PRODS = 12;
   const visibleRows = (state.expandAllProducts || rows.length <= MAX_VISIBLE_PRODS)

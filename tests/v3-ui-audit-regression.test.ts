@@ -43,6 +43,8 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('.v3-deck-mini-kicker { padding-left: 42px; }');
     expect(html).toContain('e.platformLabel === "douyin" ? "抖音"');
     expect(html).toContain('style="width:204px;"');
+    expect(html).toContain('NOISE_BRAND_KEYS');
+    expect(html).toContain('标为可发布 (P)');
   });
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);

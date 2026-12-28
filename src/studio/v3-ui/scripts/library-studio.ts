@@ -689,7 +689,7 @@ function renderStudio() {
         <div class="v3-dock-sep"></div>
         <button class="v3-dock-btn" id="btn-capture-cover">截封面</button>
         <button type="button" class="v3-dock-btn" id="btn-stage-fullscreen" title="全屏播放视频">\${uiIcon("maximize", 13)} 全屏</button>
-        <button type="button" class="v3-dock-redo \${asset.redoRequested ? "active" : ""}" id="btn-dock-redo" title="标记这条视频需要重做并复制重做指令">\${asset.redoRequested ? (uiIcon("redo", 13) + " 已标重做") : (uiIcon("redo", 13) + " 重做")}</button>
+        <button type="button" class="v3-dock-redo \${asset.redoRequested ? "active" : ""}" id="btn-dock-redo" title="标记这条视频需要重做并复制重做指令">\${asset.redoRequested ? (uiIcon("redo", 13) + " 已标重做") : (uiIcon("redo", 13) + " 打回重做")}</button>
         <button type="button" class="v3-dock-del" id="btn-dock-del" title="删除此视频（移入 .aimake/trash）并自动切到下一条">\${uiIcon("trash", 13)} 删除</button>
       </div>
     \`;
@@ -784,8 +784,8 @@ function renderStudio() {
       </div>
       <div class="v3-review-actions">
         <button type="button" class="v3-btn \${asset.favorite ? "active-fav" : ""}" id="btn-rev-fav" title="快捷键 L">\${asset.favorite ? (uiIcon("heart-filled", 14) + " 已收藏") : (uiIcon("heart", 14) + " 收藏 (L)")}</button>
-        <button type="button" class="v3-btn \${asset.readyToPublish ? "active-ready" : ""}" id="btn-rev-ready" title="快捷键 P">\${asset.readyToPublish ? (uiIcon("check-circle", 14) + " 可发布") : (uiIcon("send", 14) + " 可发布 (P)")}</button>
-        <button type="button" class="v3-btn \${asset.redoRequested ? "active-redo" : ""}" id="btn-rev-redo" title="快捷键 R">\${asset.redoRequested ? (uiIcon("redo", 14) + " 待重做") : (uiIcon("redo", 14) + " 打回重做 (R)")}</button>
+        <button type="button" class="v3-btn \${asset.readyToPublish ? "active-ready" : ""}" id="btn-rev-ready" title="快捷键 P">\${asset.readyToPublish ? (uiIcon("check-circle", 14) + " 已标可发布") : (uiIcon("send", 14) + " 标为可发布 (P)")}</button>
+        <button type="button" class="v3-btn \${asset.redoRequested ? "active-redo" : ""}" id="btn-rev-redo" title="快捷键 R">\${asset.redoRequested ? (uiIcon("redo", 14) + " 已标重做") : (uiIcon("redo", 14) + " 打回重做 (R)")}</button>
         <button type="button" class="v3-btn" id="btn-rev-del" style="color:#b91c1c;" title="移入回收站并切下一条">\${uiIcon("trash", 13)} 删除</button>
       </div>
     </div>
@@ -1175,7 +1175,7 @@ function renderStudio() {
     const b1 = $("#btn-dock-ready");
     if (b1) { b1.classList.toggle("active", nextReady); b1.innerHTML = nextReady ? (uiIcon("check-circle", 13) + " 已标可发布") : (uiIcon("send", 13) + " 标为可发布"); }
     const b2 = $("#btn-rev-ready");
-    if (b2) { b2.classList.toggle("active-ready", nextReady); b2.innerHTML = nextReady ? (uiIcon("check-circle", 14) + " 可发布") : (uiIcon("send", 14) + " 可发布 (P)"); }
+    if (b2) { b2.classList.toggle("active-ready", nextReady); b2.innerHTML = nextReady ? (uiIcon("check-circle", 14) + " 已标可发布") : (uiIcon("send", 14) + " 标为可发布 (P)"); }
     try {
       await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
         method: "PATCH",
