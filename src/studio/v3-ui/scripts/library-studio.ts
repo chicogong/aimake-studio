@@ -297,8 +297,9 @@ function renderTopbar() {
     ovBtn.type = "button";
     ovBtn.id = "btn-open-overview";
     ovBtn.className = "v3-btn" + (state.view === "overview" ? " v3-btn-ov-active" : "");
-    ovBtn.title = state.view === "overview" ? "返回上一视图 (⌘⇧O)" : "打开工作室大盘 (⌘⇧O)";
-    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>' + (state.view === "overview" ? "返回" : "大盘") + '</span>';
+    ovBtn.title = state.view === "overview" ? "当前位于工作室大盘，点击返回上一视图 (⌘⇧O)" : "打开工作室大盘 (⌘⇧O)";
+    if (state.view === "overview") ovBtn.setAttribute("aria-current", "page");
+    ovBtn.innerHTML = '<svg class="v3-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="14" y="10" width="7" height="11" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/></svg><span>大盘</span>';
     ovBtn.onclick = () => openOverview(true);
     tbRightOv.appendChild(ovBtn);
   }
@@ -512,16 +513,18 @@ function renderLibraryBody() {
           <div class="v3-card-title" title="\${esc(a.title)}">\${esc(a.title)}</div>
           <div class="v3-card-sub">
             <span class="v3-dot" style="background:\${esc(prod.color)}"></span>
-            <span class="v3-card-sub-shrink" title="\${esc(prod.name)}">\${esc(prod.name)}</span>
+            <span class="v3-card-sub-proj" title="\${esc(prod.name)}">\${esc(prod.name)}</span>
             \${a.aspectRatio ? \`<span class="v3-card-sub-fixed">· \${esc(a.aspectRatio)}</span>\` : ""}
             <span class="v3-card-sub-fixed">·</span>
             <span class="v3-status-dot \${esc(a.status)}"></span>
             <span class="v3-card-sub-fixed">\${statusLabel(a.status)}</span>
+          </div>
+          <div class="v3-card-foot">
             \${a.author ? authorBadgeHtml(a.author, true) : ""}
             \${(() => {
-              if (a.__fromWork) return a.readyToPublish ? '<span style="color:var(--pass-ink);font-weight:600;">· ' + uiIcon("send", 11) + ' 可发</span>' : '';
+              if (a.__fromWork) return a.readyToPublish ? '<span class="v3-card-ready-pill">' + uiIcon("send", 11) + ' 可发</span>' : '';
               const lw = (a.kind === "voiceover" || a.kind === "video") ? inferLinkedWork(a) : null;
-              return lw ? '<span class="v3-card-sub-link" title="关联作品：' + esc(cleanTitle(lw.title)) + '">· ' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 12)) + '</span>' : (hasCopy ? '<span class="v3-card-sub-shrink">· 文案就绪</span>' : '');
+              return lw ? '<span class="v3-card-sub-link" title="关联作品：' + esc(cleanTitle(lw.title)) + '">' + uiIcon("link", 11) + ' ' + esc(cleanTitle(lw.title, 18)) + '</span>' : (hasCopy ? '<span class="v3-card-sub-shrink">文案就绪</span>' : '');
             })()}
             \${!a.__fromWork ? \`<button type="button" class="v3-btn v3-btn-ghost v3-card-del" data-delete-asset="\${esc(a.id)}" data-delete-title="\${esc(a.title)}" title="移除资产">移除</button>\` : ''}
           </div>

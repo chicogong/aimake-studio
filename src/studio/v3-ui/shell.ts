@@ -106,6 +106,9 @@ export const V3_STUDIO_EXTRA_CSS = `/* Phase 3: Creator-first progressive sideba
 .v3-ov-row-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
 .v3-ov-row-title{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .v3-ov-row-meta{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v3-ov-row-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.v3-ov-more-btn{width:100%;border:1px dashed var(--border);border-radius:8px;background:transparent;color:var(--ink-secondary);font-size:12px;font-weight:500;padding:7px 10px;cursor:pointer;text-align:center;transition:border-color 120ms,color 120ms,background 120ms;}
+.v3-ov-more-btn:hover{border-color:var(--border-strong);color:var(--ink);background:var(--surface-hover);}
 .v3-ov-err{color:var(--err-ink,#dc2626);font-weight:600;}
 .v3-ov-empty{font-size:12.5px;color:var(--ink-muted);padding:10px 2px;}
 .v3-ov-ok,.v3-ov-empty.v3-ov-ok{color:var(--pass-ink,#059669);}
