@@ -102,4 +102,4 @@ pnpm verify
 - Follow work on the desktop app and publishing workflows. [Project board](https://github.com/users/chicogong/projects/3) · [Desktop feedback](https://github.com/chicogong/aimake-studio/discussions/47) · [Current development](https://github.com/chicogong/aimake-studio/discussions/63)
 - Read about data collection, dependencies, and project policies. [Intake research](./docs/INTAKE_ECOSYSTEM_RESEARCH.md) · [Third-party notices](./THIRD_PARTY_NOTICES.md) · [Security](./SECURITY.md) · [Code of conduct](./CODE_OF_CONDUCT.md)
 
-[MIT License](./LICENSE) © 2026 Aimake Labs / Chico Gong.
+[MIT License](./LICENSE) © 2027 Aimake Labs / Chico Gong.

@@ -129,7 +129,7 @@ export function renderSiteFooter(lang: SiteLang, copy: LangCopy): string {
         </div>
       </div>
       <div class="footer-bottom-bar">
-        <div>© 2026 Aimake Studio · Made by <a href="https://chico.aimake.cc/" target="_blank" rel="noopener">Chico Gong</a></div>
+        <div>© 2027 Aimake Studio · Made by <a href="https://chico.aimake.cc/" target="_blank" rel="noopener">Chico Gong</a></div>
       </div>
     </div>
   </footer>`;

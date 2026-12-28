@@ -38,4 +38,4 @@ aimake work list --json
 - `reading-notes` — 読書メモ・個人成長ノート（[サンプル](./examples/workspace-starters/reading-notes/)）
 - `tech-journal` — テック図刊ワークスペース（[サンプル](./examples/workspace-tech-journal/)）
 
-[MIT License](./LICENSE) © 2026 Aimake Labs / Chico Gong.
+[MIT License](./LICENSE) © 2027 Aimake Labs / Chico Gong.
