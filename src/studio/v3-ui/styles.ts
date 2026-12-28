@@ -110,11 +110,14 @@ button { cursor: pointer; }
 .v3-deck-mini-cell span { font-size: 11px; color: #71717a; }
 .v3-wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 36px; }
 .v3-wave span { width: 2.5px; border-radius: 999px; background: var(--ink-muted); opacity: 0.65; }
-.v3-card-meta { display: flex; flex-direction: column; gap: 2px; padding: 0 1px; min-width: 0; width: 100%; max-width: 100%; }
-.v3-card-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v3-card-meta { display: flex; flex-direction: column; gap: 3px; padding: 2px 1px 0; min-width: 0; width: 100%; max-width: 100%; }
+.v3-card-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .v3-card-sub { display: flex; align-items: center; gap: 5px; min-width: 0; width: 100%; max-width: 100%; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.v3-card-sub-proj { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-secondary); font-weight: 500; }
 .v3-card-sub-fixed { flex-shrink: 0; white-space: nowrap; }
-.v3-card-sub-link { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
+.v3-card-foot { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; min-height: 22px; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; }
+.v3-card-ready-pill { display: inline-flex; align-items: center; gap: 3px; color: var(--pass-ink); font-weight: 600; flex-shrink: 0; }
+.v3-card-sub-link { display: inline-flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4f46e5; font-weight: 500; }
 html[data-theme="dark"] .v3-card-sub-link { color: #818cf8; }
 .v3-card-sub-shrink { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-status-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--ink-muted); }

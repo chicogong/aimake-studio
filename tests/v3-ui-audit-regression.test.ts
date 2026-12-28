@@ -181,6 +181,30 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('(cntRedo > 0 || state.redoOnly)');
   });
 
+  it("polishes overview published feed, topbar active state, overflow cues, author filter reset, and two-row asset card footer (v2.4.1)", () => {
+    // Overview "最近上线" strictly renders published events rather than scheduled items
+    expect(html).toContain('const publishedEvents = tlEvents.filter((e) => e && e.status === "published");');
+    expect(html).toContain('publishedEvents.length > 0');
+    expect(html).toContain('尚无已发布上线回执，可在上线记录页补录发布链接。');
+    // Top-right #btn-open-overview keeps "大盘" label with aria-current="page" on overview (no duplicate "返回")
+    expect(html).toContain('if (state.view === "overview") ovBtn.setAttribute("aria-current", "page");');
+    expect(html).toContain('<span>大盘</span>');
+    expect(html).not.toContain('(state.view === "overview" ? "返回" : "大盘")');
+    // Overflow footer buttons for truncated overview lists & standardized row action container
+    expect(html).toContain('.v3-ov-more-btn{');
+    expect(html).toContain('.v3-ov-row-actions{');
+    expect(html).toContain("还有 ' + (todaySlots.length - 6) + ' 项今日排期，打开月视图 →");
+    expect(html).toContain("还有 ' + (blockedWorks.length - 6) + ' 项红线阻断，查看全部作品 →");
+    expect(html).toContain("还有 ' + (publishedEvents.length - 5) + ' 条已上线记录，查看全部 →");
+    // Overview KPI/project jumps reset authorFilter too
+    expect(html).toContain('state.authorFilter = "all";');
+    // Asset card separates project/status row (.v3-card-sub-proj) from author/link/delete footer (.v3-card-foot)
+    expect(html).toContain('<span class="v3-card-sub-proj"');
+    expect(html).toContain('<div class="v3-card-foot">');
+    expect(html).toContain('.v3-card-foot { display: flex; align-items: center;');
+    expect(html).toContain('.v3-card-ready-pill {');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);
