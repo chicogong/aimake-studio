@@ -480,7 +480,21 @@ export function lintCompiledPackage(
     }
 
     case 'zhihu': {
-      if (/\*\*[^*]+\*\*|^#{1,6}\s+/m.test(pkg.body)) {
+      let prose = pkg.body;
+      if (pkg.richHtml) {
+        const preserved = [...pkg.richHtml.matchAll(/<pre[\s\S]*?<\/pre>/gi), ...pkg.richHtml.matchAll(/<code[\s\S]*?<\/code>/gi)];
+        for (const match of preserved) {
+          const text = match[0]
+            .replace(/<[^>]+>/g, '')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .trim();
+          if (text) prose = prose.split(text).join('');
+        }
+      }
+      if (/\*\*[^*]+\*\*|^#{1,6}\s+/m.test(prose)) {
         issues.push({
           severity: 'error',
           code: 'ZHIHU_RAW_MARKDOWN_LEAK',
@@ -492,7 +506,7 @@ export function lintCompiledPackage(
     }
 
     case 'juejin': {
-      const sumLen = (pkg.summary || '').trim().length;
+      const sumLen = Array.from((pkg.summary || '').trim()).length;
       if (sumLen > 100) {
         issues.push({
           severity: 'error',
@@ -588,12 +602,13 @@ export function lintCompiledPackage(
     }
 
     case 'bluesky': {
-      if (pkg.body.length > 300) {
+      const blueskyLen = Array.from(pkg.body).length;
+      if (blueskyLen > 300) {
         issues.push({
           severity: 'error',
           code: 'BLUESKY_BODY_OVER_300',
           platform: 'bluesky',
-          message: `[Bluesky] 正文 ${pkg.body.length} 字符，超出 300 字符硬上限。`,
+          message: `[Bluesky] 正文 ${blueskyLen} 字符，超出 300 字符硬上限。`,
         });
       }
       break;

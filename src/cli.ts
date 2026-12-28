@@ -3374,7 +3374,7 @@ metricsCmd
       }
       const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
       const num = (v?: string) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
-      const ledgerPath = defaultLedgerPath(opts.dir);
+      const ledgerPath = await resolveCliLedgerPath({ dir: opts.dir, workspace: process.cwd() });
       const event = await appendLedgerEvent(ledgerPath, {
         type: 'metrics',
         workId,
@@ -3414,7 +3414,7 @@ insightsCmd
       workspaceDir: path.resolve(opts.workspace),
       socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
     });
-    const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+    const ledgerPath = await resolveCliLedgerPath({ dir: opts.dir, workspace: opts.workspace });
     const events = await readLedgerEvents(ledgerPath);
     const report = buildCreatorInsightsReport(events, scanned.works);
     const lines = [
