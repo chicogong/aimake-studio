@@ -1379,8 +1379,19 @@ function renderPublish() {
   const videoCount = an.byKind?.video ?? an.videos ?? state.assets.filter((a) => a.kind === "video").length;
   const deckCount = an.byKind?.deck ?? an.decks ?? state.assets.filter((a) => a.kind === "deck").length;
   const copyReadyCount = an.copyReadyCount ?? state.assets.filter((a) => Boolean(readCopyVal(a, "xhs") || readCopyVal(a, "x"))).length;
-  const pubCount = state.timelineData?.totalPublished || 0;
-  const schedCount = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter(x=>x.status==="scheduled").length : 0);
+  const isSimPub = (item) => typeof isSimulatedCalendarSlot === "function" && isSimulatedCalendarSlot(item);
+  const pubByWork = new Map();
+  const tlPubEvents = (state.timelineData && Array.isArray(state.timelineData.chronological))
+    ? state.timelineData.chronological.filter((e) => e && e.status === "published" && !isSimPub(e))
+    : [];
+  for (const ev of tlPubEvents) {
+    if (!ev.workId) continue;
+    const arr = pubByWork.get(ev.workId) || [];
+    arr.push(ev);
+    pubByWork.set(ev.workId, arr);
+  }
+  const pubCount = tlPubEvents.length > 0 ? tlPubEvents.length : (state.timelineData?.totalPublished || 0);
+  const schedCount = (state.calendarPlan && state.calendarPlan.slots ? state.calendarPlan.slots.filter((x) => x.status === "scheduled" && !isSimPub(x)).length : 0);
   const worksPubHtml = state.works.length > 0 ? \`
     <div style="margin-bottom:16px;">
       <div style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px;">作品包（\${state.works.length} · 点击查看或排期）</div>
@@ -1389,17 +1400,28 @@ function renderPublish() {
           const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
           const plats = Object.keys(w.channels || {});
           const isFocus = state.selectedWorkId === w.workId;
+          const pubEntries = pubByWork.get(w.workId) || [];
+          const isPublished = pubEntries.length > 0;
+          const firstPubUrl = pubEntries
+            .map((e) => (e.postUrl && typeof safePost === "function" && safePost(e.postUrl) && typeof safeExternalUrl === "function") ? safeExternalUrl(e.postUrl) : "")
+            .find(Boolean) || "";
+          const pillCls = isPublished ? "pass" : (pf.ok ? "pass" : "err");
+          const pillText = isPublished
+            ? ("已发布 (" + pubEntries.length + " 渠道)")
+            : (pf.ok ? "QA PASS" : (pf.errorCount || 1) + " 项红线阻断");
+          const stateLabel = isPublished ? "已上线" : (w.manuscriptState === "draft" ? "草稿" : w.manuscriptState);
           return \`
             <div class="v3-pub-row v3-pub-work" style="\${isFocus ? "border-color:var(--border-strong);" : ""}">
               <div class="v3-pub-info" data-jump-work="\${esc(w.workId)}" style="cursor:pointer;">
                 <div class="v3-pub-title">\${esc(cleanTitle(w.title))}</div>
                 <div class="v3-pub-sub">
-                  <span class="v3-pill \${pf.ok ? "pass" : "err"}">\${pf.ok ? "QA PASS" : (pf.errorCount || 1) + " 项红线阻断"}</span>
-                  <span>\${esc(w.manuscriptState === "draft" ? "草稿" : w.manuscriptState)}</span>
+                  <span class="v3-pill \${pillCls}">\${esc(pillText)}</span>
+                  <span>\${esc(stateLabel)}</span>
                   <span>· \${plats.length} 渠道</span>
                 </div>
               </div>
               <div class="v3-pub-actions">
+                \${firstPubUrl ? '<a class="v3-tl-link" href="' + esc(firstPubUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : ''}
                 <button class="v3-btn v3-btn-sm" data-jump-work="\${esc(w.workId)}">查看作品</button>
                 <button class="v3-btn v3-btn-ghost v3-btn-sm" data-jump-cal="\${esc(w.workId)}">去排期</button>
               </div>

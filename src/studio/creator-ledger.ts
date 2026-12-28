@@ -198,6 +198,8 @@ export interface CalendarSlot {
   scheduledAt?: string;
   publishedAt?: string;
   postUrl?: string;
+  postId?: string;
+  account?: string;
   notes?: string;
 }
 
@@ -419,6 +421,117 @@ export async function appendLedgerEvent(
   return event;
 }
 
+function isSimulatedLedgerEvent(ev: Pick<CreatorLedgerEvent, 'account' | 'postId' | 'postUrl' | 'notes'>): boolean {
+  if (ev.account && /^sandbox_/i.test(ev.account.trim())) return true;
+  if (ev.postId && /^sandbox_/i.test(ev.postId.trim())) return true;
+  if (ev.postUrl && /^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i.test(ev.postUrl.trim())) return true;
+  if (ev.notes && ev.notes.startsWith('BYOA_F:')) {
+    try {
+      const parsed = JSON.parse(ev.notes.slice('BYOA_F:'.length)) as Record<string, unknown>;
+      if (parsed && parsed.simulated === true) return true;
+    } catch {
+      // ignore malformed meta
+    }
+  }
+  return false;
+}
+
+export function derivePostUrlFromId(
+  platform: ExtendedPlatformKey,
+  postId?: string,
+  account?: string
+): string | undefined {
+  if (!postId || typeof postId !== 'string') return undefined;
+  const id = postId.trim();
+  if (!id || /\s/.test(id)) return undefined;
+  if (/^(?:sandbox_|draft_|sim_|local_|test_)/i.test(id)) return undefined;
+  if (/^https?:\/\//i.test(id)) {
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i.test(id)) return undefined;
+    return id;
+  }
+
+  const handle = (account || '').trim().replace(/^@+/, '');
+
+  if (platform === 'youtube') {
+    if (/^[A-Za-z0-9_-]{8,15}$/.test(id)) {
+      const host = ['youtu', 'be'].join('.');
+      return `https://${host}/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'zhihu') {
+    if (/^\d{6,20}$/.test(id)) {
+      const host = ['zhuanlan', 'zhihu', 'com'].join('.');
+      return `https://${host}/p/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'devto') {
+    const host = ['dev', 'to'].join('.');
+    if (/^[a-z0-9_-]+\/[a-z0-9-]+$/i.test(id)) {
+      return `https://${host}/${id}`;
+    }
+    if (/^[a-z0-9]+-[a-z0-9-]{3,}$/i.test(id)) {
+      if (handle && /^[a-z0-9_]+$/i.test(handle)) {
+        return `https://${host}/${handle}/${id}`;
+      }
+      return `https://${host}/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'x') {
+    if (/^\d{10,25}$/.test(id)) {
+      const host = ['x', 'com'].join('.');
+      if (handle && /^[a-z0-9_]{1,30}$/i.test(handle)) {
+        return `https://${host}/${handle}/status/${id}`;
+      }
+      return `https://${host}/i/web/status/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'bluesky') {
+    const host = ['bsky', 'app'].join('.');
+    const atMatch = id.match(/^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([a-z0-9]+)$/i);
+    if (atMatch) {
+      return `https://${host}/profile/${atMatch[1]}/post/${atMatch[2]}`;
+    }
+    if (handle && /^[a-z0-9._-]+$/i.test(handle) && /^[a-z0-9]{6,30}$/i.test(id)) {
+      return `https://${host}/profile/${handle}/post/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'juejin') {
+    if (/^\d{15,22}$/.test(id)) {
+      const host = ['juejin', 'cn'].join('.');
+      return `https://${host}/post/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'xhs') {
+    if (/^[0-9a-f]{24}$/i.test(id)) {
+      const host = ['www', 'xiaohongshu', 'com'].join('.');
+      return `https://${host}/explore/${id}`;
+    }
+    return undefined;
+  }
+
+  if (platform === 'bilibili') {
+    if (/^BV[0-9A-Za-z]{8,14}$/.test(id)) {
+      const host = ['www', 'bilibili', 'com'].join('.');
+      return `https://${host}/video/${id}`;
+    }
+    return undefined;
+  }
+
+  return undefined;
+}
+
 export function buildPublishedTimeline(
   events: CreatorLedgerEvent[],
   works: CreatorWorkPack[] = []
@@ -457,6 +570,15 @@ export function buildPublishedTimeline(
       ...(latestMetrics.get(key) || {}),
     };
     const hasMetrics = Object.values(mergedMetrics).some((v) => typeof v === 'number');
+    const resolvedPostId = ev.postId || prev?.postId;
+    const resolvedAccount = ev.account || prev?.account;
+    const resolvedNotes = ev.notes || prev?.notes;
+    const rawPostUrl = ev.postUrl || prev?.postUrl;
+    const resolvedPostUrl = rawPostUrl || (
+      isSimulatedLedgerEvent({ account: resolvedAccount, postId: resolvedPostId, postUrl: rawPostUrl, notes: resolvedNotes })
+        ? undefined
+        : derivePostUrlFromId(ev.platform, resolvedPostId, resolvedAccount)
+    );
     receiptByKey.set(key, {
       eventId: ev.eventId,
       workId: ev.workId,
@@ -468,14 +590,14 @@ export function buildPublishedTimeline(
       channelBadge: meta.channelBadge,
       singleSessionLock: Boolean(meta.singleSessionLock),
       status: ev.status || prev?.status || 'published',
-      postUrl: ev.postUrl || prev?.postUrl,
-      postId: ev.postId || prev?.postId,
+      postUrl: resolvedPostUrl,
+      postId: resolvedPostId,
       draftId: ev.draftId || prev?.draftId,
       draftEditUrl: ev.draftEditUrl || prev?.draftEditUrl,
       draftPreviewUrl: ev.draftPreviewUrl || prev?.draftPreviewUrl,
       firstReplyCopy: ev.firstReplyCopy || prev?.firstReplyCopy,
       preflightPassed: ev.preflightPassed ?? prev?.preflightPassed,
-      account: ev.account || prev?.account,
+      account: resolvedAccount,
       wave: ev.wave || prev?.wave,
       publishedAt: ev.publishedAt || prev?.publishedAt || ev.ts,
       scheduledAt: ev.scheduledAt || prev?.scheduledAt,
@@ -608,6 +730,15 @@ export function buildCalendarPlan(
           ? 'archived'
           : (ev.status || prev?.status || 'scheduled');
 
+    const resolvedPostId = ev.postId || prev?.postId;
+    const resolvedAccount = ev.account || prev?.account;
+    const resolvedNotes = ev.notes || prev?.notes;
+    const rawPostUrl = ev.postUrl || prev?.postUrl;
+    const resolvedPostUrl = rawPostUrl || (
+      isSimulatedLedgerEvent({ account: resolvedAccount, postId: resolvedPostId, postUrl: rawPostUrl, notes: resolvedNotes })
+        ? undefined
+        : derivePostUrlFromId(ev.platform, resolvedPostId, resolvedAccount)
+    );
     slotByKey.set(slotKey, {
       id: ev.eventId,
       date,
@@ -622,8 +753,10 @@ export function buildCalendarPlan(
       wave: ev.wave || prev?.wave,
       scheduledAt: effectiveScheduledAt,
       publishedAt: ev.type === 'receipt' && ev.status === 'published' ? (ev.publishedAt || prev?.publishedAt) : prev?.publishedAt,
-      postUrl: ev.postUrl || prev?.postUrl,
-      notes: ev.notes || prev?.notes,
+      postUrl: resolvedPostUrl,
+      postId: resolvedPostId,
+      account: resolvedAccount,
+      notes: resolvedNotes,
     });
   }
 

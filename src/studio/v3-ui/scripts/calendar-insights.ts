@@ -50,9 +50,13 @@ function formatTimelineNotes(notes) {
 }
 
 function isSimulatedCalendarSlot(slot) {
+  if (!slot) return false;
   const meta = parseByoaSlotMeta(slot);
   if (meta && meta.simulated) return true;
-  if (slot && typeof slot.postUrl === "string" && /^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)\\/sandbox\\//i.test(slot.postUrl)) return true;
+  if (typeof slot.postUrl === "string" && /^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)\\/sandbox\\//i.test(slot.postUrl)) return true;
+  if (typeof slot.account === "string" && /^sandbox_/i.test(slot.account.trim())) return true;
+  if (typeof slot.postId === "string" && /^sandbox_/i.test(slot.postId.trim())) return true;
+  if (typeof slot.workId === "string" && /^sandbox_/i.test(slot.workId.trim())) return true;
   return false;
 }
 
@@ -108,10 +112,12 @@ function renderCalendar() {
   const plan = state.calendarPlan || { slots: [], byDate: {}, unscheduledWorks: [], postizConfigured: false, xhsSingleSessionLockWarning: "" };
   const activeByDate = {};
   const archivedSlots = [];
+  const simulatedSlots = [];
   for (const [dk, list] of Object.entries(plan.byDate || {})) {
     const active = [];
     for (const s of (list || [])) {
       if (s && s.status === "archived") archivedSlots.push(s);
+      else if (isSimulatedCalendarSlot(s)) simulatedSlots.push(s);
       else active.push(s);
     }
     if (active.length > 0) activeByDate[dk] = active;
@@ -253,6 +259,25 @@ function renderCalendar() {
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:8px;">' +
       archivedSlots.map((s) =>
         '<div class="v3-cal-slot" style="opacity:0.8;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+            '<strong style="font-size:12.5px;">' + esc(s.platformLabel) + ' · ' + esc(s.date) + '</strong>' +
+            '<span>' + renderChannelBadgeHtml(s) + '</span>' +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--text-2);">' + esc(s.workTitle) + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-3);gap:6px;flex-wrap:wrap;">' +
+            '<span>' + esc(calSlotStatusZh(s)) + '</span>' +
+            renderSlotActionHtml(s, safePost) +
+          '</div>' +
+        '</div>'
+      ).join('') +
+      '</div></details>';
+  }
+  if (simulatedSlots.length > 0) {
+    html += '<details class="v3-tl-card" style="margin-top:8px;">' +
+      '<summary style="font-size:13px;font-weight:600;cursor:pointer;">本机模拟与测试排期（' + simulatedSlots.length + ' 项 · 默认隐藏，不计入正式排期）</summary>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:8px;">' +
+      simulatedSlots.map((s) =>
+        '<div class="v3-cal-slot" style="opacity:0.78;">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
             '<strong style="font-size:12.5px;">' + esc(s.platformLabel) + ' · ' + esc(s.date) + '</strong>' +
             '<span>' + renderChannelBadgeHtml(s) + '</span>' +

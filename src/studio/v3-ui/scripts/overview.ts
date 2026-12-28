@@ -36,7 +36,18 @@ function renderOverview() {
     prodCounts[a.productId] = (prodCounts[a.productId] || 0) + 1;
   }
 
+  const isSimRec = (item) => typeof isSimulatedCalendarSlot === "function" && isSimulatedCalendarSlot(item);
+  const rawTlEvents = (state.timelineData && Array.isArray(state.timelineData.chronological)) ? state.timelineData.chronological : [];
+  const tlEvents = rawTlEvents.filter((e) => !isSimRec(e));
+  const publishedWorkIds = new Set(
+    tlEvents.filter((e) => e && e.status === "published" && e.workId).map((e) => e.workId)
+  );
+  const totalPublished = rawTlEvents.length > 0
+    ? tlEvents.filter((e) => e && e.status === "published").length
+    : ((state.timelineData && typeof state.timelineData.totalPublished === "number") ? state.timelineData.totalPublished : 0);
+
   const blockedWorks = works.filter((w) => {
+    if (publishedWorkIds.has(w.workId)) return false;
     const pf = w.preflight || { ok: true, errorCount: 0 };
     return !pf.ok || Number(pf.errorCount || 0) > 0;
   });
@@ -45,12 +56,13 @@ function renderOverview() {
   const calSlots = (state.calendarPlan && Array.isArray(state.calendarPlan.slots)) ? state.calendarPlan.slots : [];
   const chSlots = Array.isArray(state.channelCalendarSlots) ? state.channelCalendarSlots : [];
   const allSlots = calSlots.length > 0 ? calSlots : chSlots;
-  const todaySlots = allSlots.filter((s) => String(s.date || s.scheduledDate || "").slice(0, 10) === todayStr && s.status !== "archived");
+  const todaySlots = allSlots.filter((s) => String(s.date || s.scheduledDate || "").slice(0, 10) === todayStr && s.status !== "archived" && !isSimRec(s));
 
-  const tlEvents = (state.timelineData && Array.isArray(state.timelineData.chronological)) ? state.timelineData.chronological : [];
-  const totalPublished = (state.timelineData && typeof state.timelineData.totalPublished === "number")
-    ? state.timelineData.totalPublished
-    : tlEvents.length;
+  const ovSafePostUrl = (url) => {
+    if (!url || typeof url !== "string") return "";
+    if (typeof safePost === "function" && !safePost(url)) return "";
+    return typeof safeExternalUrl === "function" ? safeExternalUrl(url) : "";
+  };
 
   const NOISE_KEYS = new Set(["llm", "blog", "open"]);
   const topProds = (typeof normalizedBrandProducts === "function" ? normalizedBrandProducts() : [])
@@ -75,7 +87,7 @@ function renderOverview() {
     wechat: "微信公众号", weixin: "微信公众号",
     shipinhao: "视频号", wechat_channels: "视频号", channels: "视频号",
     zhihu: "知乎", bilibili: "B 站", jike: "即刻", juejin: "稀土掘金",
-    x: "X", twitter: "X", youtube: "YouTube", linkedin: "LinkedIn",
+    x: "X", twitter: "X", youtube: "YouTube", linkedin: "LinkedIn", devto: "Dev.to", bluesky: "Bluesky",
     github: "GitHub", producthunt: "Product Hunt", hackernews: "Hacker News", hn: "Hacker News",
   };
   const OV_STATUS_LABELS = {
@@ -118,15 +130,19 @@ function renderOverview() {
               '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" data-ov-go="calendar">打开月视图 →</button>' +
             '</div>' +
             (todaySlots.length > 0
-              ? '<div class="v3-ov-list">' + todaySlots.slice(0, 6).map((s) =>
-                  '<div class="v3-ov-row">' +
+              ? '<div class="v3-ov-list">' + todaySlots.slice(0, 6).map((s) => {
+                  const extUrl = ovSafePostUrl(s.postUrl);
+                  return '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
                       '<div class="v3-ov-row-title">' + esc(cleanTitle(s.workTitle || s.title || s.workId || "未命名排期")) + '</div>' +
                       '<div class="v3-ov-row-meta">' + esc(ovPlatLabel(s.platformLabel || s.platform)) + ' · ' + esc(ovStatusLabel(s.status || "scheduled")) + '</div>' +
                     '</div>' +
-                    (s.workId ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-work="' + esc(s.workId) + '">查看</button>' : '') +
-                  '</div>'
-                ).join("") + '</div>'
+                    '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+                      (extUrl ? '<a class="v3-tl-link" href="' + esc(extUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+                      (s.workId ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-work="' + esc(s.workId) + '">查看</button>' : '') +
+                    '</div>' +
+                  '</div>';
+                }).join("") + '</div>'
               : '<div class="v3-ov-empty">今日暂无排期，可前往发布日历或一键发布台安排发稿。</div>') +
           '</div>' +
 
@@ -179,15 +195,19 @@ function renderOverview() {
               (g.isGitRepo && !g.clean ? '<button type="button" class="v3-btn v3-btn-sm" id="btn-ov-git-snap">立即存档</button>' : '') +
             '</div>' +
             (tlEvents.length > 0
-              ? '<div class="v3-ov-list">' + tlEvents.slice(0, 5).map((e) =>
-                  '<div class="v3-ov-row">' +
+              ? '<div class="v3-ov-list">' + tlEvents.slice(0, 5).map((e) => {
+                  const extUrl = ovSafePostUrl(e.postUrl);
+                  return '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
                       '<div class="v3-ov-row-title">' + esc(cleanTitle(e.workTitle || e.title || e.workId || "上线记录")) + '</div>' +
                       '<div class="v3-ov-row-meta">' + esc(String(e.publishedAt || e.date || "").slice(0, 10)) + ' · ' + esc(ovPlatLabel(e.platformLabel || e.platform)) + ' · ' + esc(ovStatusLabel(e.status || "published")) + '</div>' +
                     '</div>' +
-                    (e.workId ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" data-ov-work="' + esc(e.workId) + '">作品</button>' : '') +
-                  '</div>'
-                ).join("") + '</div>'
+                    '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+                      (extUrl ? '<a class="v3-tl-link" href="' + esc(extUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+                      (e.workId ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" data-ov-work="' + esc(e.workId) + '">作品</button>' : '') +
+                    '</div>' +
+                  '</div>';
+                }).join("") + '</div>'
               : '<div class="v3-ov-empty">尚无上线回执记录。</div>') +
           '</div>' +
         '</div>' +
