@@ -573,7 +573,8 @@ export function buildPublishedTimeline(
     const resolvedPostId = ev.postId || prev?.postId;
     const resolvedAccount = ev.account || prev?.account;
     const resolvedNotes = ev.notes || prev?.notes;
-    const rawPostUrl = ev.postUrl || prev?.postUrl;
+    const postIdChanged = Boolean(ev.postId && prev?.postId && ev.postId !== prev.postId);
+    const rawPostUrl = ev.postUrl || (postIdChanged ? undefined : prev?.postUrl);
     const resolvedPostUrl = rawPostUrl || (
       isSimulatedLedgerEvent({ account: resolvedAccount, postId: resolvedPostId, postUrl: rawPostUrl, notes: resolvedNotes })
         ? undefined
@@ -733,7 +734,8 @@ export function buildCalendarPlan(
     const resolvedPostId = ev.postId || prev?.postId;
     const resolvedAccount = ev.account || prev?.account;
     const resolvedNotes = ev.notes || prev?.notes;
-    const rawPostUrl = ev.postUrl || prev?.postUrl;
+    const postIdChanged = Boolean(ev.postId && prev?.postId && ev.postId !== prev.postId);
+    const rawPostUrl = ev.postUrl || (postIdChanged ? undefined : prev?.postUrl);
     const resolvedPostUrl = rawPostUrl || (
       isSimulatedLedgerEvent({ account: resolvedAccount, postId: resolvedPostId, postUrl: rawPostUrl, notes: resolvedNotes })
         ? undefined
