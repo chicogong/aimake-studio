@@ -96,6 +96,9 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('今日排期（');
     expect(html).toContain('红线阻断待处理（');
     expect(html).toContain('项目素材分布（Top 6）');
+    expect(html).toContain('getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems()');
+    expect(html).toContain('.v3-tab-link { position: relative; border: 0; background: transparent; padding: 4px 0 6px; font-size: 13px; font-weight: 500; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; transition: color 100ms; }');
+    expect(html).toContain('.v3-filter-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;');
   });
 
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {

@@ -18,7 +18,7 @@ function renderOverview() {
   const _now = new Date();
   const todayStr = _now.getFullYear() + "-" + String(_now.getMonth() + 1).padStart(2, "0") + "-" + String(_now.getDate()).padStart(2, "0");
 
-  const assets = state.assets || [];
+  const assets = typeof getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems() : (state.assets || []);
   const works = state.works || [];
   const totalAssets = assets.length;
   const videoCount = assets.filter((a) => a.kind === "video").length;
@@ -195,8 +195,8 @@ function renderOverview() {
   c.querySelectorAll("[data-ov-go]").forEach((el) => {
     el.onclick = () => {
       const target = el.getAttribute("data-ov-go");
-      if (target === "library-all") { state.view = "library"; state.productFilter = "all"; state.newOnly = false; state.readyOnly = false; syncLibraryUrl(); render(); }
-      else if (target === "library-new") { state.view = "library"; state.productFilter = "all"; state.newOnly = true; state.readyOnly = false; syncLibraryUrl(); render(); }
+      if (target === "library-all") { state.view = "library"; state.productFilter = "all"; state.kindFilter = "all"; state.search = ""; state.newOnly = false; state.readyOnly = false; syncLibraryUrl(); render(); }
+      else if (target === "library-new") { state.view = "library"; state.productFilter = "all"; state.kindFilter = "all"; state.search = ""; state.newOnly = true; state.readyOnly = false; syncLibraryUrl(); render(); }
       else if (target === "works") { state.view = "works"; render(); }
       else if (target === "calendar") { state.view = "calendar"; state.calendarMode = "month"; render(); }
       else if (target === "timeline") { state.view = "timeline"; render(); }
@@ -220,7 +220,9 @@ function renderOverview() {
       state.view = "library";
       state.productFilter = pid;
       state.kindFilter = "all";
+      state.search = "";
       state.newOnly = false;
+      state.readyOnly = false;
       syncLibraryUrl();
       render();
     };
