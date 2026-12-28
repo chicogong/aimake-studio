@@ -659,7 +659,8 @@ export function buildPublishedTimeline(
         ...ev.metrics,
       });
     }
-    if (ev.window && (ev.window === 'T+24h' || ev.window === 'T+7d' || ev.window === 'T+30d')) {
+    const hasNumericMetric = Boolean(ev.metrics && Object.values(ev.metrics).some((v) => typeof v === 'number'));
+    if (ev.type === 'metrics' && hasNumericMetric && ev.window && (ev.window === 'T+24h' || ev.window === 'T+7d' || ev.window === 'T+30d')) {
       const set = recordedWindows.get(key) || new Set<'T+24h' | 'T+7d' | 'T+30d'>();
       set.add(ev.window);
       recordedWindows.set(key, set);

@@ -367,87 +367,6 @@ function renderCalendar() {
       toast("已复制 " + d + " 当日 CUA 任务清单（" + slots.length + " 项）");
     };
   }
-  c.querySelectorAll("[data-tl-filter]").forEach((btn) => {
-    btn.onclick = () => {
-      state.timelineFilter = btn.dataset.tlFilter || "all";
-      renderTimeline();
-    };
-  });
-  c.querySelectorAll("[data-toggle-inline-metrics]").forEach((btn) => {
-    btn.onclick = () => {
-      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.toggleInlineMetrics + '"]');
-      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
-    };
-  });
-  c.querySelectorAll("[data-toggle-inline-url]").forEach((btn) => {
-    btn.onclick = () => {
-      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.toggleInlineUrl + '"]');
-      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
-    };
-  });
-  c.querySelectorAll("[data-save-inline-metrics]").forEach((btn) => {
-    btn.onclick = async () => {
-      if (btn.disabled) return;
-      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.saveInlineMetrics + '"]');
-      if (!box) return;
-      const val = (sel) => {
-        const el = box.querySelector(sel);
-        return el && el.value !== "" ? el.value : undefined;
-      };
-      btn.disabled = true;
-      try {
-        await api("/api/v3/metrics", {
-          method: "POST",
-          body: JSON.stringify({
-            workId: btn.dataset.imWork,
-            workTitle: btn.dataset.imTitle || undefined,
-            platform: btn.dataset.imPlat,
-            account: btn.dataset.imAccount || undefined,
-            postId: btn.dataset.imPostid || undefined,
-            window: val("[data-im-window]") || "T+24h",
-            views: val("[data-im-views]"),
-            likes: val("[data-im-likes]"),
-            saves: val("[data-im-saves]"),
-            comments: val("[data-im-comments]"),
-            clicks: val("[data-im-clicks]"),
-          }),
-        });
-        await refreshCalendarAndTimeline();
-        render();
-        toast("已写入指标快照到 ledger.jsonl");
-      } catch (e) { toast("保存指标失败：" + e.message); }
-      finally { btn.disabled = false; }
-    };
-  });
-  c.querySelectorAll("[data-save-inline-url]").forEach((btn) => {
-    btn.onclick = async () => {
-      if (btn.disabled) return;
-      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.saveInlineUrl + '"]');
-      const urlEl = box ? box.querySelector("[data-iu-url]") : null;
-      const postUrl = urlEl ? urlEl.value.trim() : "";
-      if (!postUrl) return toast("请输入公开原文 URL");
-      btn.disabled = true;
-      try {
-        await api("/api/v3/receipts", {
-          method: "POST",
-          body: JSON.stringify({
-            workId: btn.dataset.iuWork,
-            workTitle: btn.dataset.iuTitle || undefined,
-            platform: btn.dataset.iuPlat,
-            account: btn.dataset.iuAccount || undefined,
-            publishedAt: btn.dataset.iuPubat || undefined,
-            status: "published",
-            postUrl,
-            notes: "Studio V3 快捷回填公开原文外链",
-          }),
-        });
-        await refreshCalendarAndTimeline();
-        render();
-        toast("已回填公开外链并更新台账");
-      } catch (e) { toast("回填外链失败：" + e.message); }
-      finally { btn.disabled = false; }
-    };
-  });
   c.querySelectorAll("[data-jump-work]").forEach((btn) => {
     btn.onclick = () => openWork(btn.dataset.jumpWork, "works");
   });
@@ -661,6 +580,89 @@ function renderTimeline() {
       } catch (e) { toast("写入失败：" + e.message); }
     };
   }
+
+  // 时间线筛选与行内补录控件只在 renderTimeline() 生成，绑定也必须在这里完成
+  c.querySelectorAll("[data-tl-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      state.timelineFilter = btn.dataset.tlFilter || "all";
+      renderTimeline();
+    };
+  });
+  c.querySelectorAll("[data-toggle-inline-metrics]").forEach((btn) => {
+    btn.onclick = () => {
+      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.toggleInlineMetrics + '"]');
+      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
+    };
+  });
+  c.querySelectorAll("[data-toggle-inline-url]").forEach((btn) => {
+    btn.onclick = () => {
+      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.toggleInlineUrl + '"]');
+      if (box) box.style.display = box.style.display === "none" ? "flex" : "none";
+    };
+  });
+  c.querySelectorAll("[data-save-inline-metrics]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const box = c.querySelector('[data-inline-metrics-box="' + btn.dataset.saveInlineMetrics + '"]');
+      if (!box) return;
+      const val = (sel) => {
+        const el = box.querySelector(sel);
+        return el && el.value !== "" ? el.value : undefined;
+      };
+      btn.disabled = true;
+      try {
+        await api("/api/v3/metrics", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: btn.dataset.imWork,
+            workTitle: btn.dataset.imTitle || undefined,
+            platform: btn.dataset.imPlat,
+            account: btn.dataset.imAccount || undefined,
+            postId: btn.dataset.imPostid || undefined,
+            window: val("[data-im-window]") || "T+24h",
+            views: val("[data-im-views]"),
+            likes: val("[data-im-likes]"),
+            saves: val("[data-im-saves]"),
+            comments: val("[data-im-comments]"),
+            clicks: val("[data-im-clicks]"),
+          }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已写入指标快照到 ledger.jsonl");
+      } catch (e) { toast("保存指标失败：" + e.message); }
+      finally { btn.disabled = false; }
+    };
+  });
+  c.querySelectorAll("[data-save-inline-url]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const box = c.querySelector('[data-inline-url-box="' + btn.dataset.saveInlineUrl + '"]');
+      const urlEl = box ? box.querySelector("[data-iu-url]") : null;
+      const postUrl = urlEl ? urlEl.value.trim() : "";
+      if (!postUrl) return toast("请输入公开原文 URL");
+      btn.disabled = true;
+      try {
+        await api("/api/v3/receipts", {
+          method: "POST",
+          body: JSON.stringify({
+            workId: btn.dataset.iuWork,
+            workTitle: btn.dataset.iuTitle || undefined,
+            platform: btn.dataset.iuPlat,
+            account: btn.dataset.iuAccount || undefined,
+            publishedAt: btn.dataset.iuPubat || undefined,
+            status: "published",
+            postUrl,
+            notes: "Studio V3 快捷回填公开原文外链",
+          }),
+        });
+        await refreshCalendarAndTimeline();
+        render();
+        toast("已回填公开外链并更新台账");
+      } catch (e) { toast("回填外链失败：" + e.message); }
+      finally { btn.disabled = false; }
+    };
+  });
 }
 
 

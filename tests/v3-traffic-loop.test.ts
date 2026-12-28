@@ -190,4 +190,46 @@ describe('Studio V3 traffic metrics & pending-URL followups', () => {
     expect(() => new Function(V3_SCRIPT_OVERVIEW)).not.toThrow();
     expect(() => new Function(V3_SCRIPT_CALENDAR_INSIGHTS)).not.toThrow();
   });
+
+  it('does not treat an empty metrics snapshot as a recorded followup window', () => {
+    const now = new Date('2026-12-30T12:00:00.000Z');
+    const receipt: CreatorLedgerEvent = {
+      eventId: 'r1',
+      ts: '2026-12-28T11:00:00.000Z',
+      type: 'receipt',
+      workId: 'w-empty',
+      workTitle: 'Empty Metrics',
+      platform: 'zhihu',
+      channelType: 'manual',
+      status: 'published',
+      publishedAt: '2026-12-28T11:00:00.000Z',
+      postUrl: mkUrl('https', ['zhuanlan', 'zhihu', 'com'], '/p/1'),
+    };
+    const empty: CreatorLedgerEvent = {
+      eventId: 'm1',
+      ts: '2026-12-29T11:00:00.000Z',
+      type: 'metrics',
+      workId: 'w-empty',
+      platform: 'zhihu',
+      window: 'T+7d',
+      metrics: {},
+    };
+    const before = buildPublishedTimeline([receipt, empty], [], now);
+    expect(before.chronological.find((e) => e.workId === 'w-empty')?.metricsDue).toBe('T+24h');
+
+    const filled: CreatorLedgerEvent = { ...empty, eventId: 'm2', window: 'T+24h', metrics: { views: 12 } };
+    const after = buildPublishedTimeline([receipt, filled], [], now);
+    expect(after.chronological.find((e) => e.workId === 'w-empty')?.metricsDue).toBeNull();
+  });
+
+  it('binds timeline filter and inline backfill handlers inside renderTimeline', () => {
+    const src = V3_SCRIPT_CALENDAR_INSIGHTS;
+    const timelineStart = src.indexOf('function renderTimeline()');
+    const calendarStart = src.indexOf('function renderCalendar()');
+    expect(timelineStart).toBeGreaterThan(calendarStart);
+    for (const sel of ['[data-tl-filter]', '[data-toggle-inline-metrics]', '[data-toggle-inline-url]', '[data-save-inline-metrics]', '[data-save-inline-url]']) {
+      const bind = src.indexOf('querySelectorAll("' + sel + '")');
+      expect(bind, sel).toBeGreaterThan(timelineStart);
+    }
+  });
 });
