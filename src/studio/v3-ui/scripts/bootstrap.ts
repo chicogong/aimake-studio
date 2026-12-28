@@ -468,7 +468,9 @@ refreshAll();
       if (modal.classList.contains("open")) {
         closeCmd();
       } else {
-        document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        document.querySelectorAll(".v3-modal-backdrop.open").forEach((m) => {
+          if (m.id !== "v3-dialog-modal") m.classList.remove("open");
+        });
       }
     }
   });

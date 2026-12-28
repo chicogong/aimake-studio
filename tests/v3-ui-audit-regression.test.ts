@@ -46,6 +46,17 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('NOISE_BRAND_KEYS');
     expect(html).toContain('标为可发布 (P)');
   });
+  it("enforces Escape priority stack, escapes coverUrl/previewUrl, guards refreshWorks race, and improves dark mode contrast (PR #217)", () => {
+    expect(html).toContain('if (m.id !== "v3-dialog-modal") m.classList.remove("open");');
+    expect(html).toContain('const hasOpenOverlay = Boolean(document.querySelector(".v3-modal-backdrop.open") || state.workEditorOutlineOpen);');
+    expect(html).toContain('src="${esc(a.coverUrl)}"');
+    expect(html).toContain('src="${esc(previewUrl)}"');
+    expect(html).toContain('let _refreshWorksSeq = 0;');
+    expect(html).toContain('if (seq !== _refreshWorksSeq) return;');
+    expect(html).toContain('--ink-muted: #90929a;');
+    expect(html).toContain('color: var(--warn-ink);');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);
