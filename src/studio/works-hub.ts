@@ -239,7 +239,9 @@ export async function saveStudioUserConfig(next: Partial<StudioUserConfig>): Pro
   };
   const filePath = resolveStudioUserConfigPath();
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  const tmpCfg = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpCfg, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
+  await fs.rename(tmpCfg, filePath);
   STUDIO_USER_CFG_CACHE.delete(filePath);
   invalidateWorksScanCache();
   return merged;

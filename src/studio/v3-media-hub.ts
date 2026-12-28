@@ -747,7 +747,9 @@ export async function saveV3Brands(workspaceDir: string, store: V3BrandStore): P
   const { dir, brandsFile } = storePaths(absWs);
   await fs.mkdir(dir, { recursive: true });
   const next: V3BrandStore = { ...store, updatedAt: new Date().toISOString() };
-  await fs.writeFile(brandsFile, JSON.stringify(next, null, 2) + '\n', 'utf-8');
+  const tmpBrands = `${brandsFile}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpBrands, JSON.stringify(next, null, 2) + '\n', 'utf-8');
+  await fs.rename(tmpBrands, brandsFile);
   brandsFileCache.delete(brandsFile);
   return next;
 }
@@ -781,7 +783,9 @@ export async function loadV3Assets(workspaceDir: string): Promise<V3AssetStore> 
 export async function saveV3Assets(workspaceDir: string, store: V3AssetStore): Promise<V3AssetStore> {
   const { dir, assetsFile } = storePaths(path.resolve(workspaceDir));
   await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(assetsFile, JSON.stringify(store, null, 2) + '\n', 'utf-8');
+  const tmpAssets = `${assetsFile}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpAssets, JSON.stringify(store, null, 2) + '\n', 'utf-8');
+  await fs.rename(tmpAssets, assetsFile);
   assetsFileCache.delete(assetsFile);
   return store;
 }

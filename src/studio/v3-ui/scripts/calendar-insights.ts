@@ -118,7 +118,8 @@ function renderCalendar() {
   }
   const dates = Object.keys(activeByDate).sort((a, b) => b.localeCompare(a));
   const workOptions = (state.works || []).map((w) => '<option value="' + esc(w.workId) + '">' + esc(cleanTitle(w.title || w.workId, 36)) + '</option>').join("");
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const _now = new Date();
+  const todayStr = _now.getFullYear() + "-" + String(_now.getMonth() + 1).padStart(2, "0") + "-" + String(_now.getDate()).padStart(2, "0");
 
   let html = '<div class="v3-p2-wrap">';
   html += '<div class="v3-lock-banner">' +

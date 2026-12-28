@@ -57,6 +57,12 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('color: var(--warn-ink);');
   });
 
+  it("uses local timezone for calendar todayStr and guards ⌘K navigation against unsaved drafts", () => {
+    expect(html).not.toContain('const todayStr = new Date().toISOString().slice(0, 10);');
+    expect(html).toContain('const _now = new Date();');
+    expect(html).toContain('if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn();');
+  });
+
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
     const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBeGreaterThan(0);

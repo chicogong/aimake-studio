@@ -436,6 +436,7 @@ refreshAll();
     listEl.querySelectorAll(".v3-cmd-item").forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.getAttribute("data-cmd-idx"));
+        if (!confirmDiscardUnsavedDraft()) return;
         closeCmd();
         if (currentItems[idx]) currentItems[idx].run();
       };
@@ -457,7 +458,7 @@ refreshAll();
   input.onkeydown = (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, currentItems.length); renderCmdList(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, currentItems.length)) % Math.max(1, currentItems.length); renderCmdList(); }
-    else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
+    else if (e.key === "Enter" && currentItems[activeIdx]) { e.preventDefault(); if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn(); }
     else if (e.key === "Escape") { e.preventDefault(); closeCmd(); }
   };
   document.addEventListener("keydown", (e) => {
