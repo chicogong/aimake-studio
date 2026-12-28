@@ -222,7 +222,7 @@ export function normalizeExtendedPlatform(raw: string): ExtendedPlatformKey | nu
   return normalizePlatformKey(raw);
 }
 
-export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>): { event: CreatorLedgerEvent | null; changed: boolean } {
+export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>, opts?: { synthesizeEventId?: boolean }): { event: CreatorLedgerEvent | null; changed: boolean } {
   if (!rawObj || typeof rawObj !== 'object') return { event: null, changed: false };
   const workId = String(rawObj.workId ?? rawObj.work_id ?? '').trim();
   const rawPlatform = String(rawObj.platform ?? rawObj.channel ?? '').trim();
@@ -245,7 +245,13 @@ export function normalizeRawLedgerRecord(rawObj: Record<string, unknown>): { eve
 
   const meta = getPlatformMeta(platform);
   const ts = String(rawObj.ts ?? rawObj.timestamp ?? rawObj.publishedAt ?? rawObj.published_at ?? new Date().toISOString());
-  const eventId = String(rawObj.eventId ?? rawObj.event_id ?? `evt_${crypto.createHash('sha1').update(`${workId}:${platform}:${ts}`).digest('hex').slice(0, 12)}`);
+  const explicitEventId = typeof (rawObj.eventId ?? rawObj.event_id) === 'string' && String(rawObj.eventId ?? rawObj.event_id).trim()
+    ? String(rawObj.eventId ?? rawObj.event_id).trim()
+    : undefined;
+  const synthesizeEventId = opts?.synthesizeEventId !== false;
+  const eventId = explicitEventId ?? (synthesizeEventId
+    ? `evt_${crypto.createHash('sha1').update(`${workId}:${platform}:${ts}`).digest('hex').slice(0, 12)}`
+    : (undefined as unknown as string));
 
   const str = (a: unknown, b?: unknown) => {
     const v = a ?? b;
@@ -329,7 +335,7 @@ export async function readLedgerEvents(ledgerPath: string): Promise<CreatorLedge
       if (!trimmed) continue;
       try {
         const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-        const { event } = normalizeRawLedgerRecord(parsed);
+        const { event } = normalizeRawLedgerRecord(parsed, { synthesizeEventId: false });
         if (event) {
           out.push(event);
         }
