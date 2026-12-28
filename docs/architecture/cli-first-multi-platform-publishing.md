@@ -76,7 +76,7 @@ aimake style list --workspace ~/aimake-workspace --json
 aimake style list --platform xhs --source curated-aesthetic
 
 # 2. Lint & compile across all 10 platforms
-aimake pack lint my-work-id --dir ~/Github/personal/creator-ops/social-works --strict --json
+aimake pack lint my-work-id --dir ~/your-workspace/social-works --strict --json
 aimake pack compile my-work-id --platforms all --style apple-dark-keynote --out /tmp/out --json
 aimake pack compile ./article.md --platforms youtube,x,bluesky --unverified-youtube --json
 
