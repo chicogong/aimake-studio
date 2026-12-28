@@ -177,6 +177,7 @@ const state = {
   kitPlayingId: null,
   statusFilter: "all",
   localeFilter: "all",
+  authorFilter: "all",
   favOnly: false,
   readyOnly: false,
   newOnly: false,
@@ -212,7 +213,9 @@ const state = {
   workSearch: "",
   workSort: "weight",
   workTierFilter: "all",
+  workAuthorFilter: "all",
   workRatingDraft: null,
+  knownActors: ["gemini", "codex", "claude", "cursor", "agy", "grok-bot", "chatgpt", "human", "aimake"],
   workForbidden: (() => { try { return localStorage.getItem("aimake_v3_forbidden_terms") || ""; } catch { return ""; } })(),
   lastCuaPrompt: "",
   templates: [],
@@ -554,6 +557,57 @@ function isRecentNew(iso) {
   if (!Number.isFinite(t)) return false;
   return (Date.now() - t) <= 48 * 3600 * 1000;
 }
+function normalizeAuthor(raw) {
+  return String(raw || "").replace(/\\s+/g, " ").trim();
+}
+function authorToneClass(author) {
+  const s = normalizeAuthor(author).toLowerCase();
+  if (!s) return "";
+  if (s.includes("gemini")) return "tone-gemini";
+  if (s.includes("codex") || s.includes("openai")) return "tone-codex";
+  if (s.includes("claude")) return "tone-claude";
+  if (s.includes("cursor")) return "tone-cursor";
+  if (s === "agy" || s.includes("antigravity")) return "tone-agy";
+  if (s.includes("grok")) return "tone-grok";
+  if (s === "human" || s.includes("chico")) return "tone-human";
+  return "";
+}
+function authorBadgeHtml(author, compact = false) {
+  const clean = normalizeAuthor(author);
+  if (!clean) return "";
+  const tone = authorToneClass(clean);
+  return '<span class="v3-author-badge ' + tone + (compact ? ' is-compact' : '') + '" title="作者 / 创建者：' + esc(clean) + '"><span class="v3-author-dot"></span>' + esc(clean) + '</span>';
+}
+function collectAuthorStats(items) {
+  const counts = new Map();
+  let missingCount = 0;
+  for (const it of items || []) {
+    const a = normalizeAuthor(it && it.author);
+    if (!a) {
+      missingCount += 1;
+      continue;
+    }
+    const key = a.toLowerCase();
+    const prev = counts.get(key);
+    if (prev) prev.count += 1;
+    else counts.set(key, { name: a, count: 1 });
+  }
+  const list = Array.from(counts.values()).sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
+  return { list, missingCount };
+}
+function syncAuthorPresetsDatalist() {
+  const dl = $("#v3-author-presets");
+  if (!dl) return;
+  const seen = new Map();
+  const addVal = (v) => {
+    const c = normalizeAuthor(v);
+    if (c && !seen.has(c.toLowerCase())) seen.set(c.toLowerCase(), c);
+  };
+  (state.knownActors || []).forEach(addVal);
+  (state.assets || []).forEach((a) => addVal(a.author));
+  (state.works || []).forEach((w) => addVal(w.author));
+  dl.innerHTML = Array.from(seen.values()).map((v) => '<option value="' + esc(v) + '"></option>').join("");
+}
 function kindLabel(k) {
   return k === "video" ? "视频" : k === "voiceover" ? "配音" : k === "deck" ? "图文" : k;
 }
@@ -672,6 +726,7 @@ function getUnifiedLibraryItems() {
       productId: inferredProd,
       projectId: inferredProd,
       title: cleanTitle(w.title),
+      author: w.author || "",
       aspectRatio: imgs.length > 0 ? ("3:4 · " + imgs.length + "图") : "纯文本",
       slideCount: imgs.length,
       coverUrl: coverImg ? workMediaUrl(w.workId, coverImg) : "",
@@ -698,6 +753,14 @@ function filteredAssets() {
     if (state.kindFilter !== "all" && a.kind !== state.kindFilter) return false;
     if (state.statusFilter !== "all" && a.status !== state.statusFilter) return false;
     if (state.localeFilter !== "all" && a.locale !== state.localeFilter) return false;
+    if (state.authorFilter && state.authorFilter !== "all") {
+      const aNorm = normalizeAuthor(a.author);
+      if (state.authorFilter === "__none__") {
+        if (aNorm) return false;
+      } else if (!aNorm || aNorm.toLowerCase() !== String(state.authorFilter).toLowerCase()) {
+        return false;
+      }
+    }
     if (state.favOnly && !a.favorite && !(Number(a.rating || 0) >= 4)) return false;
     if (state.readyOnly && !a.readyToPublish) return false;
     if (state.newOnly && !isRecentNew(a.updatedAt || a.createdAt)) return false;
@@ -705,7 +768,7 @@ function filteredAssets() {
     if (state.silentOnly && !(a.kind === "video" && a.hasAudio === false)) return false;
     if (state.commentOnly && !((a.comments || []).some((cm) => !cm.resolved))) return false;
     if (q) {
-      const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.tags || []).join(" ")).toLowerCase();
+      const hay = (a.title + " " + a.productId + " " + a.projectId + " " + (a.author || "") + " " + (a.tags || []).join(" ")).toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -756,6 +819,8 @@ function syncLibraryUrl() {
     else u.searchParams.delete("kind");
     if (state.statusFilter && state.statusFilter !== "all") u.searchParams.set("status", state.statusFilter);
     else u.searchParams.delete("status");
+    if (state.authorFilter && state.authorFilter !== "all") u.searchParams.set("author", state.authorFilter);
+    else u.searchParams.delete("author");
     window.history.replaceState(null, "", u.pathname + u.search);
   } catch {}
 }
@@ -890,7 +955,7 @@ function renderRail() {
           if (sp && b.dataset.kind in kindCounts) sp.textContent = String(kindCounts[b.dataset.kind]);
         });
         syncLibraryUrl();
-        renderLibraryBody();
+        renderLibrary();
         return;
       }
       if (state.view === "studio" || state.view === "overview") state.view = "library";
@@ -995,13 +1060,22 @@ function resetAllLayoutWidths() {
 function getCurrentVisibleWorks() {
   const q = (state.workSearch || "").trim().toLowerCase();
   const tierFilter = state.workTierFilter || "all";
+  const authorFilter = state.workAuthorFilter || "all";
   let list = (state.works || []).filter((w) => {
     if (tierFilter === "recent_new" && !isRecentNew(w.updatedAt)) return false;
     if (tierFilter === "ai_ready" && !(w.rating && w.rating.readyToPublish)) return false;
     if (tierFilter === "priority" && w.publishTier !== "priority") return false;
     if (tierFilter === "publishable" && w.publishTier !== "priority" && w.publishTier !== "ready") return false;
+    if (authorFilter !== "all") {
+      const wa = normalizeAuthor(w.author);
+      if (authorFilter === "__none__") {
+        if (wa) return false;
+      } else if (!wa || wa.toLowerCase() !== String(authorFilter).toLowerCase()) {
+        return false;
+      }
+    }
     if (!q) return true;
-    const hay = (w.workId + " " + w.title + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
+    const hay = (w.workId + " " + w.title + " " + (w.author || "") + " " + Object.keys(w.channels || {}).join(" ")).toLowerCase();
     return hay.includes(q);
   });
   if (state.workSort === "weight") {

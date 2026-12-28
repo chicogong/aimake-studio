@@ -303,6 +303,10 @@ export const V3_STUDIO_BODY_HTML = `<body>
           <label>可选：从本地 Markdown 文件复制导入（只读导入，不改动源文件）</label>
           <input class="v3-input" id="md-source-path" placeholder="/path/to/existing.md（留空则直接用上方内容创建）" />
         </div>
+        <div class="v3-field">
+          <label>作者 / 创建者（可选，WorkDeck 同款 actor：gemini / codex / claude / human）</label>
+          <input class="v3-input" id="md-author" list="v3-author-presets" placeholder="例如：gemini 或 human" />
+        </div>
         <div class="v3-modal-foot">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>
           <button class="v3-btn v3-btn-primary" id="btn-create-markdown">创建作品</button>
@@ -339,9 +343,24 @@ export const V3_STUDIO_BODY_HTML = `<body>
           </div>
         </div>
         <div class="v3-field">
+          <label>作者 / 创建者（WorkDeck 同款：gemini / codex / claude / cursor / human）</label>
+          <input class="v3-input" id="imp-author" list="v3-author-presets" placeholder="例如：gemini（留空也可稍后指定）" />
+        </div>
+        <div class="v3-field">
           <label>本地文件路径</label>
           <input class="v3-input" id="imp-path" placeholder="/path/to/output.mp4" />
         </div>
+        <datalist id="v3-author-presets">
+          <option value="gemini"></option>
+          <option value="codex"></option>
+          <option value="claude"></option>
+          <option value="cursor"></option>
+          <option value="agy"></option>
+          <option value="grok-bot"></option>
+          <option value="chatgpt"></option>
+          <option value="human"></option>
+          <option value="aimake"></option>
+        </datalist>
         <div class="v3-modal-foot">
           <button class="v3-btn" data-close-modal="import-modal">取消</button>
           <button class="v3-btn v3-btn-primary" id="btn-submit-import">确认导入</button>

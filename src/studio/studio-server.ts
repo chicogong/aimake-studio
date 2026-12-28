@@ -57,6 +57,14 @@ import {
 } from './work-rating.js';
 import { buildBrandInjectionCss, V3_FLAGSHIP_TEMPLATES } from './v3-flagship.js';
 import {
+  DEFAULT_WORKDECK_ACTORS,
+  normalizeAuthorName,
+  readAllWorkAuthors,
+  readWorkAuthor,
+  resolveEffectiveWorkAuthor,
+  writeWorkAuthor,
+} from './author-attribution.js';
+import {
   BrandSelectionRequiredError,
   BundlePreflightError,
   buildV3PublishBundle,
@@ -1166,6 +1174,7 @@ export async function startStudioServer(
               totalAssets: assetsStore.assets.length,
               templates: V3_FLAGSHIP_TEMPLATES,
               analytics: computeV3Analytics(assetsStore.assets),
+              knownActors: [...DEFAULT_WORKDECK_ACTORS],
             };
           }, 'v3boot');
           return;
@@ -1221,12 +1230,21 @@ export async function startStudioServer(
             const locale = url.searchParams.get('locale') || '';
             const sourcePlatform = url.searchParams.get('sourcePlatform') || '';
             const status = url.searchParams.get('status') || '';
+            const authorFilter = (url.searchParams.get('author') || '').trim();
             const filtered = store.assets.filter((item) => {
               if (productId && productId !== 'all' && item.productId !== productId) return false;
               if (kind && kind !== 'all' && item.kind !== kind) return false;
               if (locale && locale !== 'all' && item.locale !== locale) return false;
               if (sourcePlatform && sourcePlatform !== 'all' && item.sourcePlatform !== sourcePlatform) return false;
               if (status && status !== 'all' && item.status !== status) return false;
+              if (authorFilter && authorFilter !== 'all') {
+                const aNorm = normalizeAuthorName(item.author);
+                if (authorFilter === '__none__') {
+                  if (aNorm) return false;
+                } else if (!aNorm || aNorm.toLowerCase() !== authorFilter.toLowerCase()) {
+                  return false;
+                }
+              }
               return true;
             });
             return {
@@ -1285,6 +1303,7 @@ export async function startStudioServer(
             filePath: resolvedFilePath,
             coverPath: resolvedCoverPath,
             voicePersona: typeof body.voicePersona === 'string' ? body.voicePersona.trim() : undefined,
+            author: normalizeAuthorName(body.author ?? body.actor),
           });
           sendJson(res, 200, { ok: true, asset });
           return;
@@ -1876,13 +1895,18 @@ export async function startStudioServer(
               derivedTitle = path.basename(resolvedSource, path.extname(resolvedSource));
             }
           }
+          const authorInput = normalizeAuthorName(body.author ?? body.actor);
           const created = await createPlainMarkdownWork(workspaceDir, {
             title: derivedTitle || '未命名文章',
             body: content,
             kind: body.kind === 'work-pack' ? 'work-pack' : 'article',
             locale: body.locale === 'en' ? 'en' : 'zh-CN',
             sourceFilePath: sourceFilePath || undefined,
+            ...(authorInput ? { author: authorInput } : {}),
           });
+          if (authorInput) {
+            await writeWorkAuthor(workspaceDir, created.workId, authorInput);
+          }
           invalidateWorksScanCache();
           invalidateV3ReadCache(workspaceDir);
           sendJson(res, 200, { ok: true, ...created });
@@ -1909,9 +1933,13 @@ export async function startStudioServer(
                   ? body.attributionMode
                   : undefined,
             });
+            const derivedAuthor = normalizeAuthorName(body.author ?? body.actor);
+            if (derivedAuthor) {
+              await writeWorkAuthor(workspaceDir, derived.workId, derivedAuthor);
+            }
             invalidateWorksScanCache();
             invalidateV3ReadCache(workspaceDir);
-            sendJson(res, 200, { ok: true, ...derived });
+            sendJson(res, 200, { ok: true, ...(derivedAuthor ? { author: derivedAuthor } : {}), ...derived });
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             sendJson(res, msg.includes('Access denied') ? 403 : 400, { ok: false, error: msg });
@@ -3003,12 +3031,13 @@ export async function startStudioServer(
             const { brands, socialWorksDir, ledgerPath } = await resolveV3Context(queryDir);
             const forbiddenRaw = url.searchParams.get('forbidden') || '';
             const forbiddenTerms = forbiddenRaw.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
-            const [scanned, relations, assetStore, ledgerEvents, ratingsMap] = await Promise.all([
+            const [scanned, relations, assetStore, ledgerEvents, ratingsMap, authorsMap] = await Promise.all([
               scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources, forbiddenTerms, bypassCache: bypass }),
               listWorkRelations(workspaceDir),
               loadV3Assets(workspaceDir).catch(() => ({ assets: [] as StudioAsset[] })),
               readLedgerEvents(ledgerPath).catch(() => []),
               readAllWorkRatings(workspaceDir).catch(() => new Map()),
+              readAllWorkAuthors(workspaceDir).catch(() => new Map<string, string>()),
             ]);
             const identified = await identifyScannedWorks(workspaceDir, scanned.works);
             const relById = new Map(relations.map((rel) => [rel.workId, rel]));
@@ -3017,9 +3046,17 @@ export async function startStudioServer(
               const rawRating = ratingsMap.get(w.workId) || null;
               const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
               const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
+              const lastRevAuthor = rel?.revisions?.length ? rel.revisions[rel.revisions.length - 1]?.author : undefined;
+              const author = resolveEffectiveWorkAuthor([
+                authorsMap.get(w.workId),
+                w.legacySlug ? authorsMap.get(w.legacySlug) : undefined,
+                w.author,
+                lastRevAuthor,
+              ]);
               return {
                 ...w,
                 ...(rel?.title ? { title: rel.title } : {}),
+                ...(author ? { author } : {}),
                 preflight,
                 ...(rating
                   ? {
@@ -3034,6 +3071,14 @@ export async function startStudioServer(
                 ...(rel?.productId ? { productId: rel.productId } : {}),
               };
             });
+            const authorFilter = (url.searchParams.get('author') || '').trim();
+            if (authorFilter && authorFilter !== 'all') {
+              enrichedWorks = enrichedWorks.filter((w) => {
+                const aNorm = normalizeAuthorName((w as { author?: string }).author);
+                if (authorFilter === '__none__') return !aNorm;
+                return Boolean(aNorm && aNorm.toLowerCase() === authorFilter.toLowerCase());
+              });
+            }
             const tierFilter = (url.searchParams.get('tier') || '').trim().toLowerCase();
             if (tierFilter === 'priority' || tierFilter === 'ready' || tierFilter === 'polish') {
               enrichedWorks = enrichedWorks.filter((w) => w.publishTier === tierFilter);
@@ -3061,8 +3106,62 @@ export async function startStudioServer(
               works: enrichedWorks,
               platforms: WORK_PLATFORM_META,
               tierMeta: PUBLISH_TIER_META,
+              knownActors: [...DEFAULT_WORKDECK_ACTORS],
             };
           }, 'v3wk', bypass || freshRatings);
+          return;
+        }
+        const workAuthorMatch = url.pathname.match(/^\/api\/v3\/works\/([^/]+)\/author$/);
+        if (workAuthorMatch && (req.method === 'GET' || req.method === 'POST' || req.method === 'PATCH')) {
+          let rawWorkId = workAuthorMatch[1] || '';
+          try {
+            rawWorkId = decodeURIComponent(rawWorkId);
+          } catch {
+            sendJson(res, 400, { ok: false, error: 'Invalid workId encoding' });
+            return;
+          }
+          const queryDir = url.searchParams.get('socialWorksDir') || '';
+          const body = req.method === 'GET' ? {} : await readJsonBody(req);
+          const { brands, socialWorksDir } = await resolveV3Context(
+            typeof body.socialWorksDir === 'string' ? body.socialWorksDir : queryDir || undefined
+          );
+          const [scanned, studioCtx] = await Promise.all([
+            scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
+            readStudioViewContext(workspaceDir),
+          ]);
+          const resolvedTarget = resolveWorkTarget(rawWorkId, scanned.works, studioCtx);
+          const work = resolvedTarget ? resolvedTarget.work : await findWorkByIdOrSlug(scanned.works, rawWorkId);
+          if (!work) {
+            sendJson(res, 404, { ok: false, error: 'Work not found' });
+            return;
+          }
+          if (req.method === 'GET') {
+            const overrideAuthor = await readWorkAuthor(workspaceDir, work.workId);
+            const author = resolveEffectiveWorkAuthor([overrideAuthor, work.author]);
+            sendJson(res, 200, {
+              ok: true,
+              workId: work.workId,
+              ...(resolvedTarget?.rank ? { rank: resolvedTarget.rank } : {}),
+              author: author || null,
+              knownActors: [...DEFAULT_WORKDECK_ACTORS],
+            });
+            return;
+          }
+          const nextRaw = 'author' in body ? body.author : body.actor;
+          const saved = await writeWorkAuthor(workspaceDir, work.workId, nextRaw);
+          invalidateWorksScanCache();
+          broadcastSse({
+            type: 'workspace-changed',
+            message: saved.author ? `已设置作品作者：${saved.author}` : `已清除作品作者：${work.workId}`,
+            ts: Date.now(),
+          });
+          sendJson(res, 200, {
+            ok: true,
+            workId: work.workId,
+            ...(resolvedTarget?.rank ? { rank: resolvedTarget.rank } : {}),
+            author: saved.author || null,
+            updatedAt: saved.updatedAt,
+          });
           return;
         }
         if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/api/v3/works/media') {

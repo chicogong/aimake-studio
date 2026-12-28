@@ -103,6 +103,12 @@ import {
 import { listCreativeStylesAndSkills, resolveCreativeStyle } from './publisher/style-registry.js';
 import { buildPostizCliPlan, isPostizSupportedPlatform } from './publisher/adapters/postiz-adapter.js';
 import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/creator-insights.js';
+import {
+  normalizeAuthorName,
+  readAllWorkAuthors,
+  resolveEffectiveWorkAuthor,
+  writeWorkAuthor,
+} from './studio/author-attribution.js';
 import type { ChatBackendId, ChatIntent } from './studio/chat-engine.js';
 import { detectOpenCodeStatus } from './desktop/opencode-bridge.js';
 import {
@@ -2372,6 +2378,7 @@ cuaCmd
   .option('-w, --workspace <dir>', 'Workspace root directory (for jobs/ scan)', process.cwd())
   .option('--sort <mode>', 'Sort order: updated | weight', 'updated')
   .option('--tier <tier>', 'Filter by publish tier: priority | ready | polish | publishable')
+  .option('--author <name>', 'Filter by work author / actor (e.g. gemini, codex, human, or __none__)')
   .option('--view-order', 'Match the exact #1..#N order currently displayed in Aimake Studio')
   .option('--forbidden <terms>', 'Comma-separated custom forbidden privacy terms')
   .option('--json', 'Emit machine-readable JSON')
@@ -2381,6 +2388,7 @@ cuaCmd
       workspace: string;
       sort?: string;
       tier?: string;
+      author?: string;
       viewOrder?: boolean;
       forbidden?: string;
       json?: boolean;
@@ -2389,13 +2397,14 @@ cuaCmd
       const forbiddenTerms = opts.forbidden
         ? opts.forbidden.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
         : undefined;
-      const [scanned, ratingsMap, studioCtx] = await Promise.all([
+      const [scanned, ratingsMap, authorsMap, studioCtx] = await Promise.all([
         scanCreatorWorks({
           workspaceDir,
           socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
           forbiddenTerms,
         }),
         readAllWorkRatings(workspaceDir),
+        readAllWorkAuthors(workspaceDir),
         opts.viewOrder ? readStudioViewContext(workspaceDir) : Promise.resolve(null),
       ]);
       const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
@@ -2403,8 +2412,10 @@ cuaCmd
         const rawRating = ratingsMap.get(w.workId) || (w.legacySlug ? ratingsMap.get(w.legacySlug) : null) || null;
         const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
         const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
+        const author = resolveEffectiveWorkAuthor([authorsMap.get(w.workId), w.author]);
         return {
           ...w,
+          ...(author ? { author } : {}),
           preflight,
           ...(rating
             ? { rating, publishWeight: rating.publishWeight, publishTier: rating.publishTier }
@@ -2416,6 +2427,14 @@ cuaCmd
         works = works.filter((w) => w.publishTier === tierFilter);
       } else if (tierFilter === 'publishable') {
         works = works.filter((w) => w.publishTier === 'priority' || w.publishTier === 'ready');
+      }
+      const authorFilter = normalizeAuthorName(opts.author);
+      if (authorFilter && authorFilter !== 'all') {
+        works = works.filter((w) => {
+          const wa = normalizeAuthorName(w.author);
+          if (authorFilter === '__none__') return !wa;
+          return Boolean(wa && wa.toLowerCase() === authorFilter.toLowerCase());
+        });
       }
       if (opts.viewOrder && studioCtx && studioCtx.visibleWorks.length > 0) {
         const rankMap = new Map<string, number>();
@@ -2449,7 +2468,8 @@ cuaCmd
           typeof w.publishWeight === 'number' && w.publishTier
             ? ` | ★${w.rating?.stars ?? 0} W:${w.publishWeight} (${PUBLISH_TIER_META[w.publishTier].label})`
             : '';
-        return `• #${w.rank} ${w.workId} [${w.sourceKind}] | ${qa}${weightText} | platforms: ${plats} — ${w.title}`;
+        const authorText = w.author ? ` | @${w.author}` : '';
+        return `• #${w.rank} ${w.workId} [${w.sourceKind}]${authorText} | ${qa}${weightText} | platforms: ${plats} — ${w.title}`;
       });
       printResult(
         {
@@ -2630,6 +2650,53 @@ cuaCmd
         },
         opts.json,
         `Rated ${rankPrefix}${work.workId}: ★${rating.stars} (user ${rating.userScore}, preflight ${rating.autoPreflightScore}) -> publishWeight ${beforeText}${rating.publishWeight}/100 [${meta.label}]`
+      );
+    }
+  );
+
+cuaCmd
+  .command('author <target> [name]')
+  .description('Assign or clear author/actor attribution for a work by workId, #rank, or @current')
+  .option('--clear', 'Clear existing author override')
+  .option('-d, --dir <socialWorksDir>', 'Social works root directory')
+  .option('-w, --workspace <dir>', 'Workspace root directory', process.cwd())
+  .option('--json', 'Emit machine-readable JSON')
+  .action(
+    async (
+      target: string,
+      name: string | undefined,
+      opts: { clear?: boolean; dir?: string; workspace: string; json?: boolean }
+    ) => {
+      const workspaceDir = path.resolve(opts.workspace);
+      const [scanned, studioCtx] = await Promise.all([
+        scanCreatorWorks({
+          workspaceDir,
+          socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
+        }),
+        readStudioViewContext(workspaceDir),
+      ]);
+      const resolved = resolveWorkTarget(target, scanned.works, studioCtx);
+      if (!resolved) {
+        throw new CliError(`Work not found for target "${target}"`, EXIT_CODES.NOT_FOUND);
+      }
+      const nextAuthor = opts.clear ? undefined : normalizeAuthorName(name);
+      if (!opts.clear && !nextAuthor) {
+        throw new CliError('Provide an author/actor name (e.g. gemini, codex, human) or pass --clear', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      const saved = await writeWorkAuthor(workspaceDir, resolved.work.workId, nextAuthor);
+      printResult(
+        {
+          ok: true,
+          workId: resolved.work.workId,
+          ...(resolved.rank ? { rank: resolved.rank } : {}),
+          resolvedFrom: resolved.resolvedFrom,
+          author: saved.author || null,
+          updatedAt: saved.updatedAt,
+        },
+        opts.json,
+        saved.author
+          ? `Assigned author "${saved.author}" to ${resolved.work.workId}`
+          : `Cleared author override on ${resolved.work.workId}`
       );
     }
   );

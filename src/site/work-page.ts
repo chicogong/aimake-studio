@@ -567,10 +567,10 @@ async function writeSourceNotes(
     return `<div class="line" id="${line}">${aliases}<a class="number" href="#${line}" aria-label="第 ${i + 1} 行">${i + 1}</a><${tag}>${content}</${tag}></div>`;
   }).join('\n');
   const route = featuredWorkPagePath(work);
-  const title = escapeHtml(work.title) + ' · 编辑核验稿';
+  const title = escapeHtml(work.title) + ' · 编辑核验稿 · Aimake Studio';
   const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><link rel="canonical" href="https://aimake.cc${escapeHtml(notes.url)}">
+<title>${title}</title><meta name="description" content="${escapeHtml(work.description.zh)}"><link rel="canonical" href="https://aimake.cc${escapeHtml(notes.url)}">
 <style>
   * { box-sizing: border-box; }
   html { background: #f3f2ed; color: #252622; font: 16px/1.75 system-ui, "PingFang SC", sans-serif; }
