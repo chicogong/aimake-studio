@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -364,6 +364,26 @@ describe('works-hub (Creator Control Plane Phase 1)', () => {
       );
     } finally {
       await fs.rm(perfRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps concurrent user-config saves from colliding on the same temporary filename', async () => {
+    const prevCfgEnv = process.env.AIMAKE_STUDIO_CONFIG_PATH;
+    const cfgPath = path.join(tmpRoot, 'studio-config.json');
+    process.env.AIMAKE_STUDIO_CONFIG_PATH = cfgPath;
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      await Promise.all(
+        Array.from({ length: 30 }, (_, i) => saveStudioUserConfig({ ledgerPath: path.join(tmpRoot, `ledger-${i}.jsonl`) }))
+      );
+      const saved = JSON.parse(await fs.readFile(cfgPath, 'utf8')) as { ledgerPath?: string };
+      expect(saved.ledgerPath).toMatch(/ledger-\d+\.jsonl$/);
+      const leftovers = (await fs.readdir(tmpRoot)).filter((name) => name.endsWith('.tmp'));
+      expect(leftovers).toEqual([]);
+    } finally {
+      nowSpy.mockRestore();
+      if (prevCfgEnv === undefined) delete process.env.AIMAKE_STUDIO_CONFIG_PATH;
+      else process.env.AIMAKE_STUDIO_CONFIG_PATH = prevCfgEnv;
     }
   });
 });

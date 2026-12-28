@@ -227,7 +227,7 @@ export const V3_STUDIO_BODY_HTML = `<body>
   </div>
 
   <!-- Quick Create / Import Modal (keeps Library clean & gallery-first) -->
-  <div class="v3-modal-backdrop" id="source-wizard-modal">
+  <div class="v3-modal-backdrop" id="source-wizard-modal" role="dialog" aria-modal="true">
     <div class="v3-modal" style="max-width:680px;">
       <div class="v3-modal-head">
         <h3>接入本地目录 / 已克隆 Git 仓（只读索引）</h3>
@@ -237,7 +237,7 @@ export const V3_STUDIO_BODY_HTML = `<body>
     </div>
   </div>
 
-  <div class="v3-modal-backdrop" id="import-modal">
+  <div class="v3-modal-backdrop" id="import-modal" role="dialog" aria-modal="true">
     <div class="v3-modal">
       <div class="v3-modal-head">
         <h3>导入素材 / 新建宣发图文</h3>
@@ -319,7 +319,7 @@ export const V3_STUDIO_BODY_HTML = `<body>
   </div>
 
   <!-- Brand & Settings Modal (Theme lives here: Auto / Light / Dark) -->
-  <div class="v3-modal-backdrop" id="brand-modal">
+  <div class="v3-modal-backdrop" id="brand-modal" role="dialog" aria-modal="true">
     <div class="v3-modal">
       <div class="v3-modal-head">
         <h3>品牌套件与工作台设置</h3>
@@ -375,7 +375,7 @@ export const V3_STUDIO_BODY_HTML = `<body>
       </div>
       <div class="v3-modal-foot">
         <button class="v3-btn" data-close-modal="brand-modal">取消</button>
-        <button class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>
+        <button type="button" class="v3-btn v3-btn-primary" id="btn-save-brand">保存设置</button>
       </div>
     </div>
   </div>
