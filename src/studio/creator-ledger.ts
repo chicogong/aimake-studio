@@ -170,7 +170,17 @@ export interface TimelineEntry {
   scheduledAt?: string;
   screenshotPath?: string;
   metrics?: MetricSnapshot;
+  metricsWindows?: Array<'T+24h' | 'T+7d' | 'T+30d'>;
+  metricsDue?: 'T+24h' | 'T+7d' | null;
+  needsPublicUrl?: boolean;
   notes?: string;
+}
+
+export interface TrafficFollowupSummary {
+  overdueT24hCount: number;
+  overdueT7dCount: number;
+  totalOverdueMetricsCount: number;
+  pendingUrlCount: number;
 }
 
 export interface WorkStoryView {
@@ -450,6 +460,16 @@ export async function appendLedgerEvent(
   return event;
 }
 
+const ADMIN_OR_PENDING_URL_PATTERNS: RegExp[] = [
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i,
+  /^https?:\/\/creator\.douyin\.com\//i,
+  /^https?:\/\/creator\.xiaohongshu\.com\//i,
+  /^https?:\/\/member\.bilibili\.com\//i,
+  /^https?:\/\/mp\.weixin\.qq\.com\/cgi-bin\//i,
+  /^https?:\/\/juejin\.cn\/creator\//i,
+  /^https?:\/\/studio\.youtube\.com\//i,
+];
+
 function isSimulatedLedgerEvent(ev: Pick<CreatorLedgerEvent, 'account' | 'postId' | 'postUrl' | 'notes'>): boolean {
   if (ev.account && /^sandbox_/i.test(ev.account.trim())) return true;
   if (ev.postId && /^sandbox_/i.test(ev.postId.trim())) return true;
@@ -561,28 +581,88 @@ export function derivePostUrlFromId(
   return undefined;
 }
 
+export function isAdminOrPendingPostUrl(url?: string): boolean {
+  if (!url || typeof url !== 'string') return true;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (!/^https?:\/\//i.test(trimmed)) return true;
+  return ADMIN_OR_PENDING_URL_PATTERNS.some((re) => re.test(trimmed));
+}
+
+export function computeTrafficFollowups(
+  chronological: TimelineEntry[],
+  now: Date = new Date()
+): TrafficFollowupSummary {
+  const nowMs = now.getTime();
+  let overdueT24hCount = 0;
+  let overdueT7dCount = 0;
+  let pendingUrlCount = 0;
+
+  for (const entry of chronological) {
+    entry.metricsDue = null;
+    entry.needsPublicUrl = false;
+    if (entry.status !== 'published') continue;
+    if (isSimulatedLedgerEvent(entry)) continue;
+
+    if (isAdminOrPendingPostUrl(entry.postUrl)) {
+      entry.needsPublicUrl = true;
+      pendingUrlCount += 1;
+    }
+
+    const pubMs = Date.parse(entry.publishedAt || '');
+    if (!Number.isFinite(pubMs)) continue;
+    const ageHours = (nowMs - pubMs) / (1000 * 60 * 60);
+    const hasMetrics = Boolean(entry.metrics && Object.values(entry.metrics).some((v) => typeof v === 'number'));
+    const windows = new Set(entry.metricsWindows || []);
+
+    if (ageHours >= 24 * 7 && !windows.has('T+7d') && !windows.has('T+30d')) {
+      entry.metricsDue = 'T+7d';
+      overdueT7dCount += 1;
+    } else if (ageHours >= 24 && !hasMetrics && !windows.has('T+24h') && !windows.has('T+7d') && !windows.has('T+30d')) {
+      entry.metricsDue = 'T+24h';
+      overdueT24hCount += 1;
+    }
+  }
+
+  return {
+    overdueT24hCount,
+    overdueT7dCount,
+    totalOverdueMetricsCount: overdueT24hCount + overdueT7dCount,
+    pendingUrlCount,
+  };
+}
+
 export function buildPublishedTimeline(
   events: CreatorLedgerEvent[],
-  works: CreatorWorkPack[] = []
+  works: CreatorWorkPack[] = [],
+  now: Date = new Date()
 ): {
   chronological: TimelineEntry[];
   workStories: WorkStoryView[];
   totalPublished: number;
   totalReceipts: number;
+  followups: TrafficFollowupSummary;
 } {
   const workTitleMap = new Map<string, string>();
   for (const w of works) {
     workTitleMap.set(w.workId, w.title);
   }
 
-  // Merge latest metrics by (workId, platform)
+  // Merge latest metrics & recorded windows by (workId, platform)
   const latestMetrics = new Map<string, MetricSnapshot>();
+  const recordedWindows = new Map<string, Set<'T+24h' | 'T+7d' | 'T+30d'>>();
   for (const ev of events) {
+    const key = `${ev.workId}::${ev.platform}`;
     if (ev.type === 'metrics' && ev.metrics) {
-      latestMetrics.set(`${ev.workId}::${ev.platform}`, {
-        ...(latestMetrics.get(`${ev.workId}::${ev.platform}`) || {}),
+      latestMetrics.set(key, {
+        ...(latestMetrics.get(key) || {}),
         ...ev.metrics,
       });
+    }
+    if (ev.window && (ev.window === 'T+24h' || ev.window === 'T+7d' || ev.window === 'T+30d')) {
+      const set = recordedWindows.get(key) || new Set<'T+24h' | 'T+7d' | 'T+30d'>();
+      set.add(ev.window);
+      recordedWindows.set(key, set);
     }
   }
 
@@ -633,6 +713,7 @@ export function buildPublishedTimeline(
       scheduledAt: ev.scheduledAt || prev?.scheduledAt,
       screenshotPath: ev.screenshotPath || prev?.screenshotPath,
       metrics: hasMetrics ? mergedMetrics : undefined,
+      metricsWindows: recordedWindows.has(key) ? Array.from(recordedWindows.get(key)!) : prev?.metricsWindows,
       notes: ev.notes || prev?.notes,
     });
   }
@@ -669,11 +750,14 @@ export function buildPublishedTimeline(
     (b.lastPublishedAt || '').localeCompare(a.lastPublishedAt || '')
   );
 
+  const followups = computeTrafficFollowups(chronological, now);
+
   return {
     chronological,
     workStories,
     totalPublished: chronological.filter((e) => e.status === 'published').length,
     totalReceipts: chronological.length,
+    followups,
   };
 }
 

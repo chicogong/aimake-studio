@@ -203,6 +203,7 @@ const state = {
   byoaInsightsCounterCardId: "",
   calendarMode: "week",
   timelineMode: "feed",
+  timelineFilter: "all",
   selectedWorkId: null,
   workPlatform: "xhs",
   workImageIndex: 0,
