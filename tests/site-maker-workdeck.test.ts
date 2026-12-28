@@ -35,7 +35,7 @@ describe('aimake.cc landing maker & WorkDeck integration', () => {
       expect(html).toContain('https://products.aimake.cc/');
       expect(html).toContain('https://realtime-ai.chat/');
       expect(html).toContain('https://aidone.cc/');
-      expect(html).toContain('© 2026 Aimake Studio · Made by');
+      expect(html).toContain('© 2027 Aimake Studio · Made by');
 
       // Zero employer / internal brand mentions in public landing copy
       expect(html).not.toMatch(/\b(Tencent|TRTC|TCCC)\b/i);
