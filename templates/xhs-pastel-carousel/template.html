@@ -750,7 +750,7 @@
       body { padding: 0; background: transparent; }
       .aimake-carousel-nav { display: none !important; }
       #aimake-deck-root { gap: 0; }
-      .aimake-slide { page-break-after: always; box-shadow: none; }
+      .aimake-slide { display: flex !important; page-break-after: always; box-shadow: none; }
     }
   </style>
 </head>
@@ -1180,12 +1180,28 @@
       setupInteractiveNav(opts);
     };
 
+    let activePrintCleanup = null;
+
+    function isExportOrHeadlessMode() {
+      if (navigator.webdriver) return true;
+      if (/HeadlessChrome/i.test(navigator.userAgent || '')) return true;
+      if (window.matchMedia && window.matchMedia('print').matches) return true;
+      try {
+        if (new URLSearchParams(window.location.search).get('export') === '1') return true;
+      } catch {}
+      return false;
+    }
+
     function setupInteractiveNav(opts) {
+      if (activePrintCleanup) {
+        activePrintCleanup();
+        activePrintCleanup = null;
+      }
       const existing = document.querySelector('.aimake-carousel-nav');
       if (existing) existing.remove();
       if (opts && (opts.singleSlideIndex !== null && opts.singleSlideIndex !== undefined)) return;
       if (window.self !== window.top) return;
-      if (navigator.webdriver) return;
+      if (isExportOrHeadlessMode()) return;
       const slides = Array.from(document.querySelectorAll('.aimake-slide'));
       if (slides.length <= 1) return;
 
@@ -1260,6 +1276,23 @@
 
       nav.append(prevBtn, counter, nextBtn, playBtn, modeBtn);
       document.body.appendChild(nav);
+
+      const handleBeforePrint = () => {
+        slides.forEach((s) => {
+          s.style.display = 'flex';
+        });
+        nav.style.display = 'none';
+      };
+      const handleAfterPrint = () => {
+        nav.style.display = '';
+        applyView(0);
+      };
+      window.addEventListener('beforeprint', handleBeforePrint);
+      window.addEventListener('afterprint', handleAfterPrint);
+      activePrintCleanup = () => {
+        window.removeEventListener('beforeprint', handleBeforePrint);
+        window.removeEventListener('afterprint', handleAfterPrint);
+      };
 
       if (!window.__AIMAKE_KEY_BOUND__) {
         window.__AIMAKE_KEY_BOUND__ = true;

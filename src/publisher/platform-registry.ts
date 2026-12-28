@@ -361,7 +361,7 @@ const PLATFORM_ALIAS_MAP: Record<string, CanonicalPlatformKey> = {
 export function normalizePlatformKey(raw: string): CanonicalPlatformKey | null {
   const cleaned = String(raw || '').trim().toLowerCase();
   if (!cleaned) return null;
-  if (cleaned in PLATFORM_ALIAS_MAP) {
+  if (Object.prototype.hasOwnProperty.call(PLATFORM_ALIAS_MAP, cleaned)) {
     return PLATFORM_ALIAS_MAP[cleaned];
   }
   if (cleaned.includes('小红书') || cleaned.includes('xiaohongshu')) return 'xhs';
@@ -410,11 +410,21 @@ export function parsePlatformList(raw?: string): CanonicalPlatformKey[] {
     return [...CORE_10_PLATFORMS];
   }
   const out: CanonicalPlatformKey[] = [];
+  const invalid: string[] = [];
   for (const part of raw.split(/[,，\s]+/)) {
-    const norm = normalizePlatformKey(part);
-    if (norm && !out.includes(norm)) {
+    const token = part.trim();
+    if (!token) continue;
+    const norm = normalizePlatformKey(token);
+    if (!norm) {
+      if (!invalid.includes(token)) invalid.push(token);
+      continue;
+    }
+    if (!out.includes(norm)) {
       out.push(norm);
     }
+  }
+  if (invalid.length > 0) {
+    throw new Error(`Unsupported platform(s): ${invalid.join(', ')}`);
   }
   return out.length > 0 ? out : [...CORE_10_PLATFORMS];
 }

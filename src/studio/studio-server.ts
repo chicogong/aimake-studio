@@ -3613,9 +3613,13 @@ export async function startStudioServer(
               if (matched) targetAssetId = matched.id;
             }
             if (targetAssetId) {
+              const v3Status: 'drafted' | 'published' | 'failed' | 'archived' =
+                status === 'published' || status === 'failed' || status === 'archived'
+                  ? status
+                  : 'drafted';
               const updated = await recordV3Receipt(workspaceDir, targetAssetId, {
                 channel: platform,
-                status: status === 'published' ? 'published' : 'drafted',
+                status: v3Status,
                 url: link || draftEditUrl || draftPreviewUrl,
                 draftId,
                 draftEditUrl,

@@ -61,6 +61,7 @@ import {
   scanCreatorWorks,
   WORK_PLATFORM_META,
   type WorkPlatformKey,
+  resolveCreatorLedgerPath,
 } from './studio/works-hub.js';
 import {
   applyRatingToPreflight,
@@ -2775,6 +2776,15 @@ cuaCmd
   );
 
 
+async function resolveCliLedgerPath(opts: { dir?: string; workspace?: string }): Promise<string> {
+  if (opts.dir && opts.dir.trim()) {
+    return defaultLedgerPath(opts.dir);
+  }
+  return resolveCreatorLedgerPath({
+    workspaceDir: path.resolve(opts.workspace || '.'),
+  });
+}
+
 async function loadCompileInputFromTarget(
   target: string,
   opts: {
@@ -2786,8 +2796,16 @@ async function loadCompileInputFromTarget(
   }
 ): Promise<CompileWorkInput> {
   const workspaceDir = path.resolve(opts.workspace || '.');
-  const platforms = parsePlatformList(opts.platforms);
-  const brands = await loadV3Brands(workspaceDir).catch(() => null);
+  let platforms: CanonicalPlatformKey[];
+  try {
+    platforms = parsePlatformList(opts.platforms);
+  } catch (err) {
+    throw new CliError(
+      err instanceof Error ? err.message : `Unsupported platform list "${opts.platforms}"`,
+      EXIT_CODES.INVALID_ARGUMENTS
+    );
+  }
+  const brands = await loadV3Brands(workspaceDir, { readOnly: true }).catch(() => null);
   const accountProfiles: Partial<Record<CanonicalPlatformKey, PlatformAccountProfile>> = {
     ...(brands?.creator?.accountProfiles || {}),
   };
@@ -2808,18 +2826,71 @@ async function loadCompileInputFromTarget(
   if (fsSync.existsSync(absMaybeFile) && fsSync.statSync(absMaybeFile).isFile()) {
     const raw = await fs.readFile(absMaybeFile, 'utf8');
     if (absMaybeFile.toLowerCase().endsWith('.json')) {
-      const parsed = JSON.parse(raw) as Partial<CompileWorkInput>;
+      let parsedRaw: unknown;
+      try {
+        parsedRaw = JSON.parse(raw);
+      } catch (err) {
+        throw new CliError(
+          `Invalid JSON in ${absMaybeFile}: ${err instanceof Error ? err.message : String(err)}`,
+          EXIT_CODES.INVALID_ARGUMENTS
+        );
+      }
+      if (!parsedRaw || typeof parsedRaw !== 'object' || Array.isArray(parsedRaw)) {
+        throw new CliError(
+          `Expected a JSON object in ${absMaybeFile}`,
+          EXIT_CODES.INVALID_ARGUMENTS
+        );
+      }
+      const parsed = parsedRaw as Record<string, unknown>;
+      if (parsed.title !== undefined && typeof parsed.title !== 'string') {
+        throw new CliError('JSON field "title" must be a string', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      if (parsed.body !== undefined && typeof parsed.body !== 'string') {
+        throw new CliError('JSON field "body" must be a string', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      if (parsed.tags !== undefined && (!Array.isArray(parsed.tags) || !parsed.tags.every((t) => typeof t === 'string'))) {
+        throw new CliError('JSON field "tags" must be an array of strings', EXIT_CODES.INVALID_ARGUMENTS);
+      }
+      let jsonPlatforms: CanonicalPlatformKey[] | undefined;
+      if (parsed.platforms !== undefined) {
+        if (!Array.isArray(parsed.platforms)) {
+          throw new CliError('JSON field "platforms" must be an array of platform names', EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        const normalizedList: CanonicalPlatformKey[] = [];
+        const invalidList: string[] = [];
+        for (const item of parsed.platforms) {
+          if (typeof item !== 'string') {
+            invalidList.push(String(item));
+            continue;
+          }
+          const norm = normalizePlatformKey(item);
+          if (!norm) {
+            invalidList.push(item);
+          } else if (!normalizedList.includes(norm)) {
+            normalizedList.push(norm);
+          }
+        }
+        if (invalidList.length > 0) {
+          throw new CliError(
+            `Unsupported platform(s) in JSON: ${invalidList.join(', ')}`,
+            EXIT_CODES.INVALID_ARGUMENTS
+          );
+        }
+        jsonPlatforms = normalizedList.length > 0 ? normalizedList : undefined;
+      }
+      const typed = parsed as Partial<CompileWorkInput>;
       return {
-        ...parsed,
-        workId: parsed.workId || path.basename(absMaybeFile, path.extname(absMaybeFile)),
-        title: parsed.title || path.basename(absMaybeFile, path.extname(absMaybeFile)),
-        body: parsed.body || '',
-        styleId: opts.style || parsed.styleId,
-        platforms: opts.platforms && opts.platforms !== 'all' ? platforms : (parsed.platforms || platforms),
+        ...typed,
+        workId: (typeof typed.workId === 'string' && typed.workId.trim()) ? typed.workId : path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        title: (typeof typed.title === 'string' && typed.title.trim()) ? typed.title : path.basename(absMaybeFile, path.extname(absMaybeFile)),
+        body: typeof typed.body === 'string' ? typed.body : '',
+        styleId: opts.style || typed.styleId,
+        platforms: opts.platforms !== undefined ? platforms : (jsonPlatforms || platforms),
         accountProfiles: {
-          ...(parsed.accountProfiles || {}),
+          ...(typed.accountProfiles || {}),
           ...accountProfiles,
         },
+        stripUnverifiedYoutubeLinks: Boolean(opts.unverifiedYoutube),
       };
     }
     const h1 = raw.match(/^#\s+(.+)$/m)?.[1]?.trim();
@@ -2831,6 +2902,7 @@ async function loadCompileInputFromTarget(
       styleId: opts.style,
       platforms,
       accountProfiles,
+      stripUnverifiedYoutubeLinks: Boolean(opts.unverifiedYoutube),
     };
   }
 
@@ -2876,6 +2948,7 @@ async function loadCompileInputFromTarget(
     platforms,
     accountProfiles,
     channelOverrides: overrides,
+    stripUnverifiedYoutubeLinks: Boolean(opts.unverifiedYoutube),
   };
 }
 
@@ -2886,7 +2959,7 @@ const packCmd = program
 packCmd
   .command('compile <workOrFile>')
   .description('Compile a creator work or Markdown file into 10-platform ready packages with preflight checks')
-  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)', 'all')
+  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)')
   .option('--style <styleId>', 'Creative style or external skill ID (see `aimake style list`)')
   .option('-o, --out <dir>', 'Optional output directory to write per-platform files')
   .option('--dir <dir>', 'Social works directory')
@@ -2941,7 +3014,7 @@ packCmd
 packCmd
   .command('lint <workOrFile>')
   .description('Run 10-platform preflight linter on a work or Markdown file without writing outputs')
-  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)', 'all')
+  .option('-p, --platforms <list>', 'Comma-separated platforms (default: all 10 core platforms)')
   .option('--dir <dir>', 'Social works directory')
   .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
   .option('--unverified-youtube', 'Enforce unverified YouTube account rules')
@@ -3080,7 +3153,7 @@ receiptCmd
       const status = validStatuses.includes(opts.status as ReceiptStatus)
         ? (opts.status as ReceiptStatus)
         : 'published';
-      const ledgerPath = defaultLedgerPath(opts.dir);
+      const ledgerPath = await resolveCliLedgerPath(opts);
       const event = await appendLedgerEvent(ledgerPath, {
         type: 'receipt',
         workId,
@@ -3103,9 +3176,13 @@ receiptCmd
       });
       let syncedAssetId: string | undefined;
       if (opts.assetId && opts.workspace) {
+        const v3Status: 'drafted' | 'published' | 'failed' | 'archived' =
+          status === 'published' || status === 'failed' || status === 'archived'
+            ? status
+            : 'drafted';
         const updated = await recordV3Receipt(path.resolve(opts.workspace), opts.assetId, {
           channel: platform,
-          status: status === 'published' ? 'published' : 'drafted',
+          status: v3Status,
           url: opts.url || opts.editUrl || opts.previewUrl,
           draftId: opts.draftId,
           draftEditUrl: opts.editUrl,
@@ -3128,10 +3205,11 @@ receiptCmd
   .command('pending')
   .description('List all pending draft/scheduled receipts awaiting human review and final publish')
   .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
   .option('--work <workId>', 'Filter by workId')
   .option('--json', 'Output machine-readable JSON')
-  .action(async (opts: { dir?: string; work?: string; json?: boolean }) => {
-    const ledgerPath = defaultLedgerPath(opts.dir);
+  .action(async (opts: { dir?: string; workspace?: string; work?: string; json?: boolean }) => {
+    const ledgerPath = await resolveCliLedgerPath(opts);
     const events = await readLedgerEvents(ledgerPath);
     let drafts = listPendingDrafts(events);
     if (opts.work) {
@@ -3154,10 +3232,11 @@ receiptCmd
   .command('normalize')
   .description('Normalize legacy ledger.jsonl rows (work_id -> workId, wechat_mp -> wechat, missing eventId/type)')
   .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
   .option('--dry-run', 'Preview normalization counts without modifying ledger.jsonl')
   .option('--json', 'Output machine-readable JSON')
-  .action(async (opts: { dir?: string; dryRun?: boolean; json?: boolean }) => {
-    const ledgerPath = defaultLedgerPath(opts.dir);
+  .action(async (opts: { dir?: string; workspace?: string; dryRun?: boolean; json?: boolean }) => {
+    const ledgerPath = await resolveCliLedgerPath(opts);
     const res = await normalizeLedgerFile(ledgerPath, { dryRun: Boolean(opts.dryRun) });
     printResult(
       { ok: true, ...res },
@@ -3170,10 +3249,11 @@ receiptCmd
   .command('list')
   .description('List published timeline entries from ledger.jsonl')
   .option('--dir <dir>', 'Social works directory containing ledger.jsonl')
+  .option('-w, --workspace <dir>', 'Aimake workspace directory', '.')
   .option('--work <workId>', 'Filter by workId')
   .option('--json', 'Output machine-readable JSON')
-  .action(async (opts: { dir?: string; work?: string; json?: boolean }) => {
-    const ledgerPath = defaultLedgerPath(opts.dir);
+  .action(async (opts: { dir?: string; workspace?: string; work?: string; json?: boolean }) => {
+    const ledgerPath = await resolveCliLedgerPath(opts);
     const events = await readLedgerEvents(ledgerPath);
     const timeline = buildPublishedTimeline(events);
     const filtered = opts.work
@@ -3304,7 +3384,7 @@ metricsCmd
       }
       const win = opts.window === 'T+7d' || opts.window === 'T+30d' ? opts.window : 'T+24h';
       const num = (v?: string) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
-      const ledgerPath = defaultLedgerPath(opts.dir);
+      const ledgerPath = await resolveCliLedgerPath({ dir: opts.dir, workspace: process.cwd() });
       const event = await appendLedgerEvent(ledgerPath, {
         type: 'metrics',
         workId,
@@ -3344,7 +3424,7 @@ insightsCmd
       workspaceDir: path.resolve(opts.workspace),
       socialWorksDir: opts.dir ? path.resolve(opts.dir) : undefined,
     });
-    const ledgerPath = defaultLedgerPath(scanned.socialWorksDir);
+    const ledgerPath = await resolveCliLedgerPath({ dir: opts.dir, workspace: opts.workspace });
     const events = await readLedgerEvents(ledgerPath);
     const report = buildCreatorInsightsReport(events, scanned.works);
     const lines = [
