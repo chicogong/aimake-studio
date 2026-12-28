@@ -880,7 +880,7 @@ function renderInsights() {
     '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
     '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:180px;flex:1;" />' +
-    '<button class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
+    '<button type="button" class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
   '</div>';
 
   if (r.sampleCount > 0) {
@@ -951,6 +951,8 @@ function renderInsights() {
   const btnSave = $("#btn-save-metrics");
   if (btnSave) {
     btnSave.onclick = async () => {
+      if (btnSave.disabled) return;
+      btnSave.disabled = true;
       try {
         const wId = $("#met-work").value;
         const wObj = (state.works || []).find((x) => x.workId === wId);
@@ -976,6 +978,7 @@ function renderInsights() {
         renderInsights();
         toast("已保存表现数据");
       } catch (e) { toast("写入失败：" + e.message); }
+      finally { btnSave.disabled = false; }
     };
   }
 

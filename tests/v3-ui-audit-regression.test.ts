@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
@@ -61,6 +63,16 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).not.toContain('const todayStr = new Date().toISOString().slice(0, 10);');
     expect(html).toContain('const _now = new Date();');
     expect(html).toContain('if (!confirmDiscardUnsavedDraft()) return; const fn = currentItems[activeIdx].run; closeCmd(); fn();');
+  });
+
+  it("guards metrics submit button against double-submit and hardens all 6 createReadStream calls in studio-server", () => {
+    expect(html).toContain('if (btnSave.disabled) return;');
+    expect(html).toContain('finally { btnSave.disabled = false; }');
+    const serverSrc = fs.readFileSync(path.resolve("src/studio/studio-server.ts"), "utf-8");
+    const streamCount = (serverSrc.match(/createReadStream\(/g) || []).length;
+    const closeCleanupCount = (serverSrc.match(/res\.on\('close'/g) || []).length;
+    expect(streamCount).toBeGreaterThanOrEqual(6);
+    expect(closeCleanupCount).toBeGreaterThanOrEqual(streamCount);
   });
 
   it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {

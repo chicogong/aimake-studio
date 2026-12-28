@@ -3093,7 +3093,10 @@ export async function startStudioServer(
             res.end();
             return;
           }
-          fsSync.createReadStream(safeFile).pipe(res);
+          const workMediaStream = fsSync.createReadStream(safeFile);
+          workMediaStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+          res.on('close', () => { if (!workMediaStream.destroyed) workMediaStream.destroy(); });
+          workMediaStream.pipe(res);
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/v3/works/preflight') {
@@ -3494,7 +3497,10 @@ export async function startStudioServer(
             res.end();
             return;
           }
-          fsSync.createReadStream(safe).pipe(res);
+          const shotStream = fsSync.createReadStream(safe);
+          shotStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+          res.on('close', () => { if (!shotStream.destroyed) shotStream.destroy(); });
+          shotStream.pipe(res);
           return;
         }
 
