@@ -1,0 +1,58 @@
+import vm from "node:vm";
+import { describe, expect, it } from "vitest";
+import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
+
+describe("Aimake Studio V3 UI audit regressions", () => {
+  const html = renderV3StudioHtml();
+
+  it("preserves escaped \\s regexes in generated client JS (cleanTitle must not strip lowercase 's')", () => {
+    expect(html).toContain('.replace(/\\s+/g, " ")');
+    expect(html).not.toContain('.replace(/s+/g, " ")');
+    expect(html).toContain('replace(/^[-*]\\s+/, "• ")');
+    expect(html).toContain('if (!/^#{1,4}\\s/.test(trimmed))');
+  });
+
+  it("re-attaches immersive mode button on topbar re-render and keeps panel toggle synced", () => {
+    expect(html).toContain('ensureImmersiveTopbarBtn();');
+    expect(html).toContain('(!state.immersive && state.showRightPanel) ? "收起发稿栏" : "展开发稿栏"');
+  });
+
+  it("provides prev/this/next month navigation in calendar month view", () => {
+    expect(html).toContain('id="btn-cal-prev-month"');
+    expect(html).toContain('id="btn-cal-this-month"');
+    expect(html).toContain('id="btn-cal-next-month"');
+  });
+
+  it("prevents command palette right tag wrapping and enhances dark mode card contrast", () => {
+    expect(html).toContain('.v3-cmd-item small{font-size:11.5px;color:var(--ink-muted);white-space:nowrap;flex-shrink:0;}');
+    expect(html).toContain('html[data-theme="dark"] .v3-card-sub-link { color: #818cf8; }');
+  });
+
+  it("surfaces other-channel red-line blockers in works preflight card", () => {
+    expect(html).toContain('其他渠道红线阻断');
+  });
+
+  it("adds search clear button, kind-scoped filter counts, chunked grid load-more, sidebar collapse, and localized timeline badges", () => {
+    expect(html).toContain('id="btn-search-clear"');
+    expect(html).toContain('const kindScope =');
+    expect(html).toContain('id="btn-lib-load-more"');
+    expect(html).toContain('id="btn-empty-go-lib"');
+    expect(html).toContain('id="btn-toggle-more-prods"');
+    expect(html).toContain('renderRail();');
+    expect(html).not.toContain('renderSidebar()');
+    expect(html).toContain('.v3-deck-mini-kicker { padding-left: 42px; }');
+    expect(html).toContain('e.platformLabel === "douyin" ? "抖音"');
+    expect(html).toContain('style="width:204px;"');
+    expect(html).toContain('NOISE_BRAND_KEYS');
+    expect(html).toContain('标为可发布 (P)');
+  });
+  it("emits syntactically valid inline JavaScript in renderV3StudioHtml()", () => {
+    const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const code of scripts) {
+      if (code.trim()) {
+        expect(() => new vm.Script(code)).not.toThrow();
+      }
+    }
+  });
+});

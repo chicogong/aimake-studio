@@ -150,7 +150,7 @@ function renderCalendar() {
   '</div>';
 
   if (state.calendarMode === "month") {
-    const anchor = dates[0] || todayStr;
+    const anchor = state.calendarMonth || todayStr.slice(0, 7);
     const yr = Number(anchor.slice(0, 4)) || new Date().getFullYear();
     const mo = (Number(anchor.slice(5, 7)) || (new Date().getMonth() + 1)) - 1;
     const firstDay = new Date(Date.UTC(yr, mo, 1));
@@ -159,7 +159,14 @@ function renderCalendar() {
     const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
     const monthLabel = yr + ' 年 ' + String(mo + 1).padStart(2, '0') + ' 月（点击任意日期可直接填入排期）';
     html += '<div class="v3-month-wrap">' +
-      '<div style="font-size:13px;font-weight:700;color:var(--text-1);">' + esc(monthLabel) + '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div style="font-size:13px;font-weight:700;color:var(--text-1);">' + esc(monthLabel) + '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;">' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-prev-month">‹ 上月</button>' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-this-month">本月</button>' +
+          '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" id="btn-cal-next-month">下月 ›</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="v3-month-hd"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
       '<div class="v3-month-grid">';
     for (let i = 0; i < totalCells; i++) {
@@ -298,6 +305,20 @@ function renderCalendar() {
       toast("已选中排期日期：" + state.selectedMonthDate);
     };
   });
+  const shiftCalMonth = (delta) => {
+    const cur = state.calendarMonth || todayStr.slice(0, 7);
+    const y = Number(cur.slice(0, 4)) || new Date().getFullYear();
+    const m = (Number(cur.slice(5, 7)) || (new Date().getMonth() + 1)) - 1;
+    const dt = new Date(Date.UTC(y, m + delta, 1));
+    state.calendarMonth = dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0");
+    renderCalendar();
+  };
+  const btnPrevM = $("#btn-cal-prev-month");
+  if (btnPrevM) btnPrevM.onclick = () => shiftCalMonth(-1);
+  const btnThisM = $("#btn-cal-this-month");
+  if (btnThisM) btnThisM.onclick = () => { state.calendarMonth = todayStr.slice(0, 7); state.selectedMonthDate = todayStr; renderCalendar(); };
+  const btnNextM = $("#btn-cal-next-month");
+  if (btnNextM) btnNextM.onclick = () => shiftCalMonth(1);
   const btnDayCua = $("#btn-copy-day-cua");
   if (btnDayCua) {
     btnDayCua.onclick = async () => {
@@ -411,7 +432,7 @@ function renderTimeline() {
               (safePost(e.postUrl)
                 ? '<a class="v3-tl-link" href="' + esc(e.postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(e.platformLabel) + ' 原文 ↗</a>' +
                   '<button type="button" class="v3-btn" data-inspect-work="' + esc(e.workId) + '" data-inspect-title="' + esc(e.workTitle) + '" data-inspect-plat="' + esc(e.platform) + '" data-inspect-label="' + esc(e.platformLabel) + '" data-inspect-url="' + esc(e.postUrl) + '" style="height:26px;padding:0 9px;font-size:11.5px;">复制巡检指令</button>'
-                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel) + ' · ' + esc(e.status) + '</span>') +
+                : '<span class="v3-ch-badge v3-ch-cua">' + esc(e.platformLabel === "douyin" ? "抖音" : e.platformLabel) + ' · ' + esc(e.status === "published" ? "已发布" : e.status === "draft" ? "草稿" : e.status === "scheduled" ? "已排期" : e.status) + '</span>') +
               (e.screenshotPath
                 ? '<button class="v3-btn" data-shot-path="' + esc(e.screenshotPath) + '" data-shot-title="' + esc(e.workTitle + ' · ' + e.platformLabel) + '" style="height:26px;padding:0 9px;font-size:11.5px;">查看留证截图</button>'
                 : '') +
@@ -839,7 +860,7 @@ function renderInsights() {
   const cleanTitle = (w) => {
     const t = String(w && w.title || "").trim();
     if (!t) return "未命名作品";
-    return t.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[-_·]?\s*/i, "").trim() || t.slice(0, 20);
+    return t.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\s*[-_·]?\\s*/i, "").trim() || t.slice(0, 20);
   };
   const workOptions = (state.works || []).map(w => '<option value="' + esc(w.workId) + '"' + (w.workId === state.selectedWorkId ? ' selected' : '') + '>' + esc(cleanTitle(w)) + '</option>').join("");
 
@@ -852,7 +873,7 @@ function renderInsights() {
     '<select class="v3-p2-select" id="met-platform"><option value="xhs">小红书</option><option value="zhihu">知乎</option><option value="wechat">公众号</option><option value="juejin">掘金</option><option value="x">X</option><option value="bilibili">B 站</option><option value="devto">Dev.to</option><option value="bluesky">Bluesky</option></select>' +
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
     '<input type="text" class="v3-p2-input" id="met-account" placeholder="账号（可选）" style="width:110px;" />' +
-    '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:140px;" />' +
+    '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:204px;" />' +
     '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
     '<input type="number" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
     '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +

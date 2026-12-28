@@ -548,7 +548,7 @@ function renderSafeChannelPreview(content) {
     else if (t.startsWith("## ")) out.push('<h3 style="margin:12px 0 6px;font-size:15px;">' + fmtInline(cleanTitle(t.slice(3))) + '</h3>');
     else if (t.startsWith("### ")) out.push('<h4 style="margin:10px 0 4px;font-size:14px;">' + fmtInline(cleanTitle(t.slice(4))) + '</h4>');
     else if (t === "---" || t === "***" || t === "___") out.push('<hr />');
-    else if (t.startsWith("> ")) out.push('<blockquote>' + fmtInline(t.slice(2).replace(/^[-*]\s+/, "• ")) + '</blockquote>');
+    else if (t.startsWith("> ")) out.push('<blockquote>' + fmtInline(t.slice(2).replace(/^[-*]\\s+/, "• ")) + '</blockquote>');
     else if (t.startsWith("- ") || t.startsWith("* ")) out.push('<div class="v3-preview-li">' + fmtInline(t.slice(2)) + '</div>');
     else if (t === "") out.push('<div style="height:6px;"></div>');
     else out.push('<p style="margin:4px 0;">' + fmtInline(raw) + '</p>');

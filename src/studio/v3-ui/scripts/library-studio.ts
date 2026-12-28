@@ -20,7 +20,10 @@ function renderTopbar() {
         <span class="v3-meta-inline tabular">\${listLen} 项</span>
       </div>
       <div class="v3-topbar-right">
-        <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
+        <div class="v3-search-wrap">
+          <input class="v3-search" id="search-input" placeholder="搜索项目或标题..." value="\${esc(state.search)}" />
+          <button type="button" class="v3-search-clear" id="btn-search-clear" title="清空搜索" style="\${state.search ? "" : "display:none;"}">×</button>
+        </div>
         <button class="v3-btn" id="btn-sync-promo" title="从 promo-studio 与本地项目拉取最新视频、配音与知识">
           <svg class="v3-ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           <span>同步最新素材</span>
@@ -29,14 +32,27 @@ function renderTopbar() {
       </div>
     \`;
     let _searchTimer = null;
+    const searchClearBtn = $("#btn-search-clear");
     $("#search-input").oninput = (e) => {
       state.search = e.target.value;
+      if (searchClearBtn) searchClearBtn.style.display = state.search ? "" : "none";
+      state.libVisibleLimit = 120;
       clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => {
         const countEl = $("#topbar .v3-meta-inline");
         if (countEl) countEl.textContent = (state.kindFilter === "kit" ? filteredKitItems().length : filteredAssets().length) + " 项";
         renderLibraryBody();
       }, 60);
+    };
+    if (searchClearBtn) searchClearBtn.onclick = () => {
+      state.search = "";
+      state.libVisibleLimit = 120;
+      const inp = $("#search-input");
+      if (inp) { inp.value = ""; inp.focus(); }
+      searchClearBtn.style.display = "none";
+      const countEl = $("#topbar .v3-meta-inline");
+      if (countEl) countEl.textContent = (state.kindFilter === "kit" ? filteredKitItems().length : filteredAssets().length) + " 项";
+      renderLibraryBody();
     };
     $("#btn-sync-promo").onclick = async () => {
       toast("正在同步媒体源与最新素材...");
@@ -64,12 +80,21 @@ function renderTopbar() {
         \${asset ? \`<span class="v3-meta-inline">\${esc(prod.name)} · \${esc(asset.aspectRatio || kindLabel(asset.kind))}</span>\` : ""}
       </div>
       <div class="v3-topbar-right">
-        <button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${state.showRightPanel ? "收起发稿栏" : "展开发稿栏"}</button>
+        \${asset ? \`<button class="v3-btn v3-btn-ghost" id="btn-toggle-panel">\${(!state.immersive && state.showRightPanel) ? "收起发稿栏" : "展开发稿栏"}</button>\` : ""}
         <button class="v3-btn" id="btn-go-publish">一键发布台</button>
       </div>
     \`;
     $("#btn-back-lib").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
-    $("#btn-toggle-panel").onclick = () => { state.showRightPanel = !state.showRightPanel; render(); };
+    const togglePanelBtn = $("#btn-toggle-panel");
+    if (togglePanelBtn) togglePanelBtn.onclick = () => {
+      if (state.immersive) {
+        toggleImmersiveMode();
+        state.showRightPanel = true;
+      } else {
+        state.showRightPanel = !state.showRightPanel;
+      }
+      render();
+    };
     $("#btn-go-publish").onclick = () => { state.view = "publish"; render(); };
   } else if (state.view === "works") {
     tb.innerHTML =
@@ -239,6 +264,9 @@ function renderTopbar() {
       } catch (e) { toast("同步失败：" + e.message); }
     };
     $("#btn-pub-back").onclick = () => { state.view = "library"; render(); };
+  }
+  if ((state.view === "library" && state.kindFilter !== "kit") || state.view === "studio" || state.view === "works") {
+    ensureImmersiveTopbarBtn();
   }
   const tbThemeBtn = $("#btn-theme-toggle");
   if (tbThemeBtn && !tbThemeBtn.onclick) {
@@ -428,7 +456,10 @@ function renderLibraryBody() {
     host.innerHTML = '<div class="v3-empty">当前筛选条件下暂无素材。点右上角「同步最新素材」或「+ 导入 / 新建」。</div>';
     return;
   }
-  host.innerHTML = '<div class="v3-grid">' + list.map((a) => {
+  const limit = state.libVisibleLimit || 120;
+  const visibleList = list.slice(0, limit);
+  const remainCount = Math.max(0, list.length - visibleList.length);
+  host.innerHTML = '<div class="v3-grid">' + visibleList.map((a) => {
     const prod = getProduct(a.productId);
     const _cp = a.copy || a.socialCopy || {}; const hasCopy = Boolean(_cp.xiaohongshu || _cp.x);
     return \`
@@ -453,7 +484,9 @@ function renderLibraryBody() {
         </div>
       </article>
     \`;
-  }).join("") + '</div>';
+  }).join("") + '</div>' + (remainCount > 0 ? '<div class="v3-load-more-bar"><button type="button" class="v3-btn" id="btn-lib-load-more">加载更多素材（剩余 ' + remainCount + ' 项）</button></div>' : "");
+  const loadMoreBtn = $("#btn-lib-load-more");
+  if (loadMoreBtn) loadMoreBtn.onclick = () => { state.libVisibleLimit = (state.libVisibleLimit || 120) + 120; renderLibraryBody(); };
   host.querySelectorAll("[data-delete-asset]").forEach((btn) => {
     btn.onclick = async (ev) => {
       ev.stopPropagation();
@@ -518,12 +551,15 @@ function renderLibrary() {
   const cntV = allScope.filter((a) => a.kind === "video").length;
   const cntD = allScope.filter((a) => a.kind === "deck").length;
   const cntA = allScope.filter((a) => a.kind === "voiceover").length;
-  const cntFav = allScope.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
-  const cntReady = allScope.filter((a) => a.readyToPublish).length;
-  const cntNew = allScope.filter((a) => isRecentNew(a.updatedAt || a.createdAt)).length;
-  const cntRedo = allScope.filter((a) => a.redoRequested).length;
-  const cntSilent = allScope.filter((a) => a.kind === "video" && a.hasAudio === false).length;
-  const cntComments = allScope.filter((a) => (a.comments || []).some((cm) => !cm.resolved)).length;
+  const kindScope = (state.kindFilter && state.kindFilter !== "all" && state.kindFilter !== "kit")
+    ? allScope.filter((a) => a.kind === state.kindFilter)
+    : allScope;
+  const cntFav = kindScope.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
+  const cntReady = kindScope.filter((a) => a.readyToPublish).length;
+  const cntNew = kindScope.filter((a) => isRecentNew(a.updatedAt || a.createdAt)).length;
+  const cntRedo = kindScope.filter((a) => a.redoRequested).length;
+  const cntSilent = kindScope.filter((a) => a.kind === "video" && a.hasAudio === false).length;
+  const cntComments = kindScope.filter((a) => (a.comments || []).some((cm) => !cm.resolved)).length;
   const activeProdObj = state.productFilter !== "all" ? normalizedBrandProducts().find((p) => p.id === state.productFilter) : null;
   c.innerHTML = \`
     <div class="v3-filter-bar">
@@ -630,7 +666,9 @@ function renderStudio() {
   const asset = state.assets.find((a) => a.id === state.selectedAssetId);
   if (!asset) {
     c.classList.remove("flush");
-    c.innerHTML = '<div class="v3-empty">从左侧项目目录或资产库点选任意视频、图文或配音，即可预览并一键复制发稿。</div>';
+    c.innerHTML = '<div class="v3-empty"><div>从左侧项目目录或资产库点选任意视频、图文或配音，即可预览并一键复制发稿。</div><div style="margin-top:12px;"><button type="button" class="v3-btn v3-btn-primary" id="btn-empty-go-lib">去资产库选择素材</button></div></div>';
+    const goLibBtn = $("#btn-empty-go-lib");
+    if (goLibBtn) goLibBtn.onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
     return;
   }
   const prod = getProduct(asset.productId);
@@ -651,7 +689,7 @@ function renderStudio() {
         <div class="v3-dock-sep"></div>
         <button class="v3-dock-btn" id="btn-capture-cover">截封面</button>
         <button type="button" class="v3-dock-btn" id="btn-stage-fullscreen" title="全屏播放视频">\${uiIcon("maximize", 13)} 全屏</button>
-        <button type="button" class="v3-dock-redo \${asset.redoRequested ? "active" : ""}" id="btn-dock-redo" title="标记这条视频需要重做并复制重做指令">\${asset.redoRequested ? (uiIcon("redo", 13) + " 已标重做") : (uiIcon("redo", 13) + " 重做")}</button>
+        <button type="button" class="v3-dock-redo \${asset.redoRequested ? "active" : ""}" id="btn-dock-redo" title="标记这条视频需要重做并复制重做指令">\${asset.redoRequested ? (uiIcon("redo", 13) + " 已标重做") : (uiIcon("redo", 13) + " 打回重做")}</button>
         <button type="button" class="v3-dock-del" id="btn-dock-del" title="删除此视频（移入 .aimake/trash）并自动切到下一条">\${uiIcon("trash", 13)} 删除</button>
       </div>
     \`;
@@ -746,8 +784,8 @@ function renderStudio() {
       </div>
       <div class="v3-review-actions">
         <button type="button" class="v3-btn \${asset.favorite ? "active-fav" : ""}" id="btn-rev-fav" title="快捷键 L">\${asset.favorite ? (uiIcon("heart-filled", 14) + " 已收藏") : (uiIcon("heart", 14) + " 收藏 (L)")}</button>
-        <button type="button" class="v3-btn \${asset.readyToPublish ? "active-ready" : ""}" id="btn-rev-ready" title="快捷键 P">\${asset.readyToPublish ? (uiIcon("check-circle", 14) + " 可发布") : (uiIcon("send", 14) + " 可发布 (P)")}</button>
-        <button type="button" class="v3-btn \${asset.redoRequested ? "active-redo" : ""}" id="btn-rev-redo" title="快捷键 R">\${asset.redoRequested ? (uiIcon("redo", 14) + " 待重做") : (uiIcon("redo", 14) + " 打回重做 (R)")}</button>
+        <button type="button" class="v3-btn \${asset.readyToPublish ? "active-ready" : ""}" id="btn-rev-ready" title="快捷键 P">\${asset.readyToPublish ? (uiIcon("check-circle", 14) + " 已标可发布") : (uiIcon("send", 14) + " 标为可发布 (P)")}</button>
+        <button type="button" class="v3-btn \${asset.redoRequested ? "active-redo" : ""}" id="btn-rev-redo" title="快捷键 R">\${asset.redoRequested ? (uiIcon("redo", 14) + " 已标重做") : (uiIcon("redo", 14) + " 打回重做 (R)")}</button>
         <button type="button" class="v3-btn" id="btn-rev-del" style="color:#b91c1c;" title="移入回收站并切下一条">\${uiIcon("trash", 13)} 删除</button>
       </div>
     </div>
@@ -1137,7 +1175,7 @@ function renderStudio() {
     const b1 = $("#btn-dock-ready");
     if (b1) { b1.classList.toggle("active", nextReady); b1.innerHTML = nextReady ? (uiIcon("check-circle", 13) + " 已标可发布") : (uiIcon("send", 13) + " 标为可发布"); }
     const b2 = $("#btn-rev-ready");
-    if (b2) { b2.classList.toggle("active-ready", nextReady); b2.innerHTML = nextReady ? (uiIcon("check-circle", 14) + " 可发布") : (uiIcon("send", 14) + " 可发布 (P)"); }
+    if (b2) { b2.classList.toggle("active-ready", nextReady); b2.innerHTML = nextReady ? (uiIcon("check-circle", 14) + " 已标可发布") : (uiIcon("send", 14) + " 标为可发布 (P)"); }
     try {
       await api("/api/v3/assets/" + encodeURIComponent(asset.id), {
         method: "PATCH",
