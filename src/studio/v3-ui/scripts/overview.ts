@@ -47,7 +47,7 @@ function renderOverview() {
   const allSlots = calSlots.length > 0 ? calSlots : chSlots;
   const todaySlots = allSlots.filter((s) => String(s.date || s.scheduledDate || "").slice(0, 10) === todayStr && s.status !== "archived");
 
-  const tlEvents = (state.timelineData && Array.isArray(state.timelineData.events)) ? state.timelineData.events : [];
+  const tlEvents = (state.timelineData && Array.isArray(state.timelineData.chronological)) ? state.timelineData.chronological : [];
   const totalPublished = (state.timelineData && typeof state.timelineData.totalPublished === "number")
     ? state.timelineData.totalPublished
     : tlEvents.length;

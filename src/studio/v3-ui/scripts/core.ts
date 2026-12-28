@@ -279,7 +279,7 @@ function uiIcon(name, size = 14) {
 
 function safeExternalUrl(raw) {
   const u = String(raw || "").trim();
-  return /^https?:\/\//i.test(u) ? u : "";
+  return /^https?:\\/\\//i.test(u) ? u : "";
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
