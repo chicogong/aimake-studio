@@ -2,6 +2,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { normalizeAuthorName } from './author-attribution.js';
 import { expandHomePath, loadStudioUserConfig } from './works-hub.js';
 import {
   normalizePlatformKey,
@@ -101,6 +102,7 @@ export interface MediaManifestItemV1 {
   durationSec?: number;
   posterSec?: number;
   voicePersona?: string;
+  author?: string;
   previewPath: string;
   coverPath?: string;
   variants?: StudioAssetVariants;
@@ -146,6 +148,7 @@ export interface StudioAsset {
   durationSec?: number;
   posterSec?: number;
   voicePersona?: string;
+  author?: string;
   filePath: string;
   coverPath?: string;
   variants?: StudioAssetVariants;
@@ -479,6 +482,7 @@ export async function scanMediaManifest(manifestOrDir: string): Promise<{
       durationSec: typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) ? item.durationSec : undefined,
       posterSec: typeof item.posterSec === 'number' && Number.isFinite(item.posterSec) ? item.posterSec : undefined,
       voicePersona: item.voicePersona ? String(item.voicePersona).trim() : undefined,
+      author: normalizeAuthorName((item as { author?: unknown; actor?: unknown }).author ?? (item as { actor?: unknown }).actor),
       filePath: previewPath,
       coverPath,
       variants: Object.keys(variants).length ? variants : undefined,
@@ -882,6 +886,7 @@ export async function scanAndMergePromoStudio(
         title: prev.title || item.title,
         productId: prev.productId || item.productId,
         projectId: prev.projectId || item.projectId,
+        author: prev.author || item.author,
         variants: item.variants || prev.variants,
         notes: item.notes ?? prev.notes,
         status: prev.status,
@@ -911,7 +916,7 @@ export async function scanAndMergePromoStudio(
 export async function patchV3Asset(
   workspaceDir: string,
   assetId: string,
-  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts' | 'favorite' | 'rating' | 'readyToPublish' | 'linkedWorkId' | 'redoRequested' | 'redoNote' | 'hasAudio' | 'audioNote' | 'comments'>>
+  patch: Partial<Pick<StudioAsset, 'title' | 'productId' | 'projectId' | 'sourcePlatform' | 'status' | 'coverPath' | 'variants' | 'notes' | 'linkedVoiceoverId' | 'publishCopies' | 'aspectRatio' | 'templateId' | 'receipts' | 'favorite' | 'rating' | 'readyToPublish' | 'linkedWorkId' | 'redoRequested' | 'redoNote' | 'hasAudio' | 'audioNote' | 'comments' | 'author'>>
 ): Promise<StudioAsset | null> {
   const store = await loadV3Assets(workspaceDir);
   const idx = store.assets.findIndex((a) => a.id === assetId);
@@ -921,6 +926,9 @@ export async function patchV3Asset(
     ...patch,
     updatedAt: new Date().toISOString(),
   };
+  if ('author' in patch) {
+    updated.author = normalizeAuthorName(patch.author);
+  }
   store.assets[idx] = updated;
   await saveV3Assets(workspaceDir, store);
   return updated;
@@ -982,6 +990,7 @@ export async function importExternalAsset(
     filePath: string;
     coverPath?: string;
     voicePersona?: string;
+    author?: string;
   }
 ): Promise<StudioAsset> {
   const store = await loadV3Assets(workspaceDir);
@@ -1001,6 +1010,7 @@ export async function importExternalAsset(
     locale: input.locale || 'zh-CN',
     aspectRatio: input.aspectRatio || (input.kind === 'video' ? '16:9' : undefined),
     voicePersona: input.voicePersona?.trim() || undefined,
+    author: normalizeAuthorName(input.author),
     filePath: path.resolve(input.filePath.trim()),
     coverPath: input.coverPath?.trim() ? path.resolve(input.coverPath.trim()) : undefined,
     status: 'draft',

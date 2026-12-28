@@ -29,11 +29,11 @@ export function buildRadarPayload(currentWorks: FeaturedNewsWork[], asOf: Date) 
   };
 }
 
-export function buildSitemapXml(urls: string[]): string {
+export function buildSitemapXml(urls: string[], lastmod?: string): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map((u) => `  <url><loc>${u}</loc></url>`),
+    ...urls.map((u) => lastmod ? `  <url><loc>${u}</loc><lastmod>${lastmod}</lastmod></url>` : `  <url><loc>${u}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n');

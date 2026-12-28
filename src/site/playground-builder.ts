@@ -78,6 +78,7 @@ export async function buildWebPlaygroundHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${copy.pageTitle}</title>
   <meta name="description" content="${copy.pageDescription}" />
+  <link rel="canonical" href="https://aimake.cc/playground/" />
   ${options.brandMark ? `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(options.brandMark)}" />` : ''}
   <script>
     (function () {

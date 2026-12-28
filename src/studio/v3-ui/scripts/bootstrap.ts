@@ -104,6 +104,10 @@ async function refreshAll() {
   state.templates = Array.isArray(boot.templates) ? boot.templates : [];
   state.analytics = boot.analytics || null;
   state.workspace = boot.workspace && boot.workspace.ok ? boot.workspace : null;
+  if (Array.isArray(boot.knownActors) && boot.knownActors.length) {
+    state.knownActors = boot.knownActors;
+  }
+  syncAuthorPresetsDatalist();
   // Phase 2: Hydrate secondary tabs and git status non-blockingly in background after first paint.
   Promise.allSettled([
     refreshWorks(),
@@ -130,6 +134,7 @@ async function refreshAll() {
       const qProduct = (qs.get("product") || "").trim();
       const qKind = (qs.get("kind") || "").trim();
       const qStatus = (qs.get("status") || "").trim();
+      const qAuthor = (qs.get("author") || "").trim();
       if (qProduct) {
         state.productFilter = qProduct;
       }
@@ -138,6 +143,9 @@ async function refreshAll() {
       }
       if (qStatus && ["all", "draft", "review", "published"].includes(qStatus)) {
         state.statusFilter = qStatus;
+      }
+      if (qAuthor) {
+        state.authorFilter = qAuthor;
       }
       if (qWork) {
         const found = findWorkEntry(qWork);
@@ -318,16 +326,18 @@ if (btnCreateMd) {
     const title = ($("#md-title")?.value || "").trim();
     const body = $("#md-body")?.value || "";
     const sourceFilePath = ($("#md-source-path")?.value || "").trim();
+    const author = ($("#md-author")?.value || "").trim();
     if (!title && !sourceFilePath) return toast("请输入作品标题或选择本地 Markdown 文件");
     try {
       const res = await api("/api/v3/works/create-markdown", {
         method: "POST",
-        body: JSON.stringify({ title, body, sourceFilePath: sourceFilePath || undefined }),
+        body: JSON.stringify({ title, body, sourceFilePath: sourceFilePath || undefined, author: author || undefined }),
       });
       $("#import-modal").classList.remove("open");
       if ($("#md-title")) $("#md-title").value = "";
       if ($("#md-body")) $("#md-body").value = "";
       if ($("#md-source-path")) $("#md-source-path").value = "";
+      if ($("#md-author")) $("#md-author").value = "";
       await refreshAll();
       openWork(res.workId || res.legacySlug, "works");
       toast("已创建作品：" + res.title);
@@ -338,6 +348,7 @@ const btnSubmitImp = $("#btn-submit-import");
 btnSubmitImp.onclick = () => runWithButtonLock(btnSubmitImp, async () => {
   const title = $("#imp-title").value.trim();
   const filePath = $("#imp-path").value.trim();
+  const author = ($("#imp-author")?.value || "").trim();
   if (!title || !filePath) return toast("请填写标题和本地文件路径");
   try {
     const res = await api("/api/v3/assets/import", {
@@ -347,10 +358,12 @@ btnSubmitImp.onclick = () => runWithButtonLock(btnSubmitImp, async () => {
         title,
         productId: $("#imp-product").value,
         sourcePlatform: $("#imp-source").value,
+        author: author || undefined,
         filePath,
       }),
     });
     $("#import-modal").classList.remove("open");
+    if ($("#imp-author")) $("#imp-author").value = "";
     await refreshAll();
     openAssetInStudio(res.asset.id);
     toast("素材已导入");
