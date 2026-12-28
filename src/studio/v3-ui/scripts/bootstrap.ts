@@ -8,6 +8,12 @@ export const V3_SCRIPT_BOOTSTRAP = `function stopActiveStageMedia() {
   if (state.view !== "library" || state.kindFilter !== "kit") stopKitAudio();
 }
 const V3_SECONDARY_VIEWS = new Set(["timeline", "insights", "sources", "handoff"]);
+const V3_VALID_VIEWS = new Set(["overview", "library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"]);
+async function runWithButtonLock(btn, fn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try { return await fn(); } finally { btn.disabled = false; }
+}
 function syncNavDisclosure() {
   const det = document.getElementById("v3-nav-more");
   if (!det) return;
@@ -107,7 +113,7 @@ async function refreshAll() {
     refreshByoaChannels(false),
   ]).then(() => {
     renderRail();
-    if (["overview", "library", "works", "calendar", "timeline", "sources", "handoff", "channels", "insights", "publish"].includes(state.view)) {
+    if (V3_VALID_VIEWS.has(state.view) && state.view !== "studio") {
       render();
     }
   });
@@ -140,7 +146,7 @@ async function refreshAll() {
       if (qAsset) {
         state.selectedAssetId = qAsset;
       }
-      if (qView && ["overview", "library", "studio", "works", "sources", "handoff", "channels", "calendar", "timeline", "insights", "publish"].includes(qView)) {
+      if (qView && V3_VALID_VIEWS.has(qView)) {
         state.view = qView;
       } else if (qAsset) {
         state.view = "studio";
@@ -190,8 +196,7 @@ function renderGitBar() {
     '</div>';
   const btnGitSnap = $("#btn-git-snapshot");
   if (btnGitSnap) {
-    btnGitSnap.onclick = async () => {
-      if (btnGitSnap.disabled) return;
+    btnGitSnap.onclick = () => runWithButtonLock(btnGitSnap, async () => {
       const files = Array.isArray(g.changedFiles) ? g.changedFiles : [];
       const previewLines = files.slice(0, 8).map((f) => "• " + f);
       if (g.changedCount > previewLines.length) {
@@ -210,7 +215,6 @@ function renderGitBar() {
         cancelText: "取消",
       });
       if (!ok) return;
-      btnGitSnap.disabled = true;
       try {
         const res = await api("/api/v3/git/snapshot", { method: "POST", body: "{}" });
         if (res.status) state.gitStatus = res.status;
@@ -218,8 +222,7 @@ function renderGitBar() {
         if (state.view === "overview") renderOverview();
         toast(res.nothingToCommit ? "工作区已干净，无需存档" : "已保存本地存档：" + (res.commitSha || "OK") + "（未推送远端）");
       } catch (e) { toast("存档失败：" + e.message); }
-      finally { btnGitSnap.disabled = false; }
-    };
+    });
   }
 }
 
@@ -311,13 +314,11 @@ document.querySelectorAll("[data-import-tab]").forEach((b) => {
 });
 const btnCreateMd = $("#btn-create-markdown");
 if (btnCreateMd) {
-  btnCreateMd.onclick = async () => {
-    if (btnCreateMd.disabled) return;
+  btnCreateMd.onclick = () => runWithButtonLock(btnCreateMd, async () => {
     const title = ($("#md-title")?.value || "").trim();
     const body = $("#md-body")?.value || "";
     const sourceFilePath = ($("#md-source-path")?.value || "").trim();
     if (!title && !sourceFilePath) return toast("请输入作品标题或选择本地 Markdown 文件");
-    btnCreateMd.disabled = true;
     try {
       const res = await api("/api/v3/works/create-markdown", {
         method: "POST",
@@ -331,16 +332,13 @@ if (btnCreateMd) {
       openWork(res.workId || res.legacySlug, "works");
       toast("已创建作品：" + res.title);
     } catch (e) { toast("创建失败：" + e.message); }
-    finally { btnCreateMd.disabled = false; }
-  };
+  });
 }
 const btnSubmitImp = $("#btn-submit-import");
-btnSubmitImp.onclick = async () => {
-  if (btnSubmitImp.disabled) return;
+btnSubmitImp.onclick = () => runWithButtonLock(btnSubmitImp, async () => {
   const title = $("#imp-title").value.trim();
   const filePath = $("#imp-path").value.trim();
   if (!title || !filePath) return toast("请填写标题和本地文件路径");
-  btnSubmitImp.disabled = true;
   try {
     const res = await api("/api/v3/assets/import", {
       method: "POST",
@@ -357,14 +355,11 @@ btnSubmitImp.onclick = async () => {
     openAssetInStudio(res.asset.id);
     toast("素材已导入");
   } catch (e) { toast("导入失败：" + e.message); }
-  finally { btnSubmitImp.disabled = false; }
-};
+});
 const btnCreateDeck = $("#btn-create-deck");
-btnCreateDeck.onclick = async () => {
-  if (btnCreateDeck.disabled) return;
+btnCreateDeck.onclick = () => runWithButtonLock(btnCreateDeck, async () => {
   const prompt = $("#modal-deck-prompt").value.trim();
   if (!prompt) return toast("请输入一句宣发主题");
-  btnCreateDeck.disabled = true;
   toast("正在按品牌套件生成图文...");
   try {
     const planned = await api("/api/v3/plan", { method: "POST", body: JSON.stringify({ prompt, selectedProductId: state.productFilter && state.productFilter !== "all" ? state.productFilter : undefined }) });
@@ -374,8 +369,7 @@ btnCreateDeck.onclick = async () => {
     openAssetInStudio(created.asset.id);
     toast("已生成：" + created.asset.title);
   } catch (e) { toast("生成失败：" + e.message); }
-  finally { btnCreateDeck.disabled = false; }
-};
+});
 if ($("#btn-pick-content-dir")) {
   $("#btn-pick-content-dir").onclick = async () => {
     if (typeof window.__aimakeInvokeNative === "function") {

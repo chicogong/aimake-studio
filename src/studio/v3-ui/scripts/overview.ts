@@ -23,12 +23,18 @@ function renderOverview() {
   const assets = typeof getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems() : (state.assets || []);
   const works = state.works || [];
   const totalAssets = assets.length;
-  const videoCount = assets.filter((a) => a.kind === "video").length;
-  const deckCount = assets.filter((a) => a.kind === "deck").length;
-  const audioCount = assets.filter((a) => a.kind === "voiceover" || a.kind === "audio").length;
-  const reviewCount = assets.filter((a) => a.status === "review").length;
-  const readyCount = assets.filter((a) => a.readyToPublish).length;
-  const starredCount = assets.filter((a) => a.favorite || Number(a.rating || 0) >= 4).length;
+  let videoCount = 0, deckCount = 0, audioCount = 0, reviewCount = 0, readyCount = 0, starredCount = 0;
+  const prodCounts = {};
+  for (let i = 0; i < assets.length; i++) {
+    const a = assets[i];
+    if (a.kind === "video") videoCount++;
+    else if (a.kind === "deck") deckCount++;
+    else if (a.kind === "voiceover" || a.kind === "audio") audioCount++;
+    if (a.status === "review") reviewCount++;
+    if (a.readyToPublish) readyCount++;
+    if (a.favorite || Number(a.rating || 0) >= 4) starredCount++;
+    prodCounts[a.productId] = (prodCounts[a.productId] || 0) + 1;
+  }
 
   const blockedWorks = works.filter((w) => {
     const pf = w.preflight || { ok: true, errorCount: 0 };
@@ -47,8 +53,6 @@ function renderOverview() {
     : tlEvents.length;
 
   const NOISE_KEYS = new Set(["llm", "blog", "open"]);
-  const prodCounts = {};
-  for (const a of assets) prodCounts[a.productId] = (prodCounts[a.productId] || 0) + 1;
   const topProds = (typeof normalizedBrandProducts === "function" ? normalizedBrandProducts() : [])
     .map((p) => ({
       id: p.id,
@@ -66,35 +70,20 @@ function renderOverview() {
     ? (g.clean ? "工作区已干净（0 项未存）" : (String(g.changedCount || 0) + " 项未存档变更"))
     : "当前工作区未启用本地 Git 存档";
 
-  const platLabel = (raw) => {
-    const k = String(raw || "").trim().toLowerCase();
-    if (k === "douyin") return "抖音";
-    if (k === "xhs" || k === "xiaohongshu") return "小红书";
-    if (k === "wechat" || k === "weixin") return "微信公众号";
-    if (k === "shipinhao" || k === "wechat_channels" || k === "channels") return "视频号";
-    if (k === "zhihu") return "知乎";
-    if (k === "bilibili") return "B 站";
-    if (k === "jike") return "即刻";
-    if (k === "juejin") return "稀土掘金";
-    if (k === "x" || k === "twitter") return "X";
-    if (k === "youtube") return "YouTube";
-    if (k === "linkedin") return "LinkedIn";
-    if (k === "github") return "GitHub";
-    if (k === "producthunt") return "Product Hunt";
-    if (k === "hackernews" || k === "hn") return "Hacker News";
-    return String(raw || "未知平台");
+  const OV_PLAT_LABELS = {
+    douyin: "抖音", xhs: "小红书", xiaohongshu: "小红书",
+    wechat: "微信公众号", weixin: "微信公众号",
+    shipinhao: "视频号", wechat_channels: "视频号", channels: "视频号",
+    zhihu: "知乎", bilibili: "B 站", jike: "即刻", juejin: "稀土掘金",
+    x: "X", twitter: "X", youtube: "YouTube", linkedin: "LinkedIn",
+    github: "GitHub", producthunt: "Product Hunt", hackernews: "Hacker News", hn: "Hacker News",
   };
-  const statusLabel = (raw) => {
-    const k = String(raw || "").trim().toLowerCase();
-    if (k === "published") return "已发布";
-    if (k === "draft") return "草稿";
-    if (k === "scheduled") return "已排期";
-    if (k === "review" || k === "pending") return "待审";
-    if (k === "ready") return "可发布";
-    if (k === "archived") return "已归档";
-    if (k === "failed") return "发布失败";
-    return String(raw || "");
+  const OV_STATUS_LABELS = {
+    published: "已发布", draft: "草稿", scheduled: "已排期",
+    review: "待审", pending: "待审", ready: "可发布", archived: "已归档", failed: "发布失败",
   };
+  const ovPlatLabel = (raw) => OV_PLAT_LABELS[String(raw || "").trim().toLowerCase()] || String(raw || "未知平台");
+  const ovStatusLabel = (raw) => OV_STATUS_LABELS[String(raw || "").trim().toLowerCase()] || String(raw || "");
 
   c.innerHTML =
     '<div class="v3-ov-root" id="v3-overview-root">' +
@@ -133,7 +122,7 @@ function renderOverview() {
                   '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
                       '<div class="v3-ov-row-title">' + esc(cleanTitle(s.workTitle || s.title || s.workId || "未命名排期")) + '</div>' +
-                      '<div class="v3-ov-row-meta">' + esc(platLabel(s.platformLabel || s.platform)) + ' · ' + esc(statusLabel(s.status || "scheduled")) + '</div>' +
+                      '<div class="v3-ov-row-meta">' + esc(ovPlatLabel(s.platformLabel || s.platform)) + ' · ' + esc(ovStatusLabel(s.status || "scheduled")) + '</div>' +
                     '</div>' +
                     (s.workId ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-work="' + esc(s.workId) + '">查看</button>' : '') +
                   '</div>'
@@ -194,7 +183,7 @@ function renderOverview() {
                   '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
                       '<div class="v3-ov-row-title">' + esc(cleanTitle(e.workTitle || e.title || e.workId || "上线记录")) + '</div>' +
-                      '<div class="v3-ov-row-meta">' + esc(String(e.publishedAt || e.date || "").slice(0, 10)) + ' · ' + esc(platLabel(e.platformLabel || e.platform)) + ' · ' + esc(statusLabel(e.status || "published")) + '</div>' +
+                      '<div class="v3-ov-row-meta">' + esc(String(e.publishedAt || e.date || "").slice(0, 10)) + ' · ' + esc(ovPlatLabel(e.platformLabel || e.platform)) + ' · ' + esc(ovStatusLabel(e.status || "published")) + '</div>' +
                     '</div>' +
                     (e.workId ? '<button type="button" class="v3-btn v3-btn-ghost v3-btn-sm" data-ov-work="' + esc(e.workId) + '">作品</button>' : '') +
                   '</div>'
@@ -217,7 +206,7 @@ function renderOverview() {
     state.commentOnly = false;
     state.silentOnly = false;
     state.redoOnly = false;
-    const searchEl = $("#search");
+    const searchEl = $("#search-input");
     if (searchEl) searchEl.value = "";
   };
   c.querySelectorAll("[data-ov-go]").forEach((el) => {

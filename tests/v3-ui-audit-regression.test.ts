@@ -116,7 +116,7 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(stylesSrc).toContain(".v3-topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }");
     expect(html).toContain(".v3-ov-ok{color:var(--pass-ink,#059669);}");
     expect(html).toContain('state.statusFilter = "review"');
-    expect(html).toContain('if (["overview", "library", "works"');
+    expect(html).toContain('const V3_VALID_VIEWS = new Set(["overview", "library", "studio", "works"');
     expect(html).toContain('if (state.view === "overview") renderOverview();');
     expect(html).toContain('state.localeFilter === "zh-CN" ? "active" : ""');
     expect(html).toContain('state.localeFilter === "en" ? "active" : ""');
@@ -128,11 +128,13 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain("function safeExternalUrl(raw)");
     expect(html).toContain("safeExternalUrl(slot.postUrl)");
     expect(html).toContain("safeExternalUrl(post.liveUrl)");
-    expect(html).toContain("if (btnGitSnap.disabled) return;");
-    expect(html).toContain("if (btnCreateMd.disabled) return;");
-    expect(html).toContain("if (btnSubmitImp.disabled) return;");
-    expect(html).toContain("if (btnCreateDeck.disabled) return;");
-    expect(html).toContain('if (k === "producthunt") return "Product Hunt";');
+    expect(html).toContain("async function runWithButtonLock(btn, fn)");
+    expect(html).toContain("runWithButtonLock(btnGitSnap");
+    expect(html).toContain("runWithButtonLock(btnCreateMd");
+    expect(html).toContain("runWithButtonLock(btnSubmitImp");
+    expect(html).toContain('producthunt: "Product Hunt"');
+    expect(html).toContain("let _unifiedItemsCache =");
+    expect(html).toContain('const searchEl = $("#search-input");');
   });
 
   it("guards Chinese IME composition on Enter, cleans up media/kit audio on view switch, scrolls ⌘K active item, and prevents stale async poll overwrites", () => {

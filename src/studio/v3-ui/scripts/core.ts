@@ -635,17 +635,33 @@ function findLinkedAssetsForWork(work) {
     return tokens.some((tk) => hay.includes(tk));
   }).slice(0, 8);
 }
+let _unifiedItemsCache = { assets: null, works: null, products: null, sig: "", items: [] };
 function getUnifiedLibraryItems() {
-  const base = Array.isArray(state.assets) ? [...state.assets] : [];
+  const base = Array.isArray(state.assets) ? state.assets : [];
   const works = Array.isArray(state.works) ? state.works : [];
+  const brandProds = (state.brands && Array.isArray(state.brands.products)) ? state.brands.products : null;
+  let worksSig = String(base.length) + ":" + String(works.length);
+  for (let i = 0; i < works.length; i++) {
+    const w = works[i];
+    worksSig += "|" + (w.workId || "") + ":" + (w.updatedAt || "") + ":" + (w.publishTier || "") + ":" + (w.rating?.stars || 0) + ":" + (w.rating?.readyToPublish ? 1 : 0);
+  }
+  if (
+    _unifiedItemsCache.assets === base &&
+    _unifiedItemsCache.works === works &&
+    _unifiedItemsCache.products === brandProds &&
+    _unifiedItemsCache.sig === worksSig
+  ) {
+    return _unifiedItemsCache.items;
+  }
+  const normalizedBrands = normalizedBrandProducts().map((p) => ({ id: p.id, low: String(p.id || "").toLowerCase() }));
   const workItems = works.map((w) => {
     const imgs = (w.assets || []).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f) && !/-en\.[a-z0-9]+$/i.test(f));
     const coverImg = imgs[0] || (w.assets && w.assets[0]) || "";
     const widLow = String(w.workId || "").toLowerCase();
     let inferredProd = "general";
-    for (const p of normalizedBrandProducts()) {
-      const pid = String(p.id || "").toLowerCase();
-      if (pid && widLow.includes(pid)) { inferredProd = p.id; break; }
+    for (let i = 0; i < normalizedBrands.length; i++) {
+      const p = normalizedBrands[i];
+      if (p.low && widLow.includes(p.low)) { inferredProd = p.id; break; }
     }
     const pubCount = Object.values(w.channels || {}).filter((ch) => ch && ch.status === "published").length;
     return {
@@ -670,7 +686,9 @@ function getUnifiedLibraryItems() {
       publishCopies: { xhs: w.channels?.xhs?.body || "", x: w.channels?.x?.body || "" },
     };
   });
-  return [...workItems, ...base];
+  const items = [...workItems, ...base];
+  _unifiedItemsCache = { assets: base, works, products: brandProds, sig: worksSig, items };
+  return items;
 }
 function filteredAssets() {
   const q = state.search.trim().toLowerCase();
