@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4.0
+
+- Add overview and publish outbound "查看原文 ↗" links, hide simulated and sandbox_* slots from the formal release calendar by default, keep published ledger works from being marked as draft blockers, and derive missing postUrl values from postId (recomputing them when a later receipt changes postId) (#229).
+- Fix xhs-pastel-carousel export so PNG, PDF and MP4 render every slide and the carousel navigation no longer leaks into exported pages; harden the 10-platform publisher compiler, reject unknown platform names, preserve unknown receipt lines and fields, and make the CLI and Studio share the same default ledger path (#193, #224, #223, #222) (#232).
+- Fix Studio Overview regressions (topbar button disappearing, ⌘K arrow ReferenceError, ⌘0 zoom conflict, stale refresh), deck redo/delete buttons, and stuck filter chips; fix Production Kit "复制 AI 引用", stale /api/v3/works cache after creating a work, colliding kitIds for Chinese filenames, readyToPublish persistence, and CLI/Studio workId mismatch for ratings (#226, #218, #217, #206, #205, #200, #199, #192) (#230).
+- Add the Studio Overview dashboard opened from the top-right button, brand header, ⌘K and ⌘0 alternatives (#225), and add WorkDeck-style author attribution across assets, works, CLI and UI (#215).
+- Add the CLI-first 10-platform publisher compiler with an open style/skill registry, and harden the UI and desktop app (#220).
+- Modularize the V3 UI and clean up the site (#203), add V3 reviewer mode, Production Kit and fixed ports (#198), replace emoji with linear SVG icons and complete macOS zoom and fullscreen (#201), and apply UI/UX audit fixes and hardening (#216, #219, #214, #209).
+- Add missing theme-color, SVG icon link, og:image dimensions and @chicogong twitter handles on the website (#231), and fix canonical URLs, sitemap lastmod and playground canonical (#228).
+
 ## 2.3.1
 
 - Add a voice/agent-friendly work rating CLI (`#N` and `@current` targets, `--delta`, `--tier`, `--above`, `--append-note`, `--undo`) with `.aimake/studio-context.json`, and keep the Studio page in sync through 2.5s polling that requests `/api/v3/works?freshRatings=1` to bypass the 15s works cache, highlighting the changed work and showing a toast (#196).
