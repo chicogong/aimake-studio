@@ -805,6 +805,13 @@ function syncWorkUrl(workId, viewName) {
     const u = new URL(window.location.href);
     if (viewName) u.searchParams.set("view", viewName);
     if (workId) u.searchParams.set("work", workId);
+    else u.searchParams.delete("work");
+    u.searchParams.delete("kind");
+    u.searchParams.delete("product");
+    u.searchParams.delete("status");
+    u.searchParams.delete("author");
+    u.searchParams.delete("asset");
+    if ((viewName || u.searchParams.get("view")) === "studio" && state.selectedAssetId) u.searchParams.set("asset", state.selectedAssetId);
     window.history.replaceState(null, "", u.pathname + u.search);
   } catch {}
 }
