@@ -80,6 +80,10 @@ export async function buildStaticSite(
       path.join(brandSrc, 'icons/icon-192.png'),
       path.join(outDir, 'brand/icon-192.png')
     );
+    await fs.copyFile(
+      path.join(brandSrc, 'icons/favicon.ico'),
+      path.join(outDir, 'favicon.ico')
+    );
   } catch {
     // Fallback minimal valid 1x1 PNG if built outside full workspace
     const minimalPng = Buffer.from(
