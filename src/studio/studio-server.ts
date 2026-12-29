@@ -44,6 +44,7 @@ import { renderV3StudioHtml } from './v3-ui/index.js';
 import {
   applyRatingToPreflight,
   PUBLISH_TIER_META,
+  migrateLegacyWorkRating,
   readAllWorkRatings,
   readWorkRating,
   adjustWorkRating,
@@ -1044,7 +1045,12 @@ export async function startStudioServer(
         }
       }
 
-      const url = new URL(req.url || '/', `http://127.0.0.1:${actualPort}`);
+      // A request target like "//" or "///" is parsed by WHATWG URL as a
+      // protocol-relative URL and throws "Invalid URL" (HTTP 500). Collapse
+      // duplicate leading slashes so those requests resolve to a normal path.
+      const rawTarget = req.url || '/';
+      const requestTarget = rawTarget.startsWith('//') ? '/' + rawTarget.replace(/^\/+/, '') : rawTarget;
+      const url = new URL(requestTarget, `http://127.0.0.1:${actualPort}`);
 
       const vaultDir = explicitVaultDir ?? defaultWorkspaceVault(workspaceDir);
 
@@ -1670,7 +1676,19 @@ export async function startStudioServer(
             return;
           }
 
-          const artifacts = await exportDeckBundle(doc, format, outDir);
+          // Single-file formats must receive a file path. Passing the directory
+          // makes PDF fail with EISDIR, and makes PPTX write "<dir>.pptx" beside
+          // the directory while the response still points at the empty directory.
+          const singleFileExt: Partial<Record<string, string>> = {
+            pdf: '.pdf',
+            pptx: '.pptx',
+            mp4: '.mp4',
+            wechat: '.wechat.html',
+            storyboard: '.storyboard.json',
+          };
+          const ext = singleFileExt[format];
+          const outTarget = ext ? path.join(outDir, `${safeId}${ext}`) : outDir;
+          const artifacts = await exportDeckBundle(doc, format, outTarget);
           sendJson(res, 200, { ok: true, format, outputDir: outDir, files: artifacts });
           return;
         }
@@ -1749,10 +1767,14 @@ export async function startStudioServer(
                 filePath: a.filePath, coverPath: a.coverPath, favorite: Boolean(a.favorite),
                 rating: Number(a.rating || 0), status: a.status, readyToPublish: true, updatedAt: a.updatedAt,
               }));
-            const readyWorks = (scannedWorks.works || [])
-              .filter((w) => Boolean(ratingsMap.get(w.workId)?.readyToPublish))
+            const identifiedWorks = await identifyScannedWorks(workspaceDir, scannedWorks.works || []);
+            const ratingForWork = (w: { workId: string; legacySlug?: string }) =>
+              ratingsMap.get(w.workId) ||
+              (w.legacySlug && w.legacySlug !== w.workId ? ratingsMap.get(w.legacySlug) : undefined);
+            const readyWorks = identifiedWorks
+              .filter((w) => Boolean(ratingForWork(w)?.readyToPublish))
               .map((w) => {
-                const r = ratingsMap.get(w.workId);
+                const r = ratingForWork(w);
                 return {
                   workId: w.workId, title: w.title, dirPath: w.dirPath,
                   stars: r?.stars || 0, publishWeight: r?.publishWeight || 0,
@@ -3043,7 +3065,10 @@ export async function startStudioServer(
             const relById = new Map(relations.map((rel) => [rel.workId, rel]));
             let enrichedWorks = identified.map((w) => {
               const rel = relById.get(w.workId);
-              const rawRating = ratingsMap.get(w.workId) || null;
+              const rawRating =
+                ratingsMap.get(w.workId) ||
+                (w.legacySlug && w.legacySlug !== w.workId ? ratingsMap.get(w.legacySlug) : undefined) ||
+                null;
               const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
               const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
               const lastRevAuthor = rel?.revisions?.length ? rel.revisions[rel.revisions.length - 1]?.author : undefined;
@@ -3282,12 +3307,19 @@ export async function startStudioServer(
             }),
             readStudioViewContext(workspaceDir),
           ]);
-          const resolvedTarget = resolveWorkTarget(rawWorkId, scanned.works, studioCtx);
-          const work = resolvedTarget ? resolvedTarget.work : await findWorkByIdOrSlug(scanned.works, rawWorkId);
+          // Resolve against identified works so a legacy directory slug maps to
+          // the canonical UUID instead of matching the raw scanned slug and
+          // reading or writing a second rating.json.
+          const identifiedForRating = await identifyScannedWorks(workspaceDir, scanned.works);
+          const resolvedTarget = resolveWorkTarget(rawWorkId, identifiedForRating, studioCtx);
+          const work = resolvedTarget
+            ? resolvedTarget.work
+            : identifiedForRating.find((w) => w.workId === rawWorkId || w.legacySlug === rawWorkId);
           if (!work) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
           }
+          await migrateLegacyWorkRating(workspaceDir, work.workId, work.legacySlug);
           if (req.method === 'GET') {
             const existingRating = await readWorkRating(workspaceDir, work.workId);
             const rating = existingRating ? refreshRatingWithPreflight(existingRating, work.preflight) : null;
