@@ -811,6 +811,7 @@ function syncWorkUrl(workId, viewName) {
     u.searchParams.delete("status");
     u.searchParams.delete("author");
     u.searchParams.delete("asset");
+    if ((viewName || u.searchParams.get("view")) === "studio" && state.selectedAssetId) u.searchParams.set("asset", state.selectedAssetId);
     window.history.replaceState(null, "", u.pathname + u.search);
   } catch {}
 }

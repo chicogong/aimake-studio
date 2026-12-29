@@ -4,6 +4,8 @@ import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
 import { buildCalendarPlan } from "../src/studio/creator-ledger.js";
+import { V3_SCRIPT_CORE } from "../src/studio/v3-ui/scripts/core.js";
+import { V3_SCRIPT_OVERVIEW } from "../src/studio/v3-ui/scripts/overview.js";
 
 describe("Aimake Studio V3 UI audit regressions", () => {
   const html = renderV3StudioHtml();
@@ -190,6 +192,31 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('u.searchParams.delete("asset");');
     expect(html).toContain('$("#btn-pub-back").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };');
     expect(html).toContain('b.onclick = () => { state.view = "works"; syncWorkUrl(state.selectedWorkId, "works"); render(); };');
+  });
+
+  it("restores the selected asset URL when returning from overview to Studio", () => {
+    const coreStart = V3_SCRIPT_CORE.indexOf("function syncWorkUrl(");
+    const coreEnd = V3_SCRIPT_CORE.indexOf("function openWork(", coreStart);
+    const overviewEnd = V3_SCRIPT_OVERVIEW.indexOf("function renderOverview(");
+    const window = {
+      location: { href: "http://localhost/v3?view=studio&asset=asset_1" },
+      history: { replaceState(_a: unknown, _b: unknown, url: string) { window.location.href = new URL(url, window.location.href).href; } },
+    };
+    const state = { view: "studio", prevView: "", selectedAssetId: "asset_1" as string | null, selectedWorkId: "" };
+    const ctx = vm.createContext({ window, state, URL, confirmDiscardUnsavedDraft: () => true, render: () => {} });
+    vm.runInContext(V3_SCRIPT_CORE.slice(coreStart, coreEnd) + "\n" + V3_SCRIPT_OVERVIEW.slice(0, overviewEnd), ctx);
+    const params = () => new URL(window.location.href).searchParams;
+    vm.runInContext("openOverview(false)", ctx);
+    expect(params().get("view")).toBe("overview");
+    expect(params().has("asset")).toBe(false);
+    vm.runInContext("openOverview(true)", ctx);
+    expect(params().get("view")).toBe("studio");
+    expect(params().get("asset")).toBe("asset_1");
+    vm.runInContext('syncWorkUrl("work_1", "works")', ctx);
+    expect(params().get("work")).toBe("work_1");
+    expect(params().has("asset")).toBe(false);
+    vm.runInContext('state.selectedAssetId = null; syncWorkUrl("", "studio")', ctx);
+    expect(params().has("asset")).toBe(false);
   });
 
   it("excludes works already scheduled/published under legacySlug from buildCalendarPlan unscheduledWorks", () => {
