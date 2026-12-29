@@ -3,6 +3,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderV3StudioHtml } from "../src/studio/v3-ui/index.js";
+import { buildCalendarPlan } from "../src/studio/creator-ledger.js";
 
 describe("Aimake Studio V3 UI audit regressions", () => {
   const html = renderV3StudioHtml();
@@ -179,6 +180,54 @@ describe("Aimake Studio V3 UI audit regressions", () => {
     expect(html).toContain('(cntComments > 0 || state.commentOnly)');
     expect(html).toContain('(cntSilent > 0 || state.silentOnly)');
     expect(html).toContain('(cntRedo > 0 || state.redoOnly)');
+    // Zero-blemish polish: no duplicate overview back button, unified publish count, and clean URL params across views
+    expect(html).toContain('if (state.view !== "overview" && tbRightOv && !tbRightOv.querySelector("#btn-open-overview")) {');
+    expect(html).toContain('const totalCount = typeof getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems().length : (an.totalAssets ?? state.assets.length);');
+    expect(html).toContain('u.searchParams.delete("kind");');
+    expect(html).toContain('u.searchParams.delete("product");');
+    expect(html).toContain('u.searchParams.delete("status");');
+    expect(html).toContain('u.searchParams.delete("author");');
+    expect(html).toContain('u.searchParams.delete("asset");');
+    expect(html).toContain('$("#btn-pub-back").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };');
+    expect(html).toContain('b.onclick = () => { state.view = "works"; syncWorkUrl(state.selectedWorkId, "works"); render(); };');
+  });
+
+  it("excludes works already scheduled/published under legacySlug from buildCalendarPlan unscheduledWorks", () => {
+    const plan = buildCalendarPlan(
+      "/tmp/ledger.jsonl",
+      [
+        {
+          eventId: "evt_1",
+          type: "receipt",
+          ts: "2026-12-27T10:00:00.000Z",
+          workId: "legacy-work-slug",
+          platform: "xhs",
+          status: "published",
+        },
+      ],
+      [
+        {
+          workId: "wk_canonical_1",
+          canonicalWorkId: "wk_canonical_1",
+          legacySlug: "legacy-work-slug",
+          title: "Scheduled via Legacy Slug",
+          dirPath: "/tmp/legacy-work-slug",
+          channels: { xhs: { platform: "xhs", copyPath: "/tmp/copy.md", copy: "hi", images: [] } },
+          preflight: { ok: true, warnings: [], blockers: [] },
+        } as never,
+        {
+          workId: "wk_canonical_2",
+          canonicalWorkId: "wk_canonical_2",
+          legacySlug: "truly-unscheduled-slug",
+          title: "Truly Unscheduled",
+          dirPath: "/tmp/truly-unscheduled-slug",
+          channels: { xhs: { platform: "xhs", copyPath: "/tmp/copy2.md", copy: "hi", images: [] } },
+          preflight: { ok: true, warnings: [], blockers: [] },
+        } as never,
+      ],
+    );
+    expect(plan.unscheduledWorks.map((w) => w.workId)).toEqual(["wk_canonical_2"]);
+    expect(plan.slots[0]?.workTitle).toBe("Scheduled via Legacy Slug");
   });
 
   it("polishes overview published feed, topbar active state, overflow cues, author filter reset, and two-row asset card footer (v2.4.1)", () => {

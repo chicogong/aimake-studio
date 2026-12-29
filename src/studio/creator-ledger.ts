@@ -820,10 +820,14 @@ function toLocalDateKey(isoOrDate?: string, timeZone?: string): string {
 export function buildCalendarPlan(
   ledgerPath: string,
   events: CreatorLedgerEvent[],
-  works: CreatorWorkPack[]
+  works: Array<CreatorWorkPack & { legacySlug?: string; canonicalWorkId?: string }>
 ): CalendarPlan {
   const workTitleMap = new Map<string, string>();
-  for (const w of works) workTitleMap.set(w.workId, w.title);
+  for (const w of works) {
+    workTitleMap.set(w.workId, w.title);
+    if (w.legacySlug) workTitleMap.set(w.legacySlug, w.title);
+    if (w.canonicalWorkId) workTitleMap.set(w.canonicalWorkId, w.title);
+  }
 
   const slotByKey = new Map<string, CalendarSlot>();
   const scheduledWorkIds = new Set<string>();
@@ -884,7 +888,12 @@ export function buildCalendarPlan(
   }
 
   const unscheduledWorks = works
-    .filter((w) => !scheduledWorkIds.has(w.workId))
+    .filter((w) => {
+      if (scheduledWorkIds.has(w.workId)) return false;
+      if (w.legacySlug && scheduledWorkIds.has(w.legacySlug)) return false;
+      if (w.canonicalWorkId && scheduledWorkIds.has(w.canonicalWorkId)) return false;
+      return true;
+    })
     .map((w) => ({
       workId: w.workId,
       title: w.title,

@@ -111,7 +111,7 @@ function renderTopbar() {
       }
       render();
     };
-    $("#btn-go-publish").onclick = () => { state.view = "publish"; render(); };
+    $("#btn-go-publish").onclick = () => { state.view = "publish"; syncWorkUrl(state.selectedWorkId, "publish"); render(); };
   } else if (state.view === "works") {
     tb.innerHTML =
       '<div class="v3-topbar-left">' +
@@ -279,7 +279,7 @@ function renderTopbar() {
         toast("已同步 " + res.scannedCount + " 条素材");
       } catch (e) { toast("同步失败：" + e.message); }
     };
-    $("#btn-pub-back").onclick = () => { state.view = "library"; render(); };
+    $("#btn-pub-back").onclick = () => { state.view = "library"; syncLibraryUrl(); render(); };
   }
   if ((state.view === "library" && state.kindFilter !== "kit") || state.view === "studio" || state.view === "works") {
     ensureImmersiveTopbarBtn();
@@ -292,7 +292,7 @@ function renderTopbar() {
     };
   }
   const tbRightOv = $("#topbar .v3-topbar-right");
-  if (tbRightOv && !tbRightOv.querySelector("#btn-open-overview")) {
+  if (state.view !== "overview" && tbRightOv && !tbRightOv.querySelector("#btn-open-overview")) {
     const ovBtn = document.createElement("button");
     ovBtn.type = "button";
     ovBtn.id = "btn-open-overview";
@@ -665,7 +665,7 @@ function renderLibrary() {
     b.onclick = () => { state.statusFilter = b.dataset.status; syncLibraryUrl(); renderLibrary(); renderTopbar(); };
   });
   document.querySelectorAll("[data-jump-works]").forEach((b) => {
-    b.onclick = () => { state.view = "works"; render(); };
+    b.onclick = () => { state.view = "works"; syncWorkUrl(state.selectedWorkId, "works"); render(); };
   });
   document.querySelectorAll("[data-loc]").forEach((b) => {
     b.onclick = () => { state.localeFilter = b.dataset.loc; renderLibrary(); renderTopbar(); };
@@ -688,6 +688,10 @@ async function openAssetInStudio(assetId) {
     u.searchParams.set("view", "studio");
     if (assetId) u.searchParams.set("asset", assetId);
     u.searchParams.delete("work");
+    u.searchParams.delete("kind");
+    u.searchParams.delete("product");
+    u.searchParams.delete("status");
+    u.searchParams.delete("author");
     window.history.replaceState(null, "", u.pathname + u.search);
   } catch {}
   render();
@@ -1085,6 +1089,7 @@ function renderStudio() {
       } else {
         state.selectedAssetId = null;
         state.view = "library";
+        syncLibraryUrl();
         render();
       }
       toast("已删除：" + cleanTitle(asset.title, 22));
@@ -1466,7 +1471,7 @@ function renderPublish() {
   c.classList.remove("flush");
   const list = filteredAssets().filter((a) => a.kind !== "voiceover");
   const an = state.analytics || {};
-  const totalCount = an.totalAssets ?? state.assets.length;
+  const totalCount = typeof getUnifiedLibraryItems === "function" ? getUnifiedLibraryItems().length : (an.totalAssets ?? state.assets.length);
   const videoCount = an.byKind?.video ?? an.videos ?? state.assets.filter((a) => a.kind === "video").length;
   const deckCount = an.byKind?.deck ?? an.decks ?? state.assets.filter((a) => a.kind === "deck").length;
   const copyReadyCount = an.copyReadyCount ?? state.assets.filter((a) => Boolean(readCopyVal(a, "xhs") || readCopyVal(a, "x"))).length;
