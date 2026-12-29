@@ -148,6 +148,36 @@ ${renderSiteFooter(lang, copy)}
         document.body.classList.remove('is-loading');
       });
 
+      // Load the promo poster and featured-work covers only when they approach
+      // the viewport. Native loading=lazy still fetched these before window load.
+      (function () {
+        var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-defer-src], [data-defer-poster]'));
+        function reveal(el) {
+          var src = el.getAttribute('data-defer-src');
+          if (src) {
+            el.setAttribute('src', src);
+            el.removeAttribute('data-defer-src');
+          }
+          var poster = el.getAttribute('data-defer-poster');
+          if (poster) {
+            el.setAttribute('poster', poster);
+            el.removeAttribute('data-defer-poster');
+          }
+        }
+        if (!('IntersectionObserver' in window)) {
+          nodes.forEach(reveal);
+          return;
+        }
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            reveal(entry.target);
+            io.unobserve(entry.target);
+          });
+        }, { rootMargin: '0px' });
+        nodes.forEach(function (el) { io.observe(el); });
+      })();
+
       // Toast notification helper
       // AI Prompt launcher interactive tabs
       var aiPromptScenarios = ${JSON.stringify(copy.aiPromptScenarios)};

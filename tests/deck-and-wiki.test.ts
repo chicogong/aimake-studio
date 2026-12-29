@@ -503,13 +503,17 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(enHtml).toContain('Try this sample');
       expect(enHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
       expect(enHtml).toContain('<meta name="twitter:title" content="Aimake Studio · Local-First Markdown to PPTX, Social Cards &amp; Short Video" />');
-      expect(enHtml).toContain('/_vercel/insights/script.js');
+      expect(enHtml).not.toContain('/_vercel/insights/script.js');
       expect(enHtml).toContain('"@type":"Organization"');
       expect(enHtml).toContain('"@type":"SoftwareSourceCode"');
       expect(enHtml).toContain('#organization');
       expect(rootHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
       expect(rootHtml).toContain('<meta name="twitter:description"');
-      expect(rootHtml).toContain('/_vercel/insights/script.js');
+      expect(rootHtml).not.toContain('/_vercel/insights/script.js');
+      expect(rootHtml).toContain('data-defer-poster="/brand/media/aimake-studio-promo-poster.jpg"');
+      expect(rootHtml).not.toMatch(/\sposter=/);
+      expect(rootHtml).toContain('data-defer-src="/brand/showcase/craft-economy-2026.webp"');
+      expect(rootHtml).toContain("IntersectionObserver");
       expect(rootHtml).toContain('"@type":"Organization"');
 
       const llmsTxt = await fs.readFile(path.join(tmpSite, 'llms.txt'), 'utf8');
@@ -533,7 +537,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       );
       expect(jaZukai).toContain('構造化「図解」ブループリント');
       expect(jaZukai).toContain('<meta name="twitter:card" content="summary_large_image" />');
-      expect(jaZukai).toContain('/_vercel/insights/script.js');
+      expect(jaZukai).not.toContain('/_vercel/insights/script.js');
     } finally {
       await fs.rm(tmpSite, { recursive: true, force: true });
     }
