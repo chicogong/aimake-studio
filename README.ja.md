@@ -2,7 +2,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語** · [한국어](./README.ko.md)
 
-**講義ノート・街歩きガイド・ブランド新作案内・読書メモ・業務スライド・テック図刊まで対応。37種類のテンプレート（用途・画角フィルタ付き）と5種類のスターターワークスペースを内蔵し、1つのMarkdownからX図解（Zukai）・PDFカルーセル・編集可能なPowerPoint (`.pptx`)・HTMLリーダー・60fps動画 (`MP4`) をローカルで生成します。**
+**講義ノート・街歩きガイド・ブランド新作案内・読書メモ・業務スライド・テック図刊まで対応。38種類のテンプレート（用途・画角フィルタ付き）と5種類のスターターワークスペースを内蔵し、1つのMarkdownからX図解（Zukai）・PDFカルーセル・編集可能なPowerPoint (`.pptx`)・HTMLリーダー・60fps動画 (`MP4`) をローカルで生成します。**
 
 [Webプレイグラウンド](https://aimake.cc/playground/) · [macOS ダウンロード (v2.4.0)](https://github.com/chicogong/aimake-studio/releases/latest) · [ドキュメント](./docs/DOCS_INDEX.md) · [Discussions](https://github.com/chicogong/aimake-studio/discussions)
 

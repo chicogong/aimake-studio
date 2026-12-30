@@ -7,7 +7,7 @@ cli-hub:
   binary: "aimake"
   version: "2.4.0"
   license: "MIT"
-  runtime: "node>=18"
+  runtime: "node>=22"
   flags:
     machine_readable: "--json"
     zero_backend: true
@@ -16,7 +16,7 @@ cli-hub:
 
 # Aimake — Local-First Multimodal Visual Compiler & V3 Studio
 
-Aimake compiles plain local Markdown (`.deck.md` or `.md`) into publication-grade visual deliverables using **37 deterministic parametric templates**, with a unified **V3 Studio** (`/v3`) for asset management, live preview, channel scheduling, and performance feedback.
+Aimake compiles plain local Markdown (`.deck.md` or `.md`) into publication-grade visual deliverables using **38 deterministic parametric templates**, with a unified **V3 Studio** (`/v3`) for asset management, live preview, channel scheduling, and performance feedback.
 
 Every CLI command supports `--json` (clean stdout JSON; exit codes `0`=OK, `1`=Error, `2`=Bad Args, `3`=Env/Auth, `4`=Not Found).
 
@@ -46,9 +46,9 @@ Every CLI command supports `--json` (clean stdout JSON; exit codes `0`=OK, `1`=E
 5. **Publish, schedule, and close the Seller feedback loop**:
    ```bash
    aimake publish decks/out.deck.md -t all --json
-   aimake cua prompt <workId> --json
-   aimake receipt record <workId> --channel xhs --url "<live-url>" --json
-   aimake metrics record <workId> --channel xhs --views 1200 --likes 85 --json
+   aimake cua prompt <workId> --platform xhs --json
+   aimake receipt record <workId> --platform xhs --url "<live-url>" --json
+   aimake metrics record <workId> --platform xhs --views 1200 --likes 85 --json
    aimake insights report --json
    ```
 

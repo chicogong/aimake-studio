@@ -1,6 +1,6 @@
 # 在 AI 工具里使用 Aimake Studio
 
-解压 Aimake 本地插件包，得到 `aimake-local/`。本机需要 Node.js 22 或更新版本。这个目录包含插件市场、MCP 服务、创作技能、模板和示例作品。将目录保存在固定位置，供宿主安装和更新。
+从 [GitHub Releases](https://github.com/chicogong/aimake-studio/releases/latest) 下载 `aimake-local-marketplace-<版本>.zip`（或按文末[从源码构建](#从源码构建)生成）并解压，得到 `aimake-local/`。本机需要 Node.js 22 或更新版本。这个目录包含插件市场、MCP 服务、创作技能、模板和示例作品。将目录保存在固定位置，供宿主安装和更新。
 
 ## Codex
 

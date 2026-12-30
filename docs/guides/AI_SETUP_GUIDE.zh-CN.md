@@ -20,7 +20,7 @@
 
 > 请帮我以「工作区隔离、零全局污染」的方式配置 Aimake Studio：
 >
-> 1. 先运行 `aimake --version` 和 `aimake doctor`，确认 Node.js（>=22）、渲染浏览器、FFmpeg 和 37 套模板就绪。除非我明确要求，否则不要运行 `aimake init --apply` 往我的用户主目录写入全局软链。
+> 1. 先运行 `aimake --version` 和 `aimake doctor`，确认 Node.js（>=22）、渲染浏览器、FFmpeg 和 38 套模板就绪。除非我明确要求，否则不要运行 `aimake init --apply` 往我的用户主目录写入全局软链。
 > 2. 运行 `aimake workspace init <工作区目录> --name "<品牌名>" --scenario creator-growth --locale zh-CN --no-claude` 初始化主创作工作区（保留已有 `AGENTS.md` 与 `.gitignore`）。
 > 3. 以 `.agents/skills/` 作为唯一技能真源，并建立 1 条软链 `.claude/skills -> ../.agents/skills`，让 Claude Code 复用同一份技能、不存双份副本。
 > 4. 仅按需安装 3 个核心 BYOA 技能（加 `--no-claude`）：`aimake-evidence-brief`、`aimake-channel-adapt`、`aimake-lesson-review`，然后运行 `aimake skill verify -w <工作区目录> --strict` 校验一致性。

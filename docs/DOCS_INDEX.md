@@ -1,27 +1,29 @@
 # Aimake Studio 文档索引
 
-- [macOS 安装包签名与公证](./release/macos.md)说明 Preview 和公开公证包的获取、构建和验证方式。
+## 新用户上手（Getting Started）
 
-## 产品战略 / Creator strategy
+- [桌面端与 CLI 快速上手](../README.zh-CN.md#开始使用) — 安装入口（Node.js 22+）、起步工作区与导出依赖。
+- [AI 一键配置指南（EN）](./guides/AI_SETUP_GUIDE.md) / [简体中文](./guides/AI_SETUP_GUIDE.zh-CN.md) — 复制即用的 AI 提示词、工作区隔离、单源 `.agents/skills/`、只读挂载与 `.aimake/v3-brands.json` 配置模板。
+- [示例工作区指南](./guides/STARTER_WORKSPACE.zh-CN.md) — 五套场景起步工作区（`course-notes` / `lifestyle-guide` / `brand-launch` / `reading-notes` / `tech-journal`）结构与用法。
+- [在 AI 工具里使用 Aimake Studio（本地插件）](./guides/LOCAL_AI_PLUGIN.zh-CN.md) — Codex、Claude Code、WorkBuddy 与 stdio MCP 插件包安装与源码打包。
+- [macOS 安装包签名与公证](./release/macos.md) — Preview 与公开公证包的获取、构建、Sparkle 更新清单和验证方式。
+- [版本更新日志（CHANGELOG）](../CHANGELOG.md) — 各版本核心功能、修复与破坏性变更记录。
 
-- [English · International channels](./CREATOR_STRATEGY.md) — channel formats, delivery options and pilot criteria.
-- [简体中文 · 国内平台](./CREATOR_STRATEGY.zh-CN.md) — 多来源与灵感、Studio 创作、多平台分发。
+## 日常创作与分发（Daily Creation & Publishing）
 
-## 桌面端与样稿
+- [创作者控制面指南（`/v3`）](./guides/CREATOR_CONTROL_PLANE.zh-CN.md) — 只读内容源、统一编辑器、审查审批流、渠道独立稿、排期时间线与复盘闭环。
+- [工作区素材与组件](./guides/WORKSPACE_RESOURCES.zh-CN.md) — NASA 摄影及 Mermaid 版式组件的来源、许可、安装、编辑与卸载。
+- [多渠道草稿与回执交付](./guides/CHANNEL_DRAFTS.zh-CN.md) — 公众号原生草稿、Telegram 审核通知与多平台本地交付包。
+- [后台订阅与 AI 研读](./guides/FEED_WATCH.zh-CN.md) — 关闭 Studio 后持续采集订阅源并自动整理带出处的本地知识卡。
+- [外部 AI 协作与上下文](./guides/AI_COLLABORATION_CONTEXT.zh-CN.md) — CLI、MCP、ACP、工作区记忆和 Wiki 注入的实际行为。
+- 精选样稿：[黑五 AI 比价社交稿](../examples/news-ai-shopping/README.md) · [Bonsai 2.5 新闻样稿](../examples/news-bonsai-27b/README.md) · [Open Bench 样稿](../examples/open-bench/README.md)。
 
-- [工作区素材与组件](./guides/WORKSPACE_RESOURCES.zh-CN.md)包含 NASA 摄影及 Mermaid 版式组件的来源、许可、安装、编辑与卸载。
-- [桌面端快速上手](../README.zh-CN.md#开始使用)说明安装方式、工作区和导出依赖。
-- [黑五 AI 比价社交稿](../examples/news-ai-shopping/README.md)包含四页社交图文、短帖、富文本、事实卡和授权实拍。
-- [Bonsai 2.5 新闻样稿](../examples/news-bonsai-27b/README.md)提供模型卡原表、中英文图文与竖屏稿，以及同步更正数据的示例。
-- [Open Bench 样稿](../examples/open-bench/README.md)包含演示文稿、竖版借用卡、封面素材和来源笔记。
-- [桌面端体验讨论](https://github.com/chicogong/aimake-studio/discussions/47)汇总桌面实测与原生窗口截图。
-- [桌面与网页创作体验对照（2026-11-28 历史快照，英文）](./research/2026-11-28-desktop-playground-creator-review.md)记录了 2026-11-28 同一份竖屏科技稿在桌面端与 Playground 入口的实测对照。
-- [首次体验记录](./qa/2026-11-30-first-use.md)、[修复与 GitHub 事项核对](./qa/2026-11-30-first-use-follow-up.md)、[产品就绪度评估](./qa/2026-11-30-product-readiness.zh-CN.md)与[工作台设计复核](./qa/2026-11-30-studio-design.zh-CN.md)。
-- [外部 AI 协作与上下文](./guides/AI_COLLABORATION_CONTEXT.zh-CN.md)说明 CLI、MCP、ACP、工作区记忆和 Wiki 注入的实际行为。
-- [创作者控制面指南（v2.3 `/v3`）](./guides/CREATOR_CONTROL_PLANE.zh-CN.md)说明只读内容源、统一编辑器、渠道独立稿、排期时间线与复盘闭环。
-- [AI 一键配置指南（EN](./guides/AI_SETUP_GUIDE.md) / [简体中文）](./guides/AI_SETUP_GUIDE.zh-CN.md)提供复制即用的 AI 提示词、工作区隔离、单源 `.agents/skills/`、只读挂载与 `.aimake/v3-brands.json` 配置模板。
-- [UI 渐进式单色打磨记录](./design/UI_REDESIGN_2026_12.zh-CN.md)记录 v2.3 导航轻分组、纸面编辑、技术详情折叠与 `⌘K` 面板。
-- [采集与分发方案](https://github.com/chicogong/aimake-studio/discussions/58)跟踪定时采集、分平台草稿与发布回执的规划。[项目看板](https://github.com/users/chicogong/projects/3)
+## 维护、产品战略与历史记录（Maintenance & Archive）
+
+- 产品战略：[English · International channels](./CREATOR_STRATEGY.md)（channel formats, delivery options and pilot criteria） · [简体中文 · 国内平台](./CREATOR_STRATEGY.zh-CN.md)（多来源与灵感、Studio 创作、多平台分发）。
+- [UI 渐进式单色打磨记录](./design/UI_REDESIGN_2026_12.zh-CN.md) — 导航轻分组、纸面编辑、技术详情折叠与 `⌘K` 面板。
+- 历史体验与 QA 快照：[桌面与网页创作体验对照（2026-11-28 历史快照，英文）](./research/2026-11-28-desktop-playground-creator-review.md) · [首次体验记录](./qa/2026-11-30-first-use.md) · [修复与 GitHub 事项核对](./qa/2026-11-30-first-use-follow-up.md) · [产品就绪度评估](./qa/2026-11-30-product-readiness.zh-CN.md) · [工作台设计复核](./qa/2026-11-30-studio-design.zh-CN.md)。
+- 社区追踪：[桌面端体验讨论](https://github.com/chicogong/aimake-studio/discussions/47) · [采集与分发方案](https://github.com/chicogong/aimake-studio/discussions/58) · [项目看板](https://github.com/users/chicogong/projects/3)。
 
 ## 一、 治理、审计与任务看板 (Governance, Audit & Backlog)
 
