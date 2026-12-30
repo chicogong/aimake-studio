@@ -809,9 +809,14 @@ function syncWorkUrl(workId, viewName) {
     u.searchParams.delete("kind");
     u.searchParams.delete("product");
     u.searchParams.delete("status");
-    u.searchParams.delete("author");
+    const resolvedView = viewName || u.searchParams.get("view");
+    if (resolvedView === "works" && state.workAuthorFilter && state.workAuthorFilter !== "all") {
+      u.searchParams.set("author", state.workAuthorFilter);
+    } else {
+      u.searchParams.delete("author");
+    }
     u.searchParams.delete("asset");
-    if ((viewName || u.searchParams.get("view")) === "studio" && state.selectedAssetId) u.searchParams.set("asset", state.selectedAssetId);
+    if (resolvedView === "studio" && state.selectedAssetId) u.searchParams.set("asset", state.selectedAssetId);
     window.history.replaceState(null, "", u.pathname + u.search);
   } catch {}
 }

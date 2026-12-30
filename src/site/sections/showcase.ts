@@ -66,7 +66,7 @@ export function renderPromoVideoSection(lang: SiteLang): string {
           playsinline
           preload="none"
           crossorigin="anonymous"
-          poster="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/poster.jpg?v=20261227"
+          data-defer-poster="/brand/media/aimake-studio-promo-poster.jpg"
           src="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/promo.mp4?v=20261227"
           aria-label="${esc(promoVideoLabels.aria)}"
         >
@@ -86,7 +86,7 @@ export function renderFeaturedWorksSection(
   const featuredWorksHtml = featuredWorks.map((work) => `
     <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-testid="featured-work-card" data-sample-key="${esc(work.key)}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
       <div class="featured-work-media">
-        <img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async">
+        <img data-defer-src="${esc(work.coverUrl)}" alt="" decoding="async"><noscript><img src="${esc(work.coverUrl)}" alt="" loading="lazy" decoding="async"></noscript>
       </div>
       <div class="featured-work-body">
         <div class="featured-work-meta"><time datetime="${work.news.publishedAt}">${work.news.publishedAt.slice(5).replace('-', '.')}</time> · ${esc(worksLabels[work.format])} · ${esc(work.aspect)}</div>

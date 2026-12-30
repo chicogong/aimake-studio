@@ -40,8 +40,6 @@ export function verificationMetaTags(): string {
     `<meta name="twitter:site" content="@chicogong" />`,
     `<meta name="twitter:creator" content="@chicogong" />`,
     `<meta name="twitter:image" content="https://aimake.cc/brand/social/og-cover-1200x630.png" />`,
-    `<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>`,
-    `<script defer src="/_vercel/insights/script.js"></script>`,
   ].join('\n  ');
 }
 
