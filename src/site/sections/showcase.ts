@@ -15,7 +15,8 @@ const HERO_ONE_SOURCE_COPY: Record<
     subtitle: string;
     flowBadge: string;
     sourceLabel: string;
-    outputs: { label: string; img: string; alt: string; href: string }[];
+    trustLine: string;
+    outputs: { label: string; ratio: string; img: string; alt: string; href: string }[];
     v3Eyebrow: string;
     v3Heading: string;
     v3Sub: string;
@@ -27,11 +28,12 @@ const HERO_ONE_SOURCE_COPY: Record<
     subtitle: '写一份本地 Markdown，生成小红书图文、可编辑 PPT、公众号与旁白短视频。',
     flowBadge: '一稿多成 · Aimake Studio V3',
     sourceLabel: '1 份 Markdown 原稿 → 4 种成片',
+    trustLine: '100% 本地优先 · 38 套专业视觉模板 · 支持中英日韩四语',
     outputs: [
-      { label: '小红书图文', img: '/brand/template-previews/xhs-warm-magazine.webp', alt: '小红书图文成品预览', href: '/playground/?template=xhs-warm-magazine' },
-      { label: '可编辑 PPT', img: '/brand/template-previews/ppt-executive-16x9.webp', alt: '可编辑 PPT 成品预览', href: '/playground/?template=ppt-executive-16x9' },
-      { label: '公众号长文', img: '/brand/template-previews/wechat-editorial-article.webp', alt: '公众号长文成品预览', href: '/playground/?template=wechat-editorial-article' },
-      { label: '旁白短视频', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '旁白短视频成品预览', href: '/playground/?template=video-kinetic-reel' },
+      { label: '可编辑 PPT', ratio: '16:9', img: '/brand/template-previews/ppt-linear-dark.webp', alt: '可编辑 PPT 成品预览', href: '/playground/?template=ppt-linear-dark' },
+      { label: '小红书图文', ratio: '3:4', img: '/brand/template-previews/xhs-bold-headline.webp', alt: '小红书图文成品预览', href: '/playground/?template=xhs-bold-headline' },
+      { label: '公众号长文', ratio: '长文', img: '/brand/template-previews/wechat-deep-report.webp', alt: '公众号长文成品预览', href: '/playground/?template=wechat-deep-report' },
+      { label: '旁白短视频', ratio: '9:16', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '旁白短视频成品预览', href: '/playground/?template=video-kinetic-reel' },
     ],
     v3Eyebrow: 'AIMAKE STUDIO V3 · 真实产品界面',
     v3Heading: '本地工作台全流程：从原稿编排到多端发布',
@@ -53,11 +55,12 @@ const HERO_ONE_SOURCE_COPY: Record<
     subtitle: 'Write one local Markdown file to ship Xiaohongshu carousels, editable PPTX decks, long-form articles, and narrated videos.',
     flowBadge: 'One Source, Every Format · Aimake Studio V3',
     sourceLabel: '1 Markdown Source → 4 Ready Deliverables',
+    trustLine: '100% Local-first · 38 Curated Templates · ZH / EN / JA / KO',
     outputs: [
-      { label: 'Social Cards', img: '/brand/template-previews/xhs-warm-magazine.webp', alt: 'Social card output preview', href: '/playground/?template=xhs-warm-magazine' },
-      { label: 'Editable PPTX', img: '/brand/template-previews/ppt-executive-16x9.webp', alt: 'Editable presentation preview', href: '/playground/?template=ppt-executive-16x9' },
-      { label: 'Editorial Post', img: '/brand/template-previews/wechat-editorial-article.webp', alt: 'Editorial article preview', href: '/playground/?template=wechat-editorial-article' },
-      { label: 'Narrated Video', img: '/brand/template-previews/video-kinetic-reel.webp', alt: 'Short video output preview', href: '/playground/?template=video-kinetic-reel' },
+      { label: 'Editable PPTX', ratio: '16:9', img: '/brand/template-previews/ppt-linear-dark.webp', alt: 'Editable presentation preview', href: '/playground/?template=ppt-linear-dark' },
+      { label: 'Social Cards', ratio: '3:4', img: '/brand/template-previews/xhs-bold-headline.webp', alt: 'Social card output preview', href: '/playground/?template=xhs-bold-headline' },
+      { label: 'Editorial Post', ratio: 'Article', img: '/brand/template-previews/wechat-deep-report.webp', alt: 'Editorial article preview', href: '/playground/?template=wechat-deep-report' },
+      { label: 'Narrated Video', ratio: '9:16', img: '/brand/template-previews/video-kinetic-reel.webp', alt: 'Short video output preview', href: '/playground/?template=video-kinetic-reel' },
     ],
     v3Eyebrow: 'AIMAKE STUDIO V3 · REAL WORKSPACE',
     v3Heading: 'See the local V3 studio from draft to multi-channel publish',
@@ -79,11 +82,12 @@ const HERO_ONE_SOURCE_COPY: Record<
     subtitle: '1つのローカル Markdown から、SNS カルーセル、編集可能 PPT、長文記事、ナレーション動画を生成。',
     flowBadge: '1 ソース多出力 · Aimake Studio V3',
     sourceLabel: 'Markdown 1 本 → 4 フォーマット出力',
+    trustLine: '完全ローカル実行 · 38 種のデザインテンプレート · 4 言語対応',
     outputs: [
-      { label: 'SNS カード', img: '/brand/template-previews/xhs-warm-magazine.webp', alt: 'SNS カード出力プレビュー', href: '/playground/?template=xhs-warm-magazine' },
-      { label: '編集可能 PPT', img: '/brand/template-previews/ppt-executive-16x9.webp', alt: 'PPT 出力プレビュー', href: '/playground/?template=ppt-executive-16x9' },
-      { label: '長文記事', img: '/brand/template-previews/wechat-editorial-article.webp', alt: '長文記事出力プレビュー', href: '/playground/?template=wechat-editorial-article' },
-      { label: 'ショート動画', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '動画出力プレビュー', href: '/playground/?template=video-kinetic-reel' },
+      { label: '編集可能 PPT', ratio: '16:9', img: '/brand/template-previews/ppt-linear-dark.webp', alt: 'PPT 出力プレビュー', href: '/playground/?template=ppt-linear-dark' },
+      { label: 'SNS カード', ratio: '3:4', img: '/brand/template-previews/xhs-bold-headline.webp', alt: 'SNS カード出力プレビュー', href: '/playground/?template=xhs-bold-headline' },
+      { label: '長文記事', ratio: '記事', img: '/brand/template-previews/wechat-deep-report.webp', alt: '長文記事出力プレビュー', href: '/playground/?template=wechat-deep-report' },
+      { label: 'ショート動画', ratio: '9:16', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '動画出力プレビュー', href: '/playground/?template=video-kinetic-reel' },
     ],
     v3Eyebrow: 'AIMAKE STUDIO V3 · 実機インターフェース',
     v3Heading: 'ローカル完結の V3 制作ワークフロー',
@@ -105,11 +109,12 @@ const HERO_ONE_SOURCE_COPY: Record<
     subtitle: '로컬 Markdown 파일 하나로 SNS 카드, 편집 가능한 PPT, 장문 아티클, 내레이션 쇼츠를 생성합니다.',
     flowBadge: '원소스 멀티포맷 · Aimake Studio V3',
     sourceLabel: 'Markdown 1편 → 4가지 완성 포맷',
+    trustLine: '100% 로컬 우선 · 38개 전문 템플릿 · 4개 언어 지원',
     outputs: [
-      { label: 'SNS 카드', img: '/brand/template-previews/xhs-warm-magazine.webp', alt: 'SNS 카드 미리보기', href: '/playground/?template=xhs-warm-magazine' },
-      { label: '편집용 PPT', img: '/brand/template-previews/ppt-executive-16x9.webp', alt: 'PPT 미리보기', href: '/playground/?template=ppt-executive-16x9' },
-      { label: '장문 아티클', img: '/brand/template-previews/wechat-editorial-article.webp', alt: '아티클 미리보기', href: '/playground/?template=wechat-editorial-article' },
-      { label: '쇼츠 영상', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '쇼츠 영상 미리보기', href: '/playground/?template=video-kinetic-reel' },
+      { label: '편집용 PPT', ratio: '16:9', img: '/brand/template-previews/ppt-linear-dark.webp', alt: 'PPT 미리보기', href: '/playground/?template=ppt-linear-dark' },
+      { label: 'SNS 카드', ratio: '3:4', img: '/brand/template-previews/xhs-bold-headline.webp', alt: 'SNS 카드 미리보기', href: '/playground/?template=xhs-bold-headline' },
+      { label: '장문 아티클', ratio: '아티클', img: '/brand/template-previews/wechat-deep-report.webp', alt: '아티클 미리보기', href: '/playground/?template=wechat-deep-report' },
+      { label: '쇼츠 영상', ratio: '9:16', img: '/brand/template-previews/video-kinetic-reel.webp', alt: '쇼츠 영상 미리보기', href: '/playground/?template=video-kinetic-reel' },
     ],
     v3Eyebrow: 'AIMAKE STUDIO V3 · 실제 워크스페이스',
     v3Heading: '초안 작성부터 멀티채널 배포까지 로컬 V3 스튜디오',
@@ -152,39 +157,28 @@ export function renderHeroSection(
           </a>
           <a class="btn-secondary" href="${MACOS_RELEASE_URL}">${esc(copy.downloadCta)}</a>
         </div>
+        <p class="hero-trust-line">${esc(heroCopy.trustLine)}</p>
       </div>
-      <div class="hero-v3-stage" data-testid="hero-sample">
-        <div class="hero-v3-frame">
-          <img
-            class="hero-v3-img theme-img-light"
-            src="/brand/v3-ui/v3-library-light.webp"
-            width="1920"
-            height="1200"
-            fetchpriority="high"
-            alt="Aimake Studio V3"
-          />
-          <img
-            class="hero-v3-img theme-img-dark"
-            src="/brand/v3-ui/v3-library-dark.webp"
-            width="1920"
-            height="1200"
-            fetchpriority="high"
-            alt="Aimake Studio V3 Dark"
-          />
+      <div class="hero-mosaic-stage" data-testid="hero-sample">
+        <div class="hero-mosaic-bar">
+          <span class="hero-md-pill">launch-story.md</span>
+          <span class="hero-mosaic-flow">${esc(heroCopy.sourceLabel)}</span>
         </div>
-        <div class="hero-outputs-bar">
-          <div class="hero-outputs-label">${esc(heroCopy.sourceLabel)}</div>
-          <div class="hero-outputs-strip">
-            ${heroCopy.outputs
-              .map(
-                (item) => `
-            <a class="hero-output-chip" href="${esc(item.href)}">
-              <img src="${esc(item.img)}" alt="${esc(item.alt)}" loading="eager" decoding="async" />
-              <span>${esc(item.label)}</span>
-            </a>`
-              )
-              .join('')}
-          </div>
+        <div class="hero-mosaic-grid">
+          ${heroCopy.outputs
+            .map(
+              (item, idx) => `
+          <a class="hero-mosaic-card${idx === 0 ? ' is-wide' : ''}" href="${esc(item.href)}">
+            <div class="hero-mosaic-media">
+              <img src="${esc(item.img)}" alt="${esc(item.alt)}" fetchpriority="${idx === 0 ? 'high' : 'auto'}" loading="eager" decoding="async" />
+            </div>
+            <div class="hero-mosaic-meta">
+              <span class="hero-mosaic-title">${esc(item.label)}</span>
+              <span class="hero-mosaic-ratio">${esc(item.ratio)}</span>
+            </div>
+          </a>`
+            )
+            .join('')}
         </div>
       </div>
     </div>
@@ -242,7 +236,7 @@ export function renderPromoVideoSection(lang: SiteLang): string {
         <p class="v3-stage-caption" id="v3-stage-caption">${esc(firstTab.desc)}</p>
       </div>
 
-      <div id="promo-video" class="promo-video-compact">
+      <div id="promo-video" class="promo-video-compact promo-cinema-stage">
         <div class="promo-video-bar">
           <div>
             <span class="eyebrow">${esc(promoVideoLabels.eyebrow)}</span>

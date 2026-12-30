@@ -1,4 +1,4 @@
-import type { LangCopy } from '../pages/i18n.js';
+import type { LangCopy, SiteLang } from '../pages/i18n.js';
 import { esc, MACOS_RELEASE_URL } from './chrome.js';
 import { journalDownloadPath } from '../workspace-download.js';
 
@@ -74,9 +74,55 @@ export function renderFlywheelSection(copy: LangCopy): string {
   </section>`;
 }
 
-export function renderAiAndCliSection(copy: LangCopy): string {
+const QUICKSTART_LABELS: Record<
+  SiteLang,
+  {
+    step1Sub: string;
+    step2Sub: string;
+    step3Title: string;
+    step3Sub: string;
+    devSummary: string;
+    devHint: string;
+  }
+> = {
+  zh: {
+    step1Sub: '浏览器即开即用 · 零安装',
+    step2Sub: 'macOS 本地客户端 · 数据全留本地',
+    step3Title: '下载示例工作区 (.zip)',
+    step3Sub: '内含 Markdown 原稿与多端成品范例',
+    devSummary: '开发者与自动化：CLI、AI Prompt 与 MCP 接入',
+    devHint: '展开查看 ▾',
+  },
+  en: {
+    step1Sub: 'Browser Playground · 0 install',
+    step2Sub: 'Aimake Studio v2.4.0 · Local-first',
+    step3Title: 'Sample Workspace (.zip)',
+    step3Sub: 'Markdown + multi-format examples',
+    devSummary: 'Developer Automation: CLI, AI Prompt & MCP',
+    devHint: 'Expand ▾',
+  },
+  ja: {
+    step1Sub: 'ブラウザですぐ試せる · インストール不要',
+    step2Sub: 'macOS ローカル版 · データは手元に保存',
+    step3Title: 'サンプルワークスペース (.zip)',
+    step3Sub: 'Markdown 原稿と多形式出力サンプル付き',
+    devSummary: '開発者向け自動化：CLI・AI Prompt・MCP 連携',
+    devHint: '開く ▾',
+  },
+  ko: {
+    step1Sub: '브라우저에서 바로 시작 · 설치 불필요',
+    step2Sub: 'macOS 로컬 앱 · 데이터 100% 로컬 보관',
+    step3Title: '샘플 워크스페이스 (.zip)',
+    step3Sub: 'Markdown 원고 및 멀티포맷 예제 포함',
+    devSummary: '개발자 자동화: CLI · AI Prompt · MCP 연동',
+    devHint: '펼치기 ▾',
+  },
+};
+
+export function renderAiAndCliSection(lang: SiteLang, copy: LangCopy): string {
   const firstScenario = copy.terminalScenarios[0];
   const firstPromptScenario = copy.aiPromptScenarios[0];
+  const qs = QUICKSTART_LABELS[lang];
 
   return `  <!-- GETTING STARTED & DEVELOPER AUTOMATION -->
   <section id="cli" class="section-block section-compact">
@@ -85,23 +131,23 @@ export function renderAiAndCliSection(copy: LangCopy): string {
         <a class="quickstart-card" href="/playground/">
           <span class="quickstart-step">01</span>
           <strong>${esc(copy.primaryCta)}</strong>
-          <span>Browser Playground · 0 install</span>
+          <span>${esc(qs.step1Sub)}</span>
         </a>
         <a class="quickstart-card" href="${MACOS_RELEASE_URL}">
           <span class="quickstart-step">02</span>
           <strong>${esc(copy.downloadCta)}</strong>
-          <span>Aimake Studio v2.4.0 · Local-first</span>
+          <span>${esc(qs.step2Sub)}</span>
         </a>
         <a class="quickstart-card" data-testid="hero-workspace-download" href="${journalDownloadPath}" download>
           <span class="quickstart-step">03</span>
-          <strong>Sample Workspace (.zip)</strong>
-          <span>Markdown + multi-format examples</span>
+          <strong>${esc(qs.step3Title)}</strong>
+          <span>${esc(qs.step3Sub)}</span>
         </a>
       </div>
       <details class="dev-details-disclosure">
         <summary class="dev-details-summary">
-          <span>CLI / BYOA / AI Prompt & MCP Automation</span>
-          <span class="dev-details-hint">Expand ▾</span>
+          <span>${esc(qs.devSummary)}</span>
+          <span class="dev-details-hint">${esc(qs.devHint)}</span>
         </summary>
         <div class="dev-details-body">
       <div class="section-head">

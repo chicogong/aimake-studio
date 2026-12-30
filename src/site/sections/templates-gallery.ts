@@ -138,7 +138,10 @@ export function renderTemplatesSection(
       }
 
       <details class="packs-disclosure">
-        <summary class="packs-disclosure-summary">VERSIONED INDUSTRY PACKS (SHA-256 VERIFIED · ${packs.length})</summary>
+        <summary class="packs-disclosure-summary">
+          <span>${lang === 'zh' ? `${packs.length} 套行业场景主题包（含校验清单）` : lang === 'ja' ? `業界別テーマパック ${packs.length} 種（検証済み）` : lang === 'ko' ? `업종별 테마 팩 ${packs.length}종 (검증 완료)` : `${packs.length} Industry Theme Packs (SHA-256 Verified)`}</span>
+          <span class="dev-details-hint">${lang === 'zh' ? '展开查看 ▾' : lang === 'ja' ? '開く ▾' : lang === 'ko' ? '펼치기 ▾' : 'Expand ▾'}</span>
+        </summary>
         <div class="pillars-grid" style="margin-top:16px;">${packsHtml}</div>
       </details>
     </div>

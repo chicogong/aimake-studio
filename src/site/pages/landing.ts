@@ -126,7 +126,7 @@ ${renderFeaturedWorksSection(lang, featuredWorks)}
 
 ${renderTemplatesSection(lang, copy, templates, packs, ctx)}
 
-${renderAiAndCliSection(copy)}
+${renderAiAndCliSection(lang, copy)}
 
 ${renderMakerAndCompanionSection(copy)}
 
