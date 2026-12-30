@@ -1,5 +1,6 @@
 import type { LangCopy } from '../pages/i18n.js';
-import { esc } from './chrome.js';
+import { esc, MACOS_RELEASE_URL } from './chrome.js';
+import { journalDownloadPath } from '../workspace-download.js';
 
 function formatPromptHtml(prompt: string): string {
   return esc(prompt).replace(/(\[[^\]]+\])/g, '<mark class="ai-prompt-slot">$1</mark>');
@@ -77,9 +78,32 @@ export function renderAiAndCliSection(copy: LangCopy): string {
   const firstScenario = copy.terminalScenarios[0];
   const firstPromptScenario = copy.aiPromptScenarios[0];
 
-  return `  <!-- INTERACTIVE AI PROMPT LAUNCHER, TOOL PAIRING GUIDE & CLI REFERENCE -->
-  <section id="cli" class="section-block">
+  return `  <!-- GETTING STARTED & DEVELOPER AUTOMATION -->
+  <section id="cli" class="section-block section-compact">
     <div class="container">
+      <div class="quickstart-strip">
+        <a class="quickstart-card" href="/playground/">
+          <span class="quickstart-step">01</span>
+          <strong>${esc(copy.primaryCta)}</strong>
+          <span>Browser Playground · 0 install</span>
+        </a>
+        <a class="quickstart-card" href="${MACOS_RELEASE_URL}">
+          <span class="quickstart-step">02</span>
+          <strong>${esc(copy.downloadCta)}</strong>
+          <span>Aimake Studio v2.4.0 · Local-first</span>
+        </a>
+        <a class="quickstart-card" data-testid="hero-workspace-download" href="${journalDownloadPath}" download>
+          <span class="quickstart-step">03</span>
+          <strong>Sample Workspace (.zip)</strong>
+          <span>Markdown + multi-format examples</span>
+        </a>
+      </div>
+      <details class="dev-details-disclosure">
+        <summary class="dev-details-summary">
+          <span>CLI / BYOA / AI Prompt & MCP Automation</span>
+          <span class="dev-details-hint">Expand ▾</span>
+        </summary>
+        <div class="dev-details-body">
       <div class="section-head">
         <h2>${esc(copy.terminalHeading)}</h2>
         <p>${esc(copy.terminalSub)}</p>
@@ -155,16 +179,6 @@ export function renderAiAndCliSection(copy: LangCopy): string {
             .join('')}
         </div>
         <p class="ai-tools-compat">${esc(copy.aiToolCompatLine)}</p>
-        <div class="workdeck-bridge" data-testid="workdeck-bridge">
-          <div class="workdeck-bridge-copy">
-            <span class="workdeck-bridge-badge">${esc(copy.workdeckBridge.badge)}</span>
-            <p>${esc(copy.workdeckBridge.text)}</p>
-          </div>
-          <a class="workdeck-bridge-link" href="${esc(copy.workdeckBridge.href)}" target="_blank" rel="noopener">
-            <span>${esc(copy.workdeckBridge.cta)}</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        </div>
       </div>
 
       <p class="cli-ref-label">${esc(copy.cliRefLabel)}</p>
@@ -190,6 +204,19 @@ export function renderAiAndCliSection(copy: LangCopy): string {
 
         <pre class="terminal-output" id="terminal-active-output">${esc(firstScenario.output)}</pre>
         <div class="terminal-desc-foot" id="terminal-active-desc">${esc(firstScenario.desc)}</div>
+      </div>
+        </div>
+      </details>
+
+      <div class="workdeck-bridge" data-testid="workdeck-bridge">
+        <div class="workdeck-bridge-copy">
+          <span class="workdeck-bridge-badge">${esc(copy.workdeckBridge.badge)}</span>
+          <p>${esc(copy.workdeckBridge.text)}</p>
+        </div>
+        <a class="workdeck-bridge-link" href="${esc(copy.workdeckBridge.href)}" target="_blank" rel="noopener">
+          <span>${esc(copy.workdeckBridge.cta)}</span>
+          <span aria-hidden="true">↗</span>
+        </a>
       </div>
     </div>
   </section>`;
