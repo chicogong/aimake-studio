@@ -205,11 +205,28 @@ function renderWorks() {
       return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
     });
   }
+  const buildWorkAuthorChipsHtml = (stats, activeAuthor) => {
+    const hasCustomActive = activeAuthor !== "all" && activeAuthor !== "__none__" &&
+      !stats.list.some((a) => a.name.toLowerCase() === String(activeAuthor).toLowerCase());
+    if (stats.list.length === 0 && activeAuthor === "all") return "";
+    return '<div class="v3-filter-chips" role="group" aria-label="作者筛选" style="padding:0 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--border);">' +
+      '<button type="button" class="v3-author-chip ' + (activeAuthor === "all" ? "active" : "") + '" data-work-author="all">全作者</button>' +
+      stats.list.map((a) =>
+        '<button type="button" class="v3-author-chip ' + (String(activeAuthor).toLowerCase() === a.name.toLowerCase() ? "active" : "") + '" data-work-author="' + esc(a.name) + '">' + esc(a.name) + ' <span class="v3-count tabular">' + a.count + '</span></button>'
+      ).join("") +
+      (hasCustomActive ? '<button type="button" class="v3-author-chip active" data-work-author="' + esc(activeAuthor) + '">' + esc(activeAuthor) + ' <span class="v3-count tabular">0</span></button>' : '') +
+      ((stats.missingCount > 0 || activeAuthor === "__none__") ? '<button type="button" class="v3-author-chip ' + (activeAuthor === "__none__" ? "active" : "") + '" data-work-author="__none__">未标' + (stats.missingCount > 0 ? ' <span class="v3-count tabular">' + stats.missingCount + '</span>' : ' <span class="v3-count tabular">0</span>') + '</button>' : '') +
+    '</div>';
+  };
+  const workAuthorChipsHtml = buildWorkAuthorChipsHtml(workAuthorStats, authorFilter);
   if (!list.length) {
     const mountedCount = (state.mountedSources || []).reduce((n, s) => n + (s.status !== "detached" ? (s.counts ? s.counts.works : 0) : 0), 0);
     c.classList.remove("flush");
-    c.innerHTML = (q || tierFilter !== "all")
-      ? '<div class="v3-empty">当前筛选条件下暂无作品包。<button class="v3-btn" id="btn-clear-work-filters" style="margin-left:8px;">清除筛选</button></div>'
+    c.innerHTML = (q || tierFilter !== "all" || authorFilter !== "all")
+      ? '<div style="max-width:640px;margin:20px auto;padding:0 16px;">' +
+          workAuthorChipsHtml +
+          '<div class="v3-empty" style="margin-top:16px;">当前筛选条件下暂无作品包。<button class="v3-btn" id="btn-clear-work-filters" style="margin-left:8px;">清除筛选</button></div>' +
+        '</div>'
       : '<div class="v3-empty" style="max-width:520px;margin:48px auto;text-align:left;padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);">' +
           '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">' + (mountedCount > 0 ? ('工作区暂无创作稿（资料库已只读挂载 ' + mountedCount + ' 篇原件）') : '工作区暂无创作稿') + '</div>' +
           '<div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px;">' + (mountedCount > 0 ? '已挂载的资料库内容始终保持只读。你可以从资料库打开任意章节或文章，一键点击「基于此稿创作」在工作区生成独立衍生稿，或直接新建纯 Markdown 稿件。' : '可以直接新建纯 Markdown 稿件、接入本地只读目录，或一键生成示例作品包体验完整流程。') + '</div>' +
@@ -221,12 +238,20 @@ function renderWorks() {
             '<button class="v3-btn v3-btn-ghost" id="btn-seed-starter">试用示例</button>' +
           '</div>' +
         '</div>';
+    c.querySelectorAll("[data-work-author]").forEach((el) => {
+      el.onclick = () => {
+        state.workAuthorFilter = el.dataset.workAuthor || "all";
+        syncWorkUrl(state.selectedWorkId, "works");
+        renderWorks();
+      };
+    });
     if ($("#btn-clear-work-filters")) {
       $("#btn-clear-work-filters").onclick = () => {
         state.workSearch = "";
         state.workTierFilter = "all";
         state.workAuthorFilter = "all";
         if ($("#works-search-input")) $("#works-search-input").value = "";
+        syncWorkUrl(state.selectedWorkId, "works");
         renderWorks();
       };
     }
@@ -339,15 +364,7 @@ function renderWorks() {
     '</div>';
   syncStudioViewContext(list);
   const nowTs = Date.now();
-  const listHtml = listControlsHtml + (workAuthorStats.list.length > 0
-    ? '<div class="v3-filter-chips" role="group" aria-label="作者筛选" style="padding:0 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--border);">' +
-        '<button type="button" class="v3-author-chip ' + (authorFilter === "all" ? "active" : "") + '" data-work-author="all">全作者</button>' +
-        workAuthorStats.list.map((a) =>
-          '<button type="button" class="v3-author-chip ' + (authorFilter.toLowerCase() === a.name.toLowerCase() ? "active" : "") + '" data-work-author="' + esc(a.name) + '">' + esc(a.name) + ' <span class="v3-count tabular">' + a.count + '</span></button>'
-        ).join("") +
-        (workAuthorStats.missingCount > 0 ? '<button type="button" class="v3-author-chip ' + (authorFilter === "__none__" ? "active" : "") + '" data-work-author="__none__">未标</button>' : '') +
-      '</div>'
-    : '') + list.map((w, idx) => {
+  const listHtml = listControlsHtml + workAuthorChipsHtml + list.map((w, idx) => {
     const pf = w.preflight || { ok: true, errorCount: 0, warnCount: 0 };
     const plats = Object.keys(w.channels || {});
     const platLineText = plats.map((p) => (w.channels && w.channels[p] && w.channels[p].label) ? w.channels[p].label : p).join(" · ");
@@ -684,6 +701,7 @@ function renderWorks() {
   c.querySelectorAll("[data-work-author]").forEach((el) => {
     el.onclick = () => {
       state.workAuthorFilter = el.dataset.workAuthor || "all";
+      syncWorkUrl(state.selectedWorkId, "works");
       renderWorks();
     };
   });

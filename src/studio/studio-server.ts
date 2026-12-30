@@ -60,7 +60,8 @@ import {
   DEFAULT_WORKDECK_ACTORS,
   normalizeAuthorName,
   readAllWorkAuthors,
-  readWorkAuthor,
+  readWorkAuthorWithFallback,
+  removeLegacyWorkAuthor,
   resolveEffectiveWorkAuthor,
   writeWorkAuthor,
 } from './author-attribution.js';
@@ -1851,6 +1852,14 @@ export async function startStudioServer(
         if (req.method === 'PATCH' && url.pathname.startsWith('/api/v3/assets/')) {
           const assetId = decodeURIComponent(url.pathname.slice('/api/v3/assets/'.length));
           const body = await readJsonBody(req);
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length === 0) {
+            sendJson(res, 400, { ok: false, error: 'Request body must be a non-empty JSON object' });
+            return;
+          }
+          if ('author' in body && body.author !== null && typeof body.author !== 'string') {
+            sendJson(res, 400, { ok: false, error: 'author must be a string or null' });
+            return;
+          }
           const updated = await patchV3Asset(workspaceDir, assetId, body as Record<string, never>);
           if (!updated) {
             sendJson(res, 404, { ok: false, error: 'Asset not found' });
@@ -3125,18 +3134,30 @@ export async function startStudioServer(
           const { brands, socialWorksDir } = await resolveV3Context(
             typeof body.socialWorksDir === 'string' ? body.socialWorksDir : queryDir || undefined
           );
+          if (req.method !== 'GET') {
+            if (!body || typeof body !== 'object' || Array.isArray(body) || (!('author' in body) && !('actor' in body))) {
+              sendJson(res, 400, { ok: false, error: 'author or actor field is required' });
+              return;
+            }
+            const candidateRaw = 'author' in body ? body.author : body.actor;
+            if (candidateRaw !== null && typeof candidateRaw !== 'string') {
+              sendJson(res, 400, { ok: false, error: 'author must be a string or null' });
+              return;
+            }
+          }
           const [scanned, studioCtx] = await Promise.all([
             scanCreatorWorks({ workspaceDir, socialWorksDir, contentSources: brands.contentSources }),
             readStudioViewContext(workspaceDir),
           ]);
-          const resolvedTarget = resolveWorkTarget(rawWorkId, scanned.works, studioCtx);
-          const work = resolvedTarget ? resolvedTarget.work : await findWorkByIdOrSlug(scanned.works, rawWorkId);
+          const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+          const resolvedTarget = resolveWorkTarget(rawWorkId, identifiedWorks, studioCtx);
+          const work = resolvedTarget ? resolvedTarget.work : await findWorkByIdOrSlug(identifiedWorks, rawWorkId);
           if (!work) {
             sendJson(res, 404, { ok: false, error: 'Work not found' });
             return;
           }
           if (req.method === 'GET') {
-            const overrideAuthor = await readWorkAuthor(workspaceDir, work.workId);
+            const overrideAuthor = await readWorkAuthorWithFallback(workspaceDir, work.workId, work.legacySlug);
             const author = resolveEffectiveWorkAuthor([overrideAuthor, work.author]);
             sendJson(res, 200, {
               ok: true,
@@ -3149,7 +3170,9 @@ export async function startStudioServer(
           }
           const nextRaw = 'author' in body ? body.author : body.actor;
           const saved = await writeWorkAuthor(workspaceDir, work.workId, nextRaw);
+          await removeLegacyWorkAuthor(workspaceDir, work.workId, work.legacySlug);
           invalidateWorksScanCache();
+          invalidateV3ReadCache(workspaceDir);
           broadcastSse({
             type: 'workspace-changed',
             message: saved.author ? `已设置作品作者：${saved.author}` : `已清除作品作者：${work.workId}`,
