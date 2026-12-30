@@ -646,7 +646,8 @@ function renderLibrary() {
       <span class="v3-author-subbar-label">作者：</span>
       <button type="button" class="v3-author-chip \${curAuthorFilter === "all" ? "active" : ""}" data-lib-author="all">全部作者 <span class="v3-count tabular">\${authorScoped.length}</span></button>
       \${authorStats.list.map((a) => \`<button type="button" class="v3-author-chip \${curAuthorFilter.toLowerCase() === a.name.toLowerCase() ? "active" : ""}" data-lib-author="\${esc(a.name)}">\${esc(a.name)} <span class="v3-count tabular">\${a.count}</span></button>\`).join("")}
-      \${authorStats.missingCount > 0 ? \`<button type="button" class="v3-author-chip \${curAuthorFilter === "__none__" ? "active" : ""}" data-lib-author="__none__">未标作者 <span class="v3-count tabular">\${authorStats.missingCount}</span></button>\` : ""}
+      \${(curAuthorFilter !== "all" && curAuthorFilter !== "__none__" && !authorStats.list.some((a) => a.name.toLowerCase() === curAuthorFilter.toLowerCase())) ? \`<button type="button" class="v3-author-chip active" data-lib-author="\${esc(curAuthorFilter)}">\${esc(curAuthorFilter)} <span class="v3-count tabular">0</span></button>\` : ""}
+      \${(authorStats.missingCount > 0 || curAuthorFilter === "__none__") ? \`<button type="button" class="v3-author-chip \${curAuthorFilter === "__none__" ? "active" : ""}" data-lib-author="__none__">未标作者 <span class="v3-count tabular">\${authorStats.missingCount}</span></button>\` : ""}
     </div>
 
     <div id="lib-grid-host"></div>

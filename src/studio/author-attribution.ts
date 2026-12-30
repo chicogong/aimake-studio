@@ -94,3 +94,28 @@ export function resolveEffectiveWorkAuthor(candidates: Array<unknown>): string |
   }
   return undefined;
 }
+
+export async function readWorkAuthorWithFallback(
+  workspaceDir: string,
+  workId: string,
+  legacySlug?: string
+): Promise<string | undefined> {
+  const direct = await readWorkAuthor(workspaceDir, workId);
+  if (direct) return direct;
+  if (legacySlug && legacySlug !== workId) {
+    return readWorkAuthor(workspaceDir, legacySlug);
+  }
+  return undefined;
+}
+
+export async function removeLegacyWorkAuthor(
+  workspaceDir: string,
+  canonicalWorkId: string,
+  legacySlug?: string
+): Promise<void> {
+  if (!legacySlug || legacySlug === canonicalWorkId) return;
+  const legacyPath = getWorkAuthorPath(workspaceDir, legacySlug);
+  const canonicalPath = getWorkAuthorPath(workspaceDir, canonicalWorkId);
+  if (legacyPath === canonicalPath) return;
+  await fs.unlink(legacyPath).catch(() => {});
+}

@@ -140,7 +140,11 @@ async function refreshAll(opts = {}) {
         state.statusFilter = qStatus;
       }
       if (qAuthor) {
-        state.authorFilter = qAuthor;
+        if (qView === "works" || (!qView && qWork)) {
+          state.workAuthorFilter = qAuthor;
+        } else {
+          state.authorFilter = qAuthor;
+        }
       }
       if (qWork) {
         const found = findWorkEntry(qWork);
