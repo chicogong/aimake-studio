@@ -1643,4 +1643,81 @@ export const SITE_SECTIONS_CSS = `
       gap: 12px;
     }
 
+
+    /* Hero Interactive Markdown Source Flip */
+    .hero-md-toggle-btn {
+      gap: 7px;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+    }
+    .hero-md-toggle-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .hero-md-toggle-btn.is-active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+    .hero-md-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      flex-shrink: 0;
+    }
+    .hero-md-toggle-tag {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(99, 102, 241, 0.12);
+      color: var(--accent);
+    }
+    .hero-md-toggle-btn.is-active .hero-md-toggle-tag {
+      background: rgba(255, 255, 255, 0.18);
+      color: var(--bg);
+    }
+    .hero-md-preview {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #12141a;
+      color: #e6e8ee;
+    }
+    .hero-md-code {
+      margin: 0;
+      padding: 20px 22px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.72;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      color: #e2e8f0;
+    }
+    .hero-md-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 12px;
+    }
+    .hero-md-stats {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: rgba(226, 232, 240, 0.58);
+    }
+    .hero-md-try-link {
+      color: #93c5fd;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .hero-md-try-link:hover { text-decoration: underline; }
+    .hero-mosaic-grid[hidden],
+    .hero-md-preview[hidden] { display: none !important; }
+
 `;

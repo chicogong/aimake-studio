@@ -327,6 +327,23 @@ ${renderSiteFooter(lang, copy)}
         });
       }
 
+      var mdToggleBtn = document.getElementById('hero-md-toggle');
+      var mdGrid = document.getElementById('hero-mosaic-grid');
+      var mdPreview = document.getElementById('hero-md-preview');
+      var mdTag = document.getElementById('hero-md-toggle-tag');
+      if (mdToggleBtn && mdGrid && mdPreview) {
+        mdToggleBtn.addEventListener('click', function () {
+          var showingMd = !mdPreview.hidden;
+          mdPreview.hidden = showingMd;
+          mdGrid.hidden = !showingMd;
+          mdToggleBtn.setAttribute('aria-pressed', String(!showingMd));
+          mdToggleBtn.classList.toggle('is-active', !showingMd);
+          if (mdTag) {
+            mdTag.textContent = mdToggleBtn.getAttribute(!showingMd ? 'data-label-close' : 'data-label-open') || '';
+          }
+        });
+      }
+
       var now = Date.now();
       document.querySelectorAll('[data-news-expires]').forEach(function(item) {
         item.hidden = Number(item.dataset.newsExpires) <= now;

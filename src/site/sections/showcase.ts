@@ -134,6 +134,81 @@ const HERO_ONE_SOURCE_COPY: Record<
   },
 };
 
+const HERO_MD_PREVIEW: Record<
+  SiteLang,
+  {
+    btnOpen: string;
+    btnClose: string;
+    tryCta: string;
+    code: string;
+  }
+> = {
+  zh: {
+    btnOpen: '查看原稿',
+    btnClose: '返回成片',
+    tryCta: '用这份原稿在线试玩 →',
+    code: `---
+title: 尽管想象，自由创作
+outputs: [pptx, xiaohongshu, wechat, video]
+theme: linear-dark
+---
+
+# 写一份本地 Markdown，全端成片
+
+- **01 结构化编排**：同一份文档自动拆分卡片、幻灯片与分镜脚本
+- **02 38 套视觉模板**：覆盖小红书、PPT、公众号与竖屏短视频
+- **03 100% 本地优先**：原稿与成片全留本地，零云端锁定`,
+  },
+  en: {
+    btnOpen: 'View source',
+    btnClose: 'Back to outputs',
+    tryCta: 'Open in Playground →',
+    code: `---
+title: Imagine Freely. Create Without Limits.
+outputs: [pptx, social-cards, article, video]
+theme: linear-dark
+---
+
+# One local Markdown file, four ready formats
+
+- **01 Single Source**: Auto-compiles decks, cards, posts, and scripts
+- **02 38 Curated Templates**: Built for X, LinkedIn, PPTX, and Reels
+- **03 100% Local-First**: Plain files on disk with zero cloud lock-in`,
+  },
+  ja: {
+    btnOpen: '原稿を見る',
+    btnClose: '完成品へ戻る',
+    tryCta: 'オンラインで試す →',
+    code: `---
+title: 1つの Markdown から全チャネルへ
+outputs: [pptx, social-cards, article, video]
+theme: linear-dark
+---
+
+# ローカル原稿 1 本で 4 フォーマット生成
+
+- **01 構造化コンパイル**：スライド・SNS・長文・動画台本を自動生成
+- **02 38 種の公式テンプレート**：多言語・高精細レイアウト対応
+- **03 100% ローカル優先**：データはすべて手元のフォルダに保存`,
+  },
+  ko: {
+    btnOpen: '원본 보기',
+    btnClose: '결과물 보기',
+    tryCta: '플레이그라운드에서 체험 →',
+    code: `---
+title: 하나의 Markdown으로 모든 포맷 완성
+outputs: [pptx, social-cards, article, video]
+theme: linear-dark
+---
+
+# 로컬 초안 하나로 4가지 완성 콘텐츠
+
+- **01 원소스 컴파일**: PPT, SNS 카드, 아티클, 쇼츠 대본 자동 생성
+- **02 38개 디자인 템플릿**: 멀티채널 비율 및 다국어 최적화
+- **03 100% 로컬 우선**: 모든 파일과 자산을 내 기기에 안전하게 보관`,
+  },
+};
+
 export function renderHeroSection(
   lang: SiteLang,
   copy: LangCopy,
@@ -161,10 +236,21 @@ export function renderHeroSection(
       </div>
       <div class="hero-mosaic-stage" data-testid="hero-sample">
         <div class="hero-mosaic-bar">
-          <span class="hero-md-pill">launch-story.md</span>
+          <button
+            type="button"
+            class="hero-md-pill hero-md-toggle-btn"
+            id="hero-md-toggle"
+            aria-pressed="false"
+            data-label-open="${esc(HERO_MD_PREVIEW[lang].btnOpen)}"
+            data-label-close="${esc(HERO_MD_PREVIEW[lang].btnClose)}"
+          >
+            <span class="hero-md-dot" aria-hidden="true"></span>
+            <span>launch-story.md</span>
+            <span class="hero-md-toggle-tag" id="hero-md-toggle-tag">${esc(HERO_MD_PREVIEW[lang].btnOpen)}</span>
+          </button>
           <span class="hero-mosaic-flow">${esc(heroCopy.sourceLabel)}</span>
         </div>
-        <div class="hero-mosaic-grid">
+        <div class="hero-mosaic-grid" id="hero-mosaic-grid">
           ${heroCopy.outputs
             .map(
               (item, idx) => `
@@ -179,6 +265,13 @@ export function renderHeroSection(
           </a>`
             )
             .join('')}
+        </div>
+        <div class="hero-md-preview" id="hero-md-preview" hidden>
+          <pre class="hero-md-code"><code>${esc(HERO_MD_PREVIEW[lang].code)}</code></pre>
+          <div class="hero-md-foot">
+            <span class="hero-md-stats">14 lines · UTF-8 · Local Markdown</span>
+            <a class="hero-md-try-link" href="/playground/">${esc(HERO_MD_PREVIEW[lang].tryCta)}</a>
+          </div>
         </div>
       </div>
     </div>
@@ -257,7 +350,7 @@ export function renderPromoVideoSection(lang: SiteLang): string {
             playsinline
             preload="none"
             crossorigin="anonymous"
-            data-defer-poster="/brand/v3-ui/v3-works-light.webp"
+            data-defer-poster="/brand/v3-ui/v3-works-dark.webp"
             src="${MEDIA_CDN_BASE}/videos/aimake-studio/v8-flagship/promo.mp4?v=20261227"
             aria-label="${esc(promoVideoLabels.aria)}"
           >

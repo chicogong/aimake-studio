@@ -87,9 +87,15 @@ export function renderTopNav(lang: SiteLang, activeSuffix = ''): string {
     ko: '한국어',
   };
   const langs = Object.keys(languages) as SiteLang[];
-  const sectionLinks = [
-    ['works', copy.navWorks], ['radar', copy.navRadar], ['templates', copy.navTemplates], ['cli', copy.navCli],
-  ].map(([section, label]) => `<a href="/${lang}/#${section}" data-nav-section="${section}">${esc(label)}</a>`).join('');
+  const navLabels: Record<SiteLang, [string, string][]> = {
+    zh: [['v3-studio', 'V3 工作台'], ['works', copy.navWorks], ['templates', copy.navTemplates], ['cli', '快速开始']],
+    en: [['v3-studio', 'V3 Studio'], ['works', copy.navWorks], ['templates', copy.navTemplates], ['cli', 'Quick Start']],
+    ja: [['v3-studio', 'V3 スタジオ'], ['works', copy.navWorks], ['templates', copy.navTemplates], ['cli', 'はじめる']],
+    ko: [['v3-studio', 'V3 스튜디오'], ['works', copy.navWorks], ['templates', copy.navTemplates], ['cli', '시작하기']],
+  };
+  const sectionLinks = navLabels[lang]
+    .map(([section, label]) => `<a href="/${lang}/#${section}" data-nav-section="${section}">${esc(label)}</a>`)
+    .join('');
   return `
   <nav class="topbar">
     <div class="container nav-inner">
