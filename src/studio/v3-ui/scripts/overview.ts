@@ -62,6 +62,7 @@ function renderOverview() {
   const ovSafePostUrl = (url) => {
     if (!url || typeof url !== "string") return "";
     if (typeof safePost === "function" && !safePost(url)) return "";
+    if (typeof isAdminOrPendingPostUrlClient === "function" && isAdminOrPendingPostUrlClient(url)) return "";
     return typeof safeExternalUrl === "function" ? safeExternalUrl(url) : "";
   };
 
@@ -140,7 +141,7 @@ function renderOverview() {
                       '<div class="v3-ov-row-meta">' + esc(ovPlatLabel(s.platformLabel || s.platform)) + ' · ' + esc(ovStatusLabel(s.status || "scheduled")) + '</div>' +
                     '</div>' +
                     '<div class="v3-ov-row-actions">' +
-                      (extUrl ? '<a class="v3-tl-link" href="' + esc(extUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
+                      (extUrl && !s.needsPublicUrl ? '<a class="v3-tl-link" href="' + esc(extUrl) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' : '') +
                       (s.workId ? '<button type="button" class="v3-btn v3-btn-sm" data-ov-work="' + esc(s.workId) + '">查看作品</button>' : '') +
                     '</div>' +
                   '</div>';
@@ -215,7 +216,7 @@ function renderOverview() {
             })()) +
             (publishedEvents.length > 0
               ? '<div class="v3-ov-list">' + publishedEvents.slice(0, 5).map((e) => {
-                  const extUrl = ovSafePostUrl(e.postUrl);
+                  const extUrl = !e.needsPublicUrl ? ovSafePostUrl(e.postUrl) : "";
                   const rowTitle = cleanTitle(e.workTitle || e.title || e.workId || "上线记录");
                   return '<div class="v3-ov-row">' +
                     '<div class="v3-ov-row-main">' +
