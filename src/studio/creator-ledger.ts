@@ -461,19 +461,19 @@ export async function appendLedgerEvent(
 }
 
 const ADMIN_OR_PENDING_URL_PATTERNS: RegExp[] = [
-  /^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i,
-  /^https?:\/\/creator\.douyin\.com\//i,
-  /^https?:\/\/creator\.xiaohongshu\.com\//i,
-  /^https?:\/\/member\.bilibili\.com\//i,
-  /^https?:\/\/mp\.weixin\.qq\.com\/cgi-bin\//i,
-  /^https?:\/\/juejin\.cn\/creator\//i,
-  /^https?:\/\/studio\.youtube\.com\//i,
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/sandbox(?:\/|$|\?|#)/i,
+  /^https?:\/\/creator\.douyin\.com(?:\/|$|\?|#)/i,
+  /^https?:\/\/creator\.xiaohongshu\.com(?:\/|$|\?|#)/i,
+  /^https?:\/\/member\.bilibili\.com(?:\/|$|\?|#)/i,
+  /^https?:\/\/mp\.weixin\.qq\.com\/cgi-bin(?:\/|$|\?|#)/i,
+  /^https?:\/\/juejin\.cn\/creator(?:\/|$|\?|#)/i,
+  /^https?:\/\/studio\.youtube\.com(?:\/|$|\?|#)/i,
 ];
 
 function isSimulatedLedgerEvent(ev: Pick<CreatorLedgerEvent, 'account' | 'postId' | 'postUrl' | 'notes'>): boolean {
   if (ev.account && /^sandbox_/i.test(ev.account.trim())) return true;
   if (ev.postId && /^sandbox_/i.test(ev.postId.trim())) return true;
-  if (ev.postUrl && /^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i.test(ev.postUrl.trim())) return true;
+  if (ev.postUrl && /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/sandbox(?:\/|$|\?|#)/i.test(ev.postUrl.trim())) return true;
   if (ev.notes && ev.notes.startsWith('BYOA_F:')) {
     try {
       const parsed = JSON.parse(ev.notes.slice('BYOA_F:'.length)) as Record<string, unknown>;
@@ -495,7 +495,7 @@ export function derivePostUrlFromId(
   if (!id || /\s/.test(id)) return undefined;
   if (/^(?:sandbox_|draft_|sim_|local_|test_)/i.test(id)) return undefined;
   if (/^https?:\/\//i.test(id)) {
-    if (/^https?:\/\/(?:localhost|127\.0\.0\.1)\/sandbox\//i.test(id)) return undefined;
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/sandbox(?:\/|$|\?|#)/i.test(id)) return undefined;
     return id;
   }
 
