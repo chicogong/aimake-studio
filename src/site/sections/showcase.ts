@@ -364,12 +364,17 @@ export function renderPromoVideoSection(lang: SiteLang): string {
 
 export function renderFeaturedWorksSection(
   lang: SiteLang,
-  featuredWorks: FeaturedNewsWork[]
+  featuredWorks: FeaturedNewsWork[],
+  heroWork?: FeaturedNewsWork
 ): string {
   if (!featuredWorks.length) return '';
   const worksLabels = WORKS_LABELS[lang];
-  // Deduplicate and keep up to 4 diverse flagship works to avoid page bloat
-  const selectedWorks = featuredWorks.slice(0, 4);
+  // Deduplicate and keep up to 4 flagship works while ensuring heroWork remains visible
+  const prioritized =
+    heroWork && featuredWorks.some((work) => work.key === heroWork.key)
+      ? [heroWork, ...featuredWorks.filter((work) => work.key !== heroWork.key)]
+      : featuredWorks;
+  const selectedWorks = prioritized.slice(0, 4);
   const featuredWorksHtml = selectedWorks.map((work) => `
     <a class="featured-work${work.aspect === '16:9' ? ' is-landscape' : ''}" data-testid="featured-work-card" data-sample-key="${esc(work.key)}" data-news-expires="${newsExpiresAt(work.news)}" href="${esc(featuredWorkPagePath(work))}">
       <div class="featured-work-media">

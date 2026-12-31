@@ -105,9 +105,9 @@ export function renderSiteFooter(lang: SiteLang, copy: LangCopy): string {
         <div class="footer-col">
           <h4>${esc(copy.resources)}</h4>
           <ul>
-            <li><a href="#radar">${esc(copy.navRadar)}</a></li>
+            <li><a href="/api/radar.json">${esc(copy.navRadar)}</a></li>
             <li><a href="#cli">${esc(copy.navCli)}</a></li>
-            <li><a href="#ecosystem">${esc(copy.familyHeading)}</a></li>
+            <li><a href="#maker">${esc(copy.makerSection.heading)}</a></li>
             <li><a href="https://github.com/chicogong/aimake-studio">GitHub</a></li>
           </ul>
         </div>

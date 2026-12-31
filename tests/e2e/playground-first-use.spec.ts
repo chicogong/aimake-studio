@@ -140,7 +140,7 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   const navLinks = page.getByTestId('site-nav-links').locator('a');
   await expect(navLinks).toHaveCount(4);
   expect(await navLinks.evaluateAll(links => links.map(link => link.getAttribute('data-nav-section')))).toEqual([
-    'works', 'radar', 'templates', 'cli',
+    'v3-studio', 'works', 'templates', 'cli',
   ]);
   await page.locator('#theme-toggle-btn').click();
   await page.reload();
@@ -148,17 +148,25 @@ test('homepage opens a shared technology sample with a photo and a portable Mark
   await expect(page.getByTestId('hero-headline')).toBeVisible();
   await expect(page.getByTestId('hero-headline')).toHaveText(/\S+/);
   await expect(page.getByTestId('hero-primary-cta')).toHaveAttribute('href', '/playground/');
-  await expect(page.locator('.featured-work:visible')).toHaveCount(expectedActiveCount);
+  await expect(page.locator('.featured-work:visible')).toHaveCount(Math.min(4, expectedActiveCount));
 
-  const remix = page.getByTestId('hero-sample-remix');
+  const heroImages = page.locator('#hero-mosaic-grid img');
+  await expect(heroImages).toHaveCount(4);
+  for (let i = 0; i < 4; i++) {
+    await expect.poll(() => heroImages.nth(i).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+  await page.locator('#hero-md-toggle').click();
+  await expect(page.locator('#hero-md-preview')).toBeVisible();
+  await page.locator('#hero-md-toggle').click();
+  await expect(page.locator('#hero-mosaic-grid')).toBeVisible();
+
+  const heroCard = page.locator(`#works [data-sample-key="${hero.key}"]`);
+  await expect(heroCard).toBeVisible();
+  await heroCard.click();
+  await expect(page).toHaveURL(baseUrl + hero.workPath);
+  const remix = page.getByTestId('work-remix-link');
   await expect(remix).toBeVisible();
   await expect(remix).toHaveAttribute('href', new RegExp(`sample=${escapeRegExp(hero.key)}`));
-  const heroImages = hero.sample.secondaryCover
-    ? ['.hero-sample-cover', '.hero-sample-checklist']
-    : ['.hero-sample-cover'];
-  for (const selector of heroImages) {
-    await expect.poll(() => page.locator(selector).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  }
   await remix.click();
   const frame = page.frameLocator('#preview-frame');
   await expect(frame.getByRole('heading', { name: hero.slides[0]!.title })).toBeVisible();
@@ -358,12 +366,11 @@ test('a radar topic opens its shareable work with sources and remixes the comple
 
   const target = fixtures.radar ?? fixtures.latestNews!;
   const workPath = target.workPath;
-  if (fixtures.radar) {
-    await expect(page.locator(`#works [data-sample-key="${target.key}"]`)).toHaveAttribute('href', workPath);
-    await page.locator(`#radar [data-sample-key="${target.key}"] a[href="${workPath}"]`).click();
+  const featuredCard = page.locator(`#works [data-sample-key="${target.key}"]`);
+  if (fixtures.radar && (await featuredCard.count()) > 0) {
+    await expect(featuredCard).toHaveAttribute('href', workPath);
+    await featuredCard.click();
   } else {
-    await expect(page.locator('#radar .radar-card:visible')).toHaveCount(0);
-    await expect(page.locator('#news-empty')).toBeVisible();
     await page.goto(baseUrl + workPath);
   }
 
@@ -648,9 +655,8 @@ test('expires news in an existing site build while keeping explicit sample links
   await page.clock.setFixedTime(new Date(expiryTimestamp));
   await page.goto(baseUrl);
   await expect(page.locator('.featured-work:visible')).toHaveCount(0);
-  await expect(page.locator('#works.hero-sample')).toBeVisible();
-  await expect(page.locator('#news-empty')).toBeVisible();
-  await expect(page.locator('.hero-sample-cover')).toBeVisible();
+  await expect(page.locator('#works')).toBeHidden();
+  await expect(page.locator('#hero-mosaic-grid')).toBeVisible();
 
   const directSample = fixtures.archived ?? latest;
   await page.goto(baseUrl + '/playground/');
@@ -956,6 +962,7 @@ test('homepage commands run from a blank directory and denied clipboard access s
     const commands: string[] = [];
     for (const lang of ['zh', 'en', 'ja', 'ko']) {
       await page.goto(baseUrl + '/' + lang + '/#cli');
+      await page.locator('.dev-details-summary').click();
       for (const [index, tab] of (await page.locator('[data-scenario-id]').all()).entries()) {
         await tab.click();
         const command = await page.locator('#terminal-active-cmd').innerText();
@@ -980,6 +987,7 @@ test('homepage commands run from a blank directory and denied clipboard access s
       expect((await fs.stat(path.join(journal, file))).size).toBeGreaterThan(0);
     }
     await page.goto(baseUrl + '/zh/#cli');
+    await page.locator('.dev-details-summary').click();
     await page.locator('#btn-copy-terminal').click();
     await expect(page.getByRole('status')).toHaveText(/\S+/);
     expect(await page.evaluate(() => getSelection()?.toString())).toBe(commands[0]);

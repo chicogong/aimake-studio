@@ -122,7 +122,7 @@ ${renderHeroSection(lang, copy, featuredWorks, heroWork)}
 
 ${renderPromoVideoSection(lang)}
 
-${renderFeaturedWorksSection(lang, featuredWorks)}
+${renderFeaturedWorksSection(lang, featuredWorks, heroWork)}
 
 ${renderTemplatesSection(lang, copy, templates, packs, ctx)}
 
