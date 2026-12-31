@@ -525,6 +525,15 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       const playgroundHtml = await fs.readFile(path.join(tmpSite, 'playground', 'index.html'), 'utf8');
       expect(playgroundHtml).toContain('Aimake 爱创工坊');
 
+      const zhHtml = await fs.readFile(path.join(tmpSite, 'zh', 'index.html'), 'utf8');
+      expect(rootHtml).toContain('<link rel="canonical" href="https://aimake.cc/zh/" />');
+      expect(zhHtml).toContain('<link rel="canonical" href="https://aimake.cc/zh/" />');
+      expect(rootHtml).toContain('<link rel="alternate" hreflang="x-default" href="https://aimake.cc/zh/" />');
+      expect(zhHtml).toContain('<link rel="alternate" hreflang="x-default" href="https://aimake.cc/zh/" />');
+      expect(rootHtml).toContain('<link rel="alternate" hreflang="zh-CN" href="https://aimake.cc/zh/" />');
+      expect(sitemap).toContain('<loc>https://aimake.cc/zh/</loc>');
+      expect(sitemap).not.toContain('<loc>https://aimake.cc/</loc>');
+
       expect(sitemap).not.toContain('<loc>https://aimake.cc/studio/</loc>');
       const studioRedirect = await fs.readFile(path.join(tmpSite, 'studio', 'index.html'), 'utf8');
       expect(studioRedirect).toContain('rel="canonical" href="https://aimake.cc/playground/"');
