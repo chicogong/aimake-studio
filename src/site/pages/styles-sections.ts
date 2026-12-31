@@ -482,77 +482,138 @@ export const SITE_SECTIONS_CSS = `
       font-size: 13px;
       font-family: var(--mono);
     }
-    .ai-tools-section {
-      margin: 28px 0 32px;
-    }
-    .ai-tools-head {
-      margin-bottom: 14px;
-    }
-    .ai-tools-head h3 {
-      margin: 0 0 4px;
-      font-size: 18px;
-      font-weight: 600;
-      color: var(--ink);
-      letter-spacing: -0.015em;
-    }
-    .ai-tools-head p {
-      margin: 0;
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .ai-tools-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
-    @media (max-width: 760px) {
-      .ai-tools-grid { grid-template-columns: 1fr; }
-    }
-    .ai-tool-card {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface);
-      padding: 18px 20px;
+    /* Compact Supported AI Tools Strip */
+    .ai-compat-strip {
+      margin: 22px 0 20px;
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 10px;
     }
-    @media (hover: hover) {
-      .ai-tool-card:hover {
-        transform: translateY(-2px);
-        border-color: var(--border-strong);
-      }
-    }
-    .ai-tools-compat {
-      margin: 14px 0 0;
+    .ai-compat-label {
       font-size: 12.5px;
+      font-weight: 600;
       color: var(--muted);
-      line-height: 1.6;
+      margin-right: 4px;
+      white-space: nowrap;
     }
-    .workdeck-bridge {
-      margin-top: 16px;
-      padding: 14px 18px;
-      border-radius: 12px;
+    .ai-compat-pills {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .ai-compat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .ai-compat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #10b981;
+      opacity: 0.8;
+      flex-shrink: 0;
+    }
+    .ai-compat-more {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    [data-theme="light"] .ai-compat-pill {
+      background: #ffffff;
+    }
+
+    /* Collapsible Developer CLI Reference */
+    .cli-disclosure {
+      margin: 0 0 24px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      overflow: hidden;
+      transition: border-color var(--duration-fast) ease;
+    }
+    .cli-disclosure[open] {
+      border-color: var(--border-strong);
+    }
+    [data-theme="light"] .cli-disclosure {
+      background: #ffffff;
+    }
+    .cli-disclosure-summary {
+      list-style: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
+      padding: 13px 18px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color var(--duration-fast) ease;
+    }
+    .cli-disclosure-summary::-webkit-details-marker {
+      display: none;
+    }
+    .cli-disclosure-summary:hover,
+    .cli-disclosure[open] .cli-disclosure-summary {
+      color: var(--ink);
+    }
+    .cli-disclosure-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .cli-disclosure-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      transition: transform 0.2s ease, color var(--duration-fast) ease;
+      flex-shrink: 0;
+    }
+    .cli-disclosure[open] .cli-disclosure-chevron {
+      transform: rotate(180deg);
+      color: var(--ink);
+    }
+    .cli-disclosure-body {
+      padding: 0 18px 18px;
+      border-top: 1px solid var(--border);
+    }
+    .cli-disclosure-body .cli-quick-strip {
+      margin: 14px 0 14px;
+    }
+    .cli-disclosure-body .terminal-shell {
+      margin-bottom: 0;
+    }
+
+    /* Quiet WorkDeck Companion Footnote */
+    .workdeck-bridge {
+      margin-top: 22px;
+      padding: 16px 2px 0;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 18px;
       flex-wrap: wrap;
-      transition: border-color var(--duration-fast) ease;
-    }
-    .workdeck-bridge:hover {
-      border-color: var(--border-strong);
-    }
-    [data-theme="light"] .workdeck-bridge {
-      background: #ffffff;
     }
     .workdeck-bridge-copy {
       display: flex;
       align-items: baseline;
-      gap: 12px;
+      gap: 10px;
       flex: 1 1 420px;
       min-width: 0;
       flex-wrap: wrap;
@@ -568,82 +629,57 @@ export const SITE_SECTIONS_CSS = `
     }
     .workdeck-bridge-copy p {
       margin: 0;
-      font-size: 13.5px;
-      line-height: 1.6;
-      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
     }
     .workdeck-bridge-link {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       font-size: 13px;
       font-weight: 600;
       color: var(--ink);
       text-decoration: none;
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
       white-space: nowrap;
       flex-shrink: 0;
-      transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+      transition: opacity var(--duration-fast) ease;
     }
     .workdeck-bridge-link:hover {
-      border-color: var(--border-strong);
-      text-decoration: none;
+      opacity: 0.78;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    @media (max-width: 760px) {
+      .ai-compat-strip {
+        gap: 8px;
+      }
+      .ai-compat-label {
+        width: 100%;
+        margin-right: 0;
+      }
+      .cli-disclosure-summary {
+        padding: 12px 14px;
+        font-size: 13px;
+      }
+      .cli-disclosure-body {
+        padding: 0 12px 14px;
+      }
+      .workdeck-bridge {
+        align-items: flex-start;
+      }
     }
     @media (prefers-reduced-motion: reduce) {
       .btn-copy-prompt,
       .btn-copy-prompt .icon-wrap svg,
-      .ai-tool-card {
+      .cli-disclosure-chevron {
         transition: none !important;
       }
-      .ai-tool-card:hover,
       .btn-copy-prompt:active {
         transform: none !important;
       }
     }
-    .ai-tool-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .ai-tool-name {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--ink);
-    }
-    .ai-tool-badge {
-      font-size: 11.5px;
-      font-weight: 500;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 2px 9px;
-      background: var(--bg);
-    }
-    .ai-tool-best {
-      margin: 0;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--ink);
-      line-height: 1.5;
-    }
-    .ai-tool-workflow {
-      margin: 0;
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.55;
-    }
-    .cli-ref-label {
-      margin: 0 0 10px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    [data-theme="light"] .ai-prompt-shell,
-    [data-theme="light"] .ai-tool-card {
+    [data-theme="light"] .ai-prompt-shell {
       background: #ffffff;
       border-color: var(--border);
     }

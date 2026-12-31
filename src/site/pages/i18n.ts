@@ -358,8 +358,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     aiPromptCopyButton: '复制指令',
     aiPromptCopiedLabel: '已复制',
     aiPromptCopyNotice: 'AI 指令已复制，直接粘贴到 Claude Code、Codex、Grok Build 或 Antigravity 即可启动 Aimake。',
-    terminalHeading: '复制一句指令，让你的 AI 工具直接开工',
-    terminalSub: '不用背 CLI 参数。复制下面任意一句指令贴给 Claude Code、Codex、Grok Build 或 Antigravity，它会自动启动 Aimake 画布并完成排版导出。',
+    terminalHeading: '用你手头的 AI 工具，本地直接出图刊和视频',
+    terminalSub: '复制一句指令贴给任意本地 AI 工具，自动完成排版、出图与多端导出。',
     aiPromptScenarios: [
       {
         id: 'onboard',
@@ -390,7 +390,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         autoSteps: 'AI 自动执行：aimake render 多格式编译 → aimake publish 生成发布包与校验回执',
       },
     ],
-    aiToolGuideHeading: '用什么 AI 工具搭配 Aimake 最好？',
+    aiToolGuideHeading: '支持本地 AI 工具',
     aiToolGuideSub: 'Aimake 是开放的本地视觉编译器（BYOA），全面支持标准 MCP 与 SKILL.md。按工作流选最趁手的主力工具：',
     aiToolGuide: [
       {
@@ -418,8 +418,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         workflow: 'OpenCode 支持 200+ 模型路由，Google Antigravity 开箱免费接管长上下文文档与 PDF，一键编译成带出处标注的杂志版图卡。',
       },
     ],
-    aiToolCompatLine: '同样兼容：GitHub Copilot CLI · Cline · Devin Desktop · AWS Kiro · Goose（支持标准 MCP 与 SKILL.md）',
-    cliRefLabel: '底层 CLI 命令参考（粘贴上方指令后 AI 会自动运行，也可在终端手动执行）',
+    aiToolCompatLine: '+ Copilot CLI · Cline · Devin · Kiro · Goose（MCP / SKILL.md）',
+    cliRefLabel: '开发者 CLI 命令参考与 npm 安装',
     terminalScenarios: [
       {
         id: 'init',
@@ -637,8 +637,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     aiPromptCopyButton: 'Copy prompt',
     aiPromptCopiedLabel: 'Copied',
     aiPromptCopyNotice: 'AI prompt copied — paste it into Claude Code, Codex, Grok Build, or Antigravity to launch Aimake.',
-    terminalHeading: 'Copy one prompt — let your AI tool drive Aimake',
-    terminalSub: 'No CLI flags to memorize. Paste any prompt below into Claude Code, Codex, Grok Build, or Antigravity to launch the live canvas and export deliverables.',
+    terminalHeading: 'Use the AI tool you already have — ship decks & videos locally',
+    terminalSub: 'Paste one prompt into any local AI agent to compile layouts, cards, and videos.',
     aiPromptScenarios: [
       {
         id: 'onboard',
@@ -669,7 +669,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         autoSteps: 'AI runs automatically: aimake render multi-format build → aimake publish bundle & receipt',
       },
     ],
-    aiToolGuideHeading: 'Which AI tool pairs best with Aimake?',
+    aiToolGuideHeading: 'Works with local AI tools',
     aiToolGuideSub: 'Aimake is an open local visual compiler (BYOA) built on standard MCP and SKILL.md. Pick the agent that fits your workflow:',
     aiToolGuide: [
       {
@@ -697,8 +697,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         workflow: 'Use OpenCode with any model provider or Google Antigravity for long PDFs and docs — compile cited magazine cards in one pass.',
       },
     ],
-    aiToolCompatLine: 'Also works with: GitHub Copilot CLI · Cline · Devin Desktop · AWS Kiro · Goose (standard MCP & SKILL.md)',
-    cliRefLabel: 'Underlying CLI reference (your AI runs these automatically, or run them manually in terminal)',
+    aiToolCompatLine: '+ Copilot CLI · Cline · Devin · Kiro · Goose (MCP / SKILL.md)',
+    cliRefLabel: 'Developer CLI reference & npm quickstart',
     terminalScenarios: [
       {
         id: 'init',
@@ -908,8 +908,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     aiPromptCopyButton: 'プロンプトをコピー',
     aiPromptCopiedLabel: 'コピー済',
     aiPromptCopyNotice: 'AI プロンプトをコピーしました。Claude Code / Codex / Grok Build / Antigravity に貼り付けて起動できます。',
-    terminalHeading: 'プロンプトを 1 行コピーして AI ツールで自動制作',
-    terminalSub: 'コマンド暗記は不要です。下のプロンプトを Claude Code / Codex / Grok Build / Antigravity に貼るだけで、Aimake Studio が起動し編集から書き出しまで完了します。',
+    terminalHeading: '手元の AI ツールで、ローカルからそのまま図解と動画を制作',
+    terminalSub: 'プロンプトを 1 行貼るだけで、レイアウト編集から書き出しまで自動完了します。',
     aiPromptScenarios: [
       {
         id: 'onboard',
@@ -940,7 +940,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         autoSteps: 'AI が自動実行：aimake render 一括ビルド → aimake publish 公開キット生成',
       },
     ],
-    aiToolGuideHeading: 'どの AI ツールと Aimake を組み合わせるべきか',
+    aiToolGuideHeading: '対応ローカル AI ツール',
     aiToolGuideSub: 'Aimake は標準 MCP と SKILL.md に対応したオープンなローカル視覚コンパイラです。用途に合うツールを選べます：',
     aiToolGuide: [
       {
@@ -968,8 +968,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         workflow: 'OpenCode で好きなモデルを使い、Google Antigravity で長文資料から出典付きの雑誌カードを一括生成できます。',
       },
     ],
-    aiToolCompatLine: '対応ツール：GitHub Copilot CLI · Cline · Devin Desktop · AWS Kiro · Goose（標準 MCP・SKILL.md 準拠）',
-    cliRefLabel: 'CLI コマンド参照（上のプロンプトで AI が自動実行します。手動実行も可能）',
+    aiToolCompatLine: '+ Copilot CLI · Cline · Devin · Kiro · Goose（MCP / SKILL.md）',
+    cliRefLabel: '開発者向け CLI リファレンス・npm 導入',
     terminalScenarios: [
       {
         id: 'init',
@@ -1179,8 +1179,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
     aiPromptCopyButton: '프롬프트 복사',
     aiPromptCopiedLabel: '복사됨',
     aiPromptCopyNotice: 'AI 프롬프트가 복사되었습니다. Claude Code, Codex, Grok Build, Antigravity에 붙여 넣어 바로 시작하세요.',
-    terminalHeading: '프롬프트 한 줄로 AI 도구에서 바로 제작 시작',
-    terminalSub: '명령어를 외울 필요가 없습니다. 아래 프롬프트를 Claude Code, Codex, Grok Build, Antigravity에 붙여 넣으면 Aimake Studio가 자동 실행되고 실시간 편집부터 내보내기까지 완료됩니다.',
+    terminalHeading: '쓰던 AI 도구 그대로, 로컬에서 바로 저널과 영상을 제작',
+    terminalSub: '프롬프트 한 줄만 붙여 넣으면 레이아웃 편집부터 다채널 내보내기까지 자동 완료됩니다.',
     aiPromptScenarios: [
       {
         id: 'onboard',
@@ -1211,7 +1211,7 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         autoSteps: 'AI 자동 실행: aimake render 일괄 컴파일 → aimake publish 배포 패키지 생성',
       },
     ],
-    aiToolGuideHeading: '어떤 AI 도구와 Aimake를 함께 쓰면 좋을까요?',
+    aiToolGuideHeading: '지원 로컬 AI 도구',
     aiToolGuideSub: 'Aimake는 표준 MCP와 SKILL.md를 지원하는 오픈 로컬 비주얼 컴파일러입니다. 작업 흐름에 맞는 도구를 선택하세요:',
     aiToolGuide: [
       {
@@ -1239,8 +1239,8 @@ export const UI_COPY: Record<SiteLang, LangCopy> = {
         workflow: 'OpenCode로 원하는 모델을 연결하거나 Google Antigravity로 긴 문서를 읽어 출처가 담긴 매거진 카드로 컴파일합니다.',
       },
     ],
-    aiToolCompatLine: '추가 호환: GitHub Copilot CLI · Cline · Devin Desktop · AWS Kiro · Goose (표준 MCP · SKILL.md 지원)',
-    cliRefLabel: '하위 CLI 명령어 참고 (위 프롬프트를 붙여 넣으면 AI가 자동 실행하며, 직접 실행도 가능)',
+    aiToolCompatLine: '+ Copilot CLI · Cline · Devin · Kiro · Goose (MCP / SKILL.md)',
+    cliRefLabel: '개발자 CLI 명령어 참고 및 npm 설치',
     terminalScenarios: [
       {
         id: 'init',
