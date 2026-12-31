@@ -956,6 +956,7 @@ test('homepage commands run from a blank directory and denied clipboard access s
     const commands: string[] = [];
     for (const lang of ['zh', 'en', 'ja', 'ko']) {
       await page.goto(baseUrl + '/' + lang + '/#cli');
+      await page.locator('#cli-reference > summary').click();
       for (const [index, tab] of (await page.locator('[data-scenario-id]').all()).entries()) {
         await tab.click();
         const command = await page.locator('#terminal-active-cmd').innerText();
@@ -980,6 +981,7 @@ test('homepage commands run from a blank directory and denied clipboard access s
       expect((await fs.stat(path.join(journal, file))).size).toBeGreaterThan(0);
     }
     await page.goto(baseUrl + '/zh/#cli');
+    await page.locator('#cli-reference > summary').click();
     await page.locator('#btn-copy-terminal').click();
     await expect(page.getByRole('status')).toHaveText(/\S+/);
     expect(await page.evaluate(() => getSelection()?.toString())).toBe(commands[0]);
