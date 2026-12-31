@@ -9,7 +9,7 @@ import type { TemplatePalette } from '../playground/palette.js';
 import { allScenariosLabel, categoryNames, getTemplateScenario, scenarioNames, type LangCopy, type SiteLang, type TemplateScenario } from '../pages/i18n.js';
 import { esc } from './chrome.js';
 
-export const INITIAL_VISIBLE_TEMPLATES = 10;
+export const INITIAL_VISIBLE_TEMPLATES = 6;
 
 export interface TemplatesSectionContext {
   packageRoot: string;
@@ -72,11 +72,13 @@ export function renderTemplatesSection(
     .map((tpl, idx) => {
       const pal = ctx.getTemplatePalette(tpl.id);
       const isExtra = idx >= INITIAL_VISIBLE_TEMPLATES;
-      const hasPreviewImg = fsSync.existsSync(path.join(ctx.packageRoot, 'templates', tpl.id, 'preview.png'));
+      const hasSiteWebp = fsSync.existsSync(path.join(ctx.packageRoot, 'assets', 'brand', 'template-previews', `${tpl.id}.webp`));
+      const hasPreviewImg = hasSiteWebp || fsSync.existsSync(path.join(ctx.packageRoot, 'templates', tpl.id, 'preview.png'));
+      const previewSrc = hasSiteWebp ? `/brand/template-previews/${esc(tpl.id)}.webp` : `/templates/${esc(tpl.id)}/preview.png`;
       const visualHeaderHtml = hasPreviewImg
         ? `<div class="tpl-thumb-box">
             <a href="/playground/?template=${esc(tpl.id)}" class="tpl-thumb-link" aria-label="${esc(tpl.name[lang])} · ${esc(copy.tplCtaRemix)}">
-              <img src="/templates/${esc(tpl.id)}/preview.png" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" />
+              <img src="${previewSrc}" alt="${esc(tpl.name[lang])} visual preview" class="tpl-thumb-img" loading="lazy" decoding="async" />
             </a>
             <div class="tpl-hover-actions">
               <a class="tpl-hover-cta" href="/playground/?template=${esc(tpl.id)}">${esc(copy.tplCtaRemix)} ↗</a>
@@ -135,10 +137,13 @@ export function renderTemplatesSection(
           : ''
       }
 
-      <div style="margin-top:46px;">
-        <div class="eyebrow" style="margin-bottom:12px;">VERSIONED INDUSTRY PACKS (SHA-256 VERIFIED)</div>
-        <div class="pillars-grid">${packsHtml}</div>
-      </div>
+      <details class="packs-disclosure">
+        <summary class="packs-disclosure-summary">
+          <span>${lang === 'zh' ? `${packs.length} 套行业场景主题包（含校验清单）` : lang === 'ja' ? `業界別テーマパック ${packs.length} 種（検証済み）` : lang === 'ko' ? `업종별 테마 팩 ${packs.length}종 (검증 완료)` : `${packs.length} Industry Theme Packs (SHA-256 Verified)`}</span>
+          <span class="dev-details-hint">${lang === 'zh' ? '展开查看 ▾' : lang === 'ja' ? '開く ▾' : lang === 'ko' ? '펼치기 ▾' : 'Expand ▾'}</span>
+        </summary>
+        <div class="pillars-grid" style="margin-top:16px;">${packsHtml}</div>
+      </details>
     </div>
   </section>`;
 }

@@ -11,14 +11,13 @@ import {
   renderFeaturedWorksSection,
   renderHeroSection,
   renderPromoVideoSection,
-  renderRadarSection,
 } from '../sections/showcase.js';
-import { renderAiAndCliSection, renderFlywheelSection } from '../sections/ai-recipes.js';
+import { renderAiAndCliSection } from '../sections/ai-recipes.js';
 import {
   renderTemplatesSection,
   type TemplatesSectionContext,
 } from '../sections/templates-gallery.js';
-import { renderEcosystemSection, renderMakerAndCompanionSection, renderSiteFooter } from '../sections/ecosystem.js';
+import { renderMakerAndCompanionSection, renderSiteFooter } from '../sections/ecosystem.js';
 import { languages, UI_COPY, type SiteLang } from './i18n.js';
 import { sharedSiteCss } from './styles.js';
 
@@ -123,17 +122,11 @@ ${renderHeroSection(lang, copy, featuredWorks, heroWork)}
 
 ${renderPromoVideoSection(lang)}
 
-  ${renderFeaturedWorksSection(lang, featuredWorks)}
-
-${renderFlywheelSection(copy)}
-
-${renderRadarSection(lang, featuredWorks)}
-
-${renderAiAndCliSection(copy)}
+${renderFeaturedWorksSection(lang, featuredWorks, heroWork)}
 
 ${renderTemplatesSection(lang, copy, templates, packs, ctx)}
 
-${renderEcosystemSection(copy)}
+${renderAiAndCliSection(lang, copy)}
 
 ${renderMakerAndCompanionSection(copy)}
 
@@ -174,8 +167,42 @@ ${renderSiteFooter(lang, copy)}
             reveal(entry.target);
             io.unobserve(entry.target);
           });
-        }, { rootMargin: '0px' });
+        }, { rootMargin: '240px 0px' });
         nodes.forEach(function (el) { io.observe(el); });
+      })();
+
+      // V3 Studio showcase tabs & promo video chapter jump
+      (function () {
+        var tabBtns = document.querySelectorAll('.v3-tab-btn[data-v3-view]');
+        var lightImg = document.getElementById('v3-stage-light');
+        var darkImg = document.getElementById('v3-stage-dark');
+        var captionEl = document.getElementById('v3-stage-caption');
+        tabBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var view = btn.getAttribute('data-v3-view');
+            if (!view) return;
+            tabBtns.forEach(function (b) {
+              var active = b === btn;
+              b.classList.toggle('active', active);
+              b.setAttribute('aria-selected', String(active));
+            });
+            if (lightImg) lightImg.setAttribute('src', '/brand/v3-ui/v3-' + view + '-light.webp');
+            if (darkImg) darkImg.setAttribute('src', '/brand/v3-ui/v3-' + view + '-dark.webp');
+            if (captionEl) captionEl.textContent = btn.getAttribute('data-v3-desc') || '';
+          });
+        });
+
+        var videoEl = document.getElementById('aimake-promo-video');
+        document.querySelectorAll('.promo-chapter-btn[data-seek]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            if (!videoEl) return;
+            var sec = Number(btn.getAttribute('data-seek') || '0');
+            try {
+              videoEl.currentTime = sec;
+              videoEl.play().catch(function () {});
+            } catch (e) {}
+          });
+        });
       })();
 
       // Toast notification helper
@@ -297,6 +324,23 @@ ${renderSiteFooter(lang, copy)}
           if (labelSpan) labelSpan.textContent = btnExpandTpl.getAttribute(tplExpanded ? 'data-txt-close' : 'data-txt-open');
           if (iconSvg) iconSvg.style.transform = tplExpanded ? 'rotate(180deg)' : '';
           applyMarketFilter();
+        });
+      }
+
+      var mdToggleBtn = document.getElementById('hero-md-toggle');
+      var mdGrid = document.getElementById('hero-mosaic-grid');
+      var mdPreview = document.getElementById('hero-md-preview');
+      var mdTag = document.getElementById('hero-md-toggle-tag');
+      if (mdToggleBtn && mdGrid && mdPreview) {
+        mdToggleBtn.addEventListener('click', function () {
+          var showingMd = !mdPreview.hidden;
+          mdPreview.hidden = showingMd;
+          mdGrid.hidden = !showingMd;
+          mdToggleBtn.setAttribute('aria-pressed', String(!showingMd));
+          mdToggleBtn.classList.toggle('is-active', !showingMd);
+          if (mdTag) {
+            mdTag.textContent = mdToggleBtn.getAttribute(!showingMd ? 'data-label-close' : 'data-label-open') || '';
+          }
         });
       }
 

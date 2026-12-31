@@ -1,0 +1,368 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-30T08:35:28.519Z",
+  "cliVersion": "2.4.0",
+  "baseCommit": "2ec6069",
+  "notes": [
+    "26 outdated v1.0.0 template previews re-exported with Aimake Studio v2.4.0 as website-dedicated high-res WebP under assets/brand/template-previews/.",
+    "Shared templates/*/preview.png files were intentionally NOT modified to avoid affecting the online Playground.",
+    "V3 product UI screenshots captured from an isolated public-examples demo workspace (no private user data) in both light and dark themes at 1440x900@2x, encoded to 1920x1200 WebP."
+  ],
+  "counts": {
+    "templatePreviews": 26,
+    "v3UiScreenshots": 8,
+    "totalAssets": 34
+  },
+  "templatePreviews": [
+    {
+      "id": "poster-risograph",
+      "category": "linkedin",
+      "aspect": "4:5",
+      "path": "assets/brand/template-previews/poster-risograph.webp",
+      "width": 960,
+      "height": 1200,
+      "bytes": 132226,
+      "source": "templates/poster-risograph/sample.deck.md"
+    },
+    {
+      "id": "ppt-bauhaus-bold",
+      "category": "presentation",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/ppt-bauhaus-bold.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 44018,
+      "source": "templates/ppt-bauhaus-bold/sample.deck.md"
+    },
+    {
+      "id": "ppt-consulting-matrix",
+      "category": "presentation",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/ppt-consulting-matrix.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 70146,
+      "source": "templates/ppt-consulting-matrix/sample.deck.md"
+    },
+    {
+      "id": "ppt-executive-16x9",
+      "category": "presentation",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/ppt-executive-16x9.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 58148,
+      "source": "templates/ppt-executive-16x9/sample.deck.md"
+    },
+    {
+      "id": "ppt-linear-dark",
+      "category": "presentation",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/ppt-linear-dark.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 41472,
+      "source": "templates/ppt-linear-dark/sample.deck.md"
+    },
+    {
+      "id": "ppt-tech-architecture",
+      "category": "presentation",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/ppt-tech-architecture.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 42346,
+      "source": "templates/ppt-tech-architecture/sample.deck.md"
+    },
+    {
+      "id": "video-cinema-talk",
+      "category": "short-video",
+      "aspect": "9:16",
+      "path": "assets/brand/template-previews/video-cinema-talk.webp",
+      "width": 720,
+      "height": 1280,
+      "bytes": 42254,
+      "source": "templates/video-cinema-talk/sample.deck.md"
+    },
+    {
+      "id": "video-kinetic-reel",
+      "category": "short-video",
+      "aspect": "9:16",
+      "path": "assets/brand/template-previews/video-kinetic-reel.webp",
+      "width": 720,
+      "height": 1280,
+      "bytes": 44424,
+      "source": "templates/video-kinetic-reel/sample.deck.md"
+    },
+    {
+      "id": "video-podcast-wave",
+      "category": "short-video",
+      "aspect": "9:16",
+      "path": "assets/brand/template-previews/video-podcast-wave.webp",
+      "width": 720,
+      "height": 1280,
+      "bytes": 50660,
+      "source": "templates/video-podcast-wave/sample.deck.md"
+    },
+    {
+      "id": "wechat-deep-report",
+      "category": "wechat",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/wechat-deep-report.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 58808,
+      "source": "templates/wechat-deep-report/sample.deck.md"
+    },
+    {
+      "id": "wechat-editorial-article",
+      "category": "wechat",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/wechat-editorial-article.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 52542,
+      "source": "templates/wechat-editorial-article/sample.deck.md"
+    },
+    {
+      "id": "wechat-frontpage-news",
+      "category": "wechat",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/wechat-frontpage-news.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 56658,
+      "source": "templates/wechat-frontpage-news/sample.deck.md"
+    },
+    {
+      "id": "wechat-greenbook",
+      "category": "wechat",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/wechat-greenbook.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 48794,
+      "source": "templates/wechat-greenbook/sample.deck.md"
+    },
+    {
+      "id": "wechat-minimal-brief",
+      "category": "wechat",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/wechat-minimal-brief.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 54490,
+      "source": "templates/wechat-minimal-brief/sample.deck.md"
+    },
+    {
+      "id": "x-zukai-quad",
+      "category": "zukai",
+      "aspect": "16:9",
+      "path": "assets/brand/template-previews/x-zukai-quad.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 62150,
+      "source": "templates/x-zukai-quad/sample.deck.md"
+    },
+    {
+      "id": "xhs-apple-notes",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-apple-notes.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 49382,
+      "source": "templates/xhs-apple-notes/sample.deck.md"
+    },
+    {
+      "id": "xhs-bold-headline",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-bold-headline.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 85274,
+      "source": "templates/xhs-bold-headline/sample.deck.md"
+    },
+    {
+      "id": "xhs-liquid-glass",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-liquid-glass.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 57732,
+      "source": "templates/xhs-liquid-glass/sample.deck.md"
+    },
+    {
+      "id": "xhs-morandi-cream",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-morandi-cream.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 48198,
+      "source": "templates/xhs-morandi-cream/sample.deck.md"
+    },
+    {
+      "id": "xhs-neon-tech",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-neon-tech.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 61690,
+      "source": "templates/xhs-neon-tech/sample.deck.md"
+    },
+    {
+      "id": "xhs-paper-editorial",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-paper-editorial.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 47136,
+      "source": "templates/xhs-paper-editorial/sample.deck.md"
+    },
+    {
+      "id": "xhs-pop-sticker",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-pop-sticker.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 81934,
+      "source": "templates/xhs-pop-sticker/sample.deck.md"
+    },
+    {
+      "id": "xhs-pro-vs-con",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-pro-vs-con.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 59282,
+      "source": "templates/xhs-pro-vs-con/sample.deck.md"
+    },
+    {
+      "id": "xhs-quote-card",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-quote-card.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 52712,
+      "source": "templates/xhs-quote-card/sample.deck.md"
+    },
+    {
+      "id": "xhs-swiss-grid",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-swiss-grid.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 53328,
+      "source": "templates/xhs-swiss-grid/sample.deck.md"
+    },
+    {
+      "id": "xhs-warm-magazine",
+      "category": "xiaohongshu",
+      "aspect": "3:4",
+      "path": "assets/brand/template-previews/xhs-warm-magazine.webp",
+      "width": 900,
+      "height": 1200,
+      "bytes": 51972,
+      "source": "templates/xhs-warm-magazine/sample.deck.md"
+    }
+  ],
+  "v3UiScreenshots": [
+    {
+      "id": "v3-library-light",
+      "view": "library",
+      "theme": "light",
+      "label": "V3 资产库（作品与多格式成品总览）",
+      "path": "assets/brand/v3-ui/v3-library-light.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 156920
+    },
+    {
+      "id": "v3-publish-light",
+      "view": "publish",
+      "theme": "light",
+      "label": "V3 一键发布台（批量检查与多端分发）",
+      "path": "assets/brand/v3-ui/v3-publish-light.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 105200
+    },
+    {
+      "id": "v3-works-light",
+      "view": "works",
+      "theme": "light",
+      "label": "V3 作品原稿（预检闸门与多端状态）",
+      "path": "assets/brand/v3-ui/v3-works-light.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 189800
+    },
+    {
+      "id": "v3-channels-light",
+      "view": "channels",
+      "theme": "light",
+      "label": "V3 渠道适配（多平台分发矩阵）",
+      "path": "assets/brand/v3-ui/v3-channels-light.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 93564
+    },
+    {
+      "id": "v3-library-dark",
+      "view": "library",
+      "theme": "dark",
+      "label": "V3 资产库（作品与多格式成品总览）",
+      "path": "assets/brand/v3-ui/v3-library-dark.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 156532
+    },
+    {
+      "id": "v3-publish-dark",
+      "view": "publish",
+      "theme": "dark",
+      "label": "V3 一键发布台（批量检查与多端分发）",
+      "path": "assets/brand/v3-ui/v3-publish-dark.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 105398
+    },
+    {
+      "id": "v3-works-dark",
+      "view": "works",
+      "theme": "dark",
+      "label": "V3 作品原稿（预检闸门与多端状态）",
+      "path": "assets/brand/v3-ui/v3-works-dark.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 188204
+    },
+    {
+      "id": "v3-channels-dark",
+      "view": "channels",
+      "theme": "dark",
+      "label": "V3 渠道适配（多平台分发矩阵）",
+      "path": "assets/brand/v3-ui/v3-channels-dark.webp",
+      "width": 1920,
+      "height": 1200,
+      "viewport": "1440x900@2x",
+      "bytes": 91982
+    }
+  ]
+}

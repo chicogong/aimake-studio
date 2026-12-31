@@ -439,20 +439,24 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).toContain('codeva-dNFmwA2bNN');
       expect(rootHtml).toContain('pack-solopreneur-cn');
       expect(rootHtml).toContain('aimake://remix');
-      expect(rootHtml).toContain('#ecosystem');
-      expect(rootHtml).toContain('Agent Client Protocol');
+      expect(rootHtml).toContain('#maker');
+      expect(rootHtml).toContain('/api/radar.json');
+      expect(rootHtml).toContain('MCP');
+      expect(rootHtml).toContain('SKILL.md');
+      expect(rootHtml).not.toContain('href="#ecosystem"');
+      expect(rootHtml).not.toContain('href="#radar"');
       expect(rootHtml).not.toContain('Apache-2.0');
       expect(rootHtml).not.toContain('Open-Source');
       expect(rootHtml).not.toContain('爱创星球');
       expect(rootHtml).toContain('尽管想象，自由创作。');
       expect(rootHtml).toContain('一稿落笔，全端成片。');
       expect(rootHtml).toContain('一份本地 Markdown 原稿，直出课程讲义、探店指南、品牌上新、职场汇报与科技图刊。');
-      expect(rootHtml).toContain('用这个样例试做');
-      expect(rootHtml).toContain('sample=pantone_2027_aqua&amp;template=xhs-warm-magazine&amp;aspect=3%3A4');
+      expect(rootHtml).toContain('hero-mosaic-grid');
+      expect(rootHtml).toContain('hero-md-toggle');
+      expect(rootHtml).toContain('data-sample-key="pantone_2027_aqua"');
       expect(rootHtml).toContain('https://github.com/chicogong/aimake-studio/releases/latest');
       expect(rootHtml).not.toContain('hero-stage-frame');
       expect(rootHtml).not.toContain('台灯位置自查');
-      expect(rootHtml).toContain('近 30 天的精选选题');
       expect(rootHtml).not.toContain('每周一 08:00 自动更新');
       const radar = JSON.parse(await fs.readFile(path.join(tmpSite, 'api', 'radar.json'), 'utf8'));
       const expectedPublishedDates = recentNews(CURATED_TECH_SAMPLES, siteAsOf).map(
@@ -500,7 +504,8 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
         expect((await fs.stat(path.join(tmpSite, asset))).size).toBeGreaterThan(0);
       }
       const enHtml = await fs.readFile(path.join(tmpSite, 'en', 'index.html'), 'utf8');
-      expect(enHtml).toContain('Try this sample');
+      expect(enHtml).toContain('Start creating');
+      expect(enHtml).toContain('View source');
       expect(enHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
       expect(enHtml).toContain('<meta name="twitter:title" content="Aimake Studio · Local-First Markdown to PPTX, Social Cards &amp; Short Video" />');
       expect(enHtml).not.toContain('/_vercel/insights/script.js');
@@ -510,7 +515,7 @@ describe('Universal Host Symlink Installer, MCP Server & Static Site Builder', (
       expect(rootHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
       expect(rootHtml).toContain('<meta name="twitter:description"');
       expect(rootHtml).not.toContain('/_vercel/insights/script.js');
-      expect(rootHtml).toContain('data-defer-poster="/brand/media/aimake-studio-promo-poster.jpg"');
+      expect(rootHtml).toContain('data-defer-poster="/brand/v3-ui/v3-works-dark.webp"');
       expect(rootHtml).not.toMatch(/\sposter=/);
       expect(rootHtml).toContain('data-defer-src="/brand/showcase/craft-economy-2026.webp"');
       expect(rootHtml).toContain("IntersectionObserver");
