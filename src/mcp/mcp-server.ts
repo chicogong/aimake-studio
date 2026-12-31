@@ -356,6 +356,8 @@ const MCP_TOOLS = [
         sources: { type: 'array', items: { type: 'string', enum: [...RADAR_SOURCES] } },
         rssUrls: { type: 'array', items: { type: 'string', format: 'uri' } },
         language: { type: 'string', description: 'Optional ranking preference, e.g. zh-CN' },
+        channel: { type: 'string', enum: ['all', 'aimake', 'workdeck', 'voice-ai'], description: 'Optional unified radar channel' },
+        live: { type: 'boolean', description: 'Bypass remote radar.aimake.cc cache and scrape upstream sources live' },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
       },
     },
@@ -1775,6 +1777,8 @@ export async function handleMcpRequest(req: JsonRpcRequest): Promise<Record<stri
           sources: sources ?? (args.rssUrls ? ['rss'] : undefined),
           rssUrls: args.rssUrls as string[] | undefined, keywords: args.keywords as string[] | undefined,
           language: String(args.language || 'all'), category: String(args.category || 'all'), limit,
+          channel: typeof args.channel === 'string' ? (args.channel as RadarQueryOptions['channel']) : undefined,
+          liveOnly: Boolean(args.live),
         }));
       }
       if (toolName === 'aimake_radar_draft') {
