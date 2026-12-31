@@ -516,11 +516,11 @@ function renderTimeline() {
               '<option value="T+7d"' + (defaultWin === "T+7d" ? ' selected' : '') + '>T+7d</option>' +
               '<option value="T+30d">T+30d</option>' +
             '</select>' +
-            '<input type="number" class="v3-p2-input" data-im-views placeholder="阅读" style="width:74px;height:28px;" value="' + esc(e.metrics && e.metrics.views != null ? String(e.metrics.views) : "") + '" />' +
-            '<input type="number" class="v3-p2-input" data-im-likes placeholder="赞" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.likes != null ? String(e.metrics.likes) : "") + '" />' +
-            '<input type="number" class="v3-p2-input" data-im-saves placeholder="藏" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.saves != null ? String(e.metrics.saves) : "") + '" />' +
-            '<input type="number" class="v3-p2-input" data-im-comments placeholder="评" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.comments != null ? String(e.metrics.comments) : "") + '" />' +
-            '<input type="number" class="v3-p2-input" data-im-clicks placeholder="点击" style="width:66px;height:28px;" value="' + esc(e.metrics && e.metrics.clicks != null ? String(e.metrics.clicks) : "") + '" />' +
+            '<input type="number" min="0" class="v3-p2-input" data-im-views placeholder="阅读" style="width:74px;height:28px;" value="' + esc(e.metrics && e.metrics.views != null ? String(e.metrics.views) : "") + '" />' +
+            '<input type="number" min="0" class="v3-p2-input" data-im-likes placeholder="赞" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.likes != null ? String(e.metrics.likes) : "") + '" />' +
+            '<input type="number" min="0" class="v3-p2-input" data-im-saves placeholder="藏" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.saves != null ? String(e.metrics.saves) : "") + '" />' +
+            '<input type="number" min="0" class="v3-p2-input" data-im-comments placeholder="评" style="width:62px;height:28px;" value="' + esc(e.metrics && e.metrics.comments != null ? String(e.metrics.comments) : "") + '" />' +
+            '<input type="number" min="0" class="v3-p2-input" data-im-clicks placeholder="点击" style="width:66px;height:28px;" value="' + esc(e.metrics && e.metrics.clicks != null ? String(e.metrics.clicks) : "") + '" />' +
             '<button type="button" class="v3-btn v3-btn-primary" data-save-inline-metrics="' + cardKey + '" data-im-work="' + esc(e.workId) + '" data-im-title="' + esc(e.workTitle) + '" data-im-plat="' + esc(e.platform) + '" data-im-account="' + esc(e.account || "") + '" data-im-postid="' + esc(e.postId || "") + '" style="height:28px;padding:0 10px;font-size:11.5px;">保存指标</button>' +
           '</div>' +
           '<div class="v3-inline-url-box" data-inline-url-box="' + cardKey + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border,#e2e8f0);flex-wrap:wrap;gap:6px;align-items:center;">' +
@@ -607,8 +607,20 @@ function renderTimeline() {
       if (!box) return;
       const val = (sel) => {
         const el = box.querySelector(sel);
-        return el && el.value !== "" ? el.value : undefined;
+        return el && el.value.trim() !== "" ? el.value.trim() : undefined;
       };
+      const views = val("[data-im-views]");
+      const likes = val("[data-im-likes]");
+      const saves = val("[data-im-saves]");
+      const comments = val("[data-im-comments]");
+      const clicks = val("[data-im-clicks]");
+      const filled = [views, likes, saves, comments, clicks].filter((v) => v !== undefined);
+      if (filled.length === 0) {
+        return toast("请至少填写一项指标数值后再保存", true);
+      }
+      if (filled.some((v) => !Number.isFinite(Number(v)) || Number(v) < 0)) {
+        return toast("指标数值必须为非负数字，不能填写负数", true);
+      }
       btn.disabled = true;
       try {
         await api("/api/v3/metrics", {
@@ -620,17 +632,17 @@ function renderTimeline() {
             account: btn.dataset.imAccount || undefined,
             postId: btn.dataset.imPostid || undefined,
             window: val("[data-im-window]") || "T+24h",
-            views: val("[data-im-views]"),
-            likes: val("[data-im-likes]"),
-            saves: val("[data-im-saves]"),
-            comments: val("[data-im-comments]"),
-            clicks: val("[data-im-clicks]"),
+            views,
+            likes,
+            saves,
+            comments,
+            clicks,
           }),
         });
         await refreshCalendarAndTimeline();
         render();
         toast("已写入指标快照到 ledger.jsonl");
-      } catch (e) { toast("保存指标失败：" + e.message); }
+      } catch (e) { toast("保存指标失败：" + e.message, true); }
       finally { btn.disabled = false; }
     };
   });
@@ -640,7 +652,11 @@ function renderTimeline() {
       const box = c.querySelector('[data-inline-url-box="' + btn.dataset.saveInlineUrl + '"]');
       const urlEl = box ? box.querySelector("[data-iu-url]") : null;
       const postUrl = urlEl ? urlEl.value.trim() : "";
-      if (!postUrl) return toast("请输入公开原文 URL");
+      if (!postUrl) return toast("请输入公开原文 URL", true);
+      if (!safePost(postUrl)) return toast("请输入不含凭据的有效 HTTP(S) 公开原文 URL", true);
+      if (isAdminOrPendingPostUrlClient(postUrl)) {
+        return toast("请填写公开原文链接，不要填写创作者后台、编辑页或本地沙箱链接", true);
+      }
       btn.disabled = true;
       try {
         await api("/api/v3/receipts", {
@@ -653,13 +669,13 @@ function renderTimeline() {
             publishedAt: btn.dataset.iuPubat || undefined,
             status: "published",
             postUrl,
-            notes: "Studio V3 快捷回填公开原文外链",
+            requirePublicUrl: true,
           }),
         });
         await refreshCalendarAndTimeline();
         render();
         toast("已回填公开外链并更新台账");
-      } catch (e) { toast("回填外链失败：" + e.message); }
+      } catch (e) { toast("回填外链失败：" + e.message, true); }
       finally { btn.disabled = false; }
     };
   });
@@ -671,6 +687,19 @@ function safePost(value) {
     const u = new URL(value);
     return ["https:", "http:"].includes(u.protocol) && !u.username && !u.password;
   } catch { return false; }
+}
+function isAdminOrPendingPostUrlClient(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed || !/^https?:\\/\\//i.test(trimmed)) return true;
+  return [
+    /^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)(?::\\d+)?\\/sandbox(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/creator\\.douyin\\.com(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/creator\\.xiaohongshu\\.com(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/member\\.bilibili\\.com(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/mp\\.weixin\\.qq\\.com\\/cgi-bin(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/juejin\\.cn\\/creator(?:\\/|$|\\?|#)/i,
+    /^https?:\\/\\/studio\\.youtube\\.com(?:\\/|$|\\?|#)/i,
+  ].some((re) => re.test(trimmed));
 }
 function renderWindowComparison() {
   const rows = new Map();
@@ -1053,10 +1082,10 @@ function renderInsights() {
     '<select class="v3-p2-select" id="met-window"><option value="T+24h">T+24h</option><option value="T+7d">T+7d</option><option value="T+30d">T+30d</option></select>' +
     '<input type="text" class="v3-p2-input" id="met-account" placeholder="账号（可选）" style="width:110px;" />' +
     '<input type="text" class="v3-p2-input" id="met-post-id" placeholder="外部帖ID（可选，用于去重）" style="width:204px;" />' +
-    '<input type="number" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
-    '<input type="number" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
-    '<input type="number" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
-    '<input type="number" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
+    '<input type="number" min="0" class="v3-p2-input" id="met-views" placeholder="阅读" style="width:74px;" />' +
+    '<input type="number" min="0" class="v3-p2-input" id="met-likes" placeholder="赞" style="width:64px;" />' +
+    '<input type="number" min="0" class="v3-p2-input" id="met-saves" placeholder="藏" style="width:64px;" />' +
+    '<input type="number" min="0" class="v3-p2-input" id="met-comments" placeholder="评" style="width:64px;" />' +
     '<input type="text" class="v3-p2-input" id="met-comment-txt" placeholder="可选：高价值读者评论原话" style="min-width:180px;flex:1;" />' +
     '<button type="button" class="v3-btn v3-btn-primary" id="btn-save-metrics">记录快照</button>' +
   '</div>';
@@ -1139,6 +1168,17 @@ function renderInsights() {
   if (btnSave) {
     btnSave.onclick = async () => {
       if (btnSave.disabled) return;
+      const mViews = ($("#met-views") ? $("#met-views").value.trim() : "");
+      const mLikes = ($("#met-likes") ? $("#met-likes").value.trim() : "");
+      const mSaves = ($("#met-saves") ? $("#met-saves").value.trim() : "");
+      const mComments = ($("#met-comments") ? $("#met-comments").value.trim() : "");
+      const mFilled = [mViews, mLikes, mSaves, mComments].filter((v) => v !== "");
+      if (mFilled.length === 0) {
+        return toast("请至少填写一项指标数值后再保存", true);
+      }
+      if (mFilled.some((v) => !Number.isFinite(Number(v)) || Number(v) < 0)) {
+        return toast("指标数值必须为非负数字，不能填写负数", true);
+      }
       btnSave.disabled = true;
       try {
         const wId = $("#met-work").value;
@@ -1152,10 +1192,10 @@ function renderInsights() {
             postId: ($("#met-post-id") ? $("#met-post-id").value.trim() : "") || undefined,
             platform: $("#met-platform").value,
             window: $("#met-window").value,
-            views: $("#met-views").value,
-            likes: $("#met-likes").value,
-            saves: $("#met-saves").value,
-            comments: $("#met-comments").value,
+            views: mViews || undefined,
+            likes: mLikes || undefined,
+            saves: mSaves || undefined,
+            comments: mComments || undefined,
             comment: $("#met-comment-txt").value.trim(),
           }),
         });

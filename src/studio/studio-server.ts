@@ -16,6 +16,7 @@ import {
   type StudioAsset,
   type V3BrandStore,
   appendLedgerEvent,
+  isAdminOrPendingPostUrl,
   buildCalendarPlan,
   buildPublishedTimeline,
   listPendingDrafts,
@@ -3611,10 +3612,15 @@ export async function startStudioServer(
             ? (body.status as ReceiptStatus)
             : 'published';
           const link = String(body.postUrl || '').trim();
-          if (link || (status === 'published' && !String(body.postId || '').trim())) {
+          const requirePublicUrl = body.requirePublicUrl === true;
+          if (link || requirePublicUrl || (status === 'published' && !String(body.postId || '').trim())) {
             const target = URL.canParse(link) ? new URL(link) : null;
             if (!target || !['https:', 'http:'].includes(target.protocol) || target.username || target.password) {
               sendJson(res, 400, { ok: false, error: '请提供不含账号凭据的 HTTP(S) 原文链接。' });
+              return;
+            }
+            if (requirePublicUrl && isAdminOrPendingPostUrl(link)) {
+              sendJson(res, 400, { ok: false, error: '请粘贴公开可访问的原文链接，不要填写创作者后台、编辑页或本地沙箱链接。' });
               return;
             }
           }
@@ -3767,21 +3773,33 @@ export async function startStudioServer(
           }
           const { ledgerPath } = await resolveV3Context(typeof body.socialWorksDir === 'string' ? body.socialWorksDir : undefined);
           const win = body.window === 'T+7d' || body.window === 'T+30d' ? body.window : 'T+24h';
-          const num = (v: unknown) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+          const metricKeys = ['views', 'likes', 'saves', 'comments', 'shares', 'clicks'] as const;
+          const parsedMetrics: Record<string, number> = {};
+          for (const key of metricKeys) {
+            const raw = body[key];
+            if (raw === undefined || raw === null || raw === '') continue;
+            if (typeof raw === 'boolean') {
+              sendJson(res, 400, { ok: false, error: `指标 ${key} 必须为非负数字` });
+              return;
+            }
+            const n = Number(raw);
+            if (!Number.isFinite(n) || n < 0) {
+              sendJson(res, 400, { ok: false, error: `指标 ${key} 必须为非负数字，不能为负数` });
+              return;
+            }
+            parsedMetrics[key] = n;
+          }
+          if (Object.keys(parsedMetrics).length === 0) {
+            sendJson(res, 400, { ok: false, error: '请至少填写一项非负指标数值（阅读/赞/藏/评/转发/点击）' });
+            return;
+          }
           const rawComment = typeof body.comment === 'string' ? body.comment.trim() : '';
           const event = await appendLedgerEvent(ledgerPath, {
             type: 'metrics',
             workId,
             platform,
             window: win,
-            metrics: {
-              views: num(body.views),
-              likes: num(body.likes),
-              saves: num(body.saves),
-              comments: num(body.comments),
-              shares: num(body.shares),
-              clicks: num(body.clicks),
-            },
+            metrics: parsedMetrics,
             topComments: rawComment ? [rawComment] : undefined,
             notes: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
           });
@@ -3799,11 +3817,11 @@ export async function startStudioServer(
                 timezone: 'Asia/Shanghai',
                 window: mappedWindow,
                 source: 'manual',
-                views: num(body.views) ?? null,
-                likes: num(body.likes) ?? null,
-                saves: num(body.saves) ?? null,
-                comments: num(body.comments) ?? null,
-                clicks: num(body.clicks) ?? null,
+                views: parsedMetrics.views ?? null,
+                likes: parsedMetrics.likes ?? null,
+                saves: parsedMetrics.saves ?? null,
+                comments: parsedMetrics.comments ?? null,
+                clicks: parsedMetrics.clicks ?? null,
                 evidenceSummary: typeof body.notes === 'string' ? body.notes.trim() || undefined : undefined,
               },
             ],
