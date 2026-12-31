@@ -1219,6 +1219,8 @@ program
   .option('--keywords <words>', 'Comma-separated filter keywords')
   .option('--min-authenticity <score>', 'Minimum source-ranking heuristic (0-100)', '0')
   .option('--limit <n>', 'Max items', '10')
+  .option('--channel <channel>', 'Remote radar channel (all, aimake, workdeck, voice-ai)', 'all')
+  .option('--live', 'Bypass remote radar.aimake.cc cache and fetch upstream sources live')
   .option('-m, --make', 'Generate deck from the specified item')
   .option('-t, --template <name>', 'Override design template (e.g. apple-bento-launch)')
   .option('-a, --aspect <ratio>', 'Target aspect ratio (3:4, 16:9, 4:5, 9:16)')
@@ -1235,6 +1237,8 @@ program
         keywords?: string;
         minAuthenticity?: string;
         limit: string;
+        channel?: 'all' | 'aimake' | 'workdeck' | 'voice-ai';
+        live?: boolean;
         make?: boolean;
         template?: string;
         aspect?: string;
@@ -1269,6 +1273,8 @@ program
           keywords: opts.keywords?.split(',').map((s) => s.trim()),
           limit,
           minAuthenticity: Number(opts.minAuthenticity || 0),
+          channel: opts.channel,
+          liveOnly: Boolean(opts.live),
         });
       }
 

@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type { DeckSlide, RadarItem } from '../schema/types.js';
 import { serializeDeckMarkdown } from '../renderer/deck-parser.js';
 import { CURATED_TECH_SAMPLES, NEWS_WINDOW_DAYS } from '../samples/catalog.js';
@@ -16,6 +19,11 @@ export interface RadarQueryOptions {
   apiBase?: string;
   minAuthenticity?: number;
   liveOnly?: boolean;
+  channel?: 'all' | 'aimake' | 'workdeck' | 'voice-ai';
+  remoteUrl?: string;
+  cacheDir?: string;
+  cacheTtlMs?: number;
+  fetchFn?: typeof fetch;
 }
 
 export interface DeckGenerationOptions {
@@ -678,9 +686,110 @@ const CATEGORY_SOURCES: Record<string, RadarSource[]> = {
   social: ['dailyhot'], x: [],
 };
 
+const DEFAULT_REMOTE_RADAR_HOST = 'radar.aimake.cc';
+const DEFAULT_REMOTE_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function resolveRemoteRadarBase(explicit?: string): string {
+  const raw = (explicit ?? process.env.AIMAKE_RADAR_URL ?? `https://${DEFAULT_REMOTE_RADAR_HOST}`).trim();
+  return raw.replace(/\/+$/, '');
+}
+
+function resolveRadarCacheFile(channel: string, cacheDir?: string): string {
+  const dir = cacheDir || process.env.AIMAKE_RADAR_CACHE_DIR || path.join(os.homedir(), '.aimake', 'cache');
+  return path.join(dir, `radar-v1-${channel}.json`);
+}
+
+export async function fetchRemoteRadarFeed(
+  options: Pick<RadarQueryOptions, 'channel' | 'remoteUrl' | 'cacheDir' | 'cacheTtlMs' | 'timeoutMs' | 'fetchFn'> = {}
+): Promise<RadarItem[] | null> {
+  const channel = options.channel || 'all';
+  const base = resolveRemoteRadarBase(options.remoteUrl);
+  if (!base || base === 'off' || base === 'disabled') return null;
+
+  const ttlMs = options.cacheTtlMs ?? (Number(process.env.AIMAKE_RADAR_CACHE_TTL_MS) || DEFAULT_REMOTE_CACHE_TTL_MS);
+  const cacheFile = resolveRadarCacheFile(channel, options.cacheDir);
+
+  // 1. Check short-lived local disk cache first (<5ms hit)
+  if (ttlMs > 0) {
+    try {
+      const stat = await fs.stat(cacheFile);
+      if (Date.now() - stat.mtimeMs <= ttlMs) {
+        const raw = JSON.parse(await fs.readFile(cacheFile, 'utf8')) as { items?: RadarItem[] } | RadarItem[];
+        const cachedItems = Array.isArray(raw) ? raw : raw?.items;
+        if (Array.isArray(cachedItems) && cachedItems.length > 0) {
+          return cachedItems;
+        }
+      }
+    } catch {
+      // cache miss or unreadable
+    }
+  }
+
+  // 2. Fetch remote Cloudflare Worker JSON feed
+  const endpoint = `${base}/v1/${channel}.json`;
+  const fetchFn = options.fetchFn ?? fetch;
+  const timeoutMs = Math.min(options.timeoutMs ?? 4000, 5000);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(endpoint, {
+      headers: { Accept: 'application/json', 'User-Agent': 'AimakeStudioCLI/2.4' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as { items?: RadarItem[] } | RadarItem[];
+    const items = Array.isArray(payload) ? payload : payload?.items;
+    if (!Array.isArray(items) || items.length === 0) return null;
+
+    // Best-effort cache write (never fail on read-only FS)
+    if (ttlMs > 0) {
+      try {
+        await fs.mkdir(path.dirname(cacheFile), { recursive: true });
+        await fs.writeFile(cacheFile, JSON.stringify({ items }), 'utf8');
+      } catch {
+        // ignore cache write failure
+      }
+    }
+    return items;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function runTrendRadar(options: RadarQueryOptions = {}): Promise<RadarItem[]> {
-  const sources = options.sources ?? CATEGORY_SOURCES[options.category || 'all'] ?? ['rss', 'hackernews'];
   const limit = options.limit ?? 16;
+  const useRemoteFirst =
+    !options.liveOnly &&
+    process.env.AIMAKE_RADAR_MODE !== 'live' &&
+    (!options.sources || options.sources.length === 0) &&
+    (!options.rssUrls || options.rssUrls.length === 0);
+
+  if (useRemoteFirst) {
+    const remoteItems = await fetchRemoteRadarFeed(options);
+    if (remoteItems && remoteItems.length > 0) {
+      let filtered = filterRadarItems(remoteItems, options.keywords, options.category);
+      const threshold = options.minAuthenticity ?? 0;
+      if (threshold > 0) filtered = filtered.filter((item) => calcAuthenticityScore(item) >= threshold);
+      const ranked = rankRecentNews(filtered, options.language || 'all');
+      if (ranked.length > 0) {
+        const seen = new Set<string>();
+        const firstPerSource: RadarItem[] = [];
+        const otherItems: RadarItem[] = [];
+        for (const item of ranked) {
+          if (seen.has(item.source)) otherItems.push(item);
+          else {
+            seen.add(item.source);
+            firstPerSource.push(item);
+          }
+        }
+        return [...firstPerSource, ...otherItems].slice(0, limit);
+      }
+    }
+  }
+
+  const sources = options.sources ?? CATEGORY_SOURCES[options.category || 'all'] ?? ['rss', 'hackernews'];
   const timeout = options.timeoutMs ?? 5000;
   const dailyHotApi = options.apiBase || process.env.AIMAKE_DAILYHOT_API || 'https://dailyhot.imsyy.top';
   const feedUrls = options.rssUrls ?? Object.keys(NEWS_FEEDS);
