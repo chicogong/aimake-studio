@@ -18,6 +18,11 @@ describe('aimake.cc landing maker & WorkDeck integration', () => {
 
       expect(html).toContain('data-testid="workdeck-bridge"');
       expect(html).toContain('class="ai-compat-strip"');
+      expect(html).not.toContain('class="ai-compat-dot"');
+      expect(html).toContain('data-tool-icon="claude"');
+      expect(html).toContain('data-tool-icon="codex"');
+      expect(html).toContain('data-tool-icon="grok-build"');
+      expect(html).toContain('data-tool-icon="opencode"');
       expect(html).not.toContain('class="ai-tools-grid"');
       expect(html).toContain('<details class="cli-disclosure" id="cli-reference">');
       expect(html).toContain('data-testid="maker-companion-section"');

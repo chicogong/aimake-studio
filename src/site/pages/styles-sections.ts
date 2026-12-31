@@ -507,7 +507,7 @@ export const SITE_SECTIONS_CSS = `
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 11px;
+      padding: 4px 11px 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -516,14 +516,32 @@ export const SITE_SECTIONS_CSS = `
       color: var(--ink);
       line-height: 1.4;
       white-space: nowrap;
+      max-width: 100%;
     }
-    .ai-compat-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: #10b981;
-      opacity: 0.8;
+    .ai-compat-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
       flex-shrink: 0;
+    }
+    .ai-compat-icon svg {
+      display: block;
+      width: 15px;
+      height: 15px;
+    }
+    .ai-compat-icon--claude {
+      color: #e88d6d;
+    }
+    .ai-compat-icon--codex {
+      color: #34d399;
+    }
+    .ai-compat-icon--grok-build {
+      color: var(--ink);
+    }
+    .ai-compat-icon--opencode {
+      color: #38bdf8;
     }
     .ai-compat-more {
       font-size: 12px;
@@ -532,6 +550,15 @@ export const SITE_SECTIONS_CSS = `
     }
     [data-theme="light"] .ai-compat-pill {
       background: #ffffff;
+    }
+    [data-theme="light"] .ai-compat-icon--claude {
+      color: #d97757;
+    }
+    [data-theme="light"] .ai-compat-icon--codex {
+      color: #10a37f;
+    }
+    [data-theme="light"] .ai-compat-icon--opencode {
+      color: #0284c7;
     }
 
     /* Collapsible Developer CLI Reference */
@@ -657,6 +684,11 @@ export const SITE_SECTIONS_CSS = `
       .ai-compat-label {
         width: 100%;
         margin-right: 0;
+      }
+      .ai-compat-pill {
+        padding: 4px 10px 4px 8px;
+        font-size: 12px;
+        gap: 5px;
       }
       .cli-disclosure-summary {
         padding: 12px 14px;

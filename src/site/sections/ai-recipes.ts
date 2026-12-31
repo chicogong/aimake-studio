@@ -1,6 +1,36 @@
 import type { LangCopy } from '../pages/i18n.js';
 import { esc } from './chrome.js';
 
+function renderAiToolIcon(toolName: string, idx: number): string {
+  const lower = toolName.toLowerCase();
+  const key = lower.includes('claude')
+    ? 'claude'
+    : lower.includes('codex') || lower.includes('openai')
+      ? 'codex'
+      : lower.includes('grok') || lower.includes('cursor')
+        ? 'grok-build'
+        : lower.includes('opencode') || lower.includes('antigravity')
+          ? 'opencode'
+          : (['claude', 'codex', 'grok-build', 'opencode'][idx % 4] ?? 'opencode');
+
+  const icons: Record<string, string> = {
+    // Claude starburst spark
+    claude:
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M5.64 5.64l12.72 12.72M18.36 5.64L5.64 18.36"/></svg>',
+    // OpenAI / Codex geometric hexagonal knot
+    codex:
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2a4.3 4.3 0 0 1 6.1 1.6 4.3 4.3 0 0 1 1.5 5.9 4.3 4.3 0 0 1-1.6 6.1 4.3 4.3 0 0 1-6 1.5 4.3 4.3 0 0 1-6.1-1.6 4.3 4.3 0 0 1-1.5-5.9A4.3 4.3 0 0 1 6 4.7 4.3 4.3 0 0 1 12 3.2Z"/><polygon points="12 8.2 15.3 10.1 15.3 13.9 12 15.8 8.7 13.9 8.7 10.1"/></svg>',
+    // Grok Build angular slash & ring
+    'grok-build':
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5 4.5 19.5"/><path d="M17.2 13.2a6.4 6.4 0 1 1-6.4-7.4"/><path d="M14.5 4.5h5v5"/></svg>',
+    // OpenCode · Antigravity terminal prompt
+    opencode:
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><polyline points="7.5 9.5 11 12 7.5 14.5"/><line x1="12.8" y1="14.5" x2="16.5" y2="14.5"/></svg>',
+  };
+
+  return `<span class="ai-compat-icon ai-compat-icon--${key}" data-tool-icon="${key}" aria-hidden="true">${icons[key]}</span>`;
+}
+
 function formatPromptHtml(prompt: string): string {
   return esc(prompt).replace(/(\[[^\]]+\])/g, '<mark class="ai-prompt-slot">$1</mark>');
 }
@@ -115,8 +145,8 @@ export function renderAiAndCliSection(copy: LangCopy): string {
         <div class="ai-compat-pills">
           ${copy.aiToolGuide
             .map(
-              (tool) =>
-                `<span class="ai-compat-pill"><span class="ai-compat-dot" aria-hidden="true"></span>${esc(tool.name)}</span>`
+              (tool, idx) =>
+                `<span class="ai-compat-pill">${renderAiToolIcon(tool.name, idx)}<span>${esc(tool.name)}</span></span>`
             )
             .join('')}
         </div>
