@@ -108,6 +108,7 @@ import { buildCreatorInsightsReport, pushIdeaToWorkDeck } from './analytics/crea
 import {
   normalizeAuthorName,
   readAllWorkAuthors,
+  removeLegacyWorkAuthor,
   resolveEffectiveWorkAuthor,
   writeWorkAuthor,
 } from './studio/author-attribution.js';
@@ -2420,7 +2421,11 @@ cuaCmd
         const rawRating = ratingsMap.get(w.workId) || (w.legacySlug ? ratingsMap.get(w.legacySlug) : null) || null;
         const rating = rawRating ? refreshRatingWithPreflight(rawRating, w.preflight) : undefined;
         const preflight = rating ? applyRatingToPreflight(w.preflight, rating) : w.preflight;
-        const author = resolveEffectiveWorkAuthor([authorsMap.get(w.workId), w.author]);
+        const author = resolveEffectiveWorkAuthor([
+          authorsMap.get(w.workId),
+          w.legacySlug ? authorsMap.get(w.legacySlug) : undefined,
+          w.author,
+        ]);
         return {
           ...w,
           ...(author ? { author } : {}),
@@ -2689,7 +2694,8 @@ cuaCmd
         }),
         readStudioViewContext(workspaceDir),
       ]);
-      const resolved = resolveWorkTarget(target, scanned.works, studioCtx);
+      const identifiedWorks = await identifyScannedWorks(workspaceDir, scanned.works);
+      const resolved = resolveWorkTarget(target, identifiedWorks, studioCtx);
       if (!resolved) {
         throw new CliError(`Work not found for target "${target}"`, EXIT_CODES.NOT_FOUND);
       }
@@ -2698,6 +2704,7 @@ cuaCmd
         throw new CliError('Provide an author/actor name (e.g. gemini, codex, human) or pass --clear', EXIT_CODES.INVALID_ARGUMENTS);
       }
       const saved = await writeWorkAuthor(workspaceDir, resolved.work.workId, nextAuthor);
+      await removeLegacyWorkAuthor(workspaceDir, resolved.work.workId, resolved.work.legacySlug);
       printResult(
         {
           ok: true,

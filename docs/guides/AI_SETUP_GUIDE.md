@@ -20,7 +20,7 @@ If you already have existing blog, book, or video repos, replace `<workspace-dir
 
 > Please set up Aimake Studio for me as a clean, workspace-isolated creator hub:
 >
-> 1. Run `aimake --version` and `aimake doctor` to check Node.js (>=22), browser, FFmpeg, and 37 templates. Do NOT run `aimake init --apply` against my global home directory unless I explicitly ask.
+> 1. Run `aimake --version` and `aimake doctor` to check Node.js (>=22), browser, FFmpeg, and 38 templates. Do NOT run `aimake init --apply` against my global home directory unless I explicitly ask.
 > 2. Initialize `<workspace-dir>` with `aimake workspace init <workspace-dir> --name "<Brand Name>" --scenario creator-growth --locale en --no-claude` (preserve any existing `AGENTS.md` and `.gitignore`).
 > 3. Keep `.agents/skills/` as the single source of truth, and create one bridge symlink `.claude/skills -> ../.agents/skills` so Claude Code reads the same skills without duplicate files.
 > 4. Install only the 3 core on-demand BYOA skills with `--no-claude`: `aimake-evidence-brief`, `aimake-channel-adapt`, and `aimake-lesson-review`, then run `aimake skill verify -w <workspace-dir> --strict`.

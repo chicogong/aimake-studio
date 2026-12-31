@@ -27,4 +27,4 @@ aimake market remove mermaid-request-flow
 
 本地浏览器和桌面工作台共用工作区安装状态。公开 Playground 的静态体验使用自带样稿。当前目录由项目精选和验证；新增条目通过仓库维护，尚无第三方自助投稿入口。
 
-[实际浏览器验收流程](../../tests/e2e/market-resources.spec.ts) · [原稿保留、文件完整性和卸载回归](../../tests/market-resources.test.ts)
+[实际浏览器验收流程](../../tests/e2e/desktop-and-marketplace.spec.ts) · [原稿保留、文件完整性和卸载回归](../../tests/market-resources.test.ts)

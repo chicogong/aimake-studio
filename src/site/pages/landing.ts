@@ -44,7 +44,7 @@ export function renderLandingHtml(
   ${verificationMetaTags()}
   ${themeHeadScript()}
   <link rel="canonical" href="${canonicalUrl}" />
-  <link rel="alternate" hreflang="x-default" href="https://aimake.cc/" />
+  <link rel="alternate" hreflang="x-default" href="https://aimake.cc/zh/" />
   ${langs.map((l) => `<link rel="alternate" hreflang="${UI_COPY[l].htmlLang}" href="https://aimake.cc/${l}/" />`).join('\n  ')}
   <meta property="og:title" content="${esc(copy.siteTitle)}" />
   <meta property="og:description" content="${esc(copy.seoDescription)}" />

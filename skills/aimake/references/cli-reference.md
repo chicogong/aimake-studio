@@ -1,13 +1,13 @@
 ---
 name: aimake
-description: Local-first multimodal content creation, Karpathy LLM Wiki, and CapCut video timeline engine skill conforming to HKUDS/CLI-Anything CLI-Hub specifications. Use whenever the host agent wants to discover live trends (Polymarket, Reddit, HN, GitHub), intake research into a grounded Wiki, generate design-grade .deck.md storyboards across 36 parametric templates, or export to 6 native formats (CapCut video draft, PNG cards, WeChat inline HTML, PDF, editable PPTX, MP4).
+description: Local-first multimodal content creation, Karpathy LLM Wiki, and CapCut video timeline engine skill conforming to HKUDS/CLI-Anything CLI-Hub specifications. Use whenever the host agent wants to discover live trends (Polymarket, Reddit, HN, GitHub), intake research into a grounded Wiki, generate design-grade .deck.md storyboards across 38 parametric templates, or export to 6 native formats (CapCut video draft, PNG cards, WeChat inline HTML, PDF, editable PPTX, MP4).
 cli-hub:
   spec_version: "1.0.0"
   standard: "HKUDS/CLI-Anything"
   binary: "aimake"
   version: "2.4.0"
   license: "MIT"
-  runtime: "node>=18"
+  runtime: "node>=22"
   flags:
     machine_readable: "--json"
     zero_backend: true
@@ -36,7 +36,7 @@ Every high-leverage piece of content flows through four deterministic, local sta
 2. **Stage ② 萃取 Distill (`aimake distill` / `aimake wiki` / `aimake persona`)**:
    - Distills raw facts into grounded Karpathy LLM Wiki cards ($\le 3,000$ tokens budget) and structured briefs in `briefs/` with strict `cite:` coordinates.
 3. **Stage ③ 创作 Create (`aimake deck create` / `aimake studio`)**:
-   - Compiles distilled facts into 36 parametric design templates (Bento Grid, Swiss Grid, Risograph, Tech Keynote), with conversational diff iteration and real-time live preview in Studio.
+   - Compiles distilled facts into 38 parametric design templates (Bento Grid, Swiss Grid, Risograph, Tech Keynote), with conversational diff iteration and real-time live preview in Studio.
 4. **Stage ④ 交付 Publish & Render (`aimake render` / `aimake publish` / `aimake share`)**:
    - Compiles `.deck.md` into 6 native formats: **CapCut / 剪映 6-track video drafts**, 3x Retina PNG cards, WeChat inline rich articles, PDF carousels, native editable PPTX, and MP4 video.
 
@@ -406,7 +406,7 @@ aimake doctor [options] --json
   "nodeVersion": "v22.14.0",
   "ffmpegPath": "/usr/local/bin/ffmpeg",
   "homeDir": "default-user-home (read-only scan)",
-  "templateCount": 36,
+  "templateCount": 38,
   "opencode": { "id": "opencode", "available": true, "version": "opencode v2.3.0" },
   "detectedHostCount": 11,
   "detectedHosts": []
@@ -416,7 +416,7 @@ aimake doctor [options] --json
 ---
 
 ### 3.10 `aimake templates`
-Lists all 36 built-in parametric design templates across 5 supported formats and aspect ratios.
+Lists all 38 built-in parametric design templates across 5 supported formats and aspect ratios.
 
 **Syntax**:
 ```bash

@@ -60,7 +60,7 @@ works/
 
 `POST-PACK.md` 使用二级标题区分平台（自动识别小红书、微信公众号、X/Twitter、即刻、知乎、掘金、Dev.to、B站）：
 
-```markdown
+````markdown
 # 作品主标题
 
 ## 一、小红书
@@ -77,7 +77,7 @@ works/
 ```text
 English or bilingual post copy...
 ```
-```
+````
 
 ## 4. 四大控制面模块
 
@@ -110,15 +110,15 @@ English or bilingual post copy...
 # 初始化带 Git 与示例作品包的创作者工作区
 aimake workspace init ~/my-creator-repo --git
 
-# 扫描作品包并执行红线质检
-aimake works list --dir ~/my-creator-repo/works
-aimake works preflight 00-hello-aimake --dir ~/my-creator-repo/works
+# 扫描作品包与发布前红线状态（单篇 10 平台发布前检查可用 aimake pack lint）
+aimake cua list --dir ~/my-creator-repo/works
+aimake pack lint ~/my-creator-repo/works/00-hello-aimake
 
 # 生成 BYO-CUA 发布指令
-aimake works cua-prompt 00-hello-aimake --platform xhs
+aimake cua prompt 00-hello-aimake --platform xhs --dir ~/my-creator-repo/works
 
-# 记录排期、发布回执与热度指标
-aimake calendar schedule 00-hello-aimake --platform xhs --at 2026-12-25T19:00:00+08:00
+# 记录排期、发布回执与热度指标（海外平台 Postiz 排期可用 aimake postiz plan <workId> --platform x --mode schedule --date <iso>）
+aimake receipt record 00-hello-aimake --platform xhs --status scheduled --scheduled-at 2026-12-25T19:00:00+08:00
 aimake receipt record 00-hello-aimake --platform xhs --url <post_url>
 aimake metrics record 00-hello-aimake --platform xhs --window T+24h --views 1200 --likes 88 --saves 42
 

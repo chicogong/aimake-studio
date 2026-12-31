@@ -106,7 +106,6 @@ export async function buildStaticSite(
     ?? featuredWorks.find((work): work is FeaturedNewsWork => !!work.news && work.news.publishedAt <= asOfDate);
 
   const urls: string[] = [
-    'https://aimake.cc/',
     'https://aimake.cc/playground/',
   ];
   let pagesWritten = 0;

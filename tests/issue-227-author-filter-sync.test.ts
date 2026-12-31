@@ -1,12 +1,15 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   getWorkAuthorPath,
   readWorkAuthor,
   writeWorkAuthor,
 } from '../src/studio/author-attribution.js';
+import { createPlainMarkdownWork } from '../src/studio/v3-conversational.js';
 import { importExternalAsset } from '../src/studio/v3-media-hub.js';
 import { startStudioServer } from '../src/studio/studio-server.js';
 import { V3_SCRIPT_BOOTSTRAP } from '../src/studio/v3-ui/scripts/bootstrap.js';
@@ -164,4 +167,56 @@ describe('Issue #227: canonical workId author I/O, strict 400 validation & UI fi
     expect(V3_SCRIPT_BOOTSTRAP).toContain('state.workAuthorFilter = qAuthor');
     expect(V3_SCRIPT_CORE).toContain('resolvedView === "works" && state.workAuthorFilter && state.workAuthorFilter !== "all"');
   });
+
+  it('aligns CLI cua author with canonical UUID write, legacy slug cleanup, direct UUID lookup, and --clear', async () => {
+    const execFileAsync = promisify(execFile);
+    const wsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aimake-227-cli-'));
+    const cliBin = path.resolve(process.cwd(), 'dist/cli.js');
+    const runCli = async (args: string[]) => {
+      const env = { ...process.env };
+      delete env.VITEST;
+      delete env.VITEST_WORKER_ID;
+      const { stdout } = await execFileAsync(process.execPath, [cliBin, ...args], { env });
+      return JSON.parse(stdout);
+    };
+    try {
+      const created = await createPlainMarkdownWork(wsDir, {
+        title: 'CLI Author Canonical Test',
+        body: '# CLI Author Canonical Test\n\nBody text.',
+        kind: 'article',
+        locale: 'zh-CN',
+      });
+      expect(created.workId).toBeTruthy();
+      expect(created.legacySlug).toBeTruthy();
+      expect(created.workId).not.toBe(created.legacySlug);
+
+      // Seed a stale legacy slug author.json, then assign via slug -> writes canonical UUID & removes legacy
+      await writeWorkAuthor(wsDir, created.legacySlug, 'stale-legacy');
+      const bySlug = await runCli(['cua', 'author', created.legacySlug, 'gemini', '-w', wsDir, '--json']);
+      expect(bySlug).toMatchObject({ ok: true, workId: created.workId, author: 'gemini' });
+      expect(await readWorkAuthor(wsDir, created.workId)).toBe('gemini');
+      await expect(fs.access(getWorkAuthorPath(wsDir, created.legacySlug))).rejects.toThrow();
+
+      // Assign directly by canonical UUID
+      const byUuid = await runCli(['cua', 'author', created.workId, 'codex', '-w', wsDir, '--json']);
+      expect(byUuid).toMatchObject({ ok: true, workId: created.workId, author: 'codex' });
+      expect(await readWorkAuthor(wsDir, created.workId)).toBe('codex');
+
+      // --clear via slug removes canonical UUID override (and any legacy slug residue)
+      await writeWorkAuthor(wsDir, created.legacySlug, 'stale-again');
+      const clearedBySlug = await runCli(['cua', 'author', created.legacySlug, '--clear', '-w', wsDir, '--json']);
+      expect(clearedBySlug).toMatchObject({ ok: true, workId: created.workId, author: null });
+      await expect(fs.access(getWorkAuthorPath(wsDir, created.workId))).rejects.toThrow();
+      await expect(fs.access(getWorkAuthorPath(wsDir, created.legacySlug))).rejects.toThrow();
+
+      // Re-assign and --clear directly via canonical UUID
+      await runCli(['cua', 'author', created.workId, 'claude', '-w', wsDir, '--json']);
+      expect(await readWorkAuthor(wsDir, created.workId)).toBe('claude');
+      const clearedByUuid = await runCli(['cua', 'author', created.workId, '--clear', '-w', wsDir, '--json']);
+      expect(clearedByUuid).toMatchObject({ ok: true, workId: created.workId, author: null });
+      await expect(fs.access(getWorkAuthorPath(wsDir, created.workId))).rejects.toThrow();
+    } finally {
+      await fs.rm(wsDir, { recursive: true, force: true });
+    }
+  }, 20000);
 });

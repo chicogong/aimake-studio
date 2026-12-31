@@ -9,6 +9,11 @@ aimake watch status
 aimake watch subscribe https://www.nasa.gov/feed/ --name NASA --minutes 60
 aimake watch start --ai
 aimake watch status
+```
+
+需要停止后台采集服务时，单独执行：
+
+```sh
 aimake watch stop
 ```
 
